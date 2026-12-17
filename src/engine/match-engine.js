@@ -81,13 +81,13 @@ export function simulateMatch(home, away, options = {}) {
     `Kickoff! ${home.city} ${home.name} ospitano ${away.city} ${away.name}.`);
 
   let offense = random.chance(0.5) ? 0 : 1;
-  let yardLine = 25;
+  let yardLine = 30;
 
   for (let quarter = 1; quarter <= 4; quarter++) {
     let clock = 900;
     if (quarter === 3) {
       offense = 1 - offense;
-      yardLine = 25;
+      yardLine = 30;
       push(quarter, clock, null, 'info', 'Inizia il secondo tempo.');
     }
     while (clock > 0) {
@@ -108,8 +108,8 @@ export function simulateMatch(home, away, options = {}) {
         // Quarto down: punt, field goal o si gioca.
         if (down === 4) {
           const distance = 100 - yardLine;
-          if (distance <= 38 && random.chance(0.92)) {
-            const makeProb = clamp(0.97 - distance * 0.011 + (rOff.kicking - 12) * 0.01, 0.45, 0.98);
+          if (distance <= 38 && random.chance(0.80)) {
+            const makeProb = clamp(0.95 - distance * 0.012 + (rOff.kicking - 12) * 0.01, 0.45, 0.98);
             clock -= random.int(6, 12);
             if (random.chance(makeProb)) {
               stats[offense].fieldGoals++;
@@ -128,7 +128,7 @@ export function simulateMatch(home, away, options = {}) {
             push(quarter, clock, offense, 'play',
               `Punt di ${bestPlayer(off, ['P']).name}: palla a ${def.name}.`);
             offense = defense;
-            yardLine = random.int(12, 35);
+            yardLine = random.int(18, 38);
             driveOver = true; break;
           }
         }
@@ -138,21 +138,21 @@ export function simulateMatch(home, away, options = {}) {
           0.56 + (rOff.passOffense - rOff.runOffense) * 0.02 + (toGo >= 8 ? 0.18 : 0)
           - (toGo <= 2 ? 0.18 : 0) + (lateAndBehind ? 0.2 : 0), 0.25, 0.85);
         const isPass = random.chance(passShare);
-        const playClock = lateAndBehind ? random.int(14, 26) : random.int(20, 34);
+        const playClock = lateAndBehind ? random.int(14, 26) : random.int(22, 36);
         clock -= playClock;
         const downLabel = `${down}° e ${Math.max(1, Math.round(toGo))}`;
 
         if (isPass) {
-          const edge = (rOff.passOffense - rDef.passDefense) * 0.012;
+          const edge = (rOff.passOffense - rDef.passDefense) * 0.009;
           const roll = random.next();
-          if (roll < 0.022 - edge * 0.4) {
+          if (roll < 0.024 - edge * 0.4) {
             // Intercetto, a volte ritornato in touchdown.
             stats[offense].interceptionsThrown++;
             const defender = bestPlayer(def, ['DB', 'LB']);
             if (random.chance(0.09)) {
               touchdown(quarter, clock, defense, 'pick-six',
                 `${downLabel}: INTERCETTO di ${defender.name}… ritornato in TOUCHDOWN! PICK-SIX ${def.name}!`);
-              offense = offense; yardLine = 25;
+              offense = offense; yardLine = 30;
             } else {
               push(quarter, clock, defense, 'turnover',
                 `${downLabel}: INTERCETTO di ${defender.name}! Palla a ${def.name}.`);
@@ -160,7 +160,7 @@ export function simulateMatch(home, away, options = {}) {
             }
             driveOver = true; break;
           }
-          if (roll < (yardLine <= 12 ? 0.16 : 0.085)) {
+          if (roll < (yardLine <= 15 ? 0.19 : 0.075)) {
             // Sack: se sei nella tua end zone e safety.
             stats[offense].sacksTaken++;
             const loss = random.int(4, 10);
@@ -175,31 +175,31 @@ export function simulateMatch(home, away, options = {}) {
             toGo += loss;
             push(quarter, clock, offense, 'play',
               `${downLabel}: sack! ${bestPlayer(off, ['QB']).name} placcato, perdita di ${loss} yard.`);
-          } else if (roll < 0.34 - edge) {
+          } else if (roll < 0.345 - edge) {
             push(quarter, clock, offense, 'play',
               `${downLabel}: lancio di ${bestPlayer(off, ['QB']).name} incompleto.`);
           } else {
-            const gain = Math.max(0, Math.round(8.6 + random.normal() * 7.2 + edge * 60));
+            const gain = Math.max(0, Math.round(8.55 + random.normal() * 7.0 + edge * 45));
             stats[offense].passYards += gain;
             yardLine += gain; toGo -= gain;
             const receiver = bestPlayer(off, ['WR', 'TE', 'RB']);
             if (yardLine >= 100) {
               touchdown(quarter, clock, offense, 'touchdown',
                 `${downLabel}: lancio per ${receiver.name}… TOUCHDOWN ${off.name}!`);
-              offense = defense; yardLine = 25; driveOver = true; break;
+              offense = defense; yardLine = 30; driveOver = true; break;
             }
             push(quarter, clock, offense, 'play',
               `${downLabel}: completo per ${receiver.name}, guadagno di ${gain} yard.`);
           }
         } else {
-          const edge = (rOff.runOffense - rDef.runDefense) * 0.012;
-          if (random.chance(0.012)) {
+          const edge = (rOff.runOffense - rDef.runDefense) * 0.009;
+          if (random.chance(0.018)) {
             stats[offense].fumblesLost++;
             const defender = bestPlayer(def, ['DL', 'LB', 'DB']);
             if (random.chance(0.12)) {
               touchdown(quarter, clock, defense, 'fumble-return',
                 `${downLabel}: FUMBLE! ${defender.name} raccoglie e corre in end zone: TOUCHDOWN difensivo ${def.name}!`);
-              yardLine = 25;
+              yardLine = 30;
             } else {
               push(quarter, clock, defense, 'turnover',
                 `${downLabel}: FUMBLE recuperato da ${defender.name}! Palla a ${def.name}.`);
@@ -207,14 +207,14 @@ export function simulateMatch(home, away, options = {}) {
             }
             driveOver = true; break;
           }
-          const gain = Math.round(4.8 + random.normal() * 4.4 + edge * 50);
+          const gain = Math.round(4.9 + random.normal() * 4.4 + edge * 38);
           stats[offense].runYards += Math.max(0, gain);
           yardLine += gain; toGo -= gain;
           const runner = bestPlayer(off, ['RB']);
           if (yardLine >= 100) {
             touchdown(quarter, clock, offense, 'touchdown',
               `${downLabel}: corsa di ${runner.name} in end zone: TOUCHDOWN ${off.name}!`);
-            offense = defense; yardLine = 25; driveOver = true; break;
+            offense = defense; yardLine = 30; driveOver = true; break;
           }
           if (yardLine <= 0) {
             stats[defense].safeties++;

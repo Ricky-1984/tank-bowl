@@ -33,7 +33,7 @@ for (let i = 0; i < matches; i++) {
   }
 }
 const averageTotal = totalPoints / matches;
-assert.ok(averageTotal >= 32 && averageTotal <= 58, `media punti totali plausibile: ${averageTotal.toFixed(1)}`);
+assert.ok(averageTotal >= 36 && averageTotal <= 50, `media punti totali plausibile: ${averageTotal.toFixed(1)}`);
 for (const kind of ['touchdown', 'field-goal', 'extra-point', 'safety', 'pick-six']) {
   assert.ok((kinds.get(kind) ?? 0) > 0, `tipo di punteggio presente: ${kind}`);
 }
