@@ -7,7 +7,7 @@ import { generateRoster, teamRatings } from '../src/engine/team-generator.js';
 import { migrateRatings } from '../src/state/save-load.js';
 import { createCareer } from '../src/state/game-state.js';
 import { playerAvatarSvg, playerNumber } from '../src/ui/components/player-avatar.js';
-import { findPlayer } from '../src/ui/pages/player.js';
+import { findPlayer, playerSeasonStats } from '../src/ui/pages/player.js';
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 const rosterPage = read('src/ui/pages/roster.js');
@@ -63,6 +63,28 @@ assert.match(style, /\.player-avatar \{ width: 44px/);
 assert.match(style, /\.player-profile-header \.player-avatar \{ width: 128px/);
 assert.equal(findPlayer(state, player.id).player.id, player.id);
 assert.equal(findPlayer(state, 'inesistente'), null);
+
+// Scheda giocatore: una sola card descrizione/valore e statistiche
+// stagionali sotto, senza passare dalla pagina generale Statistiche.
+const playerPage = read('src/ui/pages/player.js');
+assert.match(playerPage, /description-value-list/);
+assert.match(playerPage, /Statistiche stagione/);
+assert.match(playerPage, /Nessuna statistica registrata finora/);
+assert.match(style, /\.description-value-row \{[^}]*justify-content: space-between/);
+assert.match(style, /\.description-value-row dd \{[^}]*text-align: right/);
+assert.doesNotMatch(style, /\.player-facts \{ display: grid/);
+const qbStats = playerSeasonStats({ role: 'QB' });
+assert.equal(qbStats.hasRecordedStats, false);
+assert.ok(qbStats.rows.some(([label, value]) => label === 'Yard passate' && value === 0));
+const recordedStats = playerSeasonStats({
+  role: 'WR',
+  seasonStats: { games: 4, receptions: 21, receivingYards: 318, receivingTouchdowns: 3 },
+});
+assert.equal(recordedStats.hasRecordedStats, true);
+assert.deepEqual(
+  recordedStats.rows.find(([label]) => label === 'Yard ricevute'),
+  ['Yard ricevute', 318],
+);
 
 console.log(`OK rosa: ${FIRST_NAMES.length} nomi, ${LAST_NAMES.length} cognomi, filtro ruoli, pagina giocatore, icone casco`);
 

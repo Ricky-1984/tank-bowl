@@ -141,7 +141,18 @@ input[type="checkbox"] { width: 24px; height: 24px; }
 .player-profile-header .player-avatar { width: 128px; height: 128px; }
 .player-profile-header h2 { margin: 0; }
 .player-profile-role { margin: .25rem 0 .6rem; color: var(--muted); font-weight: 700; }
-.player-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: .75rem; margin: 1.25rem 0 0; }
-.player-facts div { background: var(--bg); border: 1px solid var(--border); border-radius: 12px; padding: .75rem; }
-.player-facts dt { color: var(--muted); font-weight: 700; }
-.player-facts dd { margin: .15rem 0 0; font-size: 1.15rem; font-weight: 750; }
+/* Scheda giocatore: una sola card, descrizione a sinistra e valore a
+   destra; sotto, statistiche stagionali con la stessa impaginazione. */
+.player-profile, .player-stats { max-width: 760px; }
+.description-value-list { margin: 1rem 0 0; }
+.description-value-row {
+  display: flex; align-items: baseline; justify-content: space-between;
+  gap: 1rem; padding: .65rem 0; border-top: 1px solid var(--border);
+}
+.description-value-row dt { color: var(--muted); font-weight: 700; }
+.description-value-row dd {
+  margin: 0; text-align: right; font-size: 1.08rem; font-weight: 750;
+  font-variant-numeric: tabular-nums; overflow-wrap: anywhere;
+}
+.player-stats h3 { margin: 0; }
+.player-stats-note { margin: .5rem 0 0; }
