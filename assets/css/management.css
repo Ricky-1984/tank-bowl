@@ -45,24 +45,60 @@
 }
 .management-grid > .card, .tactic-grid > .card,
 .formation-grid > .card, .staff-grid > .card { margin: 0; }
-.formation-card h4 { margin-bottom: .6rem; }
-.formation-slot { display: grid; gap: .35rem; margin-top: .75rem; }
-.formation-slot-label { color: var(--muted); font-weight: 800; }
-/* Mix scelto da Riccardo: lo slot è un pulsante ovale col titolare,
-   il click apre la modale con l'elenco del ruolo. Niente select. */
+/* Formazione immersiva: schema sul campo a tutta larghezza.
+   Linea di scrimmage orizzontale, gettoni giocatore posizionati
+   in percentuale; click sul gettone apre la modale del ruolo. */
+.formation-field {
+  position: relative; width: 100%; height: clamp(440px, 60vw, 560px);
+  margin-top: .8rem; border-radius: 16px; overflow: hidden;
+  border: 2px solid rgb(255 255 255 / .55);
+  background:
+    repeating-linear-gradient(0deg, transparent 0 62px, rgb(255 255 255 / .38) 62px 64px),
+    repeating-linear-gradient(0deg, #2e7d43 0 64px, #2a7440 64px 128px);
+  box-shadow: inset 0 0 0 6px rgb(0 0 0 / .12);
+}
+.formation-los {
+  position: absolute; left: 0; right: 0; top: 30%; height: 4px;
+  transform: translateY(-50%); background: #ffd23f;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / .35);
+}
+.formation-field-caption {
+  position: absolute; left: 50%; top: .55rem; transform: translateX(-50%);
+  max-width: calc(100% - 1rem); padding: .3rem .7rem; border-radius: 999px;
+  background: rgb(0 0 0 / .55); color: #fff; font-size: .8rem; font-weight: 750;
+  text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
 .formation-player-button {
-  display: flex; align-items: center; gap: .65rem; width: 100%; min-height: 52px;
-  padding: .65rem 1rem; border: 1px solid var(--accent); border-radius: 999px;
-  background: var(--accent); color: var(--accent-text); font: inherit; font-weight: 800;
-  text-align: left; cursor: pointer;
+  position: absolute; transform: translate(-50%, -50%);
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: .05rem; width: clamp(48px, 11.5vw, 88px); min-height: 56px;
+  padding: .3rem .2rem; border: 2px solid var(--team-accent, #fff); border-radius: 18px;
+  background: var(--team-color, var(--accent)); color: #fff;
+  font: inherit; cursor: pointer; box-shadow: 0 3px 8px rgb(0 0 0 / .45);
+  text-shadow: 0 1px 2px rgb(0 0 0 / .6);
 }
-.formation-player-button:hover:not(:disabled) { filter: brightness(1.06); }
-.formation-player-button:disabled { opacity: .58; cursor: not-allowed; }
-.formation-player-name { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.formation-player-button:hover:not(:disabled) { filter: brightness(1.12); z-index: 2; }
+.formation-player-button:focus-visible { outline: 3px solid #ffd23f; outline-offset: 2px; z-index: 3; }
+.formation-player-button:disabled { opacity: .75; cursor: not-allowed; }
+.formation-token-role {
+  font-size: .68rem; font-weight: 900; letter-spacing: .04em; line-height: 1.1;
+  padding: 0 .35rem; border-radius: 999px; background: rgb(0 0 0 / .45);
+}
+.formation-player-name {
+  max-width: 100%; font-weight: 850; font-size: .82rem; line-height: 1.15;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
 .formation-player-value {
-  flex: 0 0 auto; font-variant-numeric: tabular-nums; white-space: nowrap;
+  font-size: .72rem; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.1;
 }
-.formation-player-chevron { flex: 0 0 auto; font-size: 1.45rem; line-height: 1; }
+@media (max-width: 640px) {
+  .formation-field { height: clamp(460px, 135vw, 540px); }
+  .formation-player-button { width: clamp(44px, 12.5vw, 56px); min-height: 52px; border-radius: 14px; }
+  .formation-player-name { font-size: .68rem; }
+  .formation-token-role { font-size: .6rem; }
+  .formation-player-value { font-size: .64rem; }
+  .formation-field-caption { font-size: .7rem; }
+}
 .formation-dialog { width: min(720px, calc(100vw - 2rem)); }
 .formation-player-columns, .formation-player-option {
   display: grid; grid-template-columns: minmax(0, 1fr) repeat(4, 3.4rem);

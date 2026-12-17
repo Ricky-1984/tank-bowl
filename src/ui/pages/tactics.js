@@ -14,6 +14,32 @@ import {
 import { ROLE_LABELS } from './roster.js';
 
 const UNIT_LABELS = { attacco: 'Attacco', difesa: 'Difesa', speciali: 'Speciali' };
+// Schema immersivo sul campo (richiesta Riccardo): linea di
+// scrimmage a tutta larghezza, 5 OL al centro, 2 WR su un lato,
+// TE + WR sull'altro, QB dietro la linea e RB dietro il QB.
+// Coordinate in percentuale (x, y) dentro il campo.
+const FIELD_POSITIONS = {
+  attacco: {
+    'WR-0': [6, 30], 'WR-1': [17, 41],
+    'OL-0': [31, 30], 'OL-1': [40.5, 30], 'OL-2': [50, 30],
+    'OL-3': [59.5, 30], 'OL-4': [69, 30],
+    'TE-0': [79.5, 30], 'WR-2': [93, 41],
+    'QB-0': [50, 61], 'RB-0': [50, 84],
+  },
+  difesa: {
+    'DL-0': [34, 30], 'DL-1': [44.7, 30], 'DL-2': [55.3, 30], 'DL-3': [66, 30],
+    'LB-0': [28, 54], 'LB-1': [50, 54], 'LB-2': [72, 54],
+    'DB-0': [7, 41], 'DB-1': [36, 81], 'DB-2': [64, 81], 'DB-3': [93, 41],
+  },
+  speciali: {
+    'LS-0': [50, 30], 'K-0': [74, 58], 'P-0': [50, 84],
+  },
+};
+const FIELD_CAPTIONS = {
+  attacco: 'Schema offensivo: 2 WR a sinistra, TE e WR a destra, QB e RB dietro la linea',
+  difesa: 'Schema difensivo: 4 DL sulla linea, 3 LB dietro, corner e safety in copertura',
+  speciali: 'Speciali: long snapper sulla linea, kicker e punter dietro',
+};
 const GROUP_LABELS = {
   offense: 'Identità offensiva', defense: 'Identità difensiva',
   tempo: 'Tempo di gioco', fourthDown: 'Quarto down e conversioni',
@@ -65,8 +91,8 @@ function playerMetricsLabel(player) {
 function formationPanel(ctx, team, locked, status, onFormationChange) {
   const wrap = el('div', 'management-panel');
   wrap.append(el('p', 'muted',
-    'Tocca il pulsante ovale di uno slot, per esempio WR 1, e scegli il titolare dalla modale con tutti i giocatori del ruolo a confronto. ' +
-    'Gli infortunati restano selezionabili come titolari nominali, ma in campo subentra la migliore riserva finché non rientrano.'));
+    'Schema sul campo: tocca un giocatore per cambiarlo dalla modale del ruolo. ' +
+    'Gli infortunati restano titolari nominali, in campo subentra la migliore riserva.'));
 
   const slotButtons = [];
   let opener = null;
@@ -105,17 +131,18 @@ function formationPanel(ctx, team, locked, status, onFormationChange) {
     const player = team.roster.find((candidate) => candidate.id === team.depthChart[role][slot]);
     const label = slotLabel(role, slot, count);
     button.replaceChildren();
+    const roleBadge = el('span', 'formation-token-role', label);
     if (!player) {
-      button.append(el('span', 'formation-player-name', 'Nessun giocatore'));
+      button.append(roleBadge, el('span', 'formation-player-name', '—'));
       button.setAttribute('aria-label', `${label}: nessun titolare. Scegli il titolare`);
       return;
     }
-    const name = el('span', 'formation-player-name',
-      `${player.name}${isAvailable(player) ? '' : ` · 🤕 ${player.injuredWeeks} sett.`}`);
-    const value = el('span', 'formation-player-value', `${effectiveOverall(player).toFixed(0)} eff.`);
-    const chevron = el('span', 'formation-player-chevron', '›');
-    chevron.setAttribute('aria-hidden', 'true');
-    button.append(name, value, chevron);
+    const surname = player.name.split(' ').slice(-1)[0];
+    const name = el('span', 'formation-player-name', surname);
+    name.title = player.name;
+    const value = el('span', 'formation-player-value',
+      `${effectiveOverall(player).toFixed(0)}${isAvailable(player) ? '' : ' 🤕'}`);
+    button.append(roleBadge, name, value);
     button.setAttribute('aria-label',
       `${label}: ${player.name}, ${playerMetricsLabel(player)}. Cambia titolare`);
   }
@@ -228,29 +255,39 @@ function formationPanel(ctx, team, locked, status, onFormationChange) {
   });
 
   const unitPanels = Object.entries(SLOT_UNITS).map(([unit, roles]) => {
-    const panel = el('div', 'formation-grid');
+    const field = el('div', 'formation-field');
+    field.setAttribute('role', 'group');
+    field.setAttribute('aria-label', FIELD_CAPTIONS[unit]);
+    if (team.color) field.style.setProperty('--team-color', team.color);
+    if (team.accent) field.style.setProperty('--team-accent', team.accent);
+    const los = el('div', 'formation-los');
+    los.setAttribute('aria-hidden', 'true');
+    const caption = el('span', 'formation-field-caption', FIELD_CAPTIONS[unit]);
+    caption.setAttribute('aria-hidden', 'true');
+    field.append(los, caption);
+    const entries = [];
     for (const role of roles) {
       const count = STARTER_SLOTS.find(([slotRole]) => slotRole === role)[1];
-      const card = el('section', 'card formation-card');
-      card.append(el('h4', null, `${role} · ${ROLE_LABELS[role]} (${count})`));
       for (let slot = 0; slot < count; slot++) {
-        const slotWrap = el('div', 'formation-slot');
-        slotWrap.append(el('span', 'formation-slot-label', slotLabel(role, slot, count)));
-        const button = el('button', 'formation-player-button');
+        const [x, y] = FIELD_POSITIONS[unit][`${role}-${slot}`] ?? [50, 50];
+        const button = el('button', 'formation-player-button formation-token');
         button.type = 'button';
         button.disabled = locked;
+        button.style.left = `${x}%`;
+        button.style.top = `${y}%`;
         button.setAttribute('aria-haspopup', 'dialog');
         button.setAttribute('aria-controls', dialog.id);
-        const entry = { button, role, slot, count };
+        const entry = { button, role, slot, count, x, y };
         slotButtons.push(entry);
+        entries.push(entry);
         renderSlotButton(entry);
         button.addEventListener('click', () => openDialog(entry));
-        slotWrap.append(button);
-        card.append(slotWrap);
       }
-      panel.append(card);
     }
-    return { label: UNIT_LABELS[unit], content: panel };
+    // Ordine di tabulazione come si legge lo schema: riga per riga.
+    entries.sort((a, b) => a.y - b.y || a.x - b.x);
+    for (const entry of entries) field.append(entry.button);
+    return { label: UNIT_LABELS[unit], content: field };
   });
   wrap.append(renderTabs('Reparti formazione', unitPanels, 'management-subtabs'));
   return wrap;

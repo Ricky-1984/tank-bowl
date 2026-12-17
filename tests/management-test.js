@@ -218,8 +218,8 @@ const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf
   assert.match(tactics, /event\.key === 'Escape'/);
   assert.match(tactics, /event\.key !== 'Tab'/);
   assert.match(tactics, /ArrowDown/);
-  assert.match(css, /\.formation-player-button \{[^}]*border-radius: 999px;/s);
-  assert.match(css, /\.formation-player-button \{[^}]*min-height: 52px;/s);
+  assert.match(css, /\.formation-player-button \{[^}]*border-radius: 18px;/s);
+  assert.match(css, /\.formation-player-button \{[^}]*min-height: 56px;/s);
   assert.match(css, /\.formation-player-option \{[^}]*min-height: 64px;/s);
   assert.doesNotMatch(css, /\.formation-slot select/);
 }
