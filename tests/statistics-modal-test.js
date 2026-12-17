@@ -44,4 +44,7 @@ assert.match(css, /\.leader-grid \{ display: grid;/);
 assert.match(css, /@media \(min-width: 760px\) \{\s*\.leader-grid \{ grid-template-columns: repeat\(2,/);
 assert.match(css, /@media \(min-width: 1100px\) \{\s*\.leader-grid \{ grid-template-columns: repeat\(3,/);
 assert.match(css, /\.leader-dialog::backdrop/);
+// Numerazione lista: rientro sufficiente per posizioni a due cifre,
+// altrimenti "10." viene tagliato e si legge "0.".
+assert.match(css, /\.leader-list \{ margin: 0; padding-left: 2\.6rem;/);
 console.log('statistics-modal-test: PASS');

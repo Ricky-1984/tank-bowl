@@ -3,7 +3,10 @@
 .continue-button { min-height: 52px; font-size: 1.02rem; }
 .season-hero .team-badge { font-size: 1.15rem; }
 .champion-line { font-size: 1.15rem; font-weight: 850; }
-.result-list, .fixture-list, .inbox-list, .leader-list { margin: 0; padding-left: 1.2rem; }
+.result-list, .fixture-list, .inbox-list { margin: 0; padding-left: 1.2rem; }
+/* Rientro ampio: nella modale la classifica supera le 9 posizioni e con
+   1.2rem il numero a due cifre veniva tagliato ("10." si vedeva "0."). */
+.leader-list { margin: 0; padding-left: 2.6rem; font-variant-numeric: tabular-nums; }
 .result-list li, .fixture-list li { padding: .45rem 0; border-bottom: 1px solid var(--border); }
 .result-list a, .fixture-list a, .leader-list a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 700; }
 .inbox-list { list-style: none; padding: 0; display: grid; gap: .8rem; }
