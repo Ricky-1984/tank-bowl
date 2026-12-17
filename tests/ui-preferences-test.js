@@ -1,7 +1,7 @@
 // Test tema e velocità cronaca. Esegui: node tests/ui-preferences-test.js
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { applyTheme, normalizeTheme } from '../src/ui/theme.js';
+import { applyTheme, normalizeTheme, resolveTheme, toggledTheme } from '../src/ui/theme.js';
 import { createCareer } from '../src/state/game-state.js';
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
@@ -25,6 +25,26 @@ assert.match(style, /:root:not\(\[data-theme="light"\]\)/);
 // Header distintivo: sfondo proprio, diverso dal fondo pagina.
 assert.match(style, /--header-bg:/);
 assert.match(style, /\.app-header \{[^}]*background: var\(--header-bg\)/s);
+
+// Icona sole/luna in header, sincronizzata con Automatico/Chiaro/Scuro.
+const index = read('index.html');
+const app = read('src/ui/app.js');
+assert.match(index, /id="theme-toggle"/);
+assert.match(index, /aria-label="Passa al tema scuro"/);
+assert.match(index, /aria-pressed="false"/);
+assert.match(style, /\.theme-toggle \{[^}]*min-height: 44px/s);
+assert.equal(resolveTheme('auto', true), 'dark');
+assert.equal(resolveTheme('auto', false), 'light');
+assert.equal(resolveTheme('light', true), 'light');
+assert.equal(resolveTheme('dark', false), 'dark');
+assert.equal(toggledTheme('auto', true), 'light');
+assert.equal(toggledTheme('auto', false), 'dark');
+assert.equal(toggledTheme('light', false), 'dark');
+assert.equal(toggledTheme('dark', true), 'light');
+assert.match(app, /themeToggle\?\.addEventListener\('click'/);
+assert.match(app, /aria-pressed/);
+assert.match(app, /select\[name="theme"\]/);
+assert.match(app, /prefers-color-scheme: dark/);
 
 // Velocità: niente istantaneo, partenza sempre x1, cambio durante la cronaca.
 assert.doesNotMatch(match, /instant|istantaneo/i);

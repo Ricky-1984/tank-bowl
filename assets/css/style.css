@@ -30,12 +30,21 @@ a { color: var(--accent); }
 .skip-link { position: absolute; left: 1rem; top: -4rem; z-index: 20; background: var(--surface); padding: .75rem 1rem; }
 .skip-link:focus { top: 1rem; }
 .app-header {
+  display: flex; align-items: center; justify-content: space-between; gap: 1rem;
   padding: 1rem 1.25rem .9rem;
   background: var(--header-bg); color: var(--header-text);
   border-bottom: 5px solid var(--header-accent);
 }
 .brand { font-size: 1.6rem; font-weight: 800; margin: 0; letter-spacing: .01em; }
 .app-header .muted { margin: .1rem 0 0; color: var(--header-muted); }
+.theme-toggle {
+  flex: 0 0 auto; width: 48px; height: 48px; min-height: 44px;
+  display: inline-flex; align-items: center; justify-content: center;
+  border: 2px solid var(--header-muted); border-radius: 999px;
+  background: rgb(255 255 255 / .12); color: var(--header-text);
+  font-size: 1.35rem; line-height: 1; cursor: pointer;
+}
+.theme-toggle:hover { background: rgb(255 255 255 / .25); }
 .muted { color: var(--muted); }
 .layout { display: block; padding: .75rem 1rem 6.5rem; max-width: 1200px; margin: 0 auto; }
 .page h2 { margin-top: .25rem; }

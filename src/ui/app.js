@@ -8,7 +8,7 @@ import { renderLeague } from './pages/league.js';
 import { renderMatch } from './pages/match.js';
 import { renderSettings } from './pages/settings.js';
 import { placeholderPage } from './pages/placeholder.js';
-import { applyTheme, normalizeTheme } from './theme.js';
+import { applyTheme, normalizeTheme, resolveTheme, toggledTheme } from './theme.js';
 
 const PAGES = [
   ['home', 'Home', '🏠', renderHome],
@@ -30,16 +30,47 @@ let state = loadGame() ?? createCareer();
 state.settings = { animations: true, theme: 'auto', ...(state.settings ?? {}) };
 state.settings.theme = normalizeTheme(state.settings.theme);
 applyTheme(state.settings.theme);
+
+// Icona sole/luna in header: alterna chiaro/scuro e resta sincronizzata
+// con la scelta Automatico/Chiaro/Scuro in Impostazioni.
+const themeToggle = document.querySelector('#theme-toggle');
+const systemDark = window.matchMedia('(prefers-color-scheme: dark)');
+function syncThemeToggle() {
+  if (!themeToggle) return;
+  const effective = resolveTheme(state.settings.theme, systemDark.matches);
+  const toDark = effective !== 'dark';
+  themeToggle.querySelector('.theme-toggle-icon').textContent = toDark ? '🌙' : '☀️';
+  const label = toDark ? 'Passa al tema scuro' : 'Passa al tema chiaro';
+  themeToggle.setAttribute('aria-label', label);
+  themeToggle.title = label;
+  themeToggle.setAttribute('aria-pressed', String(effective === 'dark'));
+  // Se la pagina Impostazioni è aperta, allinea anche la select.
+  const themeSelect = document.querySelector('select[name="theme"]');
+  if (themeSelect) themeSelect.value = state.settings.theme;
+}
+function setTheme(theme) {
+  state.settings.theme = applyTheme(theme);
+  saveGame(state);
+  syncThemeToggle();
+}
+themeToggle?.addEventListener('click', () => {
+  setTheme(toggledTheme(state.settings.theme, systemDark.matches));
+});
+// Con tema automatico, se il sistema cambia l'icona segue.
+systemDark.addEventListener?.('change', syncThemeToggle);
+syncThemeToggle();
+
 const ctx = {
   get state() { return state; },
   save: () => saveGame(state),
-  applyTheme: (theme) => { state.settings.theme = applyTheme(theme); saveGame(state); },
+  applyTheme: (theme) => setTheme(theme),
   replaceState(next) {
     state = next;
     state.settings = { animations: true, theme: 'auto', ...(state.settings ?? {}) };
     state.settings.theme = normalizeTheme(state.settings.theme);
     applyTheme(state.settings.theme);
     saveGame(state);
+    syncThemeToggle();
     render();
   },
 };
