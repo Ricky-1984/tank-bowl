@@ -107,12 +107,12 @@ const statistics = read('src/ui/pages/statistics.js');
 const player = read('src/ui/pages/player.js');
 assert.match(app, /\['albo', 'Albo d’oro', '🏅', renderHallOfFame\]/);
 assert.match(page, /renderHallOfFame/);
-assert.match(page, /Migliori giocatori per statistica/);
+assert.match(page, /'Migliori'/);
 assert.match(page, /STAT_SCOPES\.map/);
 assert.match(page, /aria-live', 'polite'/);
 assert.match(league, /href = '#\/albo'/);
 assert.match(statistics, /Ambito statistiche/);
 assert.match(player, /Ambito statistiche giocatore/);
-assert.match(player, /playoff inclusi/);
+assert.match(player, /comprende stagione regolare e playoff/);
 
 console.log('hall-of-fame-test: PASS');

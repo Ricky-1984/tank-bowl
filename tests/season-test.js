@@ -145,7 +145,7 @@ assert.equal(formatWinPercentage(18, 0), '1.000');
 assert.equal(formatWinPercentage(0, 18), '.000');
 assert.equal(formatWinPercentage(0, 0), '.000');
 assert.match(league, /\{ label: 'PCT', description: 'Percentuale vittorie' \}/);
-assert.match(league, /Calendario e risultati/);
+assert.match(league, /label: 'Calendario'/);
 assert.match(league, /Playoff/);
 assert.match(match, /recordFixtureResult/);
 assert.match(match, /renderSavedBoxScore/);
