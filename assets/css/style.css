@@ -135,6 +135,11 @@ input[type="checkbox"] { width: 24px; height: 24px; }
 .chip-radio:has(input:checked) { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
 .chip-radio:has(input:focus-visible) { outline: 3px solid var(--focus); outline-offset: 2px; }
 .roster-status { margin: 0; }
+/* Intestazioni ordinabili: pulsante a tutta cella, target >=44px. */
+.sort-button { display: inline-flex; align-items: center; gap: .15rem; min-height: 44px; margin: -.55rem -.7rem; padding: .55rem .7rem; border: 0; background: transparent; color: inherit; font: inherit; font-weight: 700; cursor: pointer; text-align: left; }
+.sort-button:hover { color: var(--accent); text-decoration: underline; }
+.sort-indicator { color: var(--muted); font-size: .85em; }
+th[aria-sort] .sort-indicator { color: var(--accent); }
 .player-link { display: inline-flex; align-items: center; gap: .6rem; min-height: 44px; color: var(--text); font-weight: 700; text-decoration: none; }
 .player-link:hover { color: var(--accent); text-decoration: underline; }
 .player-avatar-wrap { display: inline-flex; flex: 0 0 auto; }

@@ -8,10 +8,33 @@ export const ROLE_LABELS = {
   K: 'Kicker', P: 'Punter', LS: 'Long snapper',
 };
 
+export const ROSTER_COLUMNS = [
+  { key: 'name', label: 'Giocatore', type: 'text' },
+  { key: 'role', label: 'Ruolo', type: 'text' },
+  { key: 'age', label: 'Età', type: 'number' },
+  { key: 'overall', label: 'Overall', type: 'number' },
+  { key: 'morale', label: 'Morale', type: 'number' },
+  { key: 'personality', label: 'Personalità', type: 'text' },
+];
+
+// Ordinamento stabile: a parità di valore decide il nome, così
+// l'ordine non salta tra un click e l'altro.
+export function sortPlayers(players, key, direction) {
+  const column = ROSTER_COLUMNS.find((c) => c.key === key) ?? ROSTER_COLUMNS[3];
+  const sign = direction === 'desc' ? -1 : 1;
+  return [...players].sort((a, b) => {
+    const va = a[column.key]; const vb = b[column.key];
+    const cmp = column.type === 'number'
+      ? (Number(va) || 0) - (Number(vb) || 0)
+      : String(va ?? '').localeCompare(String(vb ?? ''), 'it');
+    return cmp !== 0 ? cmp * sign : String(a.name).localeCompare(String(b.name), 'it');
+  });
+}
+
 export function renderRoster(root, ctx) {
   const team = userTeam(ctx.state);
   root.append(el('h2', null, `Rosa — ${team.name} (${team.roster.length})`));
-  root.append(el('p', 'muted', 'Filtra per ruolo e tocca un giocatore per aprire la sua pagina personale.'));
+  root.append(el('p', 'muted', 'Filtra per ruolo, ordina toccando le intestazioni delle colonne e tocca un giocatore per aprire la sua pagina personale.'));
 
   const roles = Object.keys(ROLE_LABELS).filter((role) => team.roster.some((player) => player.role === role));
   let selectedRole = 'all';
@@ -45,10 +68,52 @@ export function renderRoster(root, ctx) {
   filterWrap.append(chips, status);
   root.append(filterWrap);
 
+  // Colonne ordinabili: click/tocco o Invio/Spazio sull'intestazione
+  // alterna crescente/decrescente; aria-sort sta solo sulla colonna attiva.
+  let sortKey = 'overall';
+  let sortDirection = 'desc';
   const table = el('table', 'data-table roster-table');
-  table.innerHTML = `<caption class="visually-hidden">Giocatori della rosa</caption>
-    <thead><tr><th scope="col">Giocatore</th><th scope="col">Ruolo</th><th scope="col">Età</th>
-    <th scope="col">Overall</th><th scope="col">Morale</th><th scope="col">Personalità</th></tr></thead>`;
+  const caption = el('caption', 'visually-hidden', 'Giocatori della rosa, colonne ordinabili');
+  const head = el('thead');
+  const headRow = el('tr');
+  const headerCells = new Map();
+  for (const column of ROSTER_COLUMNS) {
+    const th = el('th');
+    th.scope = 'col';
+    const button = el('button', 'sort-button');
+    button.type = 'button';
+    button.dataset.sortKey = column.key;
+    const label = el('span', null, column.label);
+    const indicator = el('span', 'sort-indicator');
+    indicator.setAttribute('aria-hidden', 'true');
+    button.append(label, indicator);
+    button.addEventListener('click', () => {
+      if (sortKey === column.key) {
+        sortDirection = sortDirection === 'asc' ? 'desc' : 'asc';
+      } else {
+        sortKey = column.key;
+        sortDirection = column.key === 'overall' || column.key === 'morale' ? 'desc' : 'asc';
+      }
+      updateHeaders();
+      renderRows();
+    });
+    th.append(button);
+    headerCells.set(column.key, { th, button, indicator, column });
+    headRow.append(th);
+  }
+  head.append(headRow);
+  table.append(caption, head);
+  function updateHeaders() {
+    for (const { th, button, indicator, column } of headerCells.values()) {
+      const active = column.key === sortKey;
+      if (active) th.setAttribute('aria-sort', sortDirection === 'asc' ? 'ascending' : 'descending');
+      else th.removeAttribute('aria-sort');
+      indicator.textContent = active ? (sortDirection === 'asc' ? ' ▲' : ' ▼') : ' ↕';
+      button.setAttribute('aria-label',
+        `Ordina per ${column.label}${active ? `, attualmente ${sortDirection === 'asc' ? 'crescente' : 'decrescente'}` : ''}`);
+    }
+  }
+  updateHeaders();
   const body = el('tbody');
   table.append(body);
   const wrap = el('div', 'table-wrap');
@@ -57,9 +122,9 @@ export function renderRoster(root, ctx) {
 
   function renderRows() {
     const role = selectedRole;
-    const players = [...team.roster]
-      .filter((player) => role === 'all' || player.role === role)
-      .sort((a, b) => b.overall - a.overall);
+    const players = sortPlayers(
+      team.roster.filter((player) => role === 'all' || player.role === role),
+      sortKey, sortDirection);
     body.replaceChildren();
     for (const player of players) {
       const row = el('tr');
@@ -75,9 +140,12 @@ export function renderRoster(root, ctx) {
       }
       body.append(row);
     }
-    status.textContent = role === 'all'
-      ? `Mostrati tutti i ${players.length} giocatori.`
-      : `Mostrati ${players.length} giocatori con ruolo ${role}.`;
+    const columnLabel = ROSTER_COLUMNS.find((c) => c.key === sortKey)?.label ?? sortKey;
+    const order = sortDirection === 'asc' ? 'crescente' : 'decrescente';
+    status.textContent = (role === 'all'
+      ? `Mostrati tutti i ${players.length} giocatori`
+      : `Mostrati ${players.length} giocatori con ruolo ${role}`)
+      + `, ordinati per ${columnLabel} ${order}.`;
   }
 
   renderRows();

@@ -96,3 +96,28 @@ for (const team of state.teams) {
 const migrated = migrateRatings({ teams: [{ roster: [{ overall: 9, potential: 13 }] }] });
 assert.equal(migrated.teams[0].roster[0].overall, 68);
 assert.equal(migrated.teams[0].roster[0].potential, 84);
+
+// Colonne ordinabili: ordinamento puro asc/desc, testo e numeri,
+// filtro ruoli compatibile, aria-sort e pulsanti intestazione.
+const { sortPlayers, ROSTER_COLUMNS } = await import('../src/ui/pages/roster.js');
+assert.equal(ROSTER_COLUMNS.length, 6);
+const sample = [
+  { name: 'Zeno Bianchi', role: 'QB', age: 30, overall: 80, morale: 70, personality: 'Leader' },
+  { name: 'Alba Conti', role: 'WR', age: 22, overall: 90, morale: 60, personality: 'Freddo' },
+  { name: 'Marco Dini', role: 'QB', age: 25, overall: 80, morale: 85, personality: 'Leader' },
+];
+assert.deepEqual(sortPlayers(sample, 'overall', 'desc').map((p) => p.name),
+  ['Alba Conti', 'Marco Dini', 'Zeno Bianchi']); // pari overall: nome
+assert.deepEqual(sortPlayers(sample, 'overall', 'asc').map((p) => p.name),
+  ['Marco Dini', 'Zeno Bianchi', 'Alba Conti']);
+assert.deepEqual(sortPlayers(sample, 'age', 'asc').map((p) => p.age), [22, 25, 30]);
+assert.deepEqual(sortPlayers(sample, 'name', 'desc').map((p) => p.name),
+  ['Zeno Bianchi', 'Marco Dini', 'Alba Conti']);
+assert.deepEqual(
+  sortPlayers(sample.filter((p) => p.role === 'QB'), 'morale', 'desc').map((p) => p.name),
+  ['Marco Dini', 'Zeno Bianchi']);
+assert.match(rosterPage, /aria-sort/);
+assert.match(rosterPage, /sort-button/);
+assert.match(rosterPage, /button\.type = 'button'/);
+assert.match(style, /\.sort-button \{[^}]*min-height: 44px/);
+console.log('OK colonne rosa ordinabili asc/desc con aria-sort');
