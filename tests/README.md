@@ -1,0 +1,2 @@
+# tests
+Test automatici con Node, senza dipendenze: `node tests/match-engine-test.js` simula 600 partite e verifica determinismo e punteggi plausibili; `node tests/save-load-test.js` verifica il salvataggio.

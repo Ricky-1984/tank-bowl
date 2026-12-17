@@ -1,0 +1,20 @@
+/* Cronaca partita e animazioni punti. */
+.scoreboard { display: flex; align-items: center; justify-content: space-between; gap: .8rem; flex-wrap: wrap; }
+.score-num { font-size: 2rem; font-variant-numeric: tabular-nums; }
+.match-log { list-style: none; padding: 0; margin: 0; display: grid; gap: .45rem; }
+.match-log .event, .match-log .match-summary { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: .6rem .8rem; }
+.match-log .drive { font-weight: 700; }
+.match-log .turnover { border-left: 6px solid #b35400; }
+.match-log .scoring { border-left: 6px solid var(--accent); font-weight: 750; }
+.match-summary { font-weight: 700; }
+.score-banner { position: relative; overflow: hidden; text-align: center; font-size: clamp(1.3rem, 6vw, 2.4rem); font-weight: 900; letter-spacing: .02em; color: #fff; background: var(--team-color, #006d77); border-bottom: 8px solid var(--team-accent, #f26a21); border-radius: 14px; padding: 1rem; margin-bottom: 1rem; }
+.score-banner[hidden] { display: none; }
+.celebrate { animation: banner-pop .45s ease-out; }
+.celebrate-fast { animation: banner-pop .22s ease-out; }
+.confetti { position: absolute; top: -10px; width: 8px; height: 13px; border-radius: 2px; animation: confetti-fall 1.3s ease-in forwards; }
+@keyframes banner-pop { 0% { transform: scale(.92); opacity: .4; } 60% { transform: scale(1.03); } 100% { transform: scale(1); opacity: 1; } }
+@keyframes confetti-fall { to { transform: translateY(110px) rotate(560deg); opacity: .15; } }
+@media (prefers-reduced-motion: reduce) {
+  .celebrate, .celebrate-fast, .confetti { animation: none !important; }
+  .confetti { display: none; }
+}
