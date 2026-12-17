@@ -21,13 +21,27 @@
 .team-roster-link:hover { color: var(--accent); text-decoration: underline; }
 .round-select { display: grid; gap: .35rem; max-width: 360px; font-weight: 700; margin-bottom: .7rem; }
 .fixture-item.user-fixture { font-weight: 800; }
-.leader-grid { display: grid; gap: 1rem; }
+/* Statistiche generali: una card su mobile, due su tablet, tre su desktop. */
+.leader-grid { display: grid; gap: 1rem; align-items: start; }
 .leader-card { margin: 0; }
 .leader-card h3 { margin-top: 0; }
 .leader-list li { padding: .25rem 0; }
+.leader-detail-button { margin-top: .7rem; }
+.leader-dialog {
+  width: min(560px, calc(100vw - 2rem)); max-height: calc(100dvh - 3rem);
+  border: 1px solid var(--border); border-radius: 14px; padding: 1rem;
+  background: var(--surface); color: var(--text);
+}
+.leader-dialog::backdrop { background: rgb(0 0 0 / .55); }
+.leader-dialog-header { display: flex; align-items: start; justify-content: space-between; gap: 1rem; }
+.leader-dialog-header h3 { margin: .35rem 0 0; }
+.leader-dialog-body { overflow-y: auto; max-height: calc(100dvh - 10rem); margin-top: .5rem; }
 .match-after:empty { display: none; }
 @media (min-width: 760px) {
   .leader-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (min-width: 1100px) {
+  .leader-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 @media (max-width: 640px) {
   .action-row .button { flex: 1 1 100%; justify-content: center; text-align: center; }
