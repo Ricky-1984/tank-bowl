@@ -135,3 +135,55 @@ Specializzazione nelle statistiche accumulate: intercetti CB
 15.426 contro S 8.821, placcaggi S 279.889 contro CB 156.466,
 fumble forzati S 2.241 contro CB 1.325. Cassa min -84,2 / max
 310,2 M€, salvataggio max 1,70 MB.
+
+## Confronto NFL reale e ribilanciamento statistiche (2026-12-17)
+
+Riferimento: medie NFL 2024 per squadra-partita (Pro-Football-Reference,
+tabella Team Offense/Kicking/Punting league averages; yard passate lorde
+e intercetti totali da StatMuse: 127.024 yard, 387 INT su 544
+squadre-partita). Massa Tank Bowl: 4.000 partite prima, 6.000 dopo
+(20 carriere, matchup ruotati, stessi seed di partenza).
+
+| Metrica/squadra-partita | Prima | Dopo | NFL 2024 |
+|---|---:|---:|---:|
+| Punti | 22,2 | 22,9 | 22,9 |
+| Giocate | 63,2 | 63,0 | 62,2 |
+| Tentativi passaggio | 41,3 | 33,6 | 32,7 |
+| Completi / % | 28,4 / 68,8% | 21,8 / 65,0% | 21,4 / 65,3% |
+| Yard passate (lorde) | 245,9 | 226,5 | 233,5 |
+| TD passaggio / INT lanciati | 1,55 / 1,22 | 1,44 / 0,73 | 1,5 / 0,71 |
+| Corse / yard / yard-corsa | 19,7 / 98,4 / 5,01 | 26,9 / 120,0 / 4,47 | 27,0 / 119,8 / 4,44 |
+| TD totali | 2,74 | 2,54 | circa 2,45 |
+| FG tentati / segnati / % | 1,52 / 1,05 / 69,5% | 2,04 / 1,74 / 85,2% | 2,05 / 1,72 / 84,0% |
+| XP % | 94,3% | 95,5% | 95,8% |
+| Palle perse (INT+fumble) | 1,59 | 1,29 | 1,2 |
+| Sack subiti | 2,32 | 2,58 | 2,42 |
+| Punt / media | 2,36 / 45,0 | 2,37 / 47,0 | 3,8 / 47,3 |
+| Primi down | 21,0 | 20,3 | 19,7 |
+| TD difensivi | 0,150 | 0,060 | circa 0,05 |
+| Safety | 0,013 | 0,011 | circa 0,022 |
+
+Secondaria e attribuzioni difensive (quota del totale di squadra):
+prima i sack dei DB erano il 17,7% (NFL circa 7,8% nel 2023-25),
+ora CB 3,7% + S 6,7% = 10,4%, con DL 58,4% e LB 31,1%.
+Intercetti: CB 47,2%, S 30,9%, LB 16,8%, DL 5,1% (NFL 2024: DB
+303/387 = 78%; Tank Bowl CB+S = 78,1%). Placcaggi: LB 37,2%,
+DL 26,5%, S 21,3%, CB 14,9% (per titolare: S 5,2, CB 3,6 a
+partita; i placcaggi Tank Bowl sono singoli, senza assist, quindi
+il totale 48,8 non e confrontabile coi combined NFL). Fumble
+forzati: LB 35,4%, DL 32,4%, S 22,1%, CB 10,1%.
+
+Interventi: mix passaggio/corsa (base 0,56 -> 0,455), intercetti
+meno frequenti, completi meno automatici ma piu lunghi, corse piu
+frequenti e meno esplosive, FG da piu lontano e piu precisi,
+ritorni difensivi in TD piu rari (pick-six 9% -> 5% degli INT,
+fumble return 12% -> 4%), pesi di attribuzione per ruolo
+(placcaggi/intercetti/sack/fumble/ricezioni/corse QB), vantaggio
+casa default 1,6 -> 1,9.
+
+Scostamenti residui accettati: punt 2,37 contro 3,8 (i drive Tank
+Bowl sono piu lunghi e finiscono piu spesso in punti/palla persa;
+forzarlo romperebbe punti e yard, ora allineati) e safety circa
+meta del valore NFL, per tenerla rara e speciale. Margine medio
+11,2, partite entro 8 punti 48,1%, blowout 21+ 14,8%, overtime
+6,2%: in linea coi riferimenti storici.

@@ -16,7 +16,7 @@ const season = readFileSync(new URL('../src/engine/season.js', import.meta.url),
 assert.match(season, /Riempimenti in ordine inverso alla classifica/);
 
 const engine = readFileSync(new URL('../src/engine/match-engine.js', import.meta.url), 'utf8');
-assert.match(engine, /aggressive' \? 0\.74/, 'quarto down aggressivo ribilanciato');
+assert.match(engine, /aggressive' \? 0\.84/, 'quarto down aggressivo ribilanciato');
 assert.match(engine, /toGo <= 2 \|\| \(lateAndBehind && toGo <= 4\)/,
   'quarto down prudente non più passivo sul corto');
 

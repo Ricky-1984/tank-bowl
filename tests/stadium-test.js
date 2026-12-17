@@ -72,7 +72,7 @@ orphanCorner.est = { type: 'open', services: [] };
 assert.equal(validateStadium(orphanCorner).ok, true);
 
 // Atmosfera: catino chiuso (tutto doppio anello) > due tribune
-// altissime, e default vicino alla base vantaggio casa 1,6.
+// altissime, e default vicino alla base vantaggio casa 1,9.
 function stadiumWith(types, facilities = 2) {
   const stadium = defaultStadium(user, 'test-1');
   for (const sector of SECTORS) {
@@ -95,13 +95,13 @@ assert.ok(bowl.atmosphere > twoStands.atmosphere + 25,
   `catino ${bowl.atmosphere} vs due tribune ${twoStands.atmosphere}`);
 assert.ok(bowl.homeAdvantage > twoStands.homeAdvantage);
 const base = stadiumEffects(state, state.teams[0]);
-assert.ok(base.homeAdvantage >= 1.45 && base.homeAdvantage <= 1.8,
-  `vantaggio casa default ${base.homeAdvantage} vicino a 1,6`);
+assert.ok(base.homeAdvantage >= 1.75 && base.homeAdvantage <= 2.05,
+  `vantaggio casa default ${base.homeAdvantage} vicino a 1,9`);
 
 // Range effetti su configurazioni estreme.
 for (const effects of [bowl, twoStands, base]) {
   assert.ok(effects.atmosphere >= 0 && effects.atmosphere <= 100);
-  assert.ok(effects.homeAdvantage >= 0.6 && effects.homeAdvantage <= 2.8);
+  assert.ok(effects.homeAdvantage >= 0.9 && effects.homeAdvantage <= 3.0);
   assert.ok(effects.demandFactor >= 0.85 && effects.demandFactor <= 1.2);
   assert.ok(effects.foodMultiplier > 0 && effects.merchMultiplier > 0);
   assert.ok(effects.weeklyMaintenance > 0);

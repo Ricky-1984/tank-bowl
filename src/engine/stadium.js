@@ -271,7 +271,7 @@ export function stadiumEffects(state, team) {
     0, 100,
   ));
   // Stadio di partenza (atmosfera ~57) ≈ 1,6, la base storica.
-  const homeAdvantage = round2(clamp(0.35 + atmosphere * 0.022, 0.6, 2.8));
+  const homeAdvantage = round2(clamp(0.65 + atmosphere * 0.022, 0.9, 3.0));
   const demandFactor = round2(clamp(
     0.88 + atmosphere * 0.0024
     + (facilities.comfort + facilities.parking - 4) * 0.01
