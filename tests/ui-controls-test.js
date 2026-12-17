@@ -21,9 +21,12 @@ assert.match(app, /if \(!MOBILE_MAIN\.includes\(page\[0\]\)\) moreMenu\.append/)
 assert.match(index, /id="menu-toggle"[^>]*aria-expanded="true"[^>]*aria-controls="main-nav"/);
 assert.match(index, /tank-bowl-sidebar/);
 assert.match(css, /\.menu-toggle \{ display: none; \}/);
-assert.match(css, /@media \(min-width: 860px\) \{[\s\S]*\.main-nav \{\s+position: fixed;[^}]*left: 0; top: 0; bottom: 0;[^}]*height: 100dvh;/);
+// Header desktop a tutta larghezza sopra; sidebar sotto l'header.
+assert.match(css, /@media \(min-width: 860px\) \{[\s\S]*\.app-header \{\s+position: sticky; top: 0; z-index: 20;\s+height: var\(--header-height\); margin-left: 0;\s+\}/);
+assert.match(css, /@media \(min-width: 860px\) \{[\s\S]*\.main-nav \{\s+position: fixed;[^}]*left: 0; top: var\(--header-height\); bottom: 0;[^}]*height: calc\(100dvh - var\(--header-height\)\);/);
+assert.doesNotMatch(css, /\.app-header, \.layout \{ margin-left: var\(--sidebar-width\)/);
 assert.match(css, /html\[data-sidebar="closed"\] \.main-nav \{\s+transform: translateX\(-100%\); visibility: hidden;/);
-assert.match(css, /html\[data-sidebar="closed"\] \.app-header,\s+html\[data-sidebar="closed"\] \.layout \{ margin-left: 0; \}/);
+assert.match(css, /html\[data-sidebar="closed"\] \.layout \{ margin-left: auto; \}/);
 assert.match(app, /menuToggle\?\.setAttribute\('aria-expanded'/);
 assert.match(app, /event\.key !== 'Escape'/);
 assert.match(app, /menuToggle\?\.focus\(\)/);

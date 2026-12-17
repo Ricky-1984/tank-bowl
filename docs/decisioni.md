@@ -9,5 +9,5 @@
 - Codice con alberatura pulita e consultabile; accessibile; mobile e desktop.
 - 2026-12-17: nome gioco e repository **tank-bowl** (privato). Sviluppo su branch, pubblicazione rimandata finche non e testato piu volte.
 - Rosa: filtro per ruoli, pagina personale per ogni giocatore con icona volto col casco personalizzata (pelle, capelli, barba, numero, colori squadra); pool nomi/cognomi molto ampliato e cognomi unici nella rosa.
-- Desktop: menu sidebar sinistra a tutta altezza, a scomparsa con hamburger in header, stato ricordato; mobile invariato con barra inferiore e Altro.
+- Desktop: header a tutta larghezza sopra; menu sidebar sinistra sotto l'header, a scomparsa con hamburger in header, stato ricordato; mobile invariato con barra inferiore e Altro.
 - Pagina singolo giocatore: dati in una sola card con descrizione a sinistra e valore a destra; sotto, statistiche stagionali del giocatore consultabili senza andare nella pagina generale Statistiche (valori a zero finche le prestazioni individuali non sono registrate).

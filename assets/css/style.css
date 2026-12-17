@@ -80,13 +80,17 @@ input[type="checkbox"] { width: 24px; height: 24px; }
 .more-menu a { display: flex; gap: .7rem; align-items: center; min-height: 44px; padding: .5rem .7rem; border-radius: 9px; color: var(--text); text-decoration: none; font-weight: 650; }
 .more-menu a[aria-current="page"] { background: var(--bg); color: var(--accent); }
 
-/* Desktop: sidebar a tutta altezza sul lato sinistro, a scomparsa
-   con hamburger in header. Da chiusa il contenuto usa tutta la larghezza. */
+/* Desktop: header a tutta larghezza sopra, sidebar sul lato sinistro
+   sotto l'header, a scomparsa con hamburger. Da chiusa il contenuto
+   usa tutta la larghezza sotto l'header. */
 @media (min-width: 860px) {
-  :root { --sidebar-width: 240px; }
-  .app-header, .layout { margin-left: var(--sidebar-width); transition: margin-left .25s ease; }
-  html[data-sidebar="closed"] .app-header,
-  html[data-sidebar="closed"] .layout { margin-left: 0; }
+  :root { --sidebar-width: 240px; --header-height: 6.5rem; }
+  .app-header {
+    position: sticky; top: 0; z-index: 20;
+    height: var(--header-height); margin-left: 0;
+  }
+  .layout { margin-left: var(--sidebar-width); margin-right: auto; transition: margin-left .25s ease; }
+  html[data-sidebar="closed"] .layout { margin-left: auto; }
   .layout { padding-bottom: 2rem; }
   .menu-toggle {
     flex: 0 0 auto; width: 48px; height: 48px; min-height: 44px;
@@ -97,8 +101,8 @@ input[type="checkbox"] { width: 24px; height: 24px; }
   }
   .menu-toggle:hover { background: rgb(255 255 255 / .25); }
   .main-nav {
-    position: fixed; z-index: 15; left: 0; top: 0; bottom: 0;
-    width: var(--sidebar-width); height: 100dvh;
+    position: fixed; z-index: 15; left: 0; top: var(--header-height); bottom: 0;
+    width: var(--sidebar-width); height: calc(100dvh - var(--header-height));
     display: flex; flex-direction: column; gap: .25rem;
     overflow-y: auto; overscroll-behavior: contain;
     background: var(--surface); border-right: 1px solid var(--border);
