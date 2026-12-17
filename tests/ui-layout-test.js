@@ -23,11 +23,20 @@ assert.doesNotMatch(league, /continueButton/);
 // Home: card in griglia, due colonne desktop.
 assert.match(home, /home-grid/);
 assert.match(css, /@media \(min-width: 860px\) \{\s*\.home-grid \{ grid-template-columns: repeat\(2,/);
-// Inbox: "Segna tutti come letti" a destra del titolo, non in basso.
-assert.match(home, /inbox-header/);
+// Inbox semplificata: titolo, sotto Segna tutti + Visualizza; messaggi
+// solo nella modale, niente lista lunga nella card Home.
+assert.match(home, /action-row inbox-actions/);
 assert.match(home, /button inbox-read-all/);
-assert.match(home, /inboxHeader\.append\(readAll\)/);
-assert.doesNotMatch(home, /inbox\.append\(readAll\)/);
-assert.match(css, /\.inbox-header \{[^}]*justify-content: space-between/);
-assert.match(css, /\.inbox-read-all \{[^}]*min-height: 44px/);
+assert.match(home, /inboxActions\.append\(readAll\)/);
+assert.match(home, /button inbox-view', 'Visualizza'/);
+assert.match(home, /inboxActions\.append\(viewButton\)/);
+assert.doesNotMatch(home, /inbox-header/);
+assert.doesNotMatch(home, /state\.inbox\.slice\(0, 12\)/);
+assert.match(home, /dialog', 'inbox-dialog'/);
+assert.match(home, /dialog\.showModal\(\)/);
+assert.match(home, /aria-haspopup', 'dialog'/);
+assert.match(home, /event\.key === 'Escape'/);
+assert.match(home, /viewButton\.focus\(\)/);
+assert.match(css, /\.inbox-read-all, \.inbox-view \{ min-height: 44px; \}/);
+assert.match(css, /\.inbox-dialog-body \{ overflow-y: auto;/);
 console.log('ui-layout-test: PASS');

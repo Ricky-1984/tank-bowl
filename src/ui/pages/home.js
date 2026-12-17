@@ -63,10 +63,15 @@ export function renderHome(root, ctx) {
     grid.append(results);
   }
 
+  // Inbox semplificata: titolo e sotto i pulsanti Segna tutti/Visualizza;
+  // i messaggi stanno solo nella modale, niente lista lunga nella card.
   const inbox = el('section', 'card inbox-card');
   const unread = state.inbox.filter((message) => !message.read).length;
-  const inboxHeader = el('div', 'inbox-header');
-  inboxHeader.append(el('h3', null, unread ? `Inbox (${unread} da leggere)` : 'Inbox'));
+  const inboxTitle = el('h3', null, unread ? `Inbox (${unread} da leggere)` : 'Inbox');
+  inboxTitle.id = 'home-inbox-title';
+  inbox.setAttribute('aria-labelledby', 'home-inbox-title');
+  inbox.append(inboxTitle);
+  const inboxActions = el('div', 'action-row inbox-actions');
   if (unread) {
     const readAll = el('button', 'button inbox-read-all', 'Segna tutti come letti');
     readAll.type = 'button';
@@ -76,12 +81,32 @@ export function renderHome(root, ctx) {
       ctx.save();
       ctx.refresh?.();
     });
-    inboxHeader.append(readAll);
+    inboxActions.append(readAll);
   }
-  inbox.append(inboxHeader);
+  const viewButton = el('button', 'button inbox-view', 'Visualizza');
+  viewButton.type = 'button';
+  viewButton.setAttribute('aria-haspopup', 'dialog');
+  viewButton.setAttribute('aria-label', state.inbox.length
+    ? `Visualizza tutti i ${state.inbox.length} messaggi inbox`
+    : 'Visualizza messaggi inbox: nessun messaggio');
+  viewButton.disabled = !state.inbox.length;
+  inboxActions.append(viewButton);
+  inbox.append(inboxActions);
   if (!state.inbox.length) inbox.append(el('p', 'muted', 'Nessun messaggio.'));
+
+  // Modale con tutti i messaggi: <dialog> nativo (focus trap ed Esc),
+  // focus riportato al pulsante Visualizza alla chiusura.
+  const dialog = el('dialog', 'inbox-dialog');
+  dialog.setAttribute('aria-labelledby', 'inbox-dialog-title');
+  const dialogTitle = el('h3', null, 'Messaggi inbox');
+  dialogTitle.id = 'inbox-dialog-title';
+  const close = el('button', 'button inbox-dialog-close', 'Chiudi');
+  close.type = 'button';
+  const dialogHeader = el('div', 'inbox-dialog-header');
+  dialogHeader.append(dialogTitle, close);
+  const dialogBody = el('div', 'inbox-dialog-body');
   const list = el('ul', 'inbox-list');
-  for (const message of state.inbox.slice(0, 12)) {
+  for (const message of state.inbox) {
     const item = el('li', message.read ? 'inbox-item read' : 'inbox-item unread');
     item.append(el('strong', null, message.read ? message.title : `● ${message.title}`), el('p', null, message.body));
     const row = el('div', 'action-row');
@@ -104,6 +129,36 @@ export function renderHome(root, ctx) {
     if (row.children.length) item.append(row);
     list.append(item);
   }
-  inbox.append(list);
+  dialogBody.append(list);
+  dialog.append(dialogHeader, dialogBody);
+  close.addEventListener('click', () => dialog.close());
+  dialog.addEventListener('click', (event) => {
+    if (event.target === dialog) dialog.close();
+  });
+  dialog.addEventListener('close', () => viewButton.focus());
+  dialog.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      dialog.close();
+      return;
+    }
+    if (event.key !== 'Tab') return;
+    const focusable = [...dialog.querySelectorAll('a[href], button:not([disabled])')];
+    if (!focusable.length) return;
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  });
+  viewButton.addEventListener('click', () => {
+    dialog.showModal();
+    close.focus();
+  });
+  inbox.append(dialog);
   grid.append(inbox);
 }
