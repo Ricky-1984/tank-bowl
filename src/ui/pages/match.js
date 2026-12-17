@@ -1,5 +1,6 @@
 import { el, teamBadge } from '../components/team-badge.js';
-import { simulateMatch } from '../../engine/match-engine.js';
+import { simulateMatch, applyPlayerMatchStats } from '../../engine/match-engine.js';
+import { renderBoxScore } from '../components/box-score.js';
 import { userTeam } from '../../state/game-state.js';
 
 const SCORING_LABEL = {
@@ -49,7 +50,8 @@ export function renderMatch(root, ctx) {
   liveScore.setAttribute('aria-live', 'polite');
   const log = el('ol', 'match-log');
   log.setAttribute('aria-label', 'Cronaca della partita');
-  root.append(scoreboard, banner, liveScore, log);
+  const boxScoreSlot = el('div', 'box-score-slot');
+  root.append(scoreboard, banner, liveScore, boxScoreSlot, log);
 
   let timer = null;
   let currentSpeed = 1;
@@ -109,6 +111,7 @@ export function renderMatch(root, ctx) {
     const seed = `prova-${Date.now()}`;
     const result = simulateMatch(home, away, { seed });
     ctx.state.lastMatch = { seed, homeId: home.id, awayId: away.id, score: result.score };
+    boxScoreSlot.replaceChildren();
     ctx.save();
     log.replaceChildren();
     showScore(away, [0, 0], 1, '15:00');
@@ -122,10 +125,14 @@ export function renderMatch(root, ctx) {
         stepEvent = null;
         const winner = result.winnerId === home.id ? home : away;
         liveScore.textContent = `Partita finita: ${home.name} ${result.score[0]}, ${away.name} ${result.score[1]}. Vincono i ${winner.name}.`;
-        const summary = el('li', 'match-summary',
-          `Box score — ${home.name}: ${result.stats[0].passYards} yard pass, ${result.stats[0].runYards} corsa, ${result.stats[0].touchdowns} TD. ` +
-          `${away.name}: ${result.stats[1].passYards} yard pass, ${result.stats[1].runYards} corsa, ${result.stats[1].touchdowns} TD.`);
-        log.append(summary);
+        // A fine cronaca: prestazioni accumulate in stagione e scheda
+        // riassuntiva squadre/giocatori sopra la cronaca.
+        applyPlayerMatchStats(ctx.state.teams, result);
+        ctx.state.lastMatch = { seed, homeId: home.id, awayId: away.id, score: result.score, stats: result.stats, playerStats: result.playerStats };
+        ctx.save();
+        const boxScore = renderBoxScore(home, away, result);
+        boxScoreSlot.replaceChildren(boxScore);
+        boxScore.querySelector('#box-score-title')?.focus({ preventScroll: false });
         return;
       }
       const row = el('li', item.scoring ? 'event scoring' : `event ${item.type}`,

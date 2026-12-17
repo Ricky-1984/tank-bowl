@@ -18,3 +18,21 @@
   .celebrate, .celebrate-fast, .confetti { animation: none !important; }
   .confetti { display: none; }
 }
+
+/* Scheda riassuntiva fine partita: tabelle squadre e giocatori. */
+.box-score { margin-top: 1rem; }
+.box-score h3 { margin: 0 0 .35rem; }
+.box-score h4 { margin: 1.4rem 0 .4rem; font-size: 1.15rem; }
+.box-score h5 { margin: 1rem 0 .4rem; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.box-score-table-wrap { margin-bottom: .8rem; }
+.box-score-table { min-width: 560px; }
+.box-score-table caption { text-align: left; font-weight: 700; padding: .65rem .7rem; }
+.box-score-table th, .box-score-table td { font-variant-numeric: tabular-nums; }
+.box-score-table .numeric { text-align: right; }
+.box-score-table tbody th { font-weight: 650; }
+.box-score-player { display: inline-flex; align-items: center; min-height: 44px; font-weight: 700; }
+@media (max-width: 640px) {
+  .box-score { padding: .8rem; }
+  .box-score-table { min-width: 520px; }
+  .box-score-table th, .box-score-table td { padding: .5rem .55rem; }
+}

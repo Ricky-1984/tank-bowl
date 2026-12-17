@@ -21,24 +21,31 @@ const STAT_LABELS = {
   sacks: 'Sack',
   interceptions: 'Intercetti',
   forcedFumbles: 'Fumble forzati',
+  fumbleRecoveries: 'Fumble recuperati',
+  defensiveTouchdowns: 'Touchdown difensivi',
+  safeties: 'Safety',
+  fumblesLost: 'Fumble persi',
+  sacksTaken: 'Sack subiti',
   fieldGoalsMade: 'Field goal realizzati',
   fieldGoalsAttempted: 'Field goal tentati',
   extraPointsMade: 'Extra point realizzati',
+  extraPointsAttempted: 'Extra point tentati',
+  twoPointConversions: 'Conversioni da due punti',
   punts: 'Punt',
   puntYards: 'Yard su punt',
   snaps: 'Snap giocati',
 };
 
 const ROLE_STATS = {
-  QB: ['games', 'starts', 'passAttempts', 'passCompletions', 'passYards', 'passTouchdowns', 'interceptionsThrown', 'rushAttempts', 'rushYards', 'rushTouchdowns'],
-  RB: ['games', 'starts', 'rushAttempts', 'rushYards', 'rushTouchdowns', 'targets', 'receptions', 'receivingYards', 'receivingTouchdowns'],
+  QB: ['games', 'starts', 'passAttempts', 'passCompletions', 'passYards', 'passTouchdowns', 'interceptionsThrown', 'sacksTaken', 'rushAttempts', 'rushYards', 'rushTouchdowns'],
+  RB: ['games', 'starts', 'rushAttempts', 'rushYards', 'rushTouchdowns', 'fumblesLost', 'targets', 'receptions', 'receivingYards', 'receivingTouchdowns'],
   WR: ['games', 'starts', 'targets', 'receptions', 'receivingYards', 'receivingTouchdowns'],
   TE: ['games', 'starts', 'targets', 'receptions', 'receivingYards', 'receivingTouchdowns'],
   OL: ['games', 'starts', 'snaps'],
-  DL: ['games', 'starts', 'tackles', 'sacks', 'forcedFumbles'],
-  LB: ['games', 'starts', 'tackles', 'sacks', 'interceptions', 'forcedFumbles'],
-  DB: ['games', 'starts', 'tackles', 'interceptions', 'forcedFumbles'],
-  K: ['games', 'fieldGoalsMade', 'fieldGoalsAttempted', 'extraPointsMade'],
+  DL: ['games', 'starts', 'tackles', 'sacks', 'forcedFumbles', 'fumbleRecoveries', 'defensiveTouchdowns', 'safeties'],
+  LB: ['games', 'starts', 'tackles', 'sacks', 'interceptions', 'forcedFumbles', 'fumbleRecoveries', 'defensiveTouchdowns', 'safeties'],
+  DB: ['games', 'starts', 'tackles', 'interceptions', 'forcedFumbles', 'fumbleRecoveries', 'defensiveTouchdowns', 'safeties'],
+  K: ['games', 'fieldGoalsMade', 'fieldGoalsAttempted', 'extraPointsMade', 'extraPointsAttempted'],
   P: ['games', 'punts', 'puntYards'],
   LS: ['games', 'snaps'],
 };
@@ -53,9 +60,9 @@ export function findPlayer(state, playerId) {
 
 // Statistiche stagionali del singolo giocatore, consultabili nella sua
 // pagina senza passare dalla pagina generale Statistiche. Finche il
-// motore non registra le prestazioni individuali, i valori restano a
-// zero in modo esplicito; se il salvataggio contiene gia seasonStats
-// (o stats), vengono mostrati quelli.
+// motore registra le prestazioni individuali a fine partita in
+// seasonStats; prima della prima partita i valori restano a zero in
+// modo esplicito.
 export function playerSeasonStats(player) {
   const source = player.seasonStats ?? player.stats ?? {};
   const keys = ROLE_STATS[player.role] ?? ['games', 'starts'];
@@ -133,7 +140,7 @@ export function renderPlayer(root, ctx, playerId) {
     statsCard.append(el(
       'p',
       'muted player-stats-note',
-      'Nessuna statistica registrata finora in questa stagione: i valori partono da zero e si aggiorneranno quando le partite ufficiali alimenteranno le prestazioni individuali.',
+      'Nessuna statistica registrata finora in questa stagione: i valori partono da zero e si aggiorneranno a fine partita.',
     ));
   }
   statsCard.append(descriptionValueList(stats.rows, 'player-stats-list description-value-list'));

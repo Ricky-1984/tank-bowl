@@ -2,9 +2,62 @@
 // Input: due squadre con roster. Output: eventi di cronaca + box score.
 // Nessuna grafica qui dentro: la UI decide come mostrare gli eventi.
 import { createRandom } from '../utils/random.js';
-import { teamRatings, bestPlayer } from './team-generator.js';
+import { teamRatings } from './team-generator.js';
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+
+export const PLAYER_STAT_FIELDS = [
+  'passAttempts', 'passCompletions', 'passYards', 'passTouchdowns',
+  'interceptionsThrown', 'sacksTaken', 'rushAttempts', 'rushYards',
+  'rushTouchdowns', 'fumblesLost', 'targets', 'receptions',
+  'receivingYards', 'receivingTouchdowns', 'tackles', 'sacks',
+  'interceptions', 'forcedFumbles', 'fumbleRecoveries',
+  'defensiveTouchdowns', 'safeties', 'fieldGoalsMade',
+  'fieldGoalsAttempted', 'extraPointsMade', 'extraPointsAttempted',
+  'twoPointConversions', 'punts', 'puntYards',
+];
+
+function emptyPlayerStats(player, team) {
+  return {
+    playerId: player.id, teamId: team.id, name: player.name,
+    role: player.role, number: player.number ?? null,
+    ...Object.fromEntries(PLAYER_STAT_FIELDS.map((field) => [field, 0])),
+  };
+}
+
+const STARTER_COUNTS = { QB: 1, RB: 1, WR: 3, TE: 1, OL: 5, DL: 4, LB: 3, DB: 4, K: 1, P: 1, LS: 1 };
+
+// Accumula le statistiche di una partita nelle seasonStats dei
+// giocatori (scheda personale). Da chiamare una sola volta a fine
+// partita: games/starts ai titolari e a chi ha registrato una
+// prestazione, poi somma tutte le voci individuali.
+export function applyPlayerMatchStats(teams, result) {
+  const byId = new Map(teams.map((team) => [team.id, team]));
+  [result.homeId, result.awayId].forEach((teamId, teamIndex) => {
+    const team = byId.get(teamId);
+    if (!team) return;
+    const matchStats = new Map((result.playerStats?.[teamIndex] ?? []).map((row) => [row.playerId, row]));
+    const starterIds = new Set();
+    for (const [role, count] of Object.entries(STARTER_COUNTS)) {
+      [...team.roster].filter((player) => player.role === role)
+        .sort((a, b) => b.overall - a.overall).slice(0, count)
+        .forEach((player) => starterIds.add(player.id));
+    }
+    for (const player of team.roster) {
+      const row = matchStats.get(player.id);
+      if (!row && !starterIds.has(player.id)) continue;
+      player.seasonStats ??= {};
+      const season = player.seasonStats;
+      season.games = (season.games ?? 0) + 1;
+      if (starterIds.has(player.id)) season.starts = (season.starts ?? 0) + 1;
+      if (row) {
+        for (const field of PLAYER_STAT_FIELDS) {
+          if (row[field]) season[field] = (season[field] ?? 0) + row[field];
+        }
+      }
+    }
+  });
+}
 
 function formatClock(seconds) {
   const m = Math.floor(seconds / 60);
@@ -29,10 +82,38 @@ export function simulateMatch(home, away, options = {}) {
 
   const score = [0, 0];
   const stats = teams.map(() => ({
-    passYards: 0, runYards: 0, touchdowns: 0, fieldGoals: 0,
+    passAttempts: 0, passCompletions: 0, passYards: 0,
+    rushAttempts: 0, runYards: 0, totalYards: 0,
+    touchdowns: 0, fieldGoals: 0, fieldGoalAttempts: 0,
+    extraPoints: 0, extraPointAttempts: 0, twoPointConversions: 0,
     interceptionsThrown: 0, fumblesLost: 0, sacksTaken: 0, safeties: 0,
-    defensiveTouchdowns: 0, punts: 0, firstDowns: 0, plays: 0,
+    defensiveTouchdowns: 0, punts: 0, puntYards: 0, firstDowns: 0, plays: 0,
+    turnovers: 0,
   }));
+  // Attribuzione individuale con RNG separato: scegliere chi fa la
+  // giocata non deve consumare numeri del motore, cosi punteggi e
+  // bilanciamento restano identici a prima.
+  const aux = createRandom(`${seed}-giocatori`);
+  const playerStats = teams.map(() => new Map());
+  const credit = (teamIndex, player, field, amount = 1) => {
+    if (!player) return;
+    const map = playerStats[teamIndex];
+    if (!map.has(player.id)) map.set(player.id, emptyPlayerStats(player, teams[teamIndex]));
+    map.get(player.id)[field] += amount;
+  };
+  // Scelta pesata per overall: i titolari giocano di piu, ma ruotano.
+  const pickPlayer = (teamIndex, roles, sharpness = 2.2) => {
+    const candidates = teams[teamIndex].roster.filter((player) => roles.includes(player.role));
+    if (!candidates.length) return null;
+    const weights = candidates.map((player) => Math.exp((player.overall - 72) / 9 * sharpness / 2.2));
+    let roll = aux.next() * weights.reduce((sum, weight) => sum + weight, 0);
+    for (let i = 0; i < candidates.length; i++) {
+      roll -= weights[i];
+      if (roll <= 0) return candidates[i];
+    }
+    return candidates[candidates.length - 1];
+  };
+  const tackler = (teamIndex) => pickPlayer(teamIndex, ['DL', 'LB', 'DB'], 1.4);
   const events = [];
   let eventId = 0;
 
@@ -58,15 +139,24 @@ export function simulateMatch(home, away, options = {}) {
     const goForTwo = [-5, -2, 1, 5].includes(diff) && quarter >= 4;
     if (goForTwo) {
       if (random.chance(0.47)) {
+        stats[teamIndex].twoPointConversions++;
+        credit(teamIndex, pickPlayer(teamIndex, ['QB'], 6), 'twoPointConversions');
         addScore(quarter, clock, teamIndex, 'two-point', 2,
           `Conversione da due punti riuscita per ${teams[teamIndex].name}!`);
       } else {
         push(quarter, clock, teamIndex, 'play', 'Conversione da due punti fallita.');
       }
-    } else if (random.chance(0.94)) {
-      addScore(quarter, clock, teamIndex, 'extra-point', 1, 'Extra point buono.');
     } else {
-      push(quarter, clock, teamIndex, 'play', 'Extra point sbagliato!');
+      const kicker = pickPlayer(teamIndex, ['K'], 6);
+      stats[teamIndex].extraPointAttempts++;
+      credit(teamIndex, kicker, 'extraPointsAttempted');
+      if (random.chance(0.94)) {
+        stats[teamIndex].extraPoints++;
+        credit(teamIndex, kicker, 'extraPointsMade');
+        addScore(quarter, clock, teamIndex, 'extra-point', 1, `Extra point buono di ${kicker.name}.`);
+      } else {
+        push(quarter, clock, teamIndex, 'play', `Extra point sbagliato da ${kicker.name}!`);
+      }
     }
   };
 
@@ -111,22 +201,31 @@ export function simulateMatch(home, away, options = {}) {
           if (distance <= 38 && random.chance(0.80)) {
             const makeProb = clamp(0.95 - distance * 0.012 + (rOff.kicking - 76) * 0.0025, 0.45, 0.98);
             clock -= random.int(6, 12);
+            const kicker = pickPlayer(offense, ['K'], 6);
+            stats[offense].fieldGoalAttempts++;
+            credit(offense, kicker, 'fieldGoalsAttempted');
             if (random.chance(makeProb)) {
               stats[offense].fieldGoals++;
+              credit(offense, kicker, 'fieldGoalsMade');
               addScore(quarter, clock, offense, 'field-goal', 3,
-                `Field goal da ${distance + 17} yard di ${bestPlayer(off, ['K']).name}: dentro!`);
+                `Field goal da ${distance + 17} yard di ${kicker.name}: dentro!`);
             } else {
               push(quarter, clock, offense, 'play',
-                `Field goal da ${distance + 17} yard sbagliato da ${bestPlayer(off, ['K']).name}.`);
+                `Field goal da ${distance + 17} yard sbagliato da ${kicker.name}.`);
             }
             offense = defense; yardLine = 30; driveOver = true; break;
           }
           const goForIt = toGo <= 2 || lateAndBehind || (quarter === 4 && clock < 420 && score[offense] < score[defense]);
           if (!goForIt) {
             clock -= random.int(8, 15);
+            const punter = pickPlayer(offense, ['P'], 6);
+            const puntYards = aux.int(36, 54);
             stats[offense].punts++;
+            stats[offense].puntYards += puntYards;
+            credit(offense, punter, 'punts');
+            credit(offense, punter, 'puntYards', puntYards);
             push(quarter, clock, offense, 'play',
-              `Punt di ${bestPlayer(off, ['P']).name}: palla a ${def.name}.`);
+              `Punt di ${punter.name} da ${puntYards} yard: palla a ${def.name}.`);
             offense = defense;
             yardLine = random.int(18, 38);
             driveOver = true; break;
@@ -145,11 +244,16 @@ export function simulateMatch(home, away, options = {}) {
         if (isPass) {
           const edge = (rOff.passOffense - rDef.passDefense) * 0.00225;
           const roll = random.next();
+          const qb = pickPlayer(offense, ['QB'], 6);
           if (roll < 0.024 - edge * 0.4) {
             // Intercetto, a volte ritornato in touchdown.
-            stats[offense].interceptionsThrown++;
-            const defender = bestPlayer(def, ['DB', 'LB']);
+            const receiver = pickPlayer(offense, ['WR', 'TE', 'RB']);
+            const defender = pickPlayer(defense, ['DB', 'LB']);
+            stats[offense].passAttempts++; stats[offense].interceptionsThrown++; stats[offense].turnovers++;
+            credit(offense, qb, 'passAttempts'); credit(offense, qb, 'interceptionsThrown');
+            credit(offense, receiver, 'targets'); credit(defense, defender, 'interceptions');
             if (random.chance(0.09)) {
+              credit(defense, defender, 'defensiveTouchdowns');
               touchdown(quarter, clock, defense, 'pick-six',
                 `${downLabel}: INTERCETTO di ${defender.name}… ritornato in TOUCHDOWN! PICK-SIX ${def.name}!`);
               offense = offense; yardLine = 30;
@@ -161,73 +265,94 @@ export function simulateMatch(home, away, options = {}) {
             driveOver = true; break;
           }
           if (roll < (yardLine <= 15 ? 0.19 : 0.075)) {
-            // Sack: se sei nella tua end zone e safety.
+            // Sack: se sei nella tua end zone e safety. Non e un tentativo di passaggio.
+            const defender = pickPlayer(defense, ['DL', 'LB', 'DB']);
             stats[offense].sacksTaken++;
+            credit(offense, qb, 'sacksTaken');
+            credit(defense, defender, 'sacks'); credit(defense, defender, 'tackles');
             const loss = random.int(4, 10);
             yardLine -= loss;
             if (yardLine <= 0) {
               stats[defense].safeties++;
+              credit(defense, defender, 'safeties');
               addScore(quarter, clock, defense, 'safety', 2,
-                `${downLabel}: SACK in end zone! SAFETY per ${def.name}: due punti alla difesa e palla che torna a loro col free kick.`);
+                `${downLabel}: SACK di ${defender.name} in end zone! SAFETY per ${def.name}: due punti alla difesa e palla che torna a loro col free kick.`);
               offense = defense; yardLine = 35;
               driveOver = true; break;
             }
             toGo += loss;
             push(quarter, clock, offense, 'play',
-              `${downLabel}: sack! ${bestPlayer(off, ['QB']).name} placcato, perdita di ${loss} yard.`);
+              `${downLabel}: sack di ${defender.name}! ${qb.name} placcato, perdita di ${loss} yard.`);
           } else if (roll < 0.345 - edge) {
+            const receiver = pickPlayer(offense, ['WR', 'TE', 'RB']);
+            stats[offense].passAttempts++;
+            credit(offense, qb, 'passAttempts'); credit(offense, receiver, 'targets');
             push(quarter, clock, offense, 'play',
-              `${downLabel}: lancio di ${bestPlayer(off, ['QB']).name} incompleto.`);
+              `${downLabel}: lancio di ${qb.name} per ${receiver.name} incompleto.`);
           } else {
-            const gain = Math.max(0, Math.round(8.55 + random.normal() * 7.0 + edge * 45));
-            stats[offense].passYards += gain;
-            yardLine += gain; toGo -= gain;
-            const receiver = bestPlayer(off, ['WR', 'TE', 'RB']);
+            const rawGain = Math.max(0, Math.round(8.55 + random.normal() * 7.0 + edge * 45));
+            const gain = Math.min(rawGain, 100 - yardLine);
+            const receiver = pickPlayer(offense, ['WR', 'TE', 'RB']);
+            stats[offense].passAttempts++; stats[offense].passCompletions++; stats[offense].passYards += gain;
+            credit(offense, qb, 'passAttempts'); credit(offense, qb, 'passCompletions'); credit(offense, qb, 'passYards', gain);
+            credit(offense, receiver, 'targets'); credit(offense, receiver, 'receptions'); credit(offense, receiver, 'receivingYards', gain);
+            yardLine += rawGain; toGo -= rawGain;
             if (yardLine >= 100) {
+              credit(offense, qb, 'passTouchdowns'); credit(offense, receiver, 'receivingTouchdowns');
               touchdown(quarter, clock, offense, 'touchdown',
-                `${downLabel}: lancio per ${receiver.name}… TOUCHDOWN ${off.name}!`);
+                `${downLabel}: lancio di ${qb.name} per ${receiver.name}… TOUCHDOWN ${off.name}!`);
               offense = defense; yardLine = 30; driveOver = true; break;
             }
+            credit(defense, tackler(defense), 'tackles');
             push(quarter, clock, offense, 'play',
-              `${downLabel}: completo per ${receiver.name}, guadagno di ${gain} yard.`);
+              `${downLabel}: completo di ${qb.name} per ${receiver.name}, guadagno di ${gain} yard.`);
           }
         } else {
           const edge = (rOff.runOffense - rDef.runDefense) * 0.00225;
+          const runner = pickPlayer(offense, ['RB', 'QB'], 2.8);
+          stats[offense].rushAttempts++; credit(offense, runner, 'rushAttempts');
           if (random.chance(0.018)) {
-            stats[offense].fumblesLost++;
-            const defender = bestPlayer(def, ['DL', 'LB', 'DB']);
+            const defender = pickPlayer(defense, ['DL', 'LB', 'DB']);
+            stats[offense].fumblesLost++; stats[offense].turnovers++;
+            credit(offense, runner, 'fumblesLost');
+            credit(defense, defender, 'forcedFumbles'); credit(defense, defender, 'fumbleRecoveries'); credit(defense, defender, 'tackles');
             if (random.chance(0.12)) {
+              credit(defense, defender, 'defensiveTouchdowns');
               touchdown(quarter, clock, defense, 'fumble-return',
-                `${downLabel}: FUMBLE! ${defender.name} raccoglie e corre in end zone: TOUCHDOWN difensivo ${def.name}!`);
+                `${downLabel}: FUMBLE di ${runner.name}! ${defender.name} raccoglie e corre in end zone: TOUCHDOWN difensivo ${def.name}!`);
               yardLine = 30;
             } else {
               push(quarter, clock, defense, 'turnover',
-                `${downLabel}: FUMBLE recuperato da ${defender.name}! Palla a ${def.name}.`);
+                `${downLabel}: FUMBLE di ${runner.name} recuperato da ${defender.name}! Palla a ${def.name}.`);
               offense = defense; yardLine = clamp(100 - yardLine, 5, 95);
             }
             driveOver = true; break;
           }
-          const gain = Math.round(4.9 + random.normal() * 4.4 + edge * 38);
-          stats[offense].runYards += Math.max(0, gain);
-          yardLine += gain; toGo -= gain;
-          const runner = bestPlayer(off, ['RB']);
+          const rawGain = Math.round(4.9 + random.normal() * 4.4 + edge * 38);
+          const gain = rawGain > 0 ? Math.min(rawGain, 100 - yardLine) : rawGain;
+          stats[offense].runYards += gain;
+          credit(offense, runner, 'rushYards', gain);
+          yardLine += rawGain; toGo -= rawGain;
           if (yardLine >= 100) {
+            credit(offense, runner, 'rushTouchdowns');
             touchdown(quarter, clock, offense, 'touchdown',
               `${downLabel}: corsa di ${runner.name} in end zone: TOUCHDOWN ${off.name}!`);
             offense = defense; yardLine = 30; driveOver = true; break;
           }
           if (yardLine <= 0) {
+            const defender = tackler(defense);
             stats[defense].safeties++;
+            credit(defense, defender, 'tackles'); credit(defense, defender, 'safeties');
             addScore(quarter, clock, defense, 'safety', 2,
-              `${downLabel}: placcato in end zone! SAFETY per ${def.name}.`);
+              `${downLabel}: ${runner.name} placcato in end zone da ${defender.name}! SAFETY per ${def.name}.`);
             offense = defense; yardLine = 35; driveOver = true; break;
           }
+          credit(defense, tackler(defense), 'tackles');
           push(quarter, clock, offense, 'play',
             gain > 0
               ? `${downLabel}: corsa di ${runner.name}, ${gain} yard.`
-              : `${downLabel}: corsa fermata dalla difesa di ${def.name}.`);
+              : `${downLabel}: corsa di ${runner.name} fermata dalla difesa di ${def.name}.`);
         }
-
         if (toGo <= 0) {
           stats[offense].firstDowns++;
           down = 1;
@@ -254,18 +379,30 @@ export function simulateMatch(home, away, options = {}) {
   if (score[0] === score[1]) {
     const winner = random.chance(0.5 + (ratings[0].overall - ratings[1].overall) * 0.005) ? 0 : 1;
     if (random.chance(0.55)) {
-      stats[winner].fieldGoals++;
+      const kicker = pickPlayer(winner, ['K'], 6);
+      stats[winner].fieldGoals++; stats[winner].fieldGoalAttempts++;
+      credit(winner, kicker, 'fieldGoalsMade'); credit(winner, kicker, 'fieldGoalsAttempted');
       addScore(5, 420, winner, 'field-goal', 3,
-        `Overtime: field goal decisivo, vincono i ${teams[winner].name}!`);
+        `Overtime: field goal decisivo di ${kicker.name}, vincono i ${teams[winner].name}!`);
     } else {
+      const qb = pickPlayer(winner, ['QB'], 6);
+      const receiver = pickPlayer(winner, ['WR', 'TE', 'RB']);
+      stats[winner].passAttempts++; stats[winner].passCompletions++;
+      credit(winner, qb, 'passAttempts'); credit(winner, qb, 'passCompletions'); credit(winner, qb, 'passTouchdowns');
+      credit(winner, receiver, 'targets'); credit(winner, receiver, 'receptions'); credit(winner, receiver, 'receivingTouchdowns');
       touchdown(5, 420, winner, 'touchdown',
-        `Overtime: TOUCHDOWN decisivo dei ${teams[winner].name}!`);
+        `Overtime: TOUCHDOWN decisivo di ${receiver.name} su lancio di ${qb.name}, vincono i ${teams[winner].name}!`);
     }
   }
 
+  for (const teamStats of stats) teamStats.totalYards = teamStats.passYards + teamStats.runYards;
+  const playerRows = playerStats.map((map) => [...map.values()]
+    .filter((row) => PLAYER_STAT_FIELDS.some((field) => row[field] !== 0))
+    .sort((a, b) => (b.passYards + b.rushYards + b.receivingYards) - (a.passYards + a.rushYards + a.receivingYards)));
   return {
     seed, homeId: home.id, awayId: away.id,
-    score: [...score], events, stats,
+    score: [...score], events, stats, playerStats: playerRows,
+    boxScore: { teams: stats, players: playerRows },
     winnerId: score[0] > score[1] ? home.id : away.id,
   };
 }
