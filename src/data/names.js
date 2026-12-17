@@ -229,7 +229,7 @@ export const CPU_TEAMS = [
   { city: 'Monte Alto', name: 'Eagles', color: '#4b2e83', accent: '#c9b458', logo: '🦅', personality: 'spendacciona' },
   { city: 'Rio Chiaro', name: 'Flames', color: '#b33a1f', accent: '#ffb703', logo: '🔥', personality: 'verticale' },
 ];
-export const LOGO_CHOICES = ['🏈', '🌊', '⚡', '⭐', '⚓', '🦈', '🔥', '🦅', '🐂', '👑', '🛡️', '🌴'];
+export const LOGO_CHOICES = ['🏈','🌊','⚡','⭐','⚓','🦈','🔥','🦅','🐂','👑','🛡️','🌴','🐺','🚀','🦁','🐅','🐻','🦬','🐴','🦌','🦉','🦇','🐆','🦏','🦍','🐙','🦀','🌋','❄️','☀️','🌙','💎','⚔️','🏹','🎯','🔱','🪖','🦾','🧭','🏔️','🌲','🌵','🍀','🦄','🐉','🦖','🤖','👽','🎭','🃏'];
 export const PERSONALITIES = [
   'Leader', 'Professionista', 'Talento ribelle', 'Freddo',
   'Emotivo', 'Instancabile', 'Fragile', 'Uomo spogliatoio',

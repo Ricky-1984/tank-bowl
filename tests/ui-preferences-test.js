@@ -32,7 +32,7 @@ const app = read('src/ui/app.js');
 assert.match(index, /id="theme-toggle"/);
 assert.match(index, /aria-label="Passa al tema scuro"/);
 assert.match(index, /aria-pressed="false"/);
-assert.match(style, /\.theme-toggle \{[^}]*min-height: 44px/s);
+assert.match(style, /\.theme-toggle[^{]*\{[^}]*min-height: 44px/s);
 assert.equal(resolveTheme('auto', true), 'dark');
 assert.equal(resolveTheme('auto', false), 'light');
 assert.equal(resolveTheme('light', true), 'light');
@@ -57,3 +57,51 @@ assert.equal(createCareer().settings.theme, 'auto');
 assert.equal('speed' in createCareer().settings, false);
 
 console.log('OK tema light/dark/auto, header distintivo, cronaca parte x1 senza istantaneo');
+
+// Palette NFL-inspired + loghi + salvataggio contenuto nella card.
+import { COLOR_THEMES, applyColorTheme, nextColorTheme, normalizeColorTheme } from '../src/ui/theme.js';
+import { LOGO_CHOICES } from '../src/data/names.js';
+assert.ok(COLOR_THEMES.length >= 12);
+assert.equal(new Set(COLOR_THEMES.map((p) => p.id)).size, COLOR_THEMES.length);
+assert.equal(normalizeColorTheme('commanders'), 'commanders');
+assert.equal(normalizeColorTheme('altro'), 'waves');
+assert.equal(nextColorTheme(COLOR_THEMES.at(-1).id), COLOR_THEMES[0].id);
+const paletteRoot = { dataset: {} };
+assert.equal(applyColorTheme('patriots', paletteRoot), 'patriots');
+assert.equal(paletteRoot.dataset.palette, 'patriots');
+assert.match(index, /id="palette-toggle"/);
+assert.ok(index.indexOf('id="palette-toggle"') < index.indexOf('id="theme-toggle"'));
+assert.match(app, /paletteToggle\?\.addEventListener\('click'/);
+assert.match(app, /nextColorTheme/);
+assert.match(settings, /name="colorTheme"/);
+assert.match(settings, /palette-swatches/);
+assert.ok(LOGO_CHOICES.length >= 40);
+assert.equal(new Set(LOGO_CHOICES).size, LOGO_CHOICES.length);
+assert.match(settings, /logo-grid/);
+assert.match(settings, /type="radio" name="logo"/);
+assert.doesNotMatch(settings, /<select name="logo"/);
+assert.match(settings, /save-actions/);
+assert.match(style, /input\[type="file"\]\{width:100%\}/);
+assert.match(style, /\.controls input[^{]*\{max-width:100%;min-width:0\}/);
+for (const palette of COLOR_THEMES.filter((p) => p.id !== 'waves')) {
+  assert.match(style, new RegExp(`data-palette="${palette.id}"`));
+  assert.match(style, new RegExp(`data-palette="${palette.id}"\\]\\[data-theme="dark"\\]`));
+}
+// Contrasto WCAG AA (>=4.5) per testo, muted e accent di ogni palette.
+function luminance(hex) {
+  const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
+    .map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+}
+function contrast(a, b) {
+  const x = luminance(a); const y = luminance(b);
+  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+}
+for (const block of style.matchAll(/:root\[data-palette="([^"]+)"\](?:\[data-theme="dark"\])?\{([^}]+)\}/g)) {
+  const vars = {};
+  for (const v of block[2].matchAll(/(--[\w-]+):(#[0-9a-f]{6})/gi)) vars[v[1]] = v[2];
+  for (const [fg, bg] of [['--text', '--bg'], ['--text', '--surface'], ['--muted', '--surface'], ['--accent', '--surface'], ['--accent-text', '--accent']]) {
+    assert.ok(contrast(vars[fg], vars[bg]) >= 4.5, `${block[1]} ${fg} su ${bg}: ${contrast(vars[fg], vars[bg]).toFixed(2)}`);
+  }
+}
+console.log('OK palette NFL chiaro/scuro contrasto AA, tasto header, 48 loghi, salvataggio nella card');

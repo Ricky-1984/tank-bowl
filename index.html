@@ -11,9 +11,12 @@
       const saved = JSON.parse(localStorage.getItem('tank-bowl-save-v1') || 'null');
       const theme = saved?.settings?.theme;
       document.documentElement.dataset.theme = ['light', 'dark'].includes(theme) ? theme : 'auto';
+      const palettes = ['waves','commanders','patriots','chiefs','cowboys','packers','steelers','raiders','eagles','niners','bills','vikings','broncos','saints'];
+      document.documentElement.dataset.palette = palettes.includes(saved?.settings?.colorTheme) ? saved.settings.colorTheme : 'waves';
       document.documentElement.dataset.sidebar = localStorage.getItem('tank-bowl-sidebar') === 'closed' ? 'closed' : 'open';
     } catch {
       document.documentElement.dataset.theme = 'auto';
+      document.documentElement.dataset.palette = 'waves';
       document.documentElement.dataset.sidebar = 'open';
     }
   </script>
@@ -32,9 +35,14 @@
       <p class="brand"><span aria-hidden="true">🏆</span> Tank Bowl</p>
       <p class="muted">Manageriale testuale di football americano</p>
     </div>
+    <div class="header-actions">
+    <button id="palette-toggle" class="palette-toggle" type="button" aria-label="Cambia palette colori" title="Cambia palette colori">
+      <span aria-hidden="true">🎨</span>
+    </button>
     <button id="theme-toggle" class="theme-toggle" type="button" aria-label="Passa al tema scuro" aria-pressed="false" title="Passa al tema scuro">
       <span class="theme-toggle-icon" aria-hidden="true">🌙</span>
     </button>
+    </div>
   </header>
   <div class="layout">
     <nav id="main-nav" class="main-nav" aria-label="Menu principale"></nav>

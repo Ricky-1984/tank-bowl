@@ -14,7 +14,7 @@ import { renderTraining } from './pages/training.js';
 import { ensureSeason } from '../engine/season.js';
 import { renderSettings } from './pages/settings.js';
 import { placeholderPage } from './pages/placeholder.js';
-import { applyTheme, normalizeTheme, resolveTheme, toggledTheme } from './theme.js';
+import { applyColorTheme, applyTheme, colorThemeLabel, nextColorTheme, normalizeColorTheme, normalizeTheme, resolveTheme, toggledTheme } from './theme.js';
 import { applySidebar, loadSidebar, saveSidebar, toggledSidebar } from './sidebar.js';
 
 const PAGES = [
@@ -35,9 +35,11 @@ const MOBILE_MAIN = ['home', 'rosa', 'partita', 'lega'];
 
 let state = ensureSeason(loadGame() ?? createCareer());
 // Salvataggi vecchi o importati possono non avere tutte le impostazioni.
-state.settings = { animations: true, theme: 'auto', ...(state.settings ?? {}) };
+state.settings = { animations: true, theme: 'auto', colorTheme: 'waves', ...(state.settings ?? {}) };
 state.settings.theme = normalizeTheme(state.settings.theme);
+state.settings.colorTheme = normalizeColorTheme(state.settings.colorTheme);
 applyTheme(state.settings.theme);
+applyColorTheme(state.settings.colorTheme);
 
 // Icona sole/luna in header: alterna chiaro/scuro e resta sincronizzata
 // con la scelta Automatico/Chiaro/Scuro in Impostazioni.
@@ -55,7 +57,26 @@ function syncThemeToggle() {
   // Se la pagina Impostazioni è aperta, allinea anche la select.
   const themeSelect = document.querySelector('select[name="theme"]');
   if (themeSelect) themeSelect.value = state.settings.theme;
+  syncPaletteToggle();
 }
+const paletteToggle = document.querySelector('#palette-toggle');
+function syncPaletteToggle() {
+  if (!paletteToggle) return;
+  const current = colorThemeLabel(state.settings.colorTheme);
+  const next = colorThemeLabel(nextColorTheme(state.settings.colorTheme));
+  const label = `Palette colori: ${current}. Tocca per passare a ${next}`;
+  paletteToggle.setAttribute('aria-label', label);
+  paletteToggle.title = label;
+  document.querySelectorAll('input[name="colorTheme"]').forEach((input) => {
+    input.checked = input.value === state.settings.colorTheme;
+  });
+}
+function setColorTheme(palette) {
+  state.settings.colorTheme = applyColorTheme(palette);
+  saveGame(state);
+  syncPaletteToggle();
+}
+paletteToggle?.addEventListener('click', () => setColorTheme(nextColorTheme(state.settings.colorTheme)));
 function setTheme(theme) {
   state.settings.theme = applyTheme(theme);
   saveGame(state);
@@ -72,12 +93,15 @@ const ctx = {
   get state() { return state; },
   save: () => saveGame(state),
   applyTheme: (theme) => setTheme(theme),
+  applyColorTheme: (palette) => setColorTheme(palette),
   refresh: () => render(),
   replaceState(next) {
     state = ensureSeason(next);
-    state.settings = { animations: true, theme: 'auto', ...(state.settings ?? {}) };
+    state.settings = { animations: true, theme: 'auto', colorTheme: 'waves', ...(state.settings ?? {}) };
     state.settings.theme = normalizeTheme(state.settings.theme);
+    state.settings.colorTheme = normalizeColorTheme(state.settings.colorTheme);
     applyTheme(state.settings.theme);
+    applyColorTheme(state.settings.colorTheme);
     saveGame(state);
     syncThemeToggle();
     render();

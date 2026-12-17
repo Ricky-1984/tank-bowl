@@ -2,6 +2,7 @@ import { el } from '../components/team-badge.js';
 import { LOGO_CHOICES } from '../../data/names.js';
 import { userTeam, createCareer } from '../../state/game-state.js';
 import { exportSave, importSave, clearSave } from '../../state/save-load.js';
+import { COLOR_THEMES, normalizeColorTheme } from '../theme.js';
 
 export function renderSettings(root, ctx) {
   const team = userTeam(ctx.state);
@@ -11,7 +12,7 @@ export function renderSettings(root, ctx) {
     <label>Nome squadra <input name="teamName" required maxlength="32"></label>
     <label>Colore principale <input name="color" type="color"></label>
     <label>Colore secondario <input name="accent" type="color"></label>
-    <label>Logo <select name="logo"></select></label>
+    <fieldset class="logo-field settings-wide"><legend>Logo</legend><div class="logo-grid"></div></fieldset>
     <label>Tema
       <select name="theme">
         <option value="auto">Automatico (sistema)</option>
@@ -19,19 +20,33 @@ export function renderSettings(root, ctx) {
         <option value="dark">Scuro</option>
       </select>
     </label>
+    <fieldset class="palette-field settings-wide"><legend>Palette colori (chiara e scura)</legend><div class="palette-grid"></div></fieldset>
     <label class="check"><input type="checkbox" name="animations"> Animazioni punti</label>
     <button type="submit" class="button primary">Salva impostazioni</button>
     <p class="muted" role="status"></p>`;
   form.querySelector('[name=teamName]').value = team.name;
   form.querySelector('[name=color]').value = team.color;
   form.querySelector('[name=accent]').value = team.accent;
-  const logoSelect = form.querySelector('[name=logo]');
+  const logoGrid = form.querySelector('.logo-grid');
   for (const logo of LOGO_CHOICES) {
-    const option = el('option', null, logo);
-    option.value = logo;
-    logoSelect.append(option);
+    const label = el('label', 'logo-choice');
+    label.title = `Logo ${logo}`;
+    label.innerHTML = `<input type="radio" name="logo" value="${logo}" aria-label="Logo ${logo}"><span aria-hidden="true">${logo}</span>`;
+    label.querySelector('input').checked = logo === team.logo;
+    logoGrid.append(label);
   }
-  logoSelect.value = team.logo;
+  const paletteGrid = form.querySelector('.palette-grid');
+  const currentPalette = normalizeColorTheme(ctx.state.settings.colorTheme);
+  for (const palette of COLOR_THEMES) {
+    const label = el('label', 'palette-choice');
+    label.innerHTML = `<input type="radio" name="colorTheme" value="${palette.id}">
+      <span class="palette-swatches" aria-hidden="true"><span style="background:${palette.primary}"></span><span style="background:${palette.secondary}"></span></span>
+      <span>${palette.label}</span>`;
+    const input = label.querySelector('input');
+    input.checked = palette.id === currentPalette;
+    input.addEventListener('change', () => ctx.applyColorTheme(palette.id));
+    paletteGrid.append(label);
+  }
   const themeSelect = form.querySelector('[name=theme]');
   themeSelect.value = ctx.state.settings.theme ?? 'auto';
   // Il tema si applica subito e resta salvato, senza aspettare il pulsante Salva.
@@ -45,6 +60,7 @@ export function renderSettings(root, ctx) {
     team.accent = String(data.get('accent'));
     team.logo = String(data.get('logo'));
     ctx.applyTheme(String(data.get('theme')));
+    ctx.applyColorTheme(String(data.get('colorTheme')));
     ctx.state.settings.animations = data.get('animations') === 'on';
     ctx.save();
     form.querySelector('[role=status]').textContent = 'Impostazioni salvate.';
@@ -84,6 +100,8 @@ export function renderSettings(root, ctx) {
     ctx.replaceState(createCareer({ seed: `carriera-${Date.now()}` }));
     location.hash = '#/home';
   });
-  saveCard.append(exportButton, importLabel, resetButton);
+  const saveActions = el('div', 'save-actions');
+  saveActions.append(exportButton, importLabel, resetButton);
+  saveCard.append(saveActions);
   root.append(saveCard);
 }
