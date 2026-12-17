@@ -13,25 +13,36 @@ export function renderRoster(root, ctx) {
   root.append(el('h2', null, `Rosa — ${team.name} (${team.roster.length})`));
   root.append(el('p', 'muted', 'Filtra per ruolo e tocca un giocatore per aprire la sua pagina personale.'));
 
-  const roles = [...new Set(team.roster.map((player) => player.role))];
-  const filterWrap = el('div', 'roster-filter');
-  const label = el('label', null, 'Filtro per ruolo');
-  label.htmlFor = 'role-filter';
-  const select = el('select');
-  select.id = 'role-filter';
-  const all = el('option', null, `Tutti i ruoli (${team.roster.length})`);
-  all.value = 'all';
-  select.append(all);
+  const roles = Object.keys(ROLE_LABELS).filter((role) => team.roster.some((player) => player.role === role));
+  let selectedRole = 'all';
+  const filterWrap = el('fieldset', 'roster-filter');
+  filterWrap.append(el('legend', null, 'Filtro per ruolo'));
+  const chips = el('div', 'chip-group');
+  chips.setAttribute('aria-label', 'Scegli un ruolo');
+  const chipButtons = [];
+  function addChip(value, text, label) {
+    const button = el('button', 'chip', text);
+    button.type = 'button';
+    button.dataset.role = value;
+    button.setAttribute('aria-pressed', String(value === selectedRole));
+    button.setAttribute('aria-label', label);
+    button.addEventListener('click', () => {
+      selectedRole = value;
+      for (const chip of chipButtons) chip.setAttribute('aria-pressed', String(chip.dataset.role === selectedRole));
+      renderRows();
+    });
+    chipButtons.push(button);
+    chips.append(button);
+  }
+  addChip('all', `Tutti (${team.roster.length})`, `Mostra tutti i ruoli, ${team.roster.length} giocatori`);
   for (const role of roles) {
     const count = team.roster.filter((player) => player.role === role).length;
-    const option = el('option', null, `${role} — ${ROLE_LABELS[role] ?? role} (${count})`);
-    option.value = role;
-    select.append(option);
+    addChip(role, `${role} (${count})`, `Mostra ${ROLE_LABELS[role] ?? role}, ${count} giocatori`);
   }
   const status = el('p', 'muted roster-status');
   status.setAttribute('role', 'status');
   status.setAttribute('aria-live', 'polite');
-  filterWrap.append(label, select, status);
+  filterWrap.append(chips, status);
   root.append(filterWrap);
 
   const table = el('table', 'data-table roster-table');
@@ -45,7 +56,7 @@ export function renderRoster(root, ctx) {
   root.append(wrap);
 
   function renderRows() {
-    const role = select.value;
+    const role = selectedRole;
     const players = [...team.roster]
       .filter((player) => role === 'all' || player.role === role)
       .sort((a, b) => b.overall - a.overall);
@@ -69,6 +80,5 @@ export function renderRoster(root, ctx) {
       : `Mostrati ${players.length} giocatori con ruolo ${role}.`;
   }
 
-  select.addEventListener('change', renderRows);
   renderRows();
 }

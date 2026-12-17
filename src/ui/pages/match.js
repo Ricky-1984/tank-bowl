@@ -18,12 +18,14 @@ export function renderMatch(root, ctx) {
     <label>Avversario
       <select name="opponent"></select>
     </label>
-    <label>Velocità cronaca
-      <select name="speed">
-        <option value="1" selected>x1</option><option value="2">x2</option>
-        <option value="3">x3</option>
-      </select>
-    </label>
+    <fieldset class="speed-field">
+      <legend>Velocità cronaca</legend>
+      <div class="chip-group" aria-label="Scegli la velocità della cronaca">
+        <label class="chip chip-radio"><input type="radio" name="speed" value="1" checked><span>x1</span></label>
+        <label class="chip chip-radio"><input type="radio" name="speed" value="2"><span>x2</span></label>
+        <label class="chip chip-radio"><input type="radio" name="speed" value="3"><span>x3</span></label>
+      </div>
+    </fieldset>
     <label class="check"><input type="checkbox" name="animations"> Animazioni punti</label>
     <button type="submit" class="button primary">Gioca partita</button>`;
   const opponentSelect = controls.querySelector('[name=opponent]');
@@ -32,8 +34,9 @@ export function renderMatch(root, ctx) {
     option.value = team.id;
     opponentSelect.append(option);
   }
-  const speedSelect = controls.querySelector('[name=speed]');
-  speedSelect.value = '1'; // Ogni partita parte a x1, nessuna preferenza salvata.
+  const speedInputs = [...controls.querySelectorAll('[name=speed]')];
+  const setSpeed = (speed) => { for (const input of speedInputs) input.checked = Number(input.value) === speed; };
+  setSpeed(1); // Ogni partita parte a x1, nessuna preferenza salvata.
   controls.querySelector('[name=animations]').checked = ctx.state.settings.animations;
   root.append(controls);
 
@@ -59,8 +62,9 @@ export function renderMatch(root, ctx) {
   }
 
   // La velocità si può cambiare solo per la cronaca in corso: al via si riparte da x1.
-  speedSelect.addEventListener('change', () => {
-    currentSpeed = Number(speedSelect.value);
+  for (const input of speedInputs) input.addEventListener('change', () => {
+    if (!input.checked) return;
+    currentSpeed = Number(input.value);
     if (stepEvent) restartTimer();
   });
 
@@ -99,7 +103,7 @@ export function renderMatch(root, ctx) {
     timer = null;
     stepEvent = null;
     currentSpeed = 1;
-    speedSelect.value = '1'; // Partenza sempre a x1, anche se prima era x2/x3.
+    setSpeed(1); // Partenza sempre a x1, anche se prima era x2/x3.
     const away = ctx.state.teams.find((t) => t.id === opponentSelect.value);
     ctx.state.settings.animations = controls.querySelector('[name=animations]').checked;
     const seed = `prova-${Date.now()}`;

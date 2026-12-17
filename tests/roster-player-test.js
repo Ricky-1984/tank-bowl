@@ -50,7 +50,7 @@ assert.ok(variants.size >= 45, `icone troppo simili: ${variants.size}`);
 
 // Filtro, link e rotta pagina personale.
 assert.match(rosterPage, /Filtro per ruolo/);
-assert.match(rosterPage, /select\.addEventListener\('change'/);
+assert.match(rosterPage, /button\.addEventListener\('click'/);
 assert.match(rosterPage, /aria-live', 'polite'/);
 assert.match(rosterPage, /#\/giocatore\//);
 assert.match(rosterPage, /playerAvatar\(player, team\)/);
