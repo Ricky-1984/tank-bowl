@@ -14,7 +14,7 @@ import { renderTraining } from './pages/training.js';
 import { ensureSeason } from '../engine/season.js';
 import { renderSettings } from './pages/settings.js';
 import { placeholderPage } from './pages/placeholder.js';
-import { applyColorTheme, applyTheme, colorThemeLabel, nextColorTheme, normalizeColorTheme, normalizeTheme, resolveTheme, toggledTheme } from './theme.js';
+import { COLOR_THEMES, applyColorTheme, applyTheme, colorThemeLabel, normalizeColorTheme, normalizeTheme, resolveTheme, toggledTheme } from './theme.js';
 import { applySidebar, loadSidebar, saveSidebar, toggledSidebar } from './sidebar.js';
 
 const PAGES = [
@@ -35,7 +35,7 @@ const MOBILE_MAIN = ['home', 'rosa', 'partita', 'lega'];
 
 let state = ensureSeason(loadGame() ?? createCareer());
 // Salvataggi vecchi o importati possono non avere tutte le impostazioni.
-state.settings = { animations: true, theme: 'auto', colorTheme: 'waves', ...(state.settings ?? {}) };
+state.settings = { animations: true, theme: 'auto', colorTheme: 'brezza-oceanica', ...(state.settings ?? {}) };
 state.settings.theme = normalizeTheme(state.settings.theme);
 state.settings.colorTheme = normalizeColorTheme(state.settings.colorTheme);
 applyTheme(state.settings.theme);
@@ -63,12 +63,14 @@ const paletteToggle = document.querySelector('#palette-toggle');
 function syncPaletteToggle() {
   if (!paletteToggle) return;
   const current = colorThemeLabel(state.settings.colorTheme);
-  const next = colorThemeLabel(nextColorTheme(state.settings.colorTheme));
-  const label = `Palette colori: ${current}. Tocca per passare a ${next}`;
+  const label = `Scegli la palette colori. Attuale: ${current}`;
   paletteToggle.setAttribute('aria-label', label);
   paletteToggle.title = label;
   document.querySelectorAll('input[name="colorTheme"]').forEach((input) => {
     input.checked = input.value === state.settings.colorTheme;
+  });
+  document.querySelectorAll('.palette-option').forEach((option) => {
+    option.setAttribute('aria-checked', String(option.dataset.palette === state.settings.colorTheme));
   });
 }
 function setColorTheme(palette) {
@@ -76,7 +78,56 @@ function setColorTheme(palette) {
   saveGame(state);
   syncPaletteToggle();
 }
-paletteToggle?.addEventListener('click', () => setColorTheme(nextColorTheme(state.settings.colorTheme)));
+// Pannellino palette dall'header: scelta diretta con anteprima dei colori,
+// senza ciclare una a una. Dialog nativo: focus trap ed Esc; alla chiusura
+// il focus torna al tasto 🎨. Frecce/Home/Fine navigano le opzioni.
+let palettePanel = null;
+function openPalettePanel() {
+  if (!palettePanel) {
+    palettePanel = document.createElement('dialog');
+    palettePanel.className = 'palette-panel';
+    palettePanel.setAttribute('aria-labelledby', 'palette-panel-title');
+    palettePanel.innerHTML = `
+      <h2 id="palette-panel-title">Palette colori</h2>
+      <p class="muted">Scegli uno stile: si applica subito, in chiaro e in scuro.</p>
+      <div class="palette-grid" role="radiogroup" aria-label="Palette colori"></div>
+      <div class="palette-panel-actions"><button type="button" class="button palette-panel-close">Chiudi</button></div>`;
+    const grid = palettePanel.querySelector('.palette-grid');
+    for (const palette of COLOR_THEMES) {
+      const option = document.createElement('button');
+      option.type = 'button';
+      option.className = 'palette-option';
+      option.dataset.palette = palette.id;
+      option.setAttribute('role', 'radio');
+      option.setAttribute('aria-checked', String(palette.id === state.settings.colorTheme));
+      option.innerHTML = `<span class="palette-swatches" aria-hidden="true"><span style="background:${palette.primary}"></span><span style="background:${palette.secondary}"></span></span><span>${palette.label}</span>`;
+      option.addEventListener('click', () => setColorTheme(palette.id));
+      grid.append(option);
+    }
+    palettePanel.querySelector('.palette-panel-close').addEventListener('click', () => palettePanel.close());
+    palettePanel.addEventListener('click', (event) => {
+      if (event.target === palettePanel) palettePanel.close();
+    });
+    palettePanel.addEventListener('close', () => paletteToggle?.focus());
+    palettePanel.addEventListener('keydown', (event) => {
+      if (!['ArrowDown', 'ArrowRight', 'ArrowUp', 'ArrowLeft', 'Home', 'End'].includes(event.key)) return;
+      const options = [...palettePanel.querySelectorAll('.palette-option')];
+      const index = options.indexOf(document.activeElement);
+      if (index < 0) return;
+      event.preventDefault();
+      const next = event.key === 'Home' ? 0
+        : event.key === 'End' ? options.length - 1
+        : (index + (event.key === 'ArrowDown' || event.key === 'ArrowRight' ? 1 : -1) + options.length) % options.length;
+      options[next].focus();
+    });
+    document.body.append(palettePanel);
+  }
+  syncPaletteToggle();
+  if (typeof palettePanel.showModal === 'function') palettePanel.showModal();
+  else palettePanel.setAttribute('open', '');
+  palettePanel.querySelector('.palette-option[aria-checked="true"]')?.focus();
+}
+paletteToggle?.addEventListener('click', openPalettePanel);
 function setTheme(theme) {
   state.settings.theme = applyTheme(theme);
   saveGame(state);
@@ -97,7 +148,7 @@ const ctx = {
   refresh: () => render(),
   replaceState(next) {
     state = ensureSeason(next);
-    state.settings = { animations: true, theme: 'auto', colorTheme: 'waves', ...(state.settings ?? {}) };
+    state.settings = { animations: true, theme: 'auto', colorTheme: 'brezza-oceanica', ...(state.settings ?? {}) };
     state.settings.theme = normalizeTheme(state.settings.theme);
     state.settings.colorTheme = normalizeColorTheme(state.settings.colorTheme);
     applyTheme(state.settings.theme);

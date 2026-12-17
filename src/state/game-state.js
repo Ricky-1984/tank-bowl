@@ -31,7 +31,7 @@ export function createCareer({ teamName = 'Tank Bowl FC', color = '#008e97', acc
     userTeamId: 'user',
     teams: [userTeam, ...cpuTeams],
     // La velocità cronaca non è un'impostazione: ogni partita parte a x1.
-    settings: { animations: true, theme: 'auto', colorTheme: 'waves' },
+    settings: { animations: true, theme: 'auto', colorTheme: 'brezza-oceanica' },
     inbox: [{ id: 'benvenuto', title: 'Benvenuto in Tank Bowl', body: 'Stagione da 18 giornate e playoff a sei. In Tattiche scegli formazione e piano gara; in Allenamento gestisci settimana, staff, morale e infortuni.', read: false }],
     schedule: [],
     playoffs: { seeds: [], championId: null },

@@ -11,12 +11,14 @@
       const saved = JSON.parse(localStorage.getItem('tank-bowl-save-v1') || 'null');
       const theme = saved?.settings?.theme;
       document.documentElement.dataset.theme = ['light', 'dark'].includes(theme) ? theme : 'auto';
-      const palettes = ['waves','commanders','patriots','chiefs','cowboys','packers','steelers','raiders','eagles','niners','bills','vikings','broncos','saints'];
-      document.documentElement.dataset.palette = palettes.includes(saved?.settings?.colorTheme) ? saved.settings.colorTheme : 'waves';
+      const palettes = ['brezza-oceanica','vino-e-oro','faro-atlantico','fiamma-dorata','cielo-dacciaio','foresta-dorata','acciaio-e-oro','notte-dargento','laguna-di-mezzanotte','baia-scarlatta','ghiaccio-e-brace','aurora-viola','canyon-al-tramonto','velluto-antico','deserto-scarlatto','brace-di-mezzanotte','ametista-notturna','cascata-azzurra','lago-profondo','strisce-di-brace','terra-bruciata','argento-reale','stella-del-sud','ferro-di-cavallo','giungla-dorata','fulmine-pastello','tramonto-reale','grattacielo-blu','verde-metropoli','pioggia-neon','vela-rossa','fiume-dacciaio'];
+      const legacy = {waves:'brezza-oceanica',commanders:'vino-e-oro',patriots:'faro-atlantico',chiefs:'fiamma-dorata',cowboys:'cielo-dacciaio',packers:'foresta-dorata',steelers:'acciaio-e-oro',raiders:'notte-dargento',eagles:'laguna-di-mezzanotte',niners:'baia-scarlatta',bills:'ghiaccio-e-brace',vikings:'aurora-viola',broncos:'canyon-al-tramonto',saints:'velluto-antico'};
+      const savedPalette = legacy[saved?.settings?.colorTheme] ?? saved?.settings?.colorTheme;
+      document.documentElement.dataset.palette = palettes.includes(savedPalette) ? savedPalette : 'brezza-oceanica';
       document.documentElement.dataset.sidebar = localStorage.getItem('tank-bowl-sidebar') === 'closed' ? 'closed' : 'open';
     } catch {
       document.documentElement.dataset.theme = 'auto';
-      document.documentElement.dataset.palette = 'waves';
+      document.documentElement.dataset.palette = 'brezza-oceanica';
       document.documentElement.dataset.sidebar = 'open';
     }
   </script>
@@ -36,7 +38,7 @@
       <p class="muted">Manageriale testuale di football americano</p>
     </div>
     <div class="header-actions">
-    <button id="palette-toggle" class="palette-toggle" type="button" aria-label="Cambia palette colori" title="Cambia palette colori">
+    <button id="palette-toggle" class="palette-toggle" type="button" aria-label="Scegli la palette colori" aria-haspopup="dialog" title="Scegli la palette colori">
       <span aria-hidden="true">🎨</span>
     </button>
     <button id="theme-toggle" class="theme-toggle" type="button" aria-label="Passa al tema scuro" aria-pressed="false" title="Passa al tema scuro">

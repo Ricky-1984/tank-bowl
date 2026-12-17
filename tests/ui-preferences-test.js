@@ -58,21 +58,34 @@ assert.equal('speed' in createCareer().settings, false);
 
 console.log('OK tema light/dark/auto, header distintivo, cronaca parte x1 senza istantaneo');
 
-// Palette NFL-inspired + loghi + salvataggio contenuto nella card.
+// Palette con nomi di stile inventati + loghi + salvataggio nella card.
 import { COLOR_THEMES, applyColorTheme, nextColorTheme, normalizeColorTheme } from '../src/ui/theme.js';
 import { LOGO_CHOICES } from '../src/data/names.js';
-assert.ok(COLOR_THEMES.length >= 12);
+assert.equal(COLOR_THEMES.length, 32);
 assert.equal(new Set(COLOR_THEMES.map((p) => p.id)).size, COLOR_THEMES.length);
-assert.equal(normalizeColorTheme('commanders'), 'commanders');
-assert.equal(normalizeColorTheme('altro'), 'waves');
+assert.equal(normalizeColorTheme('vino-e-oro'), 'vino-e-oro');
+// Vecchi id con nomi squadra migrano ai nuovi nomi di stile.
+assert.equal(normalizeColorTheme('commanders'), 'vino-e-oro');
+assert.equal(normalizeColorTheme('patriots'), 'faro-atlantico');
+assert.equal(normalizeColorTheme('waves'), 'brezza-oceanica');
+assert.equal(normalizeColorTheme('altro'), 'brezza-oceanica');
+// Nessun nome di squadra né 'ispirato a' nelle etichette palette.
+for (const palette of COLOR_THEMES) assert.doesNotMatch(palette.label, /ispirato|commanders|patriots|chiefs|cowboys|packers|steelers|raiders|eagles|49ers|bills|vikings|broncos|saints/i);
 assert.equal(nextColorTheme(COLOR_THEMES.at(-1).id), COLOR_THEMES[0].id);
 const paletteRoot = { dataset: {} };
-assert.equal(applyColorTheme('patriots', paletteRoot), 'patriots');
-assert.equal(paletteRoot.dataset.palette, 'patriots');
+assert.equal(applyColorTheme('faro-atlantico', paletteRoot), 'faro-atlantico');
+assert.equal(paletteRoot.dataset.palette, 'faro-atlantico');
 assert.match(index, /id="palette-toggle"/);
 assert.ok(index.indexOf('id="palette-toggle"') < index.indexOf('id="theme-toggle"'));
-assert.match(app, /paletteToggle\?\.addEventListener\('click'/);
-assert.match(app, /nextColorTheme/);
+assert.match(app, /paletteToggle\?\.addEventListener\('click', openPalettePanel\)/);
+assert.match(index, /aria-haspopup="dialog"/);
+// Pannellino header: scelta diretta con anteprime, non ciclo una a una.
+assert.match(app, /palette-panel/);
+assert.match(app, /role', 'radio'/);
+assert.match(app, /aria-checked/);
+assert.match(app, /showModal/);
+assert.doesNotMatch(app, /nextColorTheme\(state/);
+assert.match(style, /\.palette-panel\{/);
 assert.match(settings, /name="colorTheme"/);
 assert.match(settings, /palette-swatches/);
 assert.ok(LOGO_CHOICES.length >= 40);
@@ -83,7 +96,7 @@ assert.doesNotMatch(settings, /<select name="logo"/);
 assert.match(settings, /save-actions/);
 assert.match(style, /input\[type="file"\]\{width:100%\}/);
 assert.match(style, /\.controls input[^{]*\{max-width:100%;min-width:0\}/);
-for (const palette of COLOR_THEMES.filter((p) => p.id !== 'waves')) {
+for (const palette of COLOR_THEMES.filter((p) => p.id !== 'brezza-oceanica')) {
   assert.match(style, new RegExp(`data-palette="${palette.id}"`));
   assert.match(style, new RegExp(`data-palette="${palette.id}"\\]\\[data-theme="dark"\\]`));
 }
@@ -104,4 +117,4 @@ for (const block of style.matchAll(/:root\[data-palette="([^"]+)"\](?:\[data-the
     assert.ok(contrast(vars[fg], vars[bg]) >= 4.5, `${block[1]} ${fg} su ${bg}: ${contrast(vars[fg], vars[bg]).toFixed(2)}`);
   }
 }
-console.log('OK palette NFL chiaro/scuro contrasto AA, tasto header, 48 loghi, salvataggio nella card');
+console.log('OK palette nomi di stile chiaro/scuro contrasto AA, pannellino header, 48 loghi, salvataggio nella card');
