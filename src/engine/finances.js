@@ -25,7 +25,7 @@ export function formatMoney(value) {
 // potenziale. Scala pensata per una lega da 10 squadre: monte
 // stipendi tipico 90–130 M€, entrate annue comparabili.
 export function salaryFor(player) {
-  const roleFactor = { QB: 2.4, WR: 1.25, DL: 1.2, DB: 1.1, OL: 1.05, LB: 1.0, RB: 0.9, TE: 0.85, K: 0.35, P: 0.3, LS: 0.22 }[player.role] ?? 1;
+  const roleFactor = { QB: 2.4, WR: 1.25, DL: 1.2, CB: 1.18, S: 1.02, OL: 1.05, LB: 1.0, RB: 0.9, TE: 0.85, K: 0.35, P: 0.3, LS: 0.22 }[player.role] ?? 1;
   const base = Math.pow(Math.max(0, player.overall - 52), 1.72) / 118;
   const potentialBonus = Math.max(0, (player.potential ?? player.overall) - player.overall) * 0.03;
   const ageFactor = player.age <= 26 ? 1.05 : player.age >= 33 ? 0.78 : 1;

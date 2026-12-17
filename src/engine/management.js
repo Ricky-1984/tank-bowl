@@ -4,14 +4,15 @@
 // effettivi e le scelte tattiche.
 import { createRandom } from '../utils/random.js';
 import { FIRST_NAMES, LAST_NAMES } from '../data/names.js';
+import { migrateStateSecondaryRoles, migrateTeamSecondaryRoles } from './roles.js';
 
 export const STARTER_SLOTS = [
   ['QB', 1], ['RB', 1], ['WR', 3], ['TE', 1], ['OL', 5],
-  ['DL', 4], ['LB', 3], ['DB', 4], ['K', 1], ['P', 1], ['LS', 1],
+  ['DL', 4], ['LB', 3], ['CB', 2], ['S', 2], ['K', 1], ['P', 1], ['LS', 1],
 ];
 export const SLOT_UNITS = {
   attacco: ['QB', 'RB', 'WR', 'TE', 'OL'],
-  difesa: ['DL', 'LB', 'DB'],
+  difesa: ['DL', 'LB', 'CB', 'S'],
   speciali: ['K', 'P', 'LS'],
 };
 
@@ -52,7 +53,7 @@ export const TACTIC_OPTIONS = {
 export const TRAINING_FOCUSES = [
   { id: 'balanced', label: 'Equilibrato', description: 'Forma e crescita distribuite su tutta la rosa.' },
   { id: 'offense', label: 'Attacco', description: 'Preparazione e crescita extra per QB, RB, WR, TE e OL.' },
-  { id: 'defense', label: 'Difesa', description: 'Preparazione e crescita extra per DL, LB e DB.' },
+  { id: 'defense', label: 'Difesa', description: 'Preparazione e crescita extra per DL, LB, CB e S.' },
   { id: 'special', label: 'Speciali', description: 'Calci e punt più curati: piccolo bonus ai reparti speciali.' },
   { id: 'conditioning', label: 'Condizione', description: 'Atletismo e resistenza: condizione su, rischio infortuni giù.' },
   { id: 'recovery', label: 'Recupero', description: 'Settimana leggera: condizione e morale risalgono, crescita minima.' },
@@ -226,6 +227,7 @@ function validOption(group, value, fallback) {
 }
 
 export function ensureTeamManagement(team, seed = 'tank-bowl') {
+  migrateTeamSecondaryRoles(team);
   team.tactics = {
     ...defaultTactics(team),
     ...(team.tactics ?? {}),
@@ -257,6 +259,7 @@ export function ensureTeamManagement(team, seed = 'tank-bowl') {
 
 export function ensureManagement(state) {
   if (!state || !Array.isArray(state.teams)) return state;
+  migrateStateSecondaryRoles(state);
   for (const team of state.teams) ensureTeamManagement(team, state.seed ?? 'tank-bowl');
   state.management ??= {};
   state.management.version = 1;
@@ -343,7 +346,8 @@ const INJURY_LABELS = {
   OL: ['ginocchio contuso', 'schiena bloccata', 'caviglia slogata'],
   DL: ['spalla contusa', 'ginocchio contuso', 'stiramento muscolare'],
   LB: ['spalla contusa', 'stiramento muscolare', 'costole incrinate'],
-  DB: ['stiramento al bicipite femorale', 'caviglia slogata', 'spalla contusa'],
+  CB: ['stiramento al bicipite femorale', 'caviglia slogata', 'spalla contusa'],
+  S: ['spalla contusa', 'stiramento al bicipite femorale', 'costole incrinate'],
   K: ['stiramento alla gamba', 'anca contusa'],
   P: ['stiramento alla gamba', 'anca contusa'],
   LS: ['schiena bloccata', 'spalla contusa'],
@@ -459,7 +463,7 @@ export function applyMatchConsequences(state, fixture, result) {
 
 const FOCUS_ROLES = {
   offense: ['QB', 'RB', 'WR', 'TE', 'OL'],
-  defense: ['DL', 'LB', 'DB'],
+  defense: ['DL', 'LB', 'CB', 'S'],
   special: ['K', 'P', 'LS'],
   conditioning: [],
   recovery: [],
@@ -536,7 +540,7 @@ export function applyWeeklyManagement(state, key) {
         chance += (scout - 3) * 0.006;
         const coordinator = ['QB', 'RB', 'WR', 'TE', 'OL'].includes(player.role)
           ? team.staff.offensiveCoordinator.level
-          : ['DL', 'LB', 'DB'].includes(player.role)
+          : ['DL', 'LB', 'CB', 'S'].includes(player.role)
             ? team.staff.defensiveCoordinator.level : 3;
         chance += (coordinator - 3) * 0.007;
         if (player.personality === 'Professionista') chance += 0.012;

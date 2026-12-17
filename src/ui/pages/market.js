@@ -18,7 +18,7 @@ import {
   teamLabel, teamPicks,
 } from '../../engine/market.js';
 
-const ROLES = ['Tutti', 'QB', 'RB', 'WR', 'TE', 'OL', 'DL', 'LB', 'DB', 'K', 'P', 'LS'];
+const ROLES = ['Tutti', 'QB', 'RB', 'WR', 'TE', 'OL', 'DL', 'LB', 'CB', 'S', 'K', 'P', 'LS'];
 
 function metric(label, value) {
   const row = el('div', 'management-metric');

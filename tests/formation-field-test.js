@@ -25,9 +25,9 @@ assert.equal(qb[0], 50); assert.equal(rb[0], 50);
 
 // Difesa e speciali coerenti: 11 difensori, DL sulla linea.
 for (const key of ['DL-0', 'DL-1', 'DL-2', 'DL-3']) assert.equal(pos(key)[1], 30);
-for (const key of ['LB-0', 'LB-1', 'LB-2', 'DB-0', 'DB-1', 'DB-2', 'DB-3',
+for (const key of ['LB-0', 'LB-1', 'LB-2', 'CB-0', 'CB-1', 'S-0', 'S-1',
   'LS-0', 'K-0', 'P-0']) pos(key);
-assert.ok(pos('LB-1')[1] > 30 && pos('DB-1')[1] > pos('LB-1')[1],
+assert.ok(pos('LB-1')[1] > 30 && pos('S-0')[1] > pos('LB-1')[1],
   'LB dietro la linea, safety profonde');
 
 // Campo, linea e gettoni accessibili con modale esistente.

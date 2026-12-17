@@ -6,7 +6,7 @@ import { effectiveOverall, ensureTeamManagement, fieldStarters } from './managem
 // Conteggio per ruolo: totale 53, come deciso.
 export const ROSTER_TEMPLATE = [
   ['QB', 3], ['RB', 4], ['WR', 6], ['TE', 3], ['OL', 9],
-  ['DL', 8], ['LB', 7], ['DB', 10], ['K', 1], ['P', 1], ['LS', 1],
+  ['DL', 8], ['LB', 7], ['CB', 6], ['S', 4], ['K', 1], ['P', 1], ['LS', 1],
 ];
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
@@ -14,7 +14,7 @@ const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 // Fasce numero maglia per ruolo, come nel football vero.
 const NUMBER_RANGES = {
   QB: [1, 19], RB: [20, 49], WR: [10, 89], TE: [40, 89], OL: [50, 79],
-  DL: [50, 99], LB: [40, 59], DB: [20, 49], K: [1, 19], P: [1, 19], LS: [40, 59],
+  DL: [50, 99], LB: [40, 59], CB: [20, 49], S: [20, 49], K: [1, 19], P: [1, 19], LS: [40, 59],
 };
 
 function uniquePick(random, values, used) {
@@ -83,13 +83,16 @@ export function generateRoster(seed, teamStrength = 0) {
   return roster;
 }
 
-function unitRating(starters, roles) {
+function unitRating(starters, roles, roleWeights = {}) {
   const players = starters.filter((p) => roles.includes(p.role));
   if (!players.length) return 65;
   // Il QB pesa piu degli altri nel passaggio: media pesata semplice.
+  // In secondaria i CB contano soprattutto in copertura, le S anche
+  // nel supporto alla corsa: ruoli distinti, effetti distinti.
   let total = 0; let weight = 0;
   for (const player of players) {
-    const w = player.role === 'QB' ? 2.2 : player.role === 'RB' && roles.includes('RB') ? 1.5 : 1;
+    const w = roleWeights[player.role]
+      ?? (player.role === 'QB' ? 2.2 : player.role === 'RB' && roles.includes('RB') ? 1.5 : 1);
     total += effectiveOverall(player) * w; weight += w;
   }
   return total / weight;
@@ -109,9 +112,9 @@ export function teamRatings(team) {
       + (staff.offensiveCoordinator.level - 3) * 0.45 + (focus === 'offense' ? 0.7 : 0) + prep,
     runOffense: unitRating(starters, ['RB', 'OL', 'TE'])
       + (staff.offensiveCoordinator.level - 3) * 0.35 + (focus === 'offense' ? 0.55 : 0) + prep,
-    passDefense: unitRating(starters, ['DB', 'LB', 'DL'])
+    passDefense: unitRating(starters, ['CB', 'S', 'LB', 'DL'], { CB: 1.35, S: 1.15, LB: 0.8, DL: 0.7 })
       + (staff.defensiveCoordinator.level - 3) * 0.45 + (focus === 'defense' ? 0.7 : 0) + prep,
-    runDefense: unitRating(starters, ['DL', 'LB'])
+    runDefense: unitRating(starters, ['DL', 'LB', 'S', 'CB'], { DL: 1.15, LB: 1.1, S: 0.75, CB: 0.35 })
       + (staff.defensiveCoordinator.level - 3) * 0.35 + (focus === 'defense' ? 0.55 : 0) + prep,
     kicking: unitRating(starters, ['K', 'P']) + (focus === 'special' ? 0.9 : 0),
     overall: starters.length

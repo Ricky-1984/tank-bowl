@@ -26,7 +26,7 @@ function emptyPlayerStats(player, team) {
   };
 }
 
-const STARTER_COUNTS = { QB: 1, RB: 1, WR: 3, TE: 1, OL: 5, DL: 4, LB: 3, DB: 4, K: 1, P: 1, LS: 1 };
+const STARTER_COUNTS = { QB: 1, RB: 1, WR: 3, TE: 1, OL: 5, DL: 4, LB: 3, CB: 2, S: 2, K: 1, P: 1, LS: 1 };
 
 // Accumula le statistiche di una partita nei totali stagionali e,
 // separatamente, in stagione regolare o playoff. Da chiamare una
@@ -123,12 +123,13 @@ export function simulateMatch(home, away, options = {}) {
     map.get(player.id)[field] += amount;
   };
   // Scelta pesata per overall: i titolari giocano di piu, ma ruotano.
-  const pickPlayer = (teamIndex, roles, sharpness = 2.2) => {
+  const pickPlayer = (teamIndex, roles, sharpness = 2.2, roleWeights = {}) => {
     let candidates = teams[teamIndex].roster.filter((player) => roles.includes(player.role) && isAvailable(player));
     if (!candidates.length) candidates = teams[teamIndex].roster.filter((player) => roles.includes(player.role));
     if (!candidates.length) return null;
     const weights = candidates.map((player) => Math.exp((effectiveOverall(player) - 72) / 9 * sharpness / 2.2)
-      * (fieldIds[teamIndex].has(player.id) ? 3.2 : 0.55));
+      * (fieldIds[teamIndex].has(player.id) ? 3.2 : 0.55)
+      * (roleWeights[player.role] ?? 1));
     let roll = aux.next() * weights.reduce((sum, weight) => sum + weight, 0);
     for (let i = 0; i < candidates.length; i++) {
       roll -= weights[i];
@@ -136,7 +137,7 @@ export function simulateMatch(home, away, options = {}) {
     }
     return candidates[candidates.length - 1];
   };
-  const tackler = (teamIndex) => pickPlayer(teamIndex, ['DL', 'LB', 'DB'], 1.4);
+  const tackler = (teamIndex) => pickPlayer(teamIndex, ['DL', 'LB', 'S', 'CB'], 1.4, { DL: 1, LB: 1.25, S: 1.15, CB: 0.55 });
   const events = [];
   let eventId = 0;
 
@@ -288,7 +289,7 @@ export function simulateMatch(home, away, options = {}) {
           if (roll < 0.024 - edge * 0.4 + (offenseIdentity === 'vertical' ? 0.010 : offenseIdentity === 'control' ? -0.003 : offenseIdentity === 'pass' ? 0.001 : 0) + (defenseIdentity === 'blitz' ? 0.010 : defenseIdentity === 'coverage' ? 0.005 : 0)) {
             // Intercetto, a volte ritornato in touchdown.
             const receiver = pickPlayer(offense, ['WR', 'TE', 'RB']);
-            const defender = pickPlayer(defense, ['DB', 'LB']);
+            const defender = pickPlayer(defense, ['CB', 'S', 'LB'], 2.2, { CB: 1.8, S: 1.15, LB: 0.65 });
             stats[offense].passAttempts++; stats[offense].interceptionsThrown++; stats[offense].turnovers++;
             credit(offense, qb, 'passAttempts'); credit(offense, qb, 'interceptionsThrown');
             credit(offense, receiver, 'targets'); credit(defense, defender, 'interceptions');
@@ -306,7 +307,7 @@ export function simulateMatch(home, away, options = {}) {
           }
           if (roll < (yardLine <= 15 ? 0.19 : 0.075) + (defenseIdentity === 'blitz' ? 0.020 : defenseIdentity === 'coverage' ? -0.006 : 0) + (offenseIdentity === 'vertical' ? 0.012 : offenseIdentity === 'control' ? -0.005 : 0)) {
             // Sack: se sei nella tua end zone e safety. Non e un tentativo di passaggio.
-            const defender = pickPlayer(defense, ['DL', 'LB', 'DB']);
+            const defender = pickPlayer(defense, ['DL', 'LB', 'S', 'CB'], 2.2, { DL: 1.5, LB: 1.2, S: 0.55, CB: 0.3 });
             stats[offense].sacksTaken++;
             credit(offense, qb, 'sacksTaken');
             credit(defense, defender, 'sacks'); credit(defense, defender, 'tackles');
@@ -356,7 +357,7 @@ export function simulateMatch(home, away, options = {}) {
           const runner = pickPlayer(offense, ['RB', 'QB'], 2.8);
           stats[offense].rushAttempts++; credit(offense, runner, 'rushAttempts');
           if (random.chance(0.018 + (tactics[defense].defense === 'blitz' ? 0.004 : 0))) {
-            const defender = pickPlayer(defense, ['DL', 'LB', 'DB']);
+            const defender = pickPlayer(defense, ['DL', 'LB', 'S', 'CB'], 2.2, { DL: 1.2, LB: 1.25, S: 1.1, CB: 0.6 });
             stats[offense].fumblesLost++; stats[offense].turnovers++;
             credit(offense, runner, 'fumblesLost');
             credit(defense, defender, 'forcedFumbles'); credit(defense, defender, 'fumbleRecoveries'); credit(defense, defender, 'tackles');

@@ -4,7 +4,9 @@
 import { simulateMatch, applyPlayerMatchStats, PLAYER_STAT_FIELDS } from './match-engine.js';
 import { createRandom } from '../utils/random.js';
 import { buildSeasonArchive } from './hall-of-fame.js';
-import { applyMatchConsequences, applyWeeklyManagement, autoDepthChart, ensureManagement } from './management.js';
+import {
+  STARTER_SLOTS, applyMatchConsequences, applyWeeklyManagement, autoDepthChart, ensureManagement,
+} from './management.js';
 import {
   OFFSEASON_PHASES, autoCutRoster, autoDraftUserPick, beginOffseason as beginMarketOffseason,
   closeFreeAgency, ensureMarket, ensurePicks, generateTradeOffers, pruneInbox,
@@ -662,27 +664,31 @@ export function startRegularSeason(state) {
       freeAgent.contract = { salary: 0.55, yearsLeft: 1, type: 'veteran' };
       team.roster.push(freeAgent);
     }
-    // Riparazione ruoli scoperti: mai iniziare senza K/P/LS/QB ecc.
-    supplementFreeAgents(state);
-    for (const [role] of [['QB'],['RB'],['WR'],['TE'],['OL'],['DL'],['LB'],['DB'],['K'],['P'],['LS']]) {
-      if (team.roster.some((player) => player.role === role)) continue;
-      const candidate = [...state.freeAgents].filter((player) => player.role === role)
-        .sort((a, b) => b.overall - a.overall)[0];
-      if (!candidate) continue;
-      if (team.roster.length >= 53) {
-        const counts = {};
-        for (const player of team.roster) counts[player.role] = (counts[player.role] ?? 0) + 1;
-        const surplus = [...team.roster]
-          .filter((player) => counts[player.role] > 2)
-          .sort((a, b) => a.overall - b.overall)[0];
-        if (surplus) {
+    // Riparazione ruoli scoperti: mai iniziare sotto i minimi da
+    // titolari (2 CB e 2 S compresi), anche se draft/free agency
+    // hanno riempito la rosa trascurando un ruolo. Se la rosa e gia
+    // a 53 esce il peggior esubero sopra il minimo del suo ruolo.
+    const minimums = Object.fromEntries(STARTER_SLOTS);
+    for (const [role, minimum] of STARTER_SLOTS) {
+      while (team.roster.filter((player) => player.role === role).length < minimum) {
+        supplementFreeAgents(state);
+        const candidate = [...state.freeAgents].filter((player) => player.role === role)
+          .sort((a, b) => b.overall - a.overall)[0];
+        if (!candidate) break;
+        if (team.roster.length >= 53) {
+          const counts = {};
+          for (const player of team.roster) counts[player.role] = (counts[player.role] ?? 0) + 1;
+          const surplus = [...team.roster]
+            .filter((player) => counts[player.role] > (minimums[player.role] ?? 1))
+            .sort((a, b) => a.overall - b.overall)[0];
+          if (!surplus) break;
           team.roster = team.roster.filter((player) => player.id !== surplus.id);
           state.freeAgents.push(surplus);
         }
+        state.freeAgents = state.freeAgents.filter((player) => player.id !== candidate.id);
+        candidate.contract = { salary: 0.55, yearsLeft: 1, type: 'veteran' };
+        team.roster.push(candidate);
       }
-      state.freeAgents = state.freeAgents.filter((player) => player.id !== candidate.id);
-      candidate.contract = { salary: 0.55, yearsLeft: 1, type: 'veteran' };
-      team.roster.push(candidate);
     }
     autoDepthChart(team, { onlyMissing: true });
   }

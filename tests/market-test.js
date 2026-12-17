@@ -126,7 +126,7 @@ assert.equal(startRegularSeason(state), true);
 assert.equal(state.phase, 'regular');
 assert.ok(state.teams.every((team) => team.roster.length === 53));
 assert.ok(state.teams.every((team) =>
-  ['QB', 'RB', 'WR', 'TE', 'OL', 'DL', 'LB', 'DB', 'K', 'P', 'LS']
+  ['QB', 'RB', 'WR', 'TE', 'OL', 'DL', 'LB', 'CB', 'S', 'K', 'P', 'LS']
     .every((role) => team.roster.some((player) => player.role === role))),
   'nessuna squadra senza un ruolo da titolare');
 // Sponsor cambiabile in offseason/preseason, non in regular.

@@ -5,7 +5,8 @@ import { managementSummary, starterIds } from '../../engine/management.js';
 
 export const ROLE_LABELS = {
   QB: 'Quarterback', RB: 'Running back', WR: 'Wide receiver', TE: 'Tight end',
-  OL: 'Linea offensiva', DL: 'Linea difensiva', LB: 'Linebacker', DB: 'Defensive back',
+  OL: 'Linea offensiva', DL: 'Linea difensiva', LB: 'Linebacker',
+  CB: 'Cornerback', S: 'Safety',
   K: 'Kicker', P: 'Punter', LS: 'Long snapper',
 };
 

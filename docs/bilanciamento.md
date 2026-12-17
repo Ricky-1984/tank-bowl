@@ -111,3 +111,27 @@ identità con carattere: spendacciona forte in attacco, difensiva
 solida, ma senza gerarchia permanente. Test tattico controllato
 (rose identiche, round robin identità): differenziale da
 -2,6..+2,7 a circa -1,1..+1,3 punti/partita.
+
+## Secondaria CB/S (2026-12-17)
+
+Su richiesta di Riccardo il vecchio ruolo unico DB e separato in
+CB (cornerback) e S (safety): rosa di riferimento 6 CB + 4 S,
+titolari 2+2, formazione con CB larghi e S profonde. I CB pesano
+di piu nella difesa sul passaggio e ricevono piu intercetti; le S
+pesano di piu nella difesa sulla corsa e ricevono piu placcaggi e
+fumble forzati. Draft, free agency, practice squad, scambi, tagli
+e minimi da titolari trattano i due ruoli separatamente; all'avvio
+stagione una rosa sotto i minimi (2 CB / 2 S) viene riparata con un
+free agent. I vecchi salvataggi DB migrano automaticamente
+conservando titolari scelti, contratti e statistiche.
+
+Massa 24 carriere x 6 stagioni = 144 stagioni, 13.680 partite,
+offseason automatiche complete: 46,1 punti/partita, vittorie casa
+51,4%, margine medio 11,3, 47,5% entro 8 punti, blowout 21+ 15,0%.
+Titoli a tutte le 10 squadre (CPU da 9 a 16 su 144; utente
+automatizzato 28). Rose sempre a 53, minimo 2 CB e 2 S a squadra,
+zero DB residui; media per squadra-stagione 5,43 CB e 3,92 S.
+Specializzazione nelle statistiche accumulate: intercetti CB
+15.426 contro S 8.821, placcaggi S 279.889 contro CB 156.466,
+fumble forzati S 2.241 contro CB 1.325. Cassa min -84,2 / max
+310,2 M€, salvataggio max 1,70 MB.

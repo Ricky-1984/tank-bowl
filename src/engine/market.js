@@ -138,7 +138,7 @@ function uniqueName(random, usedLastNames) {
 
 const NUMBER_RANGES = {
   QB: [1, 19], RB: [20, 49], WR: [10, 89], TE: [40, 89], OL: [50, 79],
-  DL: [50, 99], LB: [40, 59], DB: [20, 49], K: [1, 19], P: [1, 19], LS: [40, 59],
+  DL: [50, 99], LB: [40, 59], CB: [20, 49], S: [20, 49], K: [1, 19], P: [1, 19], LS: [40, 59],
 };
 
 function appearance(random) {
@@ -153,7 +153,7 @@ function appearance(random) {
 function makeProspect(random, index, usedLastNames) {
   // Ruoli pesati come una vera classe draft: niente LS/K/P in alto.
   const rolePool = ['QB', 'RB', 'RB', 'WR', 'WR', 'WR', 'TE', 'OL', 'OL', 'OL',
-    'DL', 'DL', 'LB', 'LB', 'DB', 'DB', 'DB', 'K', 'P'];
+    'DL', 'DL', 'LB', 'LB', 'CB', 'CB', 'S', 'K', 'P'];
   const role = random.pick(rolePool);
   const { firstName, lastName } = uniqueName(random, usedLastNames);
   // Talento vero nascosto: i primi prospetti sono in media migliori,
@@ -961,7 +961,7 @@ export function evaluateTrade(state, proposal) {
   let threshold = 1.02;
   if (to.personality === 'ricostruzione') threshold = givePicks.length ? 0.94 : 1.08;
   if (to.personality === 'spendacciona') threshold = receivePlayers.some((p) => p.overall >= 84) ? 0.95 : 1.05;
-  if (to.personality === 'difensiva' && givePlayers.some((p) => ['DL', 'LB', 'DB'].includes(p.role))) threshold = 0.97;
+  if (to.personality === 'difensiva' && givePlayers.some((p) => ['DL', 'LB', 'CB', 'S'].includes(p.role))) threshold = 0.97;
   const accepted = giveValue >= receiveValue * threshold;
   return {
     ok: true, accepted, giveValue, receiveValue, threshold,

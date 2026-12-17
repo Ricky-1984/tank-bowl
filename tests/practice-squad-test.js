@@ -18,7 +18,7 @@ assert.equal(user.practiceSquad.length, 0);
 
 // Pool svincolati disponibile anche a inizio carriera, per ruolo.
 ensureInSeasonFreeAgents(state);
-for (const role of ['QB', 'RB', 'WR', 'TE', 'OL', 'DL', 'LB', 'DB', 'K', 'P', 'LS']) {
+for (const role of ['QB', 'RB', 'WR', 'TE', 'OL', 'DL', 'LB', 'CB', 'S', 'K', 'P', 'LS']) {
   assert.ok(state.freeAgents.filter((p) => p.role === role).length >= 5,
     `pool free agent coperto: ${role}`);
 }

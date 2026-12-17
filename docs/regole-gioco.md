@@ -2,6 +2,8 @@
 Partita simulata giocata per giocata: down, yard, cronometro, punt, field goal, touchdown, safety, intercetti (anche ritornati in touchdown), fumble. Stesso seed = stessa partita. La partita parte sempre a x1; durante la cronaca si puo variare x1/x2/x3, senza mai passare direttamente al risultato finale. Tema automatico/chiaro/scuro selezionabile da Impostazioni. Salvataggio automatico sul dispositivo, con export/import in file.
 
 
+Ruoli: la secondaria e separata in CB (cornerback, 6 in rosa, 2 titolari larghi in copertura) e S (safety, 4 in rosa, 2 titolari profonde e nel supporto alla corsa). I CB pesano di piu nella difesa sul passaggio e negli intercetti; le S nei placcaggi, fumble e difesa sulla corsa. Draft, free agency, practice squad, scambi e tagli trattano CB e S come ruoli distinti con minimi separati. I vecchi salvataggi con DB vengono migrati automaticamente conservando titolari, contratti e statistiche.
+
 Gestione: i titolari scelti in Tattiche determinano i rating effettivi insieme a forma, morale, condizione, staff e focus allenamento. Se un titolare è infortunato gioca la migliore riserva disponibile e il titolare nominale rientra quando guarisce. Identità offensiva/difensiva, tempo e aggressività sul quarto down cambiano mix di giocate, ritmo, sack, turnover e giocate lunghe. Allenamento focus/intensità si applica completando il turno e influenza forma, condizione, crescita verso il potenziale e rischio infortuni. Staff: head coach morale, coordinatori reparti/crescita, scout stima potenziale, medico prevenzione/recuperi; un cambio staff a settimana, costi rimandati alla fase finanze. Morale e personalità hanno cause/effetti dichiarati in scheda giocatore e Allenamento → Squadra.
 
 

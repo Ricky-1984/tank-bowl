@@ -29,7 +29,7 @@ const FIELD_POSITIONS = {
   difesa: {
     'DL-0': [34, 30], 'DL-1': [44.7, 30], 'DL-2': [55.3, 30], 'DL-3': [66, 30],
     'LB-0': [28, 54], 'LB-1': [50, 54], 'LB-2': [72, 54],
-    'DB-0': [7, 41], 'DB-1': [36, 81], 'DB-2': [64, 81], 'DB-3': [93, 41],
+    'CB-0': [7, 41], 'S-0': [36, 81], 'S-1': [64, 81], 'CB-1': [93, 41],
   },
   speciali: {
     'LS-0': [50, 30], 'K-0': [74, 58], 'P-0': [50, 84],
@@ -37,7 +37,7 @@ const FIELD_POSITIONS = {
 };
 const FIELD_CAPTIONS = {
   attacco: 'Schema offensivo: 2 WR a sinistra, TE e WR a destra, QB e RB dietro la linea',
-  difesa: 'Schema difensivo: 4 DL sulla linea, 3 LB dietro, corner e safety in copertura',
+  difesa: 'Schema difensivo: 4 DL sulla linea, 3 LB dietro, 2 CB larghi e 2 S profonde',
   speciali: 'Speciali: long snapper sulla linea, kicker e punter dietro',
 };
 const GROUP_LABELS = {
