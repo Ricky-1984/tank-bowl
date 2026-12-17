@@ -1,5 +1,5 @@
 import { el } from '../components/team-badge.js';
-import { LOGO_CHOICES } from '../../data/names.js';
+import { LOGO_CATALOG, LOGO_CATEGORIES, logoLabel } from '../../data/names.js';
 import { userTeam, createCareer } from '../../state/game-state.js';
 import { exportSave, importSave, clearSave } from '../../state/save-load.js';
 import { COLOR_THEMES, normalizeColorTheme } from '../theme.js';
@@ -12,7 +12,15 @@ export function renderSettings(root, ctx) {
     <label>Nome squadra <input name="teamName" required maxlength="32"></label>
     <label>Colore principale <input name="color" type="color"></label>
     <label>Colore secondario <input name="accent" type="color"></label>
-    <fieldset class="logo-field settings-wide"><legend>Logo</legend><div class="logo-grid"></div></fieldset>
+    <div class="logo-field settings-wide">
+      <span class="field-label" id="logo-label">Logo</span>
+      <div class="logo-current">
+        <span class="logo-preview" aria-hidden="true"></span>
+        <span class="logo-current-name"></span>
+        <button type="button" class="button logo-open" aria-haspopup="dialog">Scegli logo</button>
+      </div>
+      <input type="hidden" name="logo">
+    </div>
     <label>Tema
       <select name="theme">
         <option value="auto">Automatico (sistema)</option>
@@ -27,14 +35,95 @@ export function renderSettings(root, ctx) {
   form.querySelector('[name=teamName]').value = team.name;
   form.querySelector('[name=color]').value = team.color;
   form.querySelector('[name=accent]').value = team.accent;
-  const logoGrid = form.querySelector('.logo-grid');
-  for (const logo of LOGO_CHOICES) {
-    const label = el('label', 'logo-choice');
-    label.title = `Logo ${logo}`;
-    label.innerHTML = `<input type="radio" name="logo" value="${logo}" aria-label="Logo ${logo}"><span aria-hidden="true">${logo}</span>`;
-    label.querySelector('input').checked = logo === team.logo;
-    logoGrid.append(label);
+  const logoInput = form.querySelector('[name=logo]');
+  const logoPreview = form.querySelector('.logo-preview');
+  const logoName = form.querySelector('.logo-current-name');
+  const colorInput = form.querySelector('[name=color]');
+  const accentInput = form.querySelector('[name=accent]');
+  let selectedLogo = team.logo;
+  function paintLogoPreview(node, symbol) {
+    node.textContent = symbol;
+    node.style.background = colorInput.value;
+    node.style.boxShadow = `inset 0 0 0 4px ${accentInput.value}`;
   }
+  function syncLogo() {
+    logoInput.value = selectedLogo;
+    paintLogoPreview(logoPreview, selectedLogo);
+    logoName.textContent = logoLabel(selectedLogo);
+  }
+  colorInput.addEventListener('input', syncLogo);
+  accentInput.addEventListener('input', syncLogo);
+  syncLogo();
+
+  // Modale scelta logo: ricerca per nome, categorie, griglia con anteprima
+  // nei colori squadra. Niente griglia infinita nella pagina Impostazioni.
+  const logoDialog = document.createElement('dialog');
+  logoDialog.className = 'logo-dialog';
+  logoDialog.setAttribute('aria-labelledby', 'logo-dialog-title');
+  logoDialog.innerHTML = `
+    <h2 id="logo-dialog-title">Scegli il logo</h2>
+    <label class="logo-search">Cerca per nome
+      <input type="search" placeholder="Es. leone, onda, corona" autocomplete="off">
+    </label>
+    <div class="logo-categories" role="group" aria-label="Categoria loghi"></div>
+    <p class="muted logo-count" role="status" aria-live="polite"></p>
+    <div class="logo-grid" role="radiogroup" aria-label="Loghi disponibili"></div>
+    <div class="palette-panel-actions"><button type="button" class="button logo-close">Chiudi</button></div>`;
+  root.append(logoDialog);
+  const searchInput = logoDialog.querySelector('.logo-search input');
+  const categoriesBox = logoDialog.querySelector('.logo-categories');
+  const logoGrid = logoDialog.querySelector('.logo-grid');
+  const logoCount = logoDialog.querySelector('.logo-count');
+  let activeCategory = 'Tutte';
+  const normalize = (text) => text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  function renderLogos() {
+    const query = normalize(searchInput.value.trim());
+    const visible = LOGO_CATALOG.filter((logo) =>
+      (activeCategory === 'Tutte' || logo.category === activeCategory) &&
+      (!query || normalize(`${logo.label} ${logo.category}`).includes(query)));
+    logoGrid.replaceChildren();
+    for (const logo of visible) {
+      const button = el('button', 'logo-choice');
+      button.type = 'button';
+      button.setAttribute('role', 'radio');
+      button.setAttribute('aria-checked', String(logo.symbol === selectedLogo));
+      button.setAttribute('aria-label', `Logo ${logo.label}, categoria ${logo.category}`);
+      const preview = el('span', 'logo-preview logo-preview-small');
+      preview.setAttribute('aria-hidden', 'true');
+      paintLogoPreview(preview, logo.symbol);
+      button.append(preview, el('span', 'logo-choice-name', logo.label));
+      button.addEventListener('click', () => {
+        selectedLogo = logo.symbol;
+        syncLogo();
+        logoDialog.close();
+      });
+      logoGrid.append(button);
+    }
+    logoCount.textContent = visible.length === 1 ? '1 logo' : `${visible.length} loghi`;
+    if (!visible.length) logoGrid.append(el('p', 'muted', 'Nessun logo con questo nome. Prova un’altra parola.'));
+  }
+  for (const category of ['Tutte', ...LOGO_CATEGORIES]) {
+    const chip = el('button', 'chip logo-category', category);
+    chip.type = 'button';
+    chip.setAttribute('aria-pressed', String(category === activeCategory));
+    chip.addEventListener('click', () => {
+      activeCategory = category;
+      for (const other of categoriesBox.children) other.setAttribute('aria-pressed', String(other === chip));
+      renderLogos();
+    });
+    categoriesBox.append(chip);
+  }
+  searchInput.addEventListener('input', renderLogos);
+  const logoOpen = form.querySelector('.logo-open');
+  logoOpen.addEventListener('click', () => {
+    renderLogos();
+    logoDialog.showModal();
+    searchInput.focus();
+  });
+  logoDialog.querySelector('.logo-close').addEventListener('click', () => logoDialog.close());
+  logoDialog.addEventListener('click', (event) => { if (event.target === logoDialog) logoDialog.close(); });
+  logoDialog.addEventListener('close', () => logoOpen.focus());
+
   const paletteGrid = form.querySelector('.palette-grid');
   const currentPalette = normalizeColorTheme(ctx.state.settings.colorTheme);
   for (const palette of COLOR_THEMES) {

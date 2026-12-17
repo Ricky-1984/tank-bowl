@@ -229,7 +229,21 @@ export const CPU_TEAMS = [
   { city: 'Monte Alto', name: 'Eagles', color: '#4b2e83', accent: '#c9b458', logo: '🦅', personality: 'spendacciona' },
   { city: 'Rio Chiaro', name: 'Flames', color: '#b33a1f', accent: '#ffb703', logo: '🔥', personality: 'verticale' },
 ];
-export const LOGO_CHOICES = ['🏈','🌊','⚡','⭐','⚓','🦈','🔥','🦅','🐂','👑','🛡️','🌴','🐺','🚀','🦁','🐅','🐻','🦬','🐴','🦌','🦉','🦇','🐆','🦏','🦍','🐙','🦀','🌋','❄️','☀️','🌙','💎','⚔️','🏹','🎯','🔱','🪖','🦾','🧭','🏔️','🌲','🌵','🍀','🦄','🐉','🦖','🤖','👽','🎭','🃏'];
+// Catalogo loghi: simbolo, nome cercabile e categoria. La scelta in
+// Impostazioni usa categorie + ricerca, così anche 96 loghi restano gestibili.
+const LOGO_GROUPS = {
+  Animali: [['🦁','Leone'],['🐅','Tigre'],['🐻','Orso'],['🦬','Bisonte'],['🐴','Cavallo'],['🦌','Cervo'],['🦉','Gufo'],['🦇','Pipistrello'],['🐆','Leopardo'],['🦏','Rinoceronte'],['🦍','Gorilla'],['🐙','Polpo'],['🦀','Granchio'],['🦈','Squalo'],['🦅','Aquila'],['🐺','Lupo'],['🐂','Toro'],['🦊','Volpe'],['🐗','Cinghiale'],['🦓','Zebra'],['🦒','Giraffa'],['🐘','Elefante'],['🦛','Ippopotamo'],['🦔','Riccio']],
+  Natura: [['🌊','Onda'],['🔥','Fiamma'],['⚡','Fulmine'],['❄️','Neve'],['☀️','Sole'],['🌙','Luna'],['⭐','Stella'],['🌋','Vulcano'],['🌴','Palma'],['🌲','Pino'],['🌵','Cactus'],['🍀','Trifoglio'],['🌈','Arcobaleno'],['☄️','Cometa'],['🌪️','Tornado'],['🌎','Pianeta'],['🏔️','Montagna'],['🏜️','Deserto'],['🌅','Alba'],['🍁','Foglia'],['🌸','Fiore'],['🌻','Girasole'],['🌿','Ramo'],['🪨','Roccia']],
+  Simboli: [['👑','Corona'],['🛡️','Scudo'],['⚔️','Spade'],['🏹','Arco'],['🎯','Bersaglio'],['🔱','Tridente'],['💎','Diamante'],['⚓','Ancora'],['🧭','Bussola'],['🪖','Elmetto'],['🏆','Trofeo'],['🥇','Medaglia'],['🎖️','Decorazione'],['⚜️','Giglio'],['☠️','Teschio'],['♠️','Picche'],['♥️','Cuori'],['♦️','Quadri'],['♣️','Fiori'],['✴️','Astro'],['🔶','Rombo'],['🚩','Bandiera'],['🏴','Vessillo'],['⚙️','Ingranaggio']],
+  'Oggetti e fantasia': [['🏈','Pallone'],['🚀','Razzo'],['🤖','Robot'],['👽','Alieno'],['🎭','Maschere'],['🃏','Jolly'],['🦄','Unicorno'],['🐉','Drago'],['🦖','Dinosauro'],['🧙','Mago'],['🧛','Vampiro'],['🧟','Zombie'],['👾','Mostro'],['🛸','UFO'],['🔧','Chiave inglese'],['🔨','Martello'],['⛏️','Piccone'],['🧲','Magnete'],['💡','Idea'],['📡','Antenna'],['🎸','Chitarra'],['🥁','Tamburo'],['🦾','Braccio meccanico'],['🗼','Torre']],
+};
+export const LOGO_CATEGORIES = Object.keys(LOGO_GROUPS);
+export const LOGO_CATALOG = Object.entries(LOGO_GROUPS).flatMap(([category, items]) =>
+  items.map(([symbol, label]) => ({ symbol, label, category })));
+export const LOGO_CHOICES = LOGO_CATALOG.map((logo) => logo.symbol);
+export function logoLabel(symbol) {
+  return LOGO_CATALOG.find((logo) => logo.symbol === symbol)?.label ?? 'Logo';
+}
 export const PERSONALITIES = [
   'Leader', 'Professionista', 'Talento ribelle', 'Freddo',
   'Emotivo', 'Instancabile', 'Fragile', 'Uomo spogliatoio',

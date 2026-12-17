@@ -60,7 +60,7 @@ console.log('OK tema light/dark/auto, header distintivo, cronaca parte x1 senza 
 
 // Palette con nomi di stile inventati + loghi + salvataggio nella card.
 import { COLOR_THEMES, applyColorTheme, nextColorTheme, normalizeColorTheme } from '../src/ui/theme.js';
-import { LOGO_CHOICES } from '../src/data/names.js';
+import { LOGO_CATALOG, LOGO_CATEGORIES, LOGO_CHOICES, logoLabel } from '../src/data/names.js';
 assert.equal(COLOR_THEMES.length, 32);
 assert.equal(new Set(COLOR_THEMES.map((p) => p.id)).size, COLOR_THEMES.length);
 assert.equal(normalizeColorTheme('vino-e-oro'), 'vino-e-oro');
@@ -88,10 +88,24 @@ assert.doesNotMatch(app, /nextColorTheme\(state/);
 assert.match(style, /\.palette-panel\{/);
 assert.match(settings, /name="colorTheme"/);
 assert.match(settings, /palette-swatches/);
-assert.ok(LOGO_CHOICES.length >= 40);
+assert.ok(LOGO_CHOICES.length > 48, 'più di 96 loghi in categorie con ricerca');
+assert.equal(LOGO_CATALOG.length, LOGO_CHOICES.length);
+assert.ok(LOGO_CATEGORIES.length >= 4);
+for (const category of LOGO_CATEGORIES) assert.ok(LOGO_CATALOG.some((logo) => logo.category === category));
+for (const logo of LOGO_CATALOG) assert.ok(logo.label && logo.category);
+assert.equal(logoLabel('🦁'), 'Leone');
 assert.equal(new Set(LOGO_CHOICES).size, LOGO_CHOICES.length);
 assert.match(settings, /logo-grid/);
-assert.match(settings, /type="radio" name="logo"/);
+assert.match(settings, /Scegli logo/);
+assert.match(settings, /logo-dialog/);
+assert.match(settings, /Cerca per nome/);
+assert.match(settings, /LOGO_CATEGORIES/);
+assert.match(settings, /role', 'radio'/);
+assert.match(settings, /aria-checked/);
+assert.match(settings, /logo-preview/);
+assert.match(settings, /colorInput\.value/);
+assert.match(settings, /accentInput\.value/);
+assert.match(settings, /showModal/);
 assert.doesNotMatch(settings, /<select name="logo"/);
 assert.match(settings, /save-actions/);
 assert.match(style, /input\[type="file"\]\{width:100%\}/);
@@ -122,4 +136,4 @@ for (const block of style.matchAll(/:root\[data-palette="([^"]+)"\](?:\[data-the
     assert.ok(contrast(vars[fg], vars[bg]) >= 4.5, `${block[1]} ${fg} su ${bg}: ${contrast(vars[fg], vars[bg]).toFixed(2)}`);
   }
 }
-console.log('OK palette nomi di stile chiaro/scuro contrasto AA, pannellino header, 48 loghi, salvataggio nella card');
+console.log('OK palette nomi di stile chiaro/scuro contrasto AA, pannellino header, 96 loghi in categorie con ricerca, salvataggio nella card');
