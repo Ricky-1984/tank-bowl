@@ -27,11 +27,14 @@ function emptyPlayerStats(player, team) {
 
 const STARTER_COUNTS = { QB: 1, RB: 1, WR: 3, TE: 1, OL: 5, DL: 4, LB: 3, DB: 4, K: 1, P: 1, LS: 1 };
 
-// Accumula le statistiche di una partita nelle seasonStats dei
-// giocatori (scheda personale). Da chiamare una sola volta a fine
-// partita: games/starts ai titolari e a chi ha registrato una
-// prestazione, poi somma tutte le voci individuali.
-export function applyPlayerMatchStats(teams, result) {
+// Accumula le statistiche di una partita nei totali stagionali e,
+// separatamente, in stagione regolare o playoff. Da chiamare una
+// sola volta a fine partita: games/starts ai titolari e a chi ha
+// registrato una prestazione, poi somma tutte le voci individuali.
+// Con totals:false ricostruisce solo lo split dai box score salvati
+// (migrazione salvataggi precedenti alla distinzione).
+export function applyPlayerMatchStats(teams, result, { stage = 'regular', totals = true } = {}) {
+  const splitField = stage === 'regular' ? 'regularSeasonStats' : 'playoffStats';
   const byId = new Map(teams.map((team) => [team.id, team]));
   [result.homeId, result.awayId].forEach((teamId, teamIndex) => {
     const team = byId.get(teamId);
@@ -46,13 +49,16 @@ export function applyPlayerMatchStats(teams, result) {
     for (const player of team.roster) {
       const row = matchStats.get(player.id);
       if (!row && !starterIds.has(player.id)) continue;
-      player.seasonStats ??= {};
-      const season = player.seasonStats;
-      season.games = (season.games ?? 0) + 1;
-      if (starterIds.has(player.id)) season.starts = (season.starts ?? 0) + 1;
-      if (row) {
-        for (const field of PLAYER_STAT_FIELDS) {
-          if (row[field]) season[field] = (season[field] ?? 0) + row[field];
+      const targets = [];
+      if (totals) targets.push(player.seasonStats ??= {});
+      targets.push(player[splitField] ??= {});
+      for (const target of targets) {
+        target.games = (target.games ?? 0) + 1;
+        if (starterIds.has(player.id)) target.starts = (target.starts ?? 0) + 1;
+        if (row) {
+          for (const field of PLAYER_STAT_FIELDS) {
+            if (row[field]) target[field] = (target[field] ?? 0) + row[field];
+          }
         }
       }
     }

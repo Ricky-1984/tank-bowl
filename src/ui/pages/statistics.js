@@ -1,27 +1,9 @@
 import { el } from '../components/team-badge.js';
+import { renderTabs } from '../components/tabs.js';
+import { STAT_CATEGORIES, STAT_SCOPES } from '../../data/statistics.js';
+import { seasonLeaders } from '../../engine/hall-of-fame.js';
 
-const CATEGORIES = [
-  ['Yard passate', 'passYards'],
-  ['Touchdown passati', 'passTouchdowns'],
-  ['Yard corse', 'rushYards'],
-  ['Touchdown su corsa', 'rushTouchdowns'],
-  ['Ricezioni', 'receptions'],
-  ['Yard ricevute', 'receivingYards'],
-  ['Placcaggi', 'tackles'],
-  ['Sack', 'sacks'],
-  ['Intercetti', 'interceptions'],
-  ['Field goal', 'fieldGoalsMade'],
-];
-
-export function seasonLeaders(state, field, limit = 5) {
-  return state.teams.flatMap((team) => team.roster.map((player) => ({
-    player,
-    team,
-    value: player.seasonStats?.[field] ?? 0,
-  }))).filter((row) => row.value > 0)
-    .sort((a, b) => b.value - a.value || a.player.name.localeCompare(b.player.name))
-    .slice(0, limit);
-}
+export { seasonLeaders };
 
 function leaderList(rows) {
   const list = el('ol', 'leader-list');
@@ -94,28 +76,39 @@ function createDetailDialog() {
 
 export function renderStatistics(root, ctx) {
   root.append(el('h2', null, `Statistiche stagione ${ctx.state.season}`));
-  root.append(el('p', 'muted', 'Leader della lega dalle partite ufficiali giocate finora. Ogni nome apre la scheda personale, Dettaglio mostra la classifica completa.'));
+  root.append(el('p', 'muted',
+    'Leader della lega dalle partite ufficiali giocate finora. ' +
+    'Il totale comprende stagione regolare e playoff; usa le tab per separarli. ' +
+    'Ogni nome apre la scheda personale, Dettaglio mostra la classifica completa.'));
   const detail = createDetailDialog();
-  const grid = el('div', 'leader-grid');
-  for (const [label, field] of CATEGORIES) {
-    const card = el('section', 'card leader-card');
-    card.append(el('h3', null, label));
-    const leaders = seasonLeaders(ctx.state, field);
-    if (!leaders.length) {
-      card.append(el('p', 'muted', 'Nessuna statistica registrata.'));
-    } else {
-      card.append(leaderList(leaders));
+  const panels = STAT_SCOPES.map(({ id, label }) => {
+    const grid = el('div', 'leader-grid');
+    for (const { label: categoryLabel, field } of STAT_CATEGORIES) {
+      const card = el('section', 'card leader-card');
+      card.append(el('h3', null, categoryLabel));
+      const leaders = seasonLeaders(ctx.state, field, 5, id);
+      if (!leaders.length) {
+        card.append(el('p', 'muted', 'Nessuna statistica registrata.'));
+      } else {
+        card.append(leaderList(leaders));
+      }
+      const button = el('button', 'button leader-detail-button', 'Dettaglio');
+      button.type = 'button';
+      button.setAttribute('aria-haspopup', 'dialog');
+      button.setAttribute('aria-label', `Dettaglio ${categoryLabel} (${label}): classifica completa`);
+      button.disabled = !leaders.length;
+      button.addEventListener('click', () => {
+        detail.open(
+          `${categoryLabel} · ${label}`,
+          seasonLeaders(ctx.state, field, Number.POSITIVE_INFINITY, id),
+          button,
+        );
+      });
+      card.append(button);
+      grid.append(card);
     }
-    const button = el('button', 'button leader-detail-button', 'Dettaglio');
-    button.type = 'button';
-    button.setAttribute('aria-haspopup', 'dialog');
-    button.setAttribute('aria-label', `Dettaglio ${label}: classifica completa`);
-    button.disabled = !leaders.length;
-    button.addEventListener('click', () => {
-      detail.open(label, seasonLeaders(ctx.state, field, Number.POSITIVE_INFINITY), button);
-    });
-    card.append(button);
-    grid.append(card);
-  }
-  root.append(grid, detail.element);
+    return { label, content: grid };
+  });
+  root.append(renderTabs('Ambito statistiche', panels, 'statistics-tabs'));
+  root.append(detail.element);
 }

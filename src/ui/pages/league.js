@@ -133,17 +133,13 @@ export function renderLeague(root, ctx) {
   calendar.append(selectLabel, list);
   calendar.append(el('p', 'muted', 'Tocca un risultato per aprire il box score salvato.'));
 
-  if (state.history.length) {
-    const history = el('section', 'card');
-    history.append(el('h3', null, 'Albo d’oro'));
-    const list = el('ul', 'result-list');
-    for (const season of [...state.history].reverse()) {
-      list.append(el('li', null,
-        `${season.season}: ${season.championName} · tua posizione ${season.userPosition ?? '—'}°`));
-    }
-    history.append(list);
-    standingsPanel.append(history);
-  }
+  const hall = el('section', 'card');
+  hall.append(el('h3', null, 'Albo d’oro'));
+  hall.append(el('p', 'muted', 'Campioni e migliori giocatori per statistica di ogni stagione.'));
+  const hallLink = el('a', 'button', 'Apri Albo d’oro');
+  hallLink.href = '#/albo';
+  hall.append(hallLink);
+  standingsPanel.append(hall);
   const playoffsStarted = ['wildcard', 'semifinal', 'final', 'season-end'].includes(state.phase);
   root.append(renderTabs('Classifica, calendario e playoff', [
     { label: 'Classifica', content: standingsPanel },

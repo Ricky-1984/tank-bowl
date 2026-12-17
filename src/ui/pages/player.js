@@ -1,6 +1,8 @@
 import { el, teamBadge } from '../components/team-badge.js';
 import { playerAvatar, playerNumber } from '../components/player-avatar.js';
 import { ROLE_LABELS, teamRosterHref } from './roster.js';
+import { renderTabs } from '../components/tabs.js';
+import { STAT_SCOPES, playerStatsForScope } from '../../data/statistics.js';
 
 const STAT_LABELS = {
   games: 'Partite',
@@ -63,8 +65,8 @@ export function findPlayer(state, playerId) {
 // motore registra le prestazioni individuali a fine partita in
 // seasonStats; prima della prima partita i valori restano a zero in
 // modo esplicito.
-export function playerSeasonStats(player) {
-  const source = player.seasonStats ?? player.stats ?? {};
+export function playerSeasonStats(player, scope = 'total') {
+  const source = playerStatsForScope(player, scope);
   const keys = ROLE_STATS[player.role] ?? ['games', 'starts'];
   const rows = keys.map((key) => {
     const value = Number(source[key]);
@@ -135,25 +137,34 @@ export function renderPlayer(root, ctx, playerId) {
 
   // Statistiche stagionali direttamente sotto la card, cosi non serve
   // andare nella pagina generale delle statistiche.
-  const stats = playerSeasonStats(player);
   const statsCard = el('section', 'card player-stats');
   statsCard.setAttribute('aria-labelledby', 'player-stats-title');
   const statsTitle = el('h3', null, `Statistiche stagione ${ctx.state.season ?? ''}`.trim());
   statsTitle.id = 'player-stats-title';
   statsCard.append(statsTitle);
-  if (!stats.hasRecordedStats) {
-    statsCard.append(el(
-      'p',
-      'muted player-stats-note',
-      'Nessuna statistica registrata finora in questa stagione: i valori partono da zero e si aggiorneranno a fine partita.',
-    ));
-  }
-  statsCard.append(descriptionValueList(stats.rows, 'player-stats-list description-value-list'));
+  statsCard.append(el('p', 'muted',
+    'Il totale comprende stagione regolare e playoff; le tab li separano.'));
+  const scopePanels = STAT_SCOPES.map(({ id, label }) => {
+    const stats = playerSeasonStats(player, id);
+    const panel = el('div', 'player-stats-panel');
+    if (!stats.hasRecordedStats) {
+      panel.append(el(
+        'p',
+        'muted player-stats-note',
+        id === 'playoffs'
+          ? 'Nessuna statistica playoff registrata finora in questa stagione.'
+          : 'Nessuna statistica registrata finora in questa stagione: i valori partono da zero e si aggiorneranno a fine partita.',
+      ));
+    }
+    panel.append(descriptionValueList(stats.rows, 'player-stats-list description-value-list'));
+    return { label, content: panel };
+  });
+  statsCard.append(renderTabs('Ambito statistiche giocatore', scopePanels, 'player-stats-tabs'));
   root.append(statsCard);
   if (player.careerStats && Object.values(player.careerStats).some((value) => value > 0)) {
     const career = playerSeasonStats({ ...player, seasonStats: player.careerStats });
     const careerCard = el('section', 'card player-stats');
-    careerCard.append(el('h3', null, 'Statistiche carriera (stagioni passate)'));
+    careerCard.append(el('h3', null, 'Statistiche carriera (stagioni passate, playoff inclusi)'));
     careerCard.append(descriptionValueList(career.rows, 'player-stats-list description-value-list'));
     root.append(careerCard);
   }

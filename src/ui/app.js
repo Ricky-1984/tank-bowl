@@ -8,6 +8,7 @@ import { renderPlayer } from './pages/player.js';
 import { renderLeague } from './pages/league.js';
 import { renderMatch } from './pages/match.js';
 import { renderStatistics } from './pages/statistics.js';
+import { renderHallOfFame } from './pages/hall-of-fame.js';
 import { ensureSeason } from '../engine/season.js';
 import { renderSettings } from './pages/settings.js';
 import { placeholderPage } from './pages/placeholder.js';
@@ -25,6 +26,7 @@ const PAGES = [
   ['lega', 'Lega', '🏆', renderLeague],
   ['partita', 'Partita', '🏈', renderMatch],
   ['statistiche', 'Statistiche', '📊', renderStatistics],
+  ['albo', 'Albo d’oro', '🏅', renderHallOfFame],
   ['impostazioni', 'Impostazioni', '⚙️', renderSettings],
 ];
 const MOBILE_MAIN = ['home', 'rosa', 'partita', 'lega'];

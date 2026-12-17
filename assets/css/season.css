@@ -129,3 +129,14 @@
   .playoff-bracket { grid-template-columns: repeat(4, minmax(245px, 82vw)); min-width: 1040px; }
   .bracket-semifinal, .bracket-final, .bracket-champion-column { padding-top: 0; }
 }
+
+/* Albo d'oro: campione, titoli e leader per stagione/scope. */
+.hall-titles, .hall-selector { margin-bottom: 1rem; }
+.hall-selector .round-select { margin-bottom: 0; }
+.hall-champion { text-align: center; margin-bottom: 1rem; }
+.hall-champion h3 { margin-top: 0; }
+.hall-trophy { font-size: 2.6rem; line-height: 1; margin: .4rem 0; }
+.hall-final-link { margin-top: .4rem; }
+.hall-tabs, .statistics-tabs, .player-stats-tabs { margin-top: .5rem; }
+.hall-leader-grid .leader-card h4 { margin-top: 0; }
+.player-stats-panel { padding-top: .4rem; }

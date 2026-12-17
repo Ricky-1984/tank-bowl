@@ -14,7 +14,7 @@ const state = {
   teams: [{
     name: 'Waves',
     roster: Array.from({ length: 12 }, (_, i) => ({
-      id: `p${i}`, name: `Giocatore ${i}`, seasonStats: { passYards: i * 100 },
+      id: `p${i}`, name: `Giocatore ${i}`, seasonStats: { passYards: i * 100 }, regularSeasonStats: { passYards: i * 50 }, playoffStats: { passYards: i * 50 },
     })),
   }],
 };
@@ -27,7 +27,8 @@ assert.equal(full.at(-1).value, 100);
 // Ogni card ha il bottone Dettaglio che apre la modale con la lista completa.
 assert.match(page, /leader-detail-button/);
 assert.match(page, /aria-haspopup', 'dialog'/);
-assert.match(page, /seasonLeaders\(ctx\.state, field, Number\.POSITIVE_INFINITY\)/);
+assert.match(page, /seasonLeaders\(ctx\.state, field, Number\.POSITIVE_INFINITY, id\)/);
+assert.equal(seasonLeaders(state, 'passYards', 5, 'playoffs')[0].value, 550);
 
 // Modale accessibile: dialog nativo, showModal, Esc, focus trap, focus
 // riportato al pulsante di apertura, chiusura da sfondo e da bottone.

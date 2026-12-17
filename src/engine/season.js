@@ -3,6 +3,7 @@
 // Continua; qui restano solo regole e simulazioni.
 import { simulateMatch, applyPlayerMatchStats, PLAYER_STAT_FIELDS } from './match-engine.js';
 import { createRandom } from '../utils/random.js';
+import { buildSeasonArchive } from './hall-of-fame.js';
 
 export const REGULAR_ROUNDS = 18;
 export const PLAYOFF_TEAMS = 6;
@@ -214,7 +215,7 @@ export function recordFixtureResult(state, fixture, result) {
     teams: result.stats,
     players: result.playerStats.map(compactPlayerRows),
   };
-  applyPlayerMatchStats(state.teams, result);
+  applyPlayerMatchStats(state.teams, result, { stage: fixture.stage });
   syncTeamRecords(state);
   state.lastMatch = {
     fixtureId: fixture.id,
@@ -437,6 +438,8 @@ function resetSeasonStats(state, { archiveCareer = false } = {}) {
         }
       }
       player.seasonStats = {};
+      player.regularSeasonStats = {};
+      player.playoffStats = {};
     }
   }
 }
@@ -478,6 +481,25 @@ export function ensureSeason(state) {
     });
   }
   state.playoffs ??= { seeds: [], championId: null };
+  // Salvataggi precedenti: le statistiche playoff erano gia nei totali
+  // stagionali e in carriera, ma senza split. Lo ricostruiamo dai box
+  // score salvati senza toccare i totali, cosi niente doppi conteggi.
+  if (state.statsSplitVersion !== 1) {
+    for (const team of state.teams) {
+      for (const player of team.roster ?? []) {
+        player.regularSeasonStats = {};
+        player.playoffStats = {};
+      }
+    }
+    for (const fixture of state.schedule ?? []) {
+      if (!fixture.played || !fixture.boxScore) continue;
+      applyPlayerMatchStats(state.teams, fixtureBoxScore(fixture), {
+        stage: fixture.stage,
+        totals: false,
+      });
+    }
+    state.statsSplitVersion = 1;
+  }
   if (state.phase === 'preseason') state.phase = 'regular';
   state.week ??= 1;
   syncTeamRecords(state);
@@ -490,16 +512,10 @@ export function startNextSeason(state) {
   ensureSeason(state);
   if (state.phase !== 'season-end') return false;
   const table = standings(state);
-  state.history.push({
-    season: state.season,
-    championId: state.playoffs.championId,
-    championName: teamLabel(state, state.playoffs.championId),
-    userPosition: table.find((row) => row.teamId === state.userTeamId)?.position ?? null,
-    standings: table.map((row) => ({
-      teamId: row.teamId, wins: row.wins, losses: row.losses,
-      pointsFor: row.pointsFor, pointsAgainst: row.pointsAgainst,
-    })),
-  });
+  state.history.push(buildSeasonArchive(state, {
+    standingsRows: table,
+    computeRecords,
+  }));
   const finishedSeason = state.season;
   // Archivia le statistiche prima di azzerarle in startSeason.
   for (const team of state.teams) {

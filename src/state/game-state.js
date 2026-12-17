@@ -36,6 +36,7 @@ export function createCareer({ teamName = 'Tank Bowl FC', color = '#008e97', acc
     schedule: [],
     playoffs: { seeds: [], championId: null },
     history: [],
+    statsSplitVersion: 1,
     lastMatch: null,
   };
   return startSeason(state);
