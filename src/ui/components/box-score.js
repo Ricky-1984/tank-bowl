@@ -1,6 +1,7 @@
-// Scheda riassuntiva di fine partita: confronto squadre e prestazioni
-// individuali per reparto. Tabelle semantiche con intestazioni scope,
-// scorrimento orizzontale su mobile.
+// Scheda riassuntiva di fine partita in tab: confronto squadre e una
+// tab per squadra, con sottotab per reparto, così non serve scorrere
+// tutte le tabelle. Tab accessibili (pattern ARIA tabs: frecce,
+// Home/Fine, attivazione automatica) e tabelle semantiche.
 import { el } from './team-badge.js';
 
 function table(caption, headers, rows) {
@@ -115,6 +116,86 @@ const GROUPS = [
   },
 ];
 
+let tabsInstance = 0;
+
+// Indice della tab successiva per i tasti di navigazione ARIA tabs.
+export function tabIndexForKey(key, current, count) {
+  if (!count) return current;
+  if (key === 'ArrowRight' || key === 'ArrowDown') return (current + 1) % count;
+  if (key === 'ArrowLeft' || key === 'ArrowUp') return (current - 1 + count) % count;
+  if (key === 'Home') return 0;
+  if (key === 'End') return count - 1;
+  return null;
+}
+
+// Gruppo di tab accessibile: una sola tab nel percorso di tabulazione,
+// frecce/Home/Fine spostano e attivano, pannelli nascosti con hidden.
+function tabs(label, items, className = '') {
+  tabsInstance += 1;
+  const base = `box-score-tabs-${tabsInstance}`;
+  const wrap = el('div', `box-tabs ${className}`.trim());
+  const list = el('div', 'box-tab-list');
+  list.setAttribute('role', 'tablist');
+  list.setAttribute('aria-label', label);
+  const buttons = [];
+  const panels = [];
+
+  function activate(index, focus = false) {
+    buttons.forEach((button, i) => {
+      const selected = i === index;
+      button.setAttribute('aria-selected', String(selected));
+      button.tabIndex = selected ? 0 : -1;
+      panels[i].hidden = !selected;
+    });
+    if (focus) buttons[index].focus();
+  }
+
+  items.forEach((item, index) => {
+    const button = el('button', 'box-tab', item.label);
+    button.type = 'button';
+    button.id = `${base}-tab-${index}`;
+    button.setAttribute('role', 'tab');
+    button.setAttribute('aria-controls', `${base}-panel-${index}`);
+    if (item.ariaLabel) button.setAttribute('aria-label', item.ariaLabel);
+    button.addEventListener('click', () => activate(index));
+    button.addEventListener('keydown', (event) => {
+      const next = tabIndexForKey(event.key, index, items.length);
+      if (next === null) return;
+      event.preventDefault();
+      activate(next, true);
+    });
+    buttons.push(button);
+    list.append(button);
+
+    const panel = el('div', 'box-tab-panel');
+    panel.id = `${base}-panel-${index}`;
+    panel.setAttribute('role', 'tabpanel');
+    panel.setAttribute('aria-labelledby', button.id);
+    panel.tabIndex = 0;
+    panel.append(item.content);
+    panels.push(panel);
+  });
+
+  wrap.append(list, ...panels);
+  activate(0);
+  return wrap;
+}
+
+function teamPanel(team, rows) {
+  const items = GROUPS.map((group) => {
+    const groupRows = rows.filter(group.filter).sort(group.sort);
+    const content = groupRows.length
+      ? table(`${group.title} ${team.name}`, group.headers, groupRows.map(group.cells))
+      : el('p', 'muted', `Nessuna statistica di ${group.title.toLowerCase()} per ${team.name} in questa partita.`);
+    return {
+      label: group.title,
+      ariaLabel: `${group.title} ${team.name}`,
+      content,
+    };
+  });
+  return tabs(`Statistiche giocatori ${team.name} per reparto`, items, 'box-tabs-inner');
+}
+
 export function renderBoxScore(home, away, result) {
   const section = el('section', 'card box-score');
   section.setAttribute('aria-labelledby', 'box-score-title');
@@ -125,18 +206,16 @@ export function renderBoxScore(home, away, result) {
   section.append(el('p', 'muted',
     `Risultato finale: ${home.name} ${result.score[0]} – ${result.score[1]} ${away.name}. ` +
     'Le prestazioni individuali sono state aggiunte alle statistiche stagionali nelle schede dei giocatori.'));
-  section.append(teamRows(home, away, result));
-
-  [home, away].forEach((team, teamIndex) => {
-    const rows = result.playerStats?.[teamIndex] ?? [];
-    const teamTitle = el('h4', null, `Prestazioni ${team.name}`);
-    section.append(teamTitle);
-    for (const group of GROUPS) {
-      const groupRows = rows.filter(group.filter).sort(group.sort);
-      if (!groupRows.length) continue;
-      section.append(el('h5', null, group.title));
-      section.append(table(`${group.title} ${team.name}`, group.headers, groupRows.map(group.cells)));
-    }
-  });
+  section.append(tabs('Statistiche della partita', [
+    {
+      label: 'Confronto squadre',
+      content: teamRows(home, away, result),
+    },
+    ...[home, away].map((team, teamIndex) => ({
+      label: team.name,
+      ariaLabel: `Prestazioni ${team.name}`,
+      content: teamPanel(team, result.playerStats?.[teamIndex] ?? []),
+    })),
+  ], 'box-tabs-outer'));
   return section;
 }

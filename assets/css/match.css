@@ -36,3 +36,31 @@
   .box-score-table { min-width: 520px; }
   .box-score-table th, .box-score-table td { padding: .5rem .55rem; }
 }
+
+/* Box score in tab: confronto squadre + una tab per squadra, con
+   sottotab per reparto. Liste tab scorrevoli su mobile, target >=44px. */
+.box-tabs { margin-top: .8rem; }
+.box-tab-list {
+  display: flex; gap: .4rem; overflow-x: auto; padding: .2rem .1rem .55rem;
+  scrollbar-width: thin; -webkit-overflow-scrolling: touch;
+}
+.box-tab {
+  flex: 0 0 auto; min-height: 44px; padding: .5rem 1rem;
+  border: 1px solid var(--border); border-radius: 999px;
+  background: var(--bg); color: var(--text);
+  font: inherit; font-weight: 700; cursor: pointer; white-space: nowrap;
+}
+.box-tab:hover { border-color: var(--accent); }
+.box-tab[aria-selected="true"] {
+  background: var(--accent); border-color: var(--accent); color: var(--accent-text);
+}
+.box-tabs-outer > .box-tab-list .box-tab { font-size: 1.02rem; padding-inline: 1.15rem; }
+.box-tabs-inner { margin-top: .2rem; }
+.box-tabs-inner > .box-tab-list .box-tab { min-height: 44px; padding: .4rem .85rem; font-size: .95rem; }
+.box-tab-panel { padding-top: .35rem; }
+.box-tab-panel[hidden] { display: none; }
+.box-tab-panel .box-score-table-wrap { margin-bottom: 0; }
+@media (max-width: 640px) {
+  .box-tab-list { margin-inline: -.2rem; padding-inline: .2rem; }
+  .box-tab { padding-inline: .85rem; }
+}
