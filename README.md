@@ -6,7 +6,17 @@ Manageriale testuale di football americano stile Hattrick: lega finta da 10 squa
 Fase 1: struttura multipagina accessibile (mobile + desktop), motore partita con seed, cronaca testuale con animazioni punti, squadre e rose generate, salvataggio locale base. Gestione completa (mercato, finanze, stadio, stagione) nelle prossime fasi. Pubblicazione rimandata: prima test locali.
 
 ## Come testare in locale
-Serve un server statico (i moduli JavaScript non girano da file://):
+Serve un server statico (i moduli JavaScript non girano da file://).
+
+Metodo usato da Riccardo su Mac, con Node:
+
+```bash
+cd tank-bowl
+npx serve .
+# apri l'indirizzo mostrato nel terminale (di solito http://localhost:3000)
+```
+
+Alternativa con Python:
 
 ```bash
 cd tank-bowl
@@ -20,6 +30,7 @@ Test automatici del motore (600 partite simulate, punteggi plausibili):
 node tests/match-engine-test.js
 node tests/save-load-test.js
 node tests/ui-preferences-test.js
+node tests/roster-player-test.js
 ```
 
 ## Mappa cartelle
