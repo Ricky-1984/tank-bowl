@@ -59,6 +59,21 @@ export function applyPlayerMatchStats(teams, result) {
   });
 }
 
+// Punti segnati in ciascun quarto dagli eventi gia mostrati:
+// [casa Q1..Q4, OT], [ospite Q1..Q4, OT]. L'overtime e il quarto 5
+// del motore. Usato dal tabellone live, in pausa e a fine partita.
+export function scoringByQuarter(events, homeId, awayId) {
+  const quarters = [Array(5).fill(0), Array(5).fill(0)];
+  for (const item of events ?? []) {
+    if (!item?.scoring) continue;
+    const teamIndex = item.scoring.teamId === homeId ? 0
+      : item.scoring.teamId === awayId ? 1 : -1;
+    const quarterIndex = Math.min(5, Math.max(1, Number(item.quarter) || 1)) - 1;
+    if (teamIndex >= 0) quarters[teamIndex][quarterIndex] += Number(item.scoring.points) || 0;
+  }
+  return quarters;
+}
+
 function formatClock(seconds) {
   const m = Math.floor(seconds / 60);
   const s = Math.floor(seconds % 60);

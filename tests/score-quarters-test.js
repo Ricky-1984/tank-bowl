@@ -1,0 +1,58 @@
+// Dettaglio punti per quarto nel tabellone: Q1 Q2 Q3 Q4 OT.
+// Esegui: node tests/score-quarters-test.js
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { createCareer } from '../src/state/game-state.js';
+import { scoringByQuarter, simulateMatch } from '../src/engine/match-engine.js';
+
+const state = createCareer({ seed: 'quarti' });
+const [home, away] = state.teams;
+
+// Eventi sintetici: ogni quarto e overtime, entrambe le squadre.
+const synthetic = [
+  { quarter: 1, scoring: { teamId: home.id, points: 7 } },
+  { quarter: 2, scoring: { teamId: away.id, points: 3 } },
+  { quarter: 3, scoring: { teamId: home.id, points: 2 } },
+  { quarter: 4, scoring: { teamId: away.id, points: 8 } },
+  { quarter: 5, scoring: { teamId: home.id, points: 3 } },
+  { quarter: 2, scoring: null },
+];
+assert.deepEqual(scoringByQuarter(synthetic, home.id, away.id),
+  [[7, 0, 2, 0, 3], [0, 3, 0, 8, 0]], 'punti per quarto e OT');
+assert.deepEqual(scoringByQuarter([], home.id, away.id),
+  [[0, 0, 0, 0, 0], [0, 0, 0, 0, 0]], 'inizio partita tutto zero');
+
+// Partite vere: somma quarti = punteggio finale, anche in overtime;
+// a meta cronaca (pausa) la somma = punteggio mostrato in quel momento.
+let overtimeMatches = 0;
+for (let i = 0; i < 600; i++) {
+  const a = state.teams[i % 10];
+  const b = state.teams[(i + 3) % 10];
+  const result = simulateMatch(a, b, { seed: `quarti-${i}` });
+  const byQuarter = scoringByQuarter(result.events, a.id, b.id);
+  assert.equal(byQuarter[0].reduce((sum, n) => sum + n, 0), result.score[0]);
+  assert.equal(byQuarter[1].reduce((sum, n) => sum + n, 0), result.score[1]);
+  if (result.events.some((event) => event.quarter === 5)) {
+    overtimeMatches++;
+    assert.ok(byQuarter[0][4] + byQuarter[1][4] > 0, 'punti OT in colonna OT');
+  }
+  const half = Math.floor(result.events.length / 2);
+  const partial = scoringByQuarter(result.events.slice(0, half), a.id, b.id);
+  assert.equal(partial[0].reduce((sum, n) => sum + n, 0), result.events[half - 1].score[0]);
+  assert.equal(partial[1].reduce((sum, n) => sum + n, 0), result.events[half - 1].score[1]);
+}
+assert.ok(overtimeMatches > 0, 'almeno una partita in overtime nel campione');
+
+// UI: tabella centrata in basso, aggiornata live, in pausa e a fine.
+const [match, css] = await Promise.all([
+  readFile(new URL('../src/ui/pages/match.js', import.meta.url), 'utf8'),
+  readFile(new URL('../assets/css/match.css', import.meta.url), 'utf8'),
+]);
+assert.match(match, /score-quarters/);
+assert.match(match, /'Q1', 'Q2', 'Q3', 'Q4', 'OT', 'Tot'/);
+assert.match(match, /scoringByQuarter\(shownEvents, home\.id, away\.id\)/);
+assert.match(match, /showScore\(last\.score, last\.quarter, last\.clock, liveResult\.events\.slice\(0, liveIndex\)\)/);
+assert.match(match, /showScore\(item\.score, item\.quarter, item\.clock, result\.events\.slice\(0, liveIndex\)\)/);
+assert.match(match, /showScore\(result\.score, 'Fine', '', result\.events\)/);
+assert.match(css, /\.score-quarters \{\s*justify-self: center;/);
+console.log(`score-quarters-test: PASS (overtime nel campione: ${overtimeMatches})`);

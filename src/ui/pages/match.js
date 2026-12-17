@@ -1,6 +1,6 @@
 import { el, teamBadge } from '../components/team-badge.js';
 import { continueButton, fixtureLabel } from '../components/continue-button.js';
-import { simulateMatch } from '../../engine/match-engine.js';
+import { scoringByQuarter, simulateMatch } from '../../engine/match-engine.js';
 import {
   STAGE_LABELS, computeRecords, fixtureBoxScore, nextAction, recordFixtureResult, teamById,
 } from '../../engine/season.js';
@@ -134,12 +134,45 @@ export function renderMatch(root, ctx, fixtureId = null) {
     wrap.append(teamBadge(team), recordLine);
     return wrap;
   }
-  function showScore(score, quarter, clock) {
-    scoreboard.replaceChildren(
+  function quarterTable(score, shownEvents) {
+    const byQuarter = scoringByQuarter(shownEvents, home.id, away.id);
+    const table = el('table', 'score-quarters');
+    const caption = el('caption', 'visually-hidden',
+      'Dettaglio dei punti fatti in ogni quarto');
+    const head = el('thead');
+    const headRow = el('tr');
+    headRow.append(el('th', null, ''));
+    for (const label of ['Q1', 'Q2', 'Q3', 'Q4', 'OT', 'Tot']) {
+      const th = el('th', null, label);
+      th.scope = 'col';
+      headRow.append(th);
+    }
+    head.append(headRow);
+    const body = el('tbody');
+    [home, away].forEach((team, teamIndex) => {
+      const row = el('tr');
+      const name = el('th', null, team.name);
+      name.scope = 'row';
+      row.append(name);
+      for (const points of byQuarter[teamIndex]) {
+        row.append(el('td', null, String(points)));
+      }
+      row.append(el('td', 'score-quarters-total', String(score[teamIndex])));
+      body.append(row);
+    });
+    table.append(caption, head, body);
+    return table;
+  }
+  function showScore(score, quarter, clock, shownEvents = []) {
+    const main = el('div', 'score-main');
+    main.append(
       scoreTeam(home), el('strong', 'score-num', String(score[0])),
-      el('span', 'muted', quarter ? (clock ? `${quarter}° quarto · ${clock}` : String(quarter)) : '—'),
+      el('span', 'muted score-clock',
+        quarter === 5 ? `Overtime · ${clock}`
+          : quarter ? (clock ? `${quarter}° quarto · ${clock}` : String(quarter)) : '—'),
       el('strong', 'score-num', String(score[1])), scoreTeam(away),
     );
+    scoreboard.replaceChildren(main, quarterTable(score, shownEvents));
   }
   showScore([0, 0], 1, '15:00');
   function eventRow(item) {
@@ -177,7 +210,7 @@ export function renderMatch(root, ctx, fixtureId = null) {
     liveIndex = Math.min(liveIndex, liveResult.events.length);
     for (const item of liveResult.events.slice(0, liveIndex)) log.prepend(eventRow(item));
     const last = liveResult.events[liveIndex - 1];
-    if (last) showScore(last.score, last.quarter, last.clock);
+    if (last) showScore(last.score, last.quarter, last.clock, liveResult.events.slice(0, liveIndex));
     if (typeof savedLive.animations === 'boolean') {
       controls.querySelector('[name=animations]').checked = savedLive.animations;
     }
@@ -250,7 +283,7 @@ export function renderMatch(root, ctx, fixtureId = null) {
         const winner = result.winnerId === home.id ? home : away;
         liveScore.textContent = `Partita finita: ${home.name} ${result.score[0]}, ${away.name} ${result.score[1]}. Vincono i ${winner.name}.`;
         recordFixtureResult(state, fixture, result);
-        showScore(result.score, 'Fine', '');
+        showScore(result.score, 'Fine', '', result.events);
         ctx.save();
         const boxScore = renderBoxScore(home, away, result);
         boxScoreSlot.replaceChildren(boxScore);
@@ -272,7 +305,7 @@ export function renderMatch(root, ctx, fixtureId = null) {
       // Salva il punto esatto della cronaca: cambiando pagina o
       // ricaricando, la ripresa riparte da qui e non da zero.
       persistLive();
-      showScore(item.score, item.quarter, item.clock);
+      showScore(item.score, item.quarter, item.clock, result.events.slice(0, liveIndex));
       if (item.scoring) {
         celebrate(item.scoring, currentSpeed);
         liveScore.textContent = `${item.text} Punteggio ${home.name} ${item.score[0]}, ${away.name} ${item.score[1]}.`;
