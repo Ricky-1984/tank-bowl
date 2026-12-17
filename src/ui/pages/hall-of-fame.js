@@ -2,7 +2,7 @@
 // categoria di ogni stagione. Le stagioni concluse arrivano dallo
 // snapshot archiviato; la corrente e calcolata in tempo reale.
 import { el } from '../components/team-badge.js';
-import { renderTabs } from '../components/tabs.js';
+import { captureTabSelections, clearPreservedTabSelections, renderTabs } from '../components/tabs.js';
 import { STAT_CATEGORIES, STAT_SCOPES } from '../../data/statistics.js';
 import { championCounts, hallOfFameSeasons } from '../../engine/hall-of-fame.js';
 import { computeRecords, standings } from '../../engine/season.js';
@@ -89,6 +89,9 @@ function seasonDetail(state, season) {
     `Leader stagione ${season.season}`,
     STAT_SCOPES.map(({ id, label }) => ({ label, content: leadersPanel(season, id) })),
     'hall-tabs',
+    // Chiave stabile tra stagioni: cambiando stagione dal selettore
+    // si resta sull'ambito scelto (Totale/Regolare/Playoff).
+    { preserveKey: 'hall-leaders' },
   ));
   return wrap;
 }
@@ -135,7 +138,9 @@ export function renderHallOfFame(root, ctx) {
   detail.setAttribute('aria-live', 'polite');
   const renderSelected = () => {
     const season = seasons.find((entry) => entry.season === Number(select.value)) ?? seasons[0];
+    captureTabSelections(detail);
     detail.replaceChildren(seasonDetail(state, season));
+    clearPreservedTabSelections();
   };
   select.addEventListener('change', renderSelected);
   renderSelected();

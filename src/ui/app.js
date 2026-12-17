@@ -18,6 +18,7 @@ import { renderSettings } from './pages/settings.js';
 import { placeholderPage } from './pages/placeholder.js';
 import { COLOR_THEMES, applyColorTheme, applyTheme, colorThemeLabel, normalizeColorTheme, normalizeTheme, resolveTheme, toggledTheme } from './theme.js';
 import { applySidebar, loadSidebar, saveSidebar, toggledSidebar } from './sidebar.js';
+import { captureTabSelections, clearPreservedTabSelections } from './components/tabs.js';
 
 const PAGES = [
   ['home', 'Home', '🏠', renderHome],
@@ -147,7 +148,10 @@ const ctx = {
   save: () => saveGame(state),
   applyTheme: (theme) => setTheme(theme),
   applyColorTheme: (palette) => setColorTheme(palette),
-  refresh: () => render(),
+  // Ridisegno dopo un'azione sulla stessa pagina: l'utente resta
+  // dove stava (tab selezionata, scroll, modale aperta), non viene
+  // riportato alla prima tab né in cima alla pagina.
+  refresh: () => render({ preserveUi: true }),
   replaceState(next) {
     state = ensureSeason(next);
     state.settings = { animations: true, theme: 'auto', colorTheme: 'brezza-oceanica', ...(state.settings ?? {}) };
@@ -234,7 +238,87 @@ function currentRoute() {
   return { id: page[0], label: page[1], navId: page[0], renderPage: page[3] };
 }
 
-function render() {
+// Stato visivo da conservare quando la pagina si ridisegna dopo
+// un'azione: tab selezionate, scroll di pagina e delle liste con
+// scroll interno, modale aperta (es. Inbox mentre segni un messaggio
+// come letto) e focus quando l'elemento esiste ancora.
+function captureUiState() {
+  captureTabSelections(main);
+  const scrolls = [];
+  const counts = new Map();
+  for (const node of main.querySelectorAll('*')) {
+    const key = node.className || node.tagName;
+    const occurrence = counts.get(key) ?? 0;
+    counts.set(key, occurrence + 1);
+    if (node.scrollTop > 0 || node.scrollLeft > 0) {
+      scrolls.push({ key, occurrence, top: node.scrollTop, left: node.scrollLeft });
+    }
+  }
+  const dialogs = [...main.querySelectorAll('dialog[open]')].map((dialog) => ({
+    className: dialog.className,
+    labelledBy: dialog.getAttribute('aria-labelledby'),
+    top: dialog.scrollTop,
+    bodyTop: dialog.querySelector('[class*="dialog-body"]')?.scrollTop ?? 0,
+  }));
+  const active = document.activeElement;
+  return {
+    x: window.scrollX,
+    y: window.scrollY,
+    scrolls,
+    dialogs,
+    focusLabel: active && main.contains(active)
+      ? active.getAttribute?.('aria-label')
+      : null,
+  };
+}
+
+function restoreUiState(saved) {
+  const counts = new Map();
+  const byKey = new Map();
+  for (const node of main.querySelectorAll('*')) {
+    const key = node.className || node.tagName;
+    const occurrence = counts.get(key) ?? 0;
+    counts.set(key, occurrence + 1);
+    byKey.set(`${key}#${occurrence}`, node);
+  }
+  for (const scroll of saved.scrolls) {
+    const node = byKey.get(`${scroll.key}#${scroll.occurrence}`);
+    if (node) { node.scrollTop = scroll.top; node.scrollLeft = scroll.left; }
+  }
+  let reopened = null;
+  for (const savedDialog of saved.dialogs) {
+    const dialog = [...main.querySelectorAll('dialog')].find((candidate) => (
+      candidate.className === savedDialog.className
+      && candidate.getAttribute('aria-labelledby') === savedDialog.labelledBy
+      && !candidate.open
+    ));
+    if (!dialog) continue;
+    try {
+      if (typeof dialog.showModal === 'function') dialog.showModal();
+      else dialog.setAttribute('open', '');
+    } catch { continue; }
+    dialog.scrollTop = savedDialog.top;
+    const body = dialog.querySelector('[class*="dialog-body"]');
+    if (body) body.scrollTop = savedDialog.bodyTop;
+    reopened = dialog;
+  }
+  window.scrollTo(saved.x, saved.y);
+  if (reopened) {
+    reopened.querySelector('button:not([disabled])')?.focus({ preventScroll: true });
+    return;
+  }
+  if (saved.focusLabel) {
+    const matches = [...main.querySelectorAll('[aria-label]')]
+      .filter((node) => node.getAttribute('aria-label') === saved.focusLabel && !node.disabled);
+    if (matches.length === 1) {
+      matches[0].focus({ preventScroll: true });
+      return;
+    }
+  }
+  main.focus({ preventScroll: true });
+}
+
+function render({ preserveUi = false } = {}) {
   // Cambiare pagina mette la cronaca in pausa e salva il punto esatto:
   // tornando in Partita si riprende dalla stessa azione, senza perdere nulla.
   if (globalThis.__tankBowlMatchPause) globalThis.__tankBowlMatchPause();
@@ -256,11 +340,17 @@ function render() {
   }
   moreMenu.hidden = true;
   moreButton.setAttribute('aria-expanded', 'false');
+  const savedUi = preserveUi ? captureUiState() : null;
   main.replaceChildren();
   route.renderPage(main, ctx);
-  main.focus({ preventScroll: true });
-  window.scrollTo(0, 0);
+  // Le selezioni catturate valgono solo per questo ridisegno.
+  clearPreservedTabSelections();
+  if (savedUi) restoreUiState(savedUi);
+  else {
+    main.focus({ preventScroll: true });
+    window.scrollTo(0, 0);
+  }
 }
 
-window.addEventListener('hashchange', render);
+window.addEventListener('hashchange', () => render());
 render();

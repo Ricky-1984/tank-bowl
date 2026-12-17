@@ -345,6 +345,7 @@ function tradesPanel(ctx, team, refresh, status) {
       const actions = el('div', 'action-row');
       const accept = el('button', 'button primary', 'Accetta');
       accept.type = 'button';
+      accept.setAttribute('aria-label', `Accetta offerta: ${offer.summary}`);
       accept.addEventListener('click', () => {
         const result = executeTrade(state, {
           fromTeamId: team.id, toTeamId: offer.fromTeamId,
@@ -357,6 +358,7 @@ function tradesPanel(ctx, team, refresh, status) {
       });
       const reject = el('button', 'button', 'Rifiuta');
       reject.type = 'button';
+      reject.setAttribute('aria-label', `Rifiuta offerta: ${offer.summary}`);
       reject.addEventListener('click', () => {
         state.market.tradeOffers = state.market.tradeOffers.filter((item) => item.id !== offer.id);
         refresh('Offerta rifiutata.');
