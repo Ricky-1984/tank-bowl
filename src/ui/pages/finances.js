@@ -3,6 +3,7 @@
 // affiancate e liste con scroll interno: poco scrolling di pagina.
 import { el } from '../components/team-badge.js';
 import { renderTabs } from '../components/tabs.js';
+import { renewalControl } from '../components/renewal-dialog.js';
 import { userTeam } from '../../state/game-state.js';
 import { STAFF_ROLES } from '../../engine/management.js';
 import {
@@ -40,7 +41,7 @@ export function renderFinances(root, ctx) {
     { label: 'Panoramica', content: overviewPanel(state, team, summary) },
     { label: 'Bilancio', content: ledgerPanel(state, team, summary) },
     { label: 'Prezzi e sponsor', content: sponsorPanel(ctx, team, summary, refresh, status) },
-    { label: 'Contratti', content: contractsPanel(state, team, summary) },
+    { label: 'Contratti', content: contractsPanel(ctx, team, summary, refresh) },
   ], 'management-tabs market-tabs'));
 }
 
@@ -188,12 +189,12 @@ function sponsorPanel(ctx, team, summary, refresh, status) {
   return wrap;
 }
 
-function contractsPanel(state, team, summary) {
+function contractsPanel(ctx, team, summary, refresh) {
   const wrap = el('div', 'management-panel');
   const grid = el('div', 'management-grid');
   const players = el('section', 'card');
   players.append(el('h4', null, `Contratti giocatori · monte ${formatMoney(summary.payroll)}`));
-  players.append(el('p', 'muted', 'Niente salary cap: il limite è la cassa. I contratti in scadenza diventano free agent in offseason.'));
+  players.append(el('p', 'muted', 'Niente salary cap: il limite è la cassa. Chi è in scadenza puoi rinnovarlo ora col pulsante Rinnova, senza aspettare la free agency: altrimenti in offseason diventa free agent.'));
   const list = el('div', 'market-list market-scroll-list');
   for (const player of [...team.roster].sort((a, b) => (b.contract?.salary ?? 0) - (a.contract?.salary ?? 0))) {
     const row = el('article', 'card market-row');
@@ -202,7 +203,8 @@ function contractsPanel(state, team, summary) {
     link.href = `#/giocatore/${encodeURIComponent(player.id)}`;
     text.append(link, el('small', null,
       `${player.contract?.type === 'rookie' ? 'Rookie' : 'Veterano'} · scade tra ${player.contract?.yearsLeft ?? 0} ${player.contract?.yearsLeft === 1 ? 'anno' : 'anni'}`));
-    row.append(text, el('strong', null, `${formatMoney(player.contract?.salary ?? 0)}/anno`));
+    row.append(text, el('strong', null, `${formatMoney(player.contract?.salary ?? 0)}/anno`),
+      renewalControl(ctx, team, player, (message) => refresh(message)));
     list.append(row);
   }
   players.append(list);

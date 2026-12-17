@@ -5,6 +5,7 @@ import { renderTabs } from '../components/tabs.js';
 import { STAT_SCOPES, playerStatsForScope } from '../../data/statistics.js';
 import { PERSONALITY_EFFECTS, effectiveOverall, potentialEstimate, starterIds } from '../../engine/management.js';
 import { formatMoney } from '../../engine/finances.js';
+import { renewalControl } from '../components/renewal-dialog.js';
 
 const STAT_LABELS = {
   games: 'Partite',
@@ -150,6 +151,22 @@ export function renderPlayer(root, ctx, playerId) {
       : '—'],
     ['Infortunio', player.injuredWeeks > 0 ? `${player.injuryLabel ?? 'Infortunio'}: fuori circa ${player.injuredWeeks} settimane` : 'Disponibile'],
   ], 'player-facts description-value-list'));
+  if (isUserTeam) {
+    const status = el('p', 'management-status');
+    status.setAttribute('role', 'status');
+    status.setAttribute('aria-live', 'polite');
+    const control = renewalControl(ctx, team, player, (message) => {
+      ctx.save();
+      ctx.refresh?.();
+      const next = document.querySelector('.management-status');
+      if (next) next.textContent = message;
+    });
+    if (control.childNodes.length) {
+      card.append(el('p', 'muted',
+        'Contratto in scadenza: puoi proporgli il rinnovo ora, senza aspettare la free agency.'));
+      card.append(control, status);
+    }
+  }
   root.append(card);
 
   // Statistiche stagionali direttamente sotto la card, cosi non serve

@@ -75,3 +75,13 @@
   .finance-positive, .finance-negative { white-space: normal; }
   .market-row > strong { text-align: left; }
 }
+
+/* Rinnovi in stagione: pulsante in riga contratti/scheda, modale
+   con chip anni/stipendio mai attaccati tra loro. */
+.renewal-control { display: inline-flex; flex: 0 0 auto; }
+.renewal-dialog { width: min(560px, calc(100vw - 2rem)); }
+.renewal-dialog .chip-group { margin: .4rem 0 .8rem; }
+.renewal-summary { font-weight: 700; overflow-wrap: anywhere; }
+@media (max-width: 640px) {
+  .renewal-control, .renewal-control .button { width: 100%; justify-content: center; }
+}

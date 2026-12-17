@@ -511,6 +511,108 @@ export function signFreeAgent(state, teamId, playerId, years = 2) {
   return { ok: true, player, salary, signingBonus };
 }
 
+// ---------- Rinnovi a stagione in corso ----------
+// Non serve aspettare la free agency: nell'ultimo anno di contratto
+// puoi proporre il rinnovo subito, da scheda giocatore o da
+// Finanze -> Contratti. Il giocatore valuta stipendio offerto
+// rispetto alla sua richiesta, morale, età e overall: una stella
+// giovane con morale basso vuole testare il mercato, un veterano
+// apprezza la sicurezza di più anni. Bonus firma immediato in
+// cassa; se rifiuta, morale giù e si riprova dalla settimana dopo
+// (niente tentativi a raffica ricaricando la pagina).
+
+export function renewalEligible(state, team, player) {
+  if (!team || !player || !team.roster.includes(player)) return false;
+  if (player.contract?.type === 'practice') return false;
+  if ((player.contract?.yearsLeft ?? 0) > 1) return false;
+  return IN_SEASON_PHASES.includes(state.phase) || state.phase === 'preseason';
+}
+
+// Richiesta annua del giocatore: valore di mercato corretto da
+// overall (le stelle chiedono un premio), età (giovane in crescita
+// chiede di più, veterano sconta) e morale (chi sta male chiede
+// di più per restare). Mai troppo sotto lo stipendio attuale.
+export function renewalDemand(player) {
+  const market = salaryFor(player);
+  const starPremium = player.overall >= 88 ? 1.18 : player.overall >= 84 ? 1.08 : 1;
+  const ageFactor = player.age <= 25 ? 1.1 : player.age >= 34 ? 0.85 : player.age >= 31 ? 0.93 : 1;
+  const morale = Number.isFinite(player.morale) ? player.morale : 65;
+  const moraleFactor = morale < 50 ? 1.15 : morale < 60 ? 1.07 : morale > 80 ? 0.96 : 1;
+  const current = player.contract?.salary ?? 0;
+  const demand = Math.max(market * starPremium * ageFactor * moraleFactor, current * 0.92);
+  return Math.round(clamp(demand, 0.3, 36) * 100) / 100;
+}
+
+// Probabilità di accettazione 0..1, mostrata in chiaro in modale
+// come fascia (alta/media/bassa) prima di proporre.
+export function renewalAcceptanceChance(player, { salary, years } = {}) {
+  const demand = renewalDemand(player);
+  const ratio = demand > 0 ? (Number(salary) || 0) / demand : 1;
+  const term = clamp(Math.round(years) || 2, 1, 4);
+  const morale = Number.isFinite(player.morale) ? player.morale : 65;
+  let chance = 0.52 + (ratio - 1) * 1.5 + (morale - 65) / 220;
+  // Età e durata: il veterano vuole sicurezza, il giovane forte
+  // non si lega a lungo a sconto.
+  if (player.age >= 32) chance += term >= 2 ? 0.1 : -0.04;
+  if (player.age <= 26 && player.overall >= 84) chance -= term >= 3 ? 0.1 : 0.03;
+  if (player.overall >= 88 && ratio < 1) chance -= 0.12;
+  if (ratio >= 1.15) chance = Math.max(chance, 0.93);
+  return clamp(chance, 0.05, 0.97);
+}
+
+export function proposeRenewal(state, teamId, playerId, { salary, years } = {}) {
+  ensureMarket(state);
+  if (state.liveMatch) return { ok: false, reason: 'Partita in corso: rinnovi bloccati fino a fine cronaca' };
+  const team = state.teams.find((candidate) => candidate.id === teamId);
+  const player = team?.roster.find((candidate) => candidate.id === playerId);
+  if (!team || !player) return { ok: false, reason: 'Giocatore non in rosa' };
+  if (!renewalEligible(state, team, player)) {
+    return { ok: false, reason: (player.contract?.yearsLeft ?? 0) > 1
+      ? `Contratto non in scadenza: restano ${player.contract.yearsLeft} anni, il rinnovo si propone nell'ultimo anno`
+      : 'Rinnovi disponibili a stagione in corso e in preseason, nell\'ultimo anno di contratto' };
+  }
+  const weekKey = `${state.season}-${state.phase}-${state.week ?? 0}`;
+  if (player.renewalRejectedWeek === weekKey) {
+    return { ok: false, reason: 'Ha appena rifiutato: riprova dalla prossima settimana' };
+  }
+  const term = clamp(Math.round(years) || 2, 1, 4);
+  const offer = Math.round(clamp(Number(salary) || renewalDemand(player), 0.3, 40) * 100) / 100;
+  const signingBonus = Math.round(offer * 0.15 * 100) / 100;
+  if (offer > 1.2 && team.finance.cash - signingBonus < -25) {
+    return { ok: false, reason: `Cassa insufficiente: bonus firma ${formatMoney(signingBonus)}` };
+  }
+  const demand = renewalDemand(player);
+  const chance = renewalAcceptanceChance(player, { salary: offer, years: term });
+  player.renewalAttempts = (player.renewalAttempts ?? 0) + 1;
+  const random = createRandom(`${state.seed}-rinnovo-${player.id}-${state.season}-${player.renewalAttempts}`);
+  if (!random.chance(chance)) {
+    player.renewalRejectedWeek = weekKey;
+    player.morale = clamp((player.morale ?? 65) - 3, 5, 99);
+    player.moraleReason = 'Rinnovo rifiutato: vuole valutare il mercato';
+    addInbox(state, {
+      id: `rinnovo-rifiutato-${player.id}-${weekKey}-${player.renewalAttempts}`,
+      title: `Rinnovo rifiutato: ${player.name}`,
+      body: `${player.name} ha rifiutato ${formatMoney(offer)}/anno per ${term} ${term === 1 ? 'anno' : 'anni'} (richiesta circa ${formatMoney(demand)}/anno). Morale in calo: riprova dalla prossima settimana o lascialo andare in free agency.`,
+    });
+    return { ok: true, accepted: false, player, salary: offer, years: term, demand, chance };
+  }
+  // Accettato: la durata è in stagioni oltre quella corrente
+  // (yearsLeft conta anche la stagione in corso e cala a ogni
+  // offseason), stipendio nuovo da subito a rate settimanali,
+  // bonus firma immediato in cassa.
+  player.contract = { salary: offer, yearsLeft: term + 1, type: 'veteran' };
+  delete player.renewalRejectedWeek;
+  player.morale = clamp((player.morale ?? 65) + 5, 5, 99);
+  player.moraleReason = 'Rinnovo firmato a stagione in corso';
+  addLedger(state, team, `Bonus rinnovo ${player.name}`, -signingBonus, 'mercato');
+  addInbox(state, {
+    id: `rinnovo-firmato-${player.id}-${weekKey}-${player.renewalAttempts}`,
+    title: `Rinnovo firmato: ${player.name}`,
+    body: `${player.name} resta: ${formatMoney(offer)}/anno per ${term} ${term === 1 ? 'anno' : 'anni'}, bonus firma ${formatMoney(signingBonus)}. Niente free agency per lui.`,
+  });
+  return { ok: true, accepted: true, player, salary: offer, years: term, demand, chance, signingBonus };
+}
+
 // Pool svincolati disponibile anche a stagione in corso: senza,
 // a inizio carriera la lista sarebbe vuota e la practice squad
 // non si potrebbe riempire firmando free agent.
