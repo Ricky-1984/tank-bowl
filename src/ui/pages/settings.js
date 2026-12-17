@@ -4,6 +4,7 @@ import { LOGO_CATALOG, LOGO_CATEGORIES, logoLabel } from '../../data/names.js';
 import { userTeam, createCareer } from '../../state/game-state.js';
 import { exportSave, importSave, clearSave } from '../../state/save-load.js';
 import { COLOR_THEMES, normalizeColorTheme } from '../theme.js';
+import { openNewCareerDialog } from '../components/new-career-dialog.js';
 
 export function renderSettings(root, ctx) {
   const team = userTeam(ctx.state);
@@ -185,9 +186,17 @@ export function renderSettings(root, ctx) {
   const resetButton = el('button', 'button danger', 'Nuova carriera (cancella salvataggio)');
   resetButton.type = 'button';
   resetButton.addEventListener('click', () => {
-    clearSave();
-    ctx.replaceState(createCareer({ seed: `carriera-${Date.now()}` }));
-    location.hash = '#/home';
+    // Prima la maschera di scelta: annullando, la carriera attuale resta.
+    openNewCareerDialog({
+      initial: { teamName: team.name, logo: team.logo, color: team.color, accent: team.accent },
+      warning: 'Confermando, il salvataggio attuale viene cancellato e sostituito dalla nuova carriera.',
+      confirmLabel: 'Cancella e inizia',
+      onConfirm: (choice) => {
+        clearSave();
+        ctx.replaceState(createCareer({ ...choice, seed: `carriera-${Date.now()}` }));
+        location.hash = '#/home';
+      },
+    });
   });
   const saveActions = el('div', 'save-actions');
   saveActions.append(exportButton, importLabel, resetButton);

@@ -19,6 +19,7 @@ import { renderStadium } from './pages/stadium.js';
 import { COLOR_THEMES, applyColorTheme, applyTheme, colorThemeLabel, normalizeColorTheme, normalizeTheme, resolveTheme, toggledTheme } from './theme.js';
 import { applySidebar, loadSidebar, saveSidebar, toggledSidebar } from './sidebar.js';
 import { captureTabSelections, clearPreservedTabSelections } from './components/tabs.js';
+import { openNewCareerDialog } from './components/new-career-dialog.js';
 
 const PAGES = [
   ['home', 'Home', '🏠', renderHome],
@@ -36,7 +37,11 @@ const PAGES = [
 ];
 const MOBILE_MAIN = ['home', 'rosa', 'partita', 'lega'];
 
-let state = ensureSeason(loadGame() ?? createCareer());
+const savedGame = loadGame();
+// Senza salvataggio lo stato provvisorio serve solo dietro la maschera:
+// nome, logo e colori non vengono preimpostati né salvati finché
+// l'utente non li sceglie e conferma.
+let state = ensureSeason(savedGame ?? createCareer());
 // Salvataggi vecchi o importati possono non avere tutte le impostazioni.
 state.settings = { animations: true, theme: 'auto', colorTheme: 'brezza-oceanica', ...(state.settings ?? {}) };
 state.settings.theme = normalizeTheme(state.settings.theme);
@@ -164,7 +169,7 @@ const ctx = {
     render();
   },
 };
-ctx.save();
+if (savedGame) ctx.save();
 
 const nav = document.querySelector('#main-nav');
 const main = document.querySelector('#page');
@@ -354,6 +359,15 @@ function render({ preserveUi = false } = {}) {
 
 window.addEventListener('hashchange', () => render());
 render();
+if (!savedGame) {
+  openNewCareerDialog({
+    allowCancel: false,
+    onConfirm: (choice) => {
+      ctx.replaceState(createCareer({ ...choice, seed: `carriera-${Date.now()}` }));
+      location.hash = '#/home';
+    },
+  });
+}
 
 // PWA (fase 6): installabile e offline. Registrazione service worker
 // e cattura prompt di installazione per il pulsante in Impostazioni.
