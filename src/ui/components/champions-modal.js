@@ -46,14 +46,52 @@ export function championsSvg(team) {
   const left = roster[0] ?? { id: 'campione-1', name: 'Giocatore' };
   const right = roster[1] ?? { id: 'campione-2', name: 'Giocatore' };
   const name = escapeText(`${team?.city ?? ''} ${team?.name ?? 'Campioni'}`.trim());
+  // Sfondo stadio neutro e scuro (cielo notturno, tribune, riflettori,
+  // campo): mai i colori della squadra, altrimenti maglie e caschi si
+  // confondono con lo sfondo. I colori vincenti restano su giocatori,
+  // coriandoli e striscione.
+  const crowd = Array.from({ length: 90 }, (_, i) => {
+    const x = 14 + ((i * 37) % 332);
+    const y = 74 + ((i * 23) % 58);
+    const tones = ['#8fa3b8', '#c7d2de', '#6f8299', '#aebfd0'];
+    return `<circle cx="${x}" cy="${y}" r="2.6" fill="${tones[i % tones.length]}" opacity=".75"/>`;
+  }).join('');
   return `<svg class="champions-art" viewBox="0 0 360 260" role="img"
-    aria-label="Due giocatori dei ${name} tengono il trofeo Tank Bowl"
+    aria-label="Due giocatori dei ${name} tengono il trofeo Tank Bowl allo stadio"
     xmlns="http://www.w3.org/2000/svg">
-    <rect width="360" height="260" rx="18" fill="${color}"/>
-    <circle cx="180" cy="112" r="92" fill="${accent}" opacity=".28"/>
-    <path d="M0 236 q90 -28 180 0 q90 28 180 0 v24 h-360z" fill="#000" opacity=".18"/>
+    <defs>
+      <linearGradient id="champions-sky" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#101c2e"/><stop offset="1" stop-color="#24344d"/>
+      </linearGradient>
+      <linearGradient id="champions-field" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#2e7d46"/><stop offset="1" stop-color="#1d5c31"/>
+      </linearGradient>
+    </defs>
+    <rect class="champions-stadium-bg" width="360" height="260" rx="18" fill="url(#champions-sky)"/>
+    <g class="champions-stadium" aria-hidden="true">
+      <path d="M18 62 h324 l14 82 h-352z" fill="#33465f"/>
+      <path d="M18 62 h324 l4 22 h-332z" fill="#425a76"/>
+      ${crowd}
+      <path d="M4 144 h352 v10 h-352z" fill="#1a2739"/>
+      <rect x="118" y="146" width="124" height="16" rx="3" fill="${color}"/>
+      <rect x="118" y="146" width="124" height="4" fill="${accent}"/>
+      <g stroke="#dfe9f4" stroke-width="3" stroke-linecap="round">
+        <path d="M34 58 v-30 M326 58 v-30"/>
+      </g>
+      <g fill="#fff6cf">
+        <circle cx="24" cy="22" r="5"/><circle cx="36" cy="18" r="5"/><circle cx="48" cy="22" r="5"/>
+        <circle cx="312" cy="22" r="5"/><circle cx="324" cy="18" r="5"/><circle cx="336" cy="22" r="5"/>
+      </g>
+      <path d="M36 28 L120 150 L20 150z M324 28 L240 150 L340 150z" fill="#fff6cf" opacity=".10"/>
+      <path d="M0 208 h360 v52 h-360z" fill="url(#champions-field)"/>
+      <path d="M0 208 h360 M60 260 l36 -52 M300 260 l-36 -52 M180 208 v52"
+        stroke="#e8f2e9" stroke-width="3" opacity=".55" fill="none"/>
+    </g>
+    <ellipse cx="180" cy="244" rx="150" ry="14" fill="#000" opacity=".28"/>
+    <g style="filter:drop-shadow(0 3px 5px rgb(0 0 0 / .55))">
     ${playerFigure(left, team, 92, false)}
     ${playerFigure(right, team, 268, true)}
+    </g>
     <g class="champions-trophy">
       <path d="M146 52 h68 q0 44 -34 50 q-34 -6 -34 -50z" fill="#f2c14e" stroke="#b8860b" stroke-width="3"/>
       <path d="M146 60 q-28 -4 -24 18 q3 20 30 16 M214 60 q28 -4 24 18 q-3 20 -30 16"

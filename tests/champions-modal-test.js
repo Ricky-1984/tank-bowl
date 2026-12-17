@@ -14,6 +14,9 @@ const team = {
 const svg = championsSvg(team);
 assert.match(svg, /Due giocatori dei Porto Azzurro Waves tengono il trofeo/);
 assert.ok(svg.includes('#008e97') && svg.includes('#f26a21'), 'colori squadra vincente');
+assert.ok(svg.includes('champions-stadium'), 'sfondo stadio presente');
+assert.ok(!svg.includes('<rect width="360" height="260" rx="18" fill="#008e97"/>'),
+  'sfondo non nel colore squadra: i giocatori devono distinguersi');
 assert.ok(svg.includes('champions-trophy'), 'trofeo presente');
 assert.equal((svg.match(/translate\(/g) ?? []).length, 2, 'due giocatori');
 
