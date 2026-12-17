@@ -63,9 +63,12 @@ export function renderMatch(root, ctx, fixtureId = null) {
     card.append(el('p', 'muted', state.phase === 'season-end'
       ? 'Controlla campione, classifica e box score in Lega. Quando sei pronto inizia la nuova stagione.'
       : 'Le altre squadre giocano in questo turno, oppure la tua partita è già stata registrata. Continua simula il resto e avanza.'));
-    const row = el('div', 'action-row');
-    row.append(continueButton(ctx));
-    const league = el('a', 'button', 'Vai alla Lega');
+    const row = el('div', 'action-row match-actions');
+    const continueBtn = continueButton(ctx);
+    continueBtn.classList.add('match-continue-button');
+    row.append(continueBtn);
+    const league = el('a', 'button', 'Classifica');
+    league.setAttribute('aria-label', 'Classifica e calendario');
     league.href = '#/lega';
     row.append(league);
     card.append(row);
@@ -99,31 +102,34 @@ export function renderMatch(root, ctx, fixtureId = null) {
   }
   root.append(pauseNotice);
 
-  // Sintesi gestione prima del kickoff: piano gara e assenze a colpo
-  // d'occhio, con link diretti. A cronaca iniziata le scelte si
-  // bloccano fino alla fine.
+  // Preparazione e velocità nella stessa card (richiesta Riccardo:
+  // recuperare spazio, niente due card separate). A sinistra piano
+  // gara e assenze con link diretti, a destra velocità, animazioni
+  // e pulsanti partita compatti. A cronaca iniziata le scelte di
+  // gestione si bloccano fino alla fine.
   const user = home.id === state.userTeamId ? home : away;
   const rival = user === home ? away : home;
   const prep = el('section', 'card match-prep');
   prep.append(el('h3', null, 'Preparazione partita'));
+  const prepGrid = el('div', 'match-prep-grid');
+  const prepInfo = el('div', 'match-prep-info');
   const tacticText = ['offense', 'defense', 'tempo', 'fourthDown'].map((group) =>
     TACTIC_OPTIONS[group].find((option) => option.id === user.tactics[group])?.label ?? user.tactics[group]).join(' · ');
   const userInjured = injuredPlayers(user);
   const oppInjured = injuredPlayers(rival);
-  prep.append(el('p', null,
+  prepInfo.append(el('p', null,
     `Piano gara: ${tacticText}. Allenamento: ${user.training.focus}/${user.training.intensity}. ` +
     `${userInjured.length ? `Tue assenze: ${userInjured.map((player) => `${player.name} (${player.role})`).join(', ')}.` : 'Nessuna tua assenza.'} ` +
     `${oppInjured.length ? `Assenze avversarie: ${oppInjured.map((player) => `${player.name} (${player.role})`).join(', ')}.` : 'Avversaria al completo.'}`));
-  const prepActions = el('div', 'action-row');
-  const tacticsLink = el('a', 'button', savedLive ? 'Tattiche (bloccate in partita)' : 'Formazione e tattiche');
+  const prepActions = el('div', 'action-row match-actions');
+  const tacticsLink = el('a', 'button', savedLive ? 'Tattiche (bloccate)' : 'Formazione e tattiche');
   tacticsLink.href = '#/tattiche';
   const trainingLink = el('a', 'button', 'Allenamento e staff');
   trainingLink.href = '#/allenamento';
   prepActions.append(tacticsLink, trainingLink);
-  prep.append(prepActions);
-  root.append(prep);
+  prepInfo.append(prepActions);
 
-  const controls = el('form', 'card controls match-controls');
+  const controls = el('form', 'controls match-controls');
   controls.innerHTML = `
     <fieldset class="speed-field">
       <legend>Velocità cronaca</legend>
@@ -134,13 +140,17 @@ export function renderMatch(root, ctx, fixtureId = null) {
       </div>
     </fieldset>
     <label class="check"><input type="checkbox" name="animations"> Animazioni punti</label>
-    <button type="submit" class="button primary match-play-button">${savedLive ? 'Riprendi partita' : 'Gioca partita'}</button>
-    <button type="button" class="button match-pause-button" hidden>Metti in pausa</button>`;
+    <div class="match-play-row">
+      <button type="submit" class="button primary match-play-button">${savedLive ? 'Riprendi partita' : 'Gioca partita'}</button>
+      <button type="button" class="button match-pause-button" aria-label="Metti in pausa la cronaca" hidden>⏸ Pausa</button>
+    </div>`;
   const speedInputs = [...controls.querySelectorAll('[name=speed]')];
   const setSpeed = (speed) => { for (const input of speedInputs) input.checked = Number(input.value) === speed; };
   setSpeed([1, 2, 3].includes(savedLive?.speed) ? savedLive.speed : 1);
   controls.querySelector('[name=animations]').checked = state.settings.animations;
-  root.append(controls);
+  prepGrid.append(prepInfo, controls);
+  prep.append(prepGrid);
+  root.append(prep);
 
   const scoreboard = el('section', 'card scoreboard');
   scoreboard.setAttribute('aria-label', 'Punteggio');
@@ -336,10 +346,11 @@ export function renderMatch(root, ctx, fixtureId = null) {
         // A fine partita il pulsante per completare la giornata
         // sostituisce "Gioca partita" nello stesso posto, in alto:
         // niente scroll fino in fondo per avanzare.
-        const completeRow = el('div', 'action-row match-complete-row');
+        const completeRow = el('div', 'action-row match-actions match-complete-row');
         const complete = continueButton(ctx);
-        complete.classList.add('match-complete-button');
-        const league = el('a', 'button', 'Classifica e calendario');
+        complete.classList.add('match-complete-button', 'match-continue-button');
+        const league = el('a', 'button', 'Classifica');
+        league.setAttribute('aria-label', 'Classifica e calendario');
         league.href = '#/lega';
         completeRow.append(complete, league);
         controls.querySelector('.match-play-button')?.replaceWith(completeRow);

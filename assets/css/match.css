@@ -99,3 +99,40 @@
 @media (prefers-reduced-motion: reduce) {
   .champions-confetti { animation: none !important; display: none; }
 }
+
+/* Preparazione + velocità in una sola card: desktop due colonne,
+   mobile impilate compatte. Pulsanti Continua/Classifica/Pausa
+   affiancati e compatti, target sempre >=44px. */
+.match-prep { padding: .85rem 1rem; }
+.match-prep > h3 { margin: 0 0 .5rem; }
+.match-prep-grid { display: grid; gap: .7rem; align-items: start; }
+.match-prep-info > p { margin: 0; }
+.match-controls {
+  display: flex; flex-wrap: wrap; align-items: center;
+  gap: .55rem 1rem;
+}
+.match-controls .speed-field legend { margin-bottom: .3rem; font-size: .92rem; }
+.match-controls .chip { min-height: 44px; padding: .35rem .8rem; }
+.match-controls .check { min-height: 44px; }
+.match-play-row {
+  display: flex; flex-wrap: wrap; gap: .5rem; align-items: center;
+  flex: 1 1 100%;
+}
+.match-actions { gap: .5rem; margin-top: .6rem; }
+.match-actions .button, .match-play-row .button {
+  min-height: 44px; padding: .45rem .85rem;
+  font-size: .95rem; justify-content: center; text-align: center;
+}
+.match-continue-button { min-height: 44px; font-size: .95rem; }
+.match-complete-row { margin-top: 0; flex: 1 1 100%; }
+.match-complete-row .match-continue-button { flex: 1.4 1 auto; }
+@media (min-width: 860px) {
+  .match-prep-grid { grid-template-columns: minmax(0, 1.25fr) minmax(0, .95fr); gap: 1.1rem; }
+  .match-controls { justify-content: flex-start; }
+}
+@media (max-width: 640px) {
+  /* Niente pulsanti a tutta larghezza uno sotto l'altro: restano
+     affiancati, ognuno prende la sua parte di riga. */
+  .match-actions .button, .match-play-row .button { flex: 1 1 0; }
+  .match-complete-row .match-continue-button { flex: 1.4 1 0; }
+}

@@ -2,9 +2,10 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 const read = (path) => readFile(new URL(path, import.meta.url), 'utf8');
-const [match, league, home, css] = await Promise.all([
+const [match, league, home, css, matchCss] = await Promise.all([
   read('../src/ui/pages/match.js'), read('../src/ui/pages/league.js'),
   read('../src/ui/pages/home.js'), read('../assets/css/season.css'),
+  read('../assets/css/match.css'),
 ]);
 // Fine partita: completa giornata sostituisce Gioca partita in alto.
 assert.match(match, /match-play-button/);
@@ -40,4 +41,14 @@ assert.match(home, /event\.key === 'Escape'/);
 assert.match(home, /viewButton\.focus\(\)/);
 assert.match(css, /\.inbox-read-all, \.inbox-view \{ min-height: 44px; \}/);
 assert.match(css, /\.inbox-dialog-body \{ overflow-y: auto;/);
+// Partita: preparazione e velocità nella stessa card, pulsanti
+// Continua/Classifica/Pausa compatti affiancati (target >=44px).
+assert.match(match, /match-prep-grid/);
+assert.match(match, /prepGrid\.append\(prepInfo, controls\)/);
+assert.doesNotMatch(match, /'card controls match-controls'/);
+assert.match(match, /match-pause-button" aria-label="Metti in pausa la cronaca"/);
+assert.match(match, /'Classifica'\);\s*\n\s*league\.setAttribute\('aria-label', 'Classifica e calendario'\)/);
+assert.match(matchCss, /\.match-actions \.button, \.match-play-row \.button \{\s*min-height: 44px;/);
+assert.match(matchCss, /\.match-actions \.button, \.match-play-row \.button \{ flex: 1 1 0; \}/);
+assert.match(matchCss, /grid-template-columns: minmax\(0, 1\.25fr\) minmax\(0, \.95fr\)/);
 console.log('ui-layout-test: PASS');
