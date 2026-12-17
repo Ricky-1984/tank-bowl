@@ -161,7 +161,7 @@ assert.match(marketPage, /renderTabs/);
 assert.match(marketPage, /market-scroll-list/);
 assert.match(marketPage, /Protezione top-3/);
 const financePage = readFileSync(new URL('../src/ui/pages/finances.js', import.meta.url), 'utf8');
-assert.match(financePage, /Sponsor e prezzi/);
+assert.match(financePage, /Prezzi e sponsor/);
 assert.match(financePage, /type = 'range'/);
 
 console.log(`market-test PASS · cassa massa min ${cashMin.toFixed(1)} max ${cashMax.toFixed(1)} M€`);

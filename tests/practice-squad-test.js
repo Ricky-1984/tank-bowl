@@ -117,12 +117,12 @@ delete state.liveMatch;
 
 // UI Mercato: firma practice, promozione/taglio, offerte con rifiuto.
 const marketPage = readFileSync(new URL('../src/ui/pages/market.js', import.meta.url), 'utf8');
-assert.match(marketPage, /Firma free agent in practice squad/);
+assert.match(marketPage, /Firma in practice squad/);
 assert.match(marketPage, /Firma in practice/);
 assert.match(marketPage, /signFreeAgentToPracticeSquad/);
 assert.match(marketPage, /releasePracticePlayer/);
 assert.match(marketPage, /Accetta indennizzo/);
 assert.match(marketPage, /Rifiuta/);
-assert.match(marketPage, /Vai a Tagli e practice/);
+assert.match(marketPage, /Vai a Rosa e practice/);
 
 console.log('practice-squad-test PASS · firma/promozione/taglio/offerte CPU in stagione');

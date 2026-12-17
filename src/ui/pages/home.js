@@ -1,5 +1,6 @@
 import { el, teamBadge } from '../components/team-badge.js';
 import { continueButton, fixtureLabel } from '../components/continue-button.js';
+import { renderTabs } from '../components/tabs.js';
 import { userTeam } from '../../state/game-state.js';
 import { STAGE_LABELS, nextAction, standings } from '../../engine/season.js';
 import { TRAINING_FOCUSES, TRAINING_INTENSITIES, managementSummary } from '../../engine/management.js';
@@ -23,11 +24,14 @@ export function renderHome(root, ctx) {
   const userRow = table.find((row) => row.teamId === state.userTeamId);
   const action = nextAction(state);
   root.append(el('h2', null, 'Home'));
-  const grid = el('div', 'home-grid');
-  root.append(grid);
+  // Una cosa alla volta anche in Home: tab Panoramica / Gestione /
+  // Lega, card affiancate dentro ogni tab su desktop.
+  const overviewCards = [];
+  const managementCards = [];
+  const leagueCards = [];
   const card = el('section', 'card season-hero');
   card.setAttribute('aria-labelledby', 'home-team');
-  const title = el('h3', null, 'La tua squadra');
+  const title = el('h3', null, 'Squadra');
   title.id = 'home-team';
   card.append(title, teamBadge(team));
   card.append(el('p', null,
@@ -46,16 +50,16 @@ export function renderHome(root, ctx) {
   }
   const actions = el('div', 'action-row');
   actions.append(continueButton(ctx));
-  const leagueLink = el('a', 'button', 'Classifica e calendario');
+  const leagueLink = el('a', 'button', 'Lega');
   leagueLink.href = '#/lega';
   actions.append(leagueLink);
   card.append(actions);
-  grid.append(card);
+  overviewCards.push(card);
 
   // Card gestione compatta: le scelte frequenti a un tocco dalla Home,
   // dettagli nelle pagine dedicate in tab.
   const management = el('section', 'card management-home-card');
-  management.append(el('h3', null, 'Gestione squadra'));
+  management.append(el('h3', null, 'Gestione'));
   const summary = managementSummary(team);
   const focus = TRAINING_FOCUSES.find((item) => item.id === team.training.focus)?.label ?? team.training.focus;
   const intensity = TRAINING_INTENSITIES.find((item) => item.id === team.training.intensity)?.label ?? team.training.intensity;
@@ -63,30 +67,30 @@ export function renderHome(root, ctx) {
     `Morale ${summary.morale} · condizione titolari ${summary.condition} · ` +
     `${summary.injured.length ? `${summary.injured.length} infortunati` : 'nessun infortunato'} · allenamento ${focus}/${intensity}.`));
   const managementActions = el('div', 'action-row');
-  const tacticsLink = el('a', 'button', 'Formazione e tattiche');
+  const tacticsLink = el('a', 'button', 'Tattiche');
   tacticsLink.href = '#/tattiche';
-  const trainingLink = el('a', 'button', 'Allenamento e staff');
+  const trainingLink = el('a', 'button', 'Allenamento');
   trainingLink.href = '#/allenamento';
   managementActions.append(tacticsLink, trainingLink);
   management.append(managementActions);
-  grid.append(management);
+  managementCards.push(management);
 
   // Card mercato/finanze compatta: cassa e prossima decisione.
   const marketCard = el('section', 'card market-home-card');
-  marketCard.append(el('h3', null, 'Mercato e finanze'));
+  marketCard.append(el('h3', null, 'Mercato'));
   const finance = financeSummary(state, team);
   marketCard.append(el('p', null,
     `Cassa ${formatMoney(finance.cash)} · monte stipendi ${formatMoney(finance.payroll)} · ` +
     `rosa ${team.roster.length} · sponsor ${finance.sponsor.name}.`));
   const marketActions = el('div', 'action-row');
   const marketLink = el('a', 'button', state.phase.startsWith('offseason') || state.phase === 'preseason'
-    ? 'Vai all’offseason' : 'Mercato e scambi');
+    ? 'Offseason' : 'Mercato');
   marketLink.href = '#/mercato';
   const financeLink = el('a', 'button', 'Finanze');
   financeLink.href = '#/finanze';
   marketActions.append(marketLink, financeLink);
   marketCard.append(marketActions);
-  grid.append(marketCard);
+  managementCards.push(marketCard);
 
   // Card stadio compatta + notizie lega (fasi 5-6): sintesi e link,
   // dettagli nelle pagine dedicate. Notizie solo da dati veri.
@@ -97,16 +101,16 @@ export function renderHome(root, ctx) {
     `${team.stadium?.name ?? 'Stadio'} · capienza ${effects.capacity.toLocaleString('it-IT')} · atmosfera ${Math.round(effects.atmosphere)}/100` +
     `${team.stadium?.project ? ` · lavori in corso (${team.stadium.project.weeksLeft} settimane)` : ''}.`));
   const stadiumActions = el('div', 'action-row');
-  const stadiumLink = el('a', 'button', 'Editor stadio');
+  const stadiumLink = el('a', 'button', 'Stadio');
   stadiumLink.href = '#/stadio';
   stadiumActions.append(stadiumLink);
   stadiumCard.append(stadiumActions);
-  grid.append(stadiumCard);
+  managementCards.push(stadiumCard);
 
   const newsItems = generateLeagueNews(state, { limit: 4 });
   if (newsItems.length) {
     const newsCard = el('section', 'card news-card');
-    newsCard.append(el('h3', null, 'Notizie lega'));
+    newsCard.append(el('h3', null, 'Notizie'));
     const newsList = el('ul', 'result-list news-list');
     for (const item of newsItems) {
       const li = el('li');
@@ -119,13 +123,13 @@ export function renderHome(root, ctx) {
       newsList.append(li);
     }
     newsCard.append(newsList);
-    grid.append(newsCard);
+    leagueCards.push(newsCard);
   }
 
   const recent = [...state.schedule].filter((fixture) => fixture.played).slice(-5).reverse();
   if (recent.length) {
     const results = el('section', 'card');
-    results.append(el('h3', null, 'Ultimi risultati'));
+    results.append(el('h3', null, 'Risultati'));
     const list = el('ul', 'result-list');
     for (const fixture of recent) {
       const item = el('li');
@@ -137,7 +141,7 @@ export function renderHome(root, ctx) {
       list.append(item);
     }
     results.append(list);
-    grid.append(results);
+    leagueCards.push(results);
   }
 
   // Inbox semplificata: titolo e sotto i pulsanti Segna tutti/Visualizza;
@@ -175,7 +179,7 @@ export function renderHome(root, ctx) {
   // focus riportato al pulsante Visualizza alla chiusura.
   const dialog = el('dialog', 'inbox-dialog');
   dialog.setAttribute('aria-labelledby', 'inbox-dialog-title');
-  const dialogTitle = el('h3', null, 'Messaggi inbox');
+  const dialogTitle = el('h3', null, 'Inbox');
   dialogTitle.id = 'inbox-dialog-title';
   const close = el('button', 'button inbox-dialog-close', 'Chiudi');
   close.type = 'button';
@@ -237,5 +241,17 @@ export function renderHome(root, ctx) {
     close.focus();
   });
   inbox.append(dialog);
-  grid.append(inbox);
+  overviewCards.push(inbox);
+
+  const panel = (cards) => {
+    const grid = el('div', 'home-grid');
+    if (cards.length) grid.append(...cards);
+    else grid.append(el('p', 'muted', 'Ancora niente da mostrare qui: gioca la prima partita.'));
+    return grid;
+  };
+  root.append(renderTabs('Sezioni home', [
+    { label: 'Panoramica', content: panel(overviewCards) },
+    { label: 'Gestione', content: panel(managementCards) },
+    { label: 'Lega', content: panel(leagueCards) },
+  ], 'management-tabs home-tabs'));
 }

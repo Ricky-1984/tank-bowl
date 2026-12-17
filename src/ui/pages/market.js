@@ -28,7 +28,7 @@ function metric(label, value) {
 
 function phaseText(state) {
   return {
-    regular: 'Stagione regolare: scambi aperti e free agent firmabili in practice squad (Tagli e practice)',
+    regular: 'Stagione regolare: scambi aperti e free agent firmabili in practice squad (Rosa e practice)',
     wildcard: 'Playoff: scambi aperti e practice squad gestibile fino a fine stagione',
     semifinal: 'Playoff: scambi aperti e practice squad gestibile fino a fine stagione',
     final: 'Finale: scambi aperti e practice squad gestibile fino a fine stagione',
@@ -102,7 +102,7 @@ export function renderMarket(root, ctx) {
   root.append(status);
 
   const summary = el('section', 'card management-summary');
-  summary.append(el('h3', null, 'Situazione mercato'));
+  summary.append(el('h3', null, 'Situazione'));
   const metrics = el('div', 'management-metrics');
   metrics.append(
     metric('Rosa', `${team.roster.length}/${state.phase === 'preseason' || state.phase.startsWith('offseason') ? PRESEASON_LIMIT : ROSTER_LIMIT}`),
@@ -173,7 +173,7 @@ export function renderMarket(root, ctx) {
     { label: 'Draft', content: draftPanel(ctx, team, refresh, status) },
     { label: 'Free agency', content: freeAgencyPanel(ctx, team, refresh, status) },
     { label: 'Scambi', content: tradesPanel(ctx, team, refresh, status) },
-    { label: 'Tagli e practice', content: cutsPanel(ctx, team, refresh, status) },
+    { label: 'Rosa e practice', content: cutsPanel(ctx, team, refresh, status) },
     { label: 'Scelte', content: picksPanel(ctx, team) },
   ];
   const initial = state.phase === 'offseason-free-agency' ? 1
@@ -187,7 +187,7 @@ function draftPanel(ctx, team, refresh, status) {
   if (state.phase !== 'offseason-draft' || !state.draft) {
     const card = el('section', 'card');
     card.append(
-      el('h4', null, 'Draft: 5 round in offseason'),
+      el('h4', null, 'Draft'),
       el('p', null, 'Ordine inverso alla classifica, scouting imperfetto secondo il livello del tuo scout, contratti rookie economici di 4 anni. Bust e steal sono possibili: la stima non è il talento vero.'),
       el('p', 'muted', 'Le tue scelte future e le protezioni top-3 sono nella tab Scelte.'),
     );
@@ -270,17 +270,17 @@ function freeAgencyPanel(ctx, team, refresh, status) {
   if (state.phase !== 'offseason-free-agency') {
     const card = el('section', 'card');
     card.append(
-      el('h4', null, 'Free agency unica, dopo il draft'),
+      el('h4', null, 'Free agency'),
       el('p', null, 'Una sola finestra in offseason per firmare in rosa: contratti scaduti, undrafted e veterani liberi, fino a 60 giocatori. Niente seconda finestra.'),
     );
     if (IN_SEASON_PHASES.includes(state.phase) || state.phase === 'preseason') {
       card.append(el('p', null,
-        `Durante la stagione puoi comunque firmare free agent in practice squad (max ${PRACTICE_SQUAD_LIMIT}), promuoverli tagliando un giocatore di rosa e decidere sulle offerte CPU con indennizzo: tutto nella tab Tagli e practice.`));
-      const go = el('button', 'button primary', 'Vai a Tagli e practice');
+        `Durante la stagione puoi comunque firmare free agent in practice squad (max ${PRACTICE_SQUAD_LIMIT}), promuoverli tagliando un giocatore di rosa e decidere sulle offerte CPU con indennizzo: tutto nella tab Rosa e practice.`));
+      const go = el('button', 'button primary', 'Vai a Rosa e practice');
       go.type = 'button';
       go.addEventListener('click', () => {
         document.querySelectorAll('.market-tabs .box-tab').forEach((tab) => {
-          if (tab.textContent === 'Tagli e practice') tab.click();
+          if (tab.textContent === 'Rosa e practice') tab.click();
         });
       });
       card.append(go);
@@ -349,9 +349,10 @@ function tradesPanel(ctx, team, refresh, status) {
   const state = ctx.state;
   const wrap = el('div', 'management-panel');
   const offers = generateTradeOffers(state);
+  let offersCard = null;
   if (offers.length) {
-    const offersCard = el('section', 'card');
-    offersCard.append(el('h4', null, 'Offerte in arrivo'));
+    offersCard = el('section', 'card');
+    offersCard.append(el('h4', null, 'Offerte'));
     const grid = el('div', 'management-grid');
     for (const offer of offers) {
       const card = el('section', 'card market-offer');
@@ -382,11 +383,10 @@ function tradesPanel(ctx, team, refresh, status) {
       grid.append(card);
     }
     offersCard.append(grid);
-    wrap.append(offersCard);
   }
 
   const builder = el('section', 'card');
-  builder.append(el('h4', null, 'Proponi uno scambio'));
+  builder.append(el('h4', null, 'Proponi'));
   builder.append(el('p', 'muted',
     'Scegli squadra, un giocatore per parte (facoltativo) e scelte future. ' +
     'Protezione top-3 solo su una 1ª scelta futura: se cade nelle prime 3 resta a chi l’ha ceduta e l’altra riceve la 1ª dell’anno dopo senza protezione.'));
@@ -510,19 +510,25 @@ function tradesPanel(ctx, team, refresh, status) {
     refresh(`Scambio concluso con ${teamLabel(state, cpu.id)}.`);
   });
   builder.append(teamChips, columns, verdict, propose);
-  wrap.append(builder);
+  const noOffers = el('section', 'card');
+  noOffers.append(el('h4', null, 'Offerte'),
+    el('p', 'muted', 'Nessuna offerta in arrivo questa settimana: proponi tu uno scambio.'));
+  wrap.append(renderTabs('Scambi', [
+    { label: offers.length ? `Offerte (${offers.length})` : 'Offerte', content: offersCard ?? noOffers },
+    { label: 'Proponi', content: builder },
+  ], 'management-subtabs', { preserveKey: 'market-trades' }));
   renderColumns();
   return wrap;
 }
 
-// Firma free agent in practice squad a stagione in corso: lista
+// Firma in practice squad a stagione in corso: lista
 // con scroll interno, ricerca e filtri ruolo, costo practice in
 // chiaro prima di firmare. Stessa card in preseason.
 function practiceSigningCard(ctx, team, refresh, status) {
   const state = ctx.state;
   ensureInSeasonFreeAgents(state);
   const card = el('section', 'card');
-  card.append(el('h4', null, `Firma free agent in practice squad (${team.practiceSquad.length}/${PRACTICE_SQUAD_LIMIT})`));
+  card.append(el('h4', null, `Firma in practice squad (${team.practiceSquad.length}/${PRACTICE_SQUAD_LIMIT})`));
   card.append(el('p', 'muted',
     'Contratto practice ridotto rispetto alla richiesta da rosa, piccolo bonus firma. ' +
     'Chi firmi può essere promosso in rosa (tagliando un giocatore se sei a 53) ' +
@@ -577,7 +583,7 @@ function cutsPanel(ctx, team, refresh, status) {
     ? `Taglia fino a ${ROSTER_LIMIT}. Giovani (max 26 anni) possono andare in practice squad.`
     : canManageRoster
       ? `In stagione puoi tagliare un giocatore per fare spazio a una promozione dalla practice squad. Giovani (max 26 anni) possono andare in practice squad se c'è posto.`
-      : 'Tagli e practice squad si gestiscono in preseason e durante la stagione.'));
+      : 'Rosa e practice si gestiscono in preseason e durante la stagione.'));
   const list = el('div', 'market-list market-scroll-list');
   for (const player of [...team.roster].sort((a, b) => a.overall - b.overall)) {
     const row = el('article', 'card market-row');
@@ -677,8 +683,14 @@ function cutsPanel(ctx, team, refresh, status) {
     practiceCard.append(offerCard);
   }
   grid.append(practiceCard);
-  wrap.append(grid);
-  if (canManageRoster) wrap.append(practiceSigningCard(ctx, team, refresh, status));
+  const signPanel = canManageRoster
+    ? practiceSigningCard(ctx, team, refresh, status)
+    : el('p', 'muted', 'Le firme in practice squad si fanno in preseason e durante la stagione.');
+  wrap.append(renderTabs('Rosa e practice', [
+    { label: `Rosa (${team.roster.length})`, content: rosterCard },
+    { label: `Practice (${team.practiceSquad.length}/${PRACTICE_SQUAD_LIMIT})`, content: practiceCard },
+    { label: 'Firma', content: signPanel },
+  ], 'management-subtabs', { preserveKey: 'market-cuts' }));
   return wrap;
 }
 

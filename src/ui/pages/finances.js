@@ -1,5 +1,5 @@
 // Pagina Finanze (fase 4): budget libero, freno = cassa.
-// Tab Panoramica / Bilancio / Sponsor e prezzi / Contratti, card
+// Tab Panoramica / Bilancio / Prezzi e sponsor / Contratti, card
 // affiancate e liste con scroll interno: poco scrolling di pagina.
 import { el } from '../components/team-badge.js';
 import { renderTabs } from '../components/tabs.js';
@@ -39,7 +39,7 @@ export function renderFinances(root, ctx) {
   root.append(renderTabs('Sezioni finanze', [
     { label: 'Panoramica', content: overviewPanel(state, team, summary) },
     { label: 'Bilancio', content: ledgerPanel(state, team, summary) },
-    { label: 'Sponsor e prezzi', content: sponsorPanel(ctx, team, summary, refresh, status) },
+    { label: 'Prezzi e sponsor', content: sponsorPanel(ctx, team, summary, refresh, status) },
     { label: 'Contratti', content: contractsPanel(state, team, summary) },
   ], 'management-tabs market-tabs'));
 }
@@ -48,7 +48,7 @@ function overviewPanel(state, team, summary) {
   const wrap = el('div', 'management-panel');
   const grid = el('div', 'management-grid');
   const cash = el('section', 'card');
-  cash.append(el('h4', null, 'Cassa e settimana tipo'));
+  cash.append(el('h4', null, 'Cassa'));
   const metrics = el('div', 'management-metrics opponent-metrics');
   metrics.append(
     metric('Cassa', formatMoney(summary.cash)),
@@ -116,7 +116,7 @@ function sponsorPanel(ctx, team, summary, refresh, status) {
   const grid = el('div', 'management-grid');
 
   const prices = el('section', 'card');
-  prices.append(el('h4', null, 'Prezzo biglietto e merch'));
+  prices.append(el('h4', null, 'Prezzi'));
   const attendance = expectedAttendance(state, team);
   const estimate = el('p', null,
     `A ${summary.ticketPrice} €: circa ${attendance.toLocaleString('it-IT')} spettatori, ` +
@@ -153,7 +153,6 @@ function sponsorPanel(ctx, team, summary, refresh, status) {
     merchWrap.append(button);
   }
   prices.append(el('p', 'muted', 'Livello merchandising allo stadio:'), merchWrap);
-  grid.append(prices);
 
   const sponsors = el('section', 'card');
   sponsors.append(el('h4', null, 'Sponsor'));
@@ -182,8 +181,10 @@ function sponsorPanel(ctx, team, summary, refresh, status) {
     list.append(row);
   }
   sponsors.append(list);
-  grid.append(sponsors);
-  wrap.append(grid);
+  wrap.append(renderTabs('Prezzi e sponsor', [
+    { label: 'Prezzi', content: prices },
+    { label: 'Sponsor', content: sponsors },
+  ], 'management-subtabs'));
   return wrap;
 }
 
@@ -205,7 +206,6 @@ function contractsPanel(state, team, summary) {
     list.append(row);
   }
   players.append(list);
-  grid.append(players);
 
   const staff = el('section', 'card');
   staff.append(el('h4', null, `Staff · ${formatMoney(summary.staffPayroll)}/anno`));
@@ -219,7 +219,7 @@ function contractsPanel(state, team, summary) {
   staff.append(el('p', 'muted', 'Candidati e cambi staff in Allenamento → Staff: livello alto costa di più a rate settimanali.'));
   const expiring = team.roster.filter((player) => (player.contract?.yearsLeft ?? 0) <= 1);
   if (expiring.length) {
-    staff.append(el('h4', null, 'In scadenza a fine stagione'));
+    staff.append(el('h4', null, 'In scadenza'));
     const expiringList = el('ul', 'compact-list');
     for (const player of expiring.slice(0, 10)) {
       expiringList.append(el('li', null, `${player.name} (${player.role} ${player.overall}) · ${formatMoney(player.contract.salary)}/anno`));
@@ -227,7 +227,9 @@ function contractsPanel(state, team, summary) {
     if (expiring.length > 10) expiringList.append(el('li', null, `…e altri ${expiring.length - 10}`));
     staff.append(expiringList);
   }
-  grid.append(staff);
-  wrap.append(grid);
+  wrap.append(renderTabs('Contratti', [
+    { label: 'Giocatori', content: players },
+    { label: 'Staff', content: staff },
+  ], 'management-subtabs'));
   return wrap;
 }

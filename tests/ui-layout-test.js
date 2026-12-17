@@ -49,7 +49,7 @@ assert.match(match, /match-prep-grid/);
 assert.match(match, /prepGrid\.append\(prepInfo, controls\)/);
 assert.doesNotMatch(match, /'card controls match-controls'/);
 assert.match(match, /match-pause-button" aria-label="Metti in pausa la cronaca"/);
-assert.match(match, /'Classifica'\);\s*\n\s*league\.setAttribute\('aria-label', 'Classifica e calendario'\)/);
+assert.match(match, /'Classifica'\);\s*\n\s*league\.setAttribute\('aria-label', 'Lega'\)/);
 assert.match(matchCss, /\.match-actions \.button, \.match-play-row \.button \{\s*min-height: 44px;/);
 assert.match(matchCss, /\.match-actions \.button, \.match-play-row \.button \{ flex: 1 1 0; \}/);
 assert.match(matchCss, /grid-template-columns: minmax\(0, 1\.25fr\) minmax\(0, \.95fr\)/);

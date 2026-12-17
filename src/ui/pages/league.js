@@ -110,7 +110,7 @@ export function renderLeague(root, ctx) {
   ));
 
   const calendar = el('section', 'card');
-  calendar.append(el('h3', null, 'Calendario e risultati'));
+  calendar.append(el('h3', null, 'Calendario'));
   const selectLabel = el('label', 'round-select', 'Giornata');
   const select = document.createElement('select');
   select.name = 'round';

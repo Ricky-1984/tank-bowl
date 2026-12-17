@@ -6,6 +6,6 @@ Fase 2: Home con Continua/inbox, Lega con classifica/calendario/playoff, Partita
 
 Fase 3: Tattiche (Formazione/Piano gara/Avversaria) e Allenamento (Settimana/Staff/Squadra) in tab, azioni in alto, card affiancate desktop e modali per liste lunghe/candidati, per ridurre lo scrolling.
 
-Fase 4: Mercato (Draft/Free agency/Scambi/Tagli e practice/Scelte) e Finanze (Panoramica/Bilancio/Sponsor e prezzi/Contratti) in tab, azioni in alto, liste con scroll interno e modali dettaglio.
+Fase 4: Mercato (Draft/Free agency/Scambi/Rosa e practice/Scelte) e Finanze (Panoramica/Bilancio/Prezzi e sponsor/Contratti) in tab, azioni in alto, liste con scroll interno e modali dettaglio.
 
-Fasi 5+6: Stadio (Panoramica/Editor/Servizi e strutture/Nome e sponsor) con pianta interattiva e modale settore; Home con card Stadio e Notizie lega; Statistiche Giocatori/Squadre/Record carriera; Impostazioni con installazione PWA. Nessuna pagina segnaposto.
+Fasi 5+6: Stadio (Panoramica/Editor/Servizi/Nome) con pianta interattiva e modale settore; Home con card Stadio e Notizie lega; Statistiche Giocatori/Squadre/Record carriera; Impostazioni con installazione PWA. Nessuna pagina segnaposto.

@@ -497,13 +497,13 @@ export function continueSeason(state) {
   }
   advanceAfterRound(state);
   // Offerte CPU sulla tua practice squad: avviso in inbox, decisione
-  // in Mercato → Tagli e practice (accetta indennizzo o rifiuta).
+  // in Mercato → Rosa e practice (accetta indennizzo o rifiuta).
   for (const offer of practiceSquadOffers(state)) {
     addInbox(state, {
       id: `inbox-${offer.id}`,
       kind: 'market',
       title: `Practice squad: ${teamLabel(state, offer.fromTeamId)} vuole ${offer.playerName}`,
-      body: `${offer.playerName} (${offer.role} ${offer.overall}) è nella tua practice squad: ${teamLabel(state, offer.fromTeamId)} offre un indennizzo di ${formatMoney(offer.compensation)} per prenderlo in rosa. Decidi in Mercato → Tagli e practice: se rifiuti, resta tuo.`,
+      body: `${offer.playerName} (${offer.role} ${offer.overall}) è nella tua practice squad: ${teamLabel(state, offer.fromTeamId)} offre un indennizzo di ${formatMoney(offer.compensation)} per prenderlo in rosa. Decidi in Mercato → Rosa e practice: se rifiuti, resta tuo.`,
     });
   }
   return { type: 'advanced', results, phase: state.phase, week: state.week };

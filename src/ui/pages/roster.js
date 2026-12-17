@@ -70,7 +70,7 @@ export function renderRoster(root, ctx, teamId = null) {
     const row = el('div', 'action-row');
     const tactics = el('a', 'button', 'Cambia formazione');
     tactics.href = '#/tattiche';
-    const training = el('a', 'button', 'Allenamento e staff');
+    const training = el('a', 'button', 'Allenamento');
     training.href = '#/allenamento';
     row.append(tactics, training);
     summaryCard.append(row);

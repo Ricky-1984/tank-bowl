@@ -43,7 +43,7 @@ function clickTab(group, label) {
   group.children[0].children.find((button) => button.textContent === label).click();
 }
 
-const marketItems = () => ['Draft', 'Free agency', 'Scambi', 'Tagli e practice', 'Scelte']
+const marketItems = () => ['Draft', 'Free agency', 'Scambi', 'Rosa e practice', 'Scelte']
   .map((label) => ({ label, content: panel(label) }));
 
 // Prima apertura: vale la tab iniziale di fase (Draft in regular).
@@ -65,11 +65,11 @@ market = renderTabs('Sezioni mercato', marketItems(), 'management-tabs market-ta
 assert.equal(selectedLabel(market), 'Free agency');
 
 // Stesso comportamento negli altri gruppi con azioni che ridisegnano:
-// Finanze (Sponsor e prezzi), Allenamento (Staff), Tattiche con
+// Finanze (Prezzi e sponsor), Allenamento (Staff), Tattiche con
 // sottotab reparti, Lega (Calendario anche a playoff iniziati).
 for (const [label, className, labels, chosen, initialIndex] of [
   ['Sezioni finanze', 'management-tabs market-tabs',
-    ['Panoramica', 'Bilancio', 'Sponsor e prezzi', 'Contratti'], 'Sponsor e prezzi', 0],
+    ['Panoramica', 'Bilancio', 'Prezzi e sponsor', 'Contratti'], 'Prezzi e sponsor', 0],
   ['Allenamento', 'management-tabs',
     ['Settimana', 'Staff', 'Squadra'], 'Staff', 0],
   ['Classifica, calendario e playoff', 'league-tabs',

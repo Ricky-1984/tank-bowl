@@ -27,7 +27,7 @@ function ratingLine(label, value) {
 
 function summaryCard(team, opponent) {
   const card = el('section', 'card management-summary');
-  card.append(el('h3', null, 'Sintesi in alto'));
+  card.append(el('h3', null, 'Sintesi'));
   const ratings = teamRatings(team);
   const summary = managementSummary(team);
   const grid = el('div', 'management-metrics');
@@ -287,9 +287,16 @@ function planPanel(ctx, team, locked, status) {
   wrap.append(el('p', 'muted',
     'Le scelte influenzano davvero percentuali passaggio/corsa, ritmo, sack, turnover, giocate lunghe e quarto down. ' +
     'Nessuna è sempre migliore: dipende da rosa e avversaria.'));
-  const grid = el('div', 'tactic-grid');
-  for (const group of Object.keys(GROUP_LABELS)) grid.append(tacticGroup(ctx, team, group, locked, status));
-  wrap.append(grid);
+  const groupGrid = (groups) => {
+    const grid = el('div', 'tactic-grid');
+    for (const group of groups) grid.append(tacticGroup(ctx, team, group, locked, status));
+    return grid;
+  };
+  wrap.append(renderTabs('Piano gara', [
+    { label: 'Attacco', content: groupGrid(['offense']) },
+    { label: 'Difesa', content: groupGrid(['defense']) },
+    { label: 'Ritmo', content: groupGrid(['tempo', 'fourthDown']) },
+  ], 'management-subtabs'));
   return wrap;
 }
 
@@ -325,7 +332,7 @@ function opponentPanel(ctx, opponent) {
   grid.append(card);
 
   const key = el('section', 'card');
-  key.append(el('h4', null, 'Giocatori chiave e assenze'));
+  key.append(el('h4', null, 'Chiave e assenze'));
   const keyPlayers = [...opponent.roster]
     .filter(isAvailable)
     .sort((a, b) => effectiveOverall(b) - effectiveOverall(a))
@@ -376,7 +383,7 @@ export function renderTactics(root, ctx) {
   });
   const matchLink = el('a', 'button', fixture ? 'Vai alla partita' : 'Vai alla Home');
   matchLink.href = fixture ? '#/partita' : '#/home';
-  const trainingLink = el('a', 'button', 'Allenamento e staff');
+  const trainingLink = el('a', 'button', 'Allenamento');
   trainingLink.href = '#/allenamento';
   actions.append(auto, matchLink, trainingLink);
   let summary = summaryCard(team, opponent);

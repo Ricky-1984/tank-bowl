@@ -178,7 +178,7 @@ assert.equal(chooseNaming(state, team, 'inesistente'), false);
 // UI/CSS: tab, pianta interattiva accessibile, preset, bozza.
 const page = readFileSync(new URL('../src/ui/pages/stadium.js', import.meta.url), 'utf8');
 assert.match(page, /export function renderStadium/);
-for (const label of ['Panoramica', 'Editor', 'Servizi e strutture', 'Nome e sponsor',
+for (const label of ['Panoramica', 'Editor', 'Servizi', 'Nome',
   'Conferma lavori', 'Annulla modifiche', 'Catino chiuso', 'Due tribune altissime']) {
   assert.ok(page.includes(label), `UI contiene ${label}`);
 }

@@ -82,7 +82,7 @@ function seasonDetail(state, season) {
   }
   wrap.append(hero);
 
-  wrap.append(el('h3', null, 'Migliori giocatori per statistica'));
+  wrap.append(el('h3', null, 'Migliori'));
   wrap.append(el('p', 'muted',
     'Prime cinque posizioni per categoria. Il totale comprende stagione regolare e playoff.'));
   wrap.append(renderTabs(
@@ -109,7 +109,7 @@ export function renderHallOfFame(root, ctx) {
   const counts = championCounts(seasons);
   if (counts.length) {
     const titles = el('section', 'card hall-titles');
-    titles.append(el('h3', null, 'Titoli per squadra'));
+    titles.append(el('h3', null, 'Titoli'));
     const list = el('ul', 'result-list');
     for (const row of counts) {
       list.append(el('li', null,

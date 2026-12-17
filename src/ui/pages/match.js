@@ -69,7 +69,7 @@ export function renderMatch(root, ctx, fixtureId = null) {
     continueBtn.classList.add('match-continue-button');
     row.append(continueBtn);
     const league = el('a', 'button', 'Classifica');
-    league.setAttribute('aria-label', 'Classifica e calendario');
+    league.setAttribute('aria-label', 'Lega');
     league.href = '#/lega';
     row.append(league);
     card.append(row);
@@ -77,7 +77,7 @@ export function renderMatch(root, ctx, fixtureId = null) {
     const last = [...state.schedule].filter((fixture) => fixture.played
       && (fixture.homeId === state.userTeamId || fixture.awayId === state.userTeamId)).at(-1);
     if (last?.boxScore) {
-      root.append(el('h3', null, 'Ultimo box score'));
+      root.append(el('h3', null, 'Box score'));
       root.append(renderBoxScore(
         teamById(state, last.homeId), teamById(state, last.awayId), fixtureBoxScore(last),
       ));
@@ -108,7 +108,7 @@ export function renderMatch(root, ctx, fixtureId = null) {
   const user = home.id === state.userTeamId ? home : away;
   const rival = user === home ? away : home;
   const prep = el('section', 'card match-prep');
-  prep.append(el('h3', null, 'Preparazione partita'));
+  prep.append(el('h3', null, 'Preparazione'));
   const prepGrid = el('div', 'match-prep-grid');
   const prepInfo = el('div', 'match-prep-info');
   const tacticText = ['offense', 'defense', 'tempo', 'fourthDown'].map((group) =>
@@ -120,9 +120,9 @@ export function renderMatch(root, ctx, fixtureId = null) {
     `${userInjured.length ? `Tue assenze: ${userInjured.map((player) => `${player.name} (${player.role})`).join(', ')}.` : 'Nessuna tua assenza.'} ` +
     `${oppInjured.length ? `Assenze avversarie: ${oppInjured.map((player) => `${player.name} (${player.role})`).join(', ')}.` : 'Avversaria al completo.'}`));
   const prepActions = el('div', 'action-row match-actions');
-  const tacticsLink = el('a', 'button', savedLive ? 'Tattiche (bloccate)' : 'Formazione e tattiche');
+  const tacticsLink = el('a', 'button', savedLive ? 'Tattiche (bloccate)' : 'Tattiche');
   tacticsLink.href = '#/tattiche';
-  const trainingLink = el('a', 'button', 'Allenamento e staff');
+  const trainingLink = el('a', 'button', 'Allenamento');
   trainingLink.href = '#/allenamento';
   prepActions.append(tacticsLink, trainingLink);
   prepInfo.append(prepActions);
@@ -348,7 +348,7 @@ export function renderMatch(root, ctx, fixtureId = null) {
         const complete = continueButton(ctx);
         complete.classList.add('match-complete-button', 'match-continue-button');
         const league = el('a', 'button', 'Classifica');
-        league.setAttribute('aria-label', 'Classifica e calendario');
+        league.setAttribute('aria-label', 'Lega');
         league.href = '#/lega';
         completeRow.append(complete, league);
         controls.querySelector('.match-play-button')?.replaceWith(completeRow);

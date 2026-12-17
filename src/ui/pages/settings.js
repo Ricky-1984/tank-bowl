@@ -1,4 +1,5 @@
 import { el } from '../components/team-badge.js';
+import { renderTabs } from '../components/tabs.js';
 import { LOGO_CATALOG, LOGO_CATEGORIES, logoLabel } from '../../data/names.js';
 import { userTeam, createCareer } from '../../state/game-state.js';
 import { exportSave, importSave, clearSave } from '../../state/save-load.js';
@@ -154,7 +155,6 @@ export function renderSettings(root, ctx) {
     ctx.save();
     form.querySelector('[role=status]').textContent = 'Impostazioni salvate.';
   });
-  root.append(form);
 
   const saveCard = el('section', 'card controls');
   saveCard.append(el('h3', null, 'Salvataggio'));
@@ -192,11 +192,10 @@ export function renderSettings(root, ctx) {
   const saveActions = el('div', 'save-actions');
   saveActions.append(exportButton, importLabel, resetButton);
   saveCard.append(saveActions);
-  root.append(saveCard);
 
   // PWA: installazione app (se il browser la offre) + offline.
   const pwaCard = el('section', 'card controls');
-  pwaCard.append(el('h3', null, 'App installabile'));
+  pwaCard.append(el('h3', null, 'App'));
   pwaCard.append(el('p', 'muted',
     'Tank Bowl si può installare sul telefono o sul PC e funziona anche offline: salvataggio e partite restano sul dispositivo.'));
   const installButton = el('button', 'button', 'Installa Tank Bowl');
@@ -216,5 +215,9 @@ export function renderSettings(root, ctx) {
     installButton.disabled = true;
   });
   pwaCard.append(installButton, installStatus);
-  root.append(pwaCard);
+  root.append(renderTabs('Sezioni impostazioni', [
+    { label: 'Squadra', content: form },
+    { label: 'Salvataggio', content: saveCard },
+    { label: 'App', content: pwaCard },
+  ], 'management-tabs settings-tabs'));
 }

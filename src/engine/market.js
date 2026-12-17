@@ -644,7 +644,7 @@ export function closeFreeAgency(state) {
   return true;
 }
 
-// ---------- Tagli e practice squad ----------
+// ---------- Rosa e practice ----------
 
 export function cutPlayer(state, teamId, playerId, { practiceSquad = false } = {}) {
   ensureMarket(state);

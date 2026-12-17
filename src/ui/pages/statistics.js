@@ -201,7 +201,7 @@ function teamsPanel(ctx) {
   if (!playedGames) {
     const card = el('section', 'card leader-card');
     card.append(
-      el('h3', null, 'Statistiche squadre'),
+      el('h3', null, 'Squadre'),
       el('p', 'muted', 'Nessuna partita giocata finora: le statistiche di squadra appariranno dopo la prima giornata.'),
     );
     wrap.append(card);

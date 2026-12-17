@@ -246,7 +246,7 @@ export function renderStadium(root, ctx) {
   }
   function summaryCard() {
     const card = el('section', 'card stadium-summary');
-    card.append(el('h4', null, 'Riepilogo bozza'));
+    card.append(el('h4', null, 'Riepilogo'));
     const host = el('div');
     summaryHosts.push(host);
     card.append(host);
@@ -393,7 +393,7 @@ export function renderStadium(root, ctx) {
     editorBody.replaceChildren();
     const grid = el('div', 'management-grid stadium-editor-grid');
     const planCard = el('section', 'card');
-    planCard.append(el('h4', null, 'Pianta (bozza)'));
+    planCard.append(el('h4', null, 'Pianta'));
     planCard.append(el('p', 'muted', 'Tocca un settore nella pianta o nell’elenco per cambiare tribuna e servizi.'));
     planCard.append(stadiumPlan(team, draft.sectors, { interactive: true, onSector: openSectorDialog }));
     planCard.append(legend());
@@ -470,7 +470,7 @@ export function renderStadium(root, ctx) {
     return wrap;
   }
 
-  // --- Servizi e strutture (stessa bozza) ---
+  // --- Servizi (stessa bozza) ---
   const facilitiesHost = el('div');
   function renderFacilities() {
     facilitiesHost.replaceChildren();
@@ -518,13 +518,13 @@ export function renderStadium(root, ctx) {
     return wrap;
   }
 
-  // --- Nome e sponsor ---
+  // --- Nome ---
   function namingPanel() {
     const wrap = el('div', 'management-panel');
     const grid = el('div', 'management-grid');
 
     const nameCard = el('section', 'card');
-    nameCard.append(el('h4', null, 'Nome dello stadio'));
+    nameCard.append(el('h4', null, 'Nome'));
     nameCard.append(el('p', 'muted', stadium.naming.offerId
       ? `Ora si chiama ${stadium.name} per il naming sponsor. Il nome personale (${stadium.customName}) torna se togli lo sponsor.`
       : 'Il nome personale resta salvato anche se poi vendi il naming a uno sponsor.'));
@@ -549,7 +549,7 @@ export function renderStadium(root, ctx) {
     grid.append(nameCard);
 
     const sponsorCard = el('section', 'card');
-    sponsorCard.append(el('h4', null, 'Naming rights'));
+    sponsorCard.append(el('h4', null, 'Sponsor'));
     sponsorCard.append(el('p', 'muted',
       'Lo sponsor rinomina lo stadio e paga una rata settimanale nelle finanze. Puoi cambiare o toglierlo quando vuoi.'));
     const offers = el('div', 'stadium-naming-list');
@@ -594,8 +594,8 @@ export function renderStadium(root, ctx) {
   root.append(renderTabs('Sezioni stadio', [
     { label: 'Panoramica', content: overviewPanel() },
     { label: 'Editor', content: editorPanel() },
-    { label: 'Servizi e strutture', content: servicesPanel() },
-    { label: 'Nome e sponsor', content: namingPanel() },
+    { label: 'Servizi', content: servicesPanel() },
+    { label: 'Nome', content: namingPanel() },
   ], 'management-tabs stadium-tabs'));
   root.append(dialog);
   updateDraftUI();

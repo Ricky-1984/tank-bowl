@@ -42,7 +42,7 @@ function optionGroup({ legend, name, options, current, locked, onChange }) {
 function summaryCard(ctx, team) {
   const summary = managementSummary(team);
   const card = el('section', 'card management-summary');
-  card.append(el('h3', null, 'Stato squadra'));
+  card.append(el('h3', null, 'Stato'));
   const grid = el('div', 'management-metrics');
   grid.append(
     metric('Morale medio', summary.morale),
@@ -90,7 +90,7 @@ function trainingPanel(ctx, team, locked, status) {
   }));
   wrap.append(grid);
   const advice = el('section', 'card');
-  advice.append(el('h4', null, 'Scelta rapida consigliata'));
+  advice.append(el('h4', null, 'Consigliata'));
   const injured = injuredPlayers(team).length;
   const summary = managementSummary(team);
   advice.append(el('p', null,
@@ -252,7 +252,7 @@ function squadPanel(team) {
     squadCard('🧭 Leader in campo', summary.leaders, 'Nessun Leader/Uomo spogliatoio tra i titolari.', 'Leader in campo'),
   );
   const personalities = el('section', 'card');
-  personalities.append(el('h4', null, 'Personalità: cosa fanno'));
+  personalities.append(el('h4', null, 'Personalità'));
   const list = el('dl', 'personality-list');
   for (const [name, effect] of Object.entries(PERSONALITY_EFFECTS)) {
     const row = el('div');
@@ -260,8 +260,10 @@ function squadPanel(team) {
     list.append(row);
   }
   personalities.append(list);
-  grid.append(personalities);
-  wrap.append(grid);
+  wrap.append(renderTabs('Squadra', [
+    { label: 'Stato', content: grid },
+    { label: 'Personalità', content: personalities },
+  ], 'management-subtabs'));
   return wrap;
 }
 
@@ -277,7 +279,7 @@ export function renderTraining(root, ctx) {
     ? 'Partita in pausa: allenamento e staff sono bloccati fino alla fine della cronaca.'
     : 'Scelte salvate subito; l’effetto settimanale si applica completando il turno.';
   const actions = el('div', 'action-row management-actions');
-  const tactics = el('a', 'button primary', 'Formazione e tattiche');
+  const tactics = el('a', 'button primary', 'Tattiche');
   tactics.href = '#/tattiche';
   const roster = el('a', 'button', 'Rosa');
   roster.href = '#/rosa';
