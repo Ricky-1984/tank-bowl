@@ -1,0 +1,64 @@
+// Test rosa: filtro ruoli, pagina giocatore, icone e pool nomi.
+// Esegui: node tests/roster-player-test.js
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { FIRST_NAMES, LAST_NAMES } from '../src/data/names.js';
+import { generateRoster } from '../src/engine/team-generator.js';
+import { createCareer } from '../src/state/game-state.js';
+import { playerAvatarSvg, playerNumber } from '../src/ui/components/player-avatar.js';
+import { findPlayer } from '../src/ui/pages/player.js';
+
+const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
+const rosterPage = read('src/ui/pages/roster.js');
+const app = read('src/ui/app.js');
+const style = read('assets/css/style.css');
+
+// Pool molto più ampio e senza duplicati interni.
+assert.ok(FIRST_NAMES.length >= 200, `nomi: ${FIRST_NAMES.length}`);
+assert.ok(LAST_NAMES.length >= 350, `cognomi: ${LAST_NAMES.length}`);
+assert.equal(new Set(FIRST_NAMES).size, FIRST_NAMES.length);
+assert.equal(new Set(LAST_NAMES).size, LAST_NAMES.length);
+
+// In ogni rosa cognomi, nomi completi e numeri sono unici.
+for (let seed = 0; seed < 40; seed++) {
+  const roster = generateRoster(`test-${seed}`);
+  assert.equal(roster.length, 53);
+  assert.equal(new Set(roster.map((p) => p.lastName)).size, 53, `cognomi duplicati seed ${seed}`);
+  assert.equal(new Set(roster.map((p) => p.name)).size, 53, `nomi duplicati seed ${seed}`);
+  assert.equal(new Set(roster.map((p) => p.number)).size, 53, `numeri duplicati seed ${seed}`);
+  for (const player of roster) {
+    assert.ok(player.number >= 1 && player.number <= 99);
+    assert.ok(player.appearance);
+    assert.ok(['corti', 'lunghi', 'ricci', 'rasati'].includes(player.appearance.hairStyle));
+  }
+}
+
+// Icona SVG personalizzata e accessibile; vecchi salvataggi senza appearance/number.
+const state = createCareer();
+const team = state.teams[0];
+const player = team.roster[0];
+const svg = playerAvatarSvg(player, team, { decorative: false });
+assert.match(svg, /role="img"/);
+assert.match(svg, new RegExp(`numero ${player.number}`));
+assert.match(svg, new RegExp(team.color.replace('#', '#'), 'i'));
+assert.match(playerAvatarSvg(player, team), /aria-hidden="true"/);
+const legacy = { id: 'QB-vecchio', name: 'Vecchio Salvataggio', role: 'QB' };
+assert.ok(playerNumber(legacy) >= 1);
+assert.match(playerAvatarSvg(legacy, team), /<svg/);
+const variants = new Set(team.roster.map((candidate) => playerAvatarSvg(candidate, team)));
+assert.ok(variants.size >= 45, `icone troppo simili: ${variants.size}`);
+
+// Filtro, link e rotta pagina personale.
+assert.match(rosterPage, /Filtro per ruolo/);
+assert.match(rosterPage, /select\.addEventListener\('change'/);
+assert.match(rosterPage, /aria-live', 'polite'/);
+assert.match(rosterPage, /#\/giocatore\//);
+assert.match(rosterPage, /playerAvatar\(player, team\)/);
+assert.match(app, /id === 'giocatore'/);
+assert.match(app, /renderPlayer/);
+assert.match(style, /\.player-avatar \{ width: 44px/);
+assert.match(style, /\.player-profile-header \.player-avatar \{ width: 128px/);
+assert.equal(findPlayer(state, player.id).player.id, player.id);
+assert.equal(findPlayer(state, 'inesistente'), null);
+
+console.log(`OK rosa: ${FIRST_NAMES.length} nomi, ${LAST_NAMES.length} cognomi, filtro ruoli, pagina giocatore, icone casco`);

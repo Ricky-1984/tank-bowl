@@ -80,3 +80,22 @@ input[type="checkbox"] { width: 24px; height: 24px; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
+
+/* Rosa: filtro ruoli, icone giocatore e pagina personale. */
+.roster-filter { display: grid; gap: .35rem; max-width: 420px; margin: 0 0 1rem; }
+.roster-filter label { font-weight: 700; }
+.roster-status { margin: 0; }
+.player-link { display: inline-flex; align-items: center; gap: .6rem; min-height: 44px; color: var(--text); font-weight: 700; text-decoration: none; }
+.player-link:hover { color: var(--accent); text-decoration: underline; }
+.player-avatar-wrap { display: inline-flex; flex: 0 0 auto; }
+.player-avatar { width: 44px; height: 44px; display: block; }
+.player-number { color: var(--muted); font-weight: 650; }
+.player-profile { margin-top: 1rem; }
+.player-profile-header { display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; }
+.player-profile-header .player-avatar { width: 128px; height: 128px; }
+.player-profile-header h2 { margin: 0; }
+.player-profile-role { margin: .25rem 0 .6rem; color: var(--muted); font-weight: 700; }
+.player-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: .75rem; margin: 1.25rem 0 0; }
+.player-facts div { background: var(--bg); border: 1px solid var(--border); border-radius: 12px; padding: .75rem; }
+.player-facts dt { color: var(--muted); font-weight: 700; }
+.player-facts dd { margin: .15rem 0 0; font-size: 1.15rem; font-weight: 750; }

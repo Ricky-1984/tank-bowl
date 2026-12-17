@@ -8,3 +8,4 @@
 - Subito: staff, morale, infortuni, personalita, notizie lega. Fuori: giovanili (perderebbe senso il draft), meteo, rivalita, Hall of Fame, conferenze stampa.
 - Codice con alberatura pulita e consultabile; accessibile; mobile e desktop.
 - 2026-12-17: nome gioco e repository **tank-bowl** (privato). Sviluppo su branch, pubblicazione rimandata finche non e testato piu volte.
+- Rosa: filtro per ruoli, pagina personale per ogni giocatore con icona volto col casco personalizzata (pelle, capelli, barba, numero, colori squadra); pool nomi/cognomi molto ampliato e cognomi unici nella rosa.

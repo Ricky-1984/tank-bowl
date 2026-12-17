@@ -1,2 +1,2 @@
 # components
-Pezzi riusabili dell'interfaccia (badge squadra, helper DOM). Nessuna regola di gioco.
+Pezzi riusabili dell'interfaccia (badge squadra, icona giocatore col casco, helper DOM). Nessuna regola di gioco.

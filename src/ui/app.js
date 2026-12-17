@@ -3,6 +3,7 @@ import { createCareer } from '../state/game-state.js';
 import { loadGame, saveGame } from '../state/save-load.js';
 import { renderHome } from './pages/home.js';
 import { renderRoster } from './pages/roster.js';
+import { renderPlayer } from './pages/player.js';
 import { renderLeague } from './pages/league.js';
 import { renderMatch } from './pages/match.js';
 import { renderSettings } from './pages/settings.js';
@@ -66,23 +67,27 @@ moreButton.addEventListener('click', () => {
   moreButton.setAttribute('aria-expanded', String(open));
 });
 
-function currentPageId() {
-  const id = location.hash.replace('#/', '') || 'home';
-  return PAGES.some(([pageId]) => pageId === id) ? id : 'home';
+function currentRoute() {
+  const path = location.hash.replace('#/', '') || 'home';
+  const [id, param] = path.split('/');
+  if (id === 'giocatore' && param) {
+    return { id, label: 'Giocatore', navId: 'rosa', renderPage: (root, context) => renderPlayer(root, context, decodeURIComponent(param)) };
+  }
+  const page = PAGES.find(([pageId]) => pageId === id) ?? PAGES[0];
+  return { id: page[0], label: page[1], navId: page[0], renderPage: page[3] };
 }
 
 function render() {
-  const id = currentPageId();
-  const [, label, , renderPage] = PAGES.find(([pageId]) => pageId === id);
-  document.title = `${label} · Tank Bowl`;
+  const route = currentRoute();
+  document.title = `${route.label} · Tank Bowl`;
   for (const link of document.querySelectorAll('[data-page]')) {
-    if (link.dataset.page === id) link.setAttribute('aria-current', 'page');
+    if (link.dataset.page === route.navId) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   }
   moreMenu.hidden = true;
   moreButton.setAttribute('aria-expanded', 'false');
   main.replaceChildren();
-  renderPage(main, ctx);
+  route.renderPage(main, ctx);
   main.focus({ preventScroll: true });
   window.scrollTo(0, 0);
 }

@@ -1,0 +1,86 @@
+// Icona personalizzata del giocatore: volto con casco in SVG generato.
+// Le variazioni (pelle, capelli, barba, numero) sono stabili per giocatore:
+// salvate alla generazione, oppure derivate dall'id per i vecchi salvataggi.
+import { hashSeed } from '../../utils/random.js';
+import { HAIR_COLORS, HAIR_STYLES, SKIN_TONES } from '../../data/names.js';
+
+export { HAIR_COLORS, HAIR_STYLES, SKIN_TONES };
+
+
+function derivedAppearance(player) {
+  const seed = hashSeed(player?.id || player?.name || 'giocatore');
+  return {
+    skin: seed % SKIN_TONES.length,
+    hairColor: Math.floor(seed / 7) % HAIR_COLORS.length,
+    hairStyle: HAIR_STYLES[Math.floor(seed / 13) % HAIR_STYLES.length],
+    beard: Math.floor(seed / 29) % 3 === 0,
+  };
+}
+
+export function playerAppearance(player) {
+  const fallback = derivedAppearance(player);
+  const saved = player?.appearance ?? {};
+  return {
+    skin: Number.isInteger(saved.skin) ? saved.skin % SKIN_TONES.length : fallback.skin,
+    hairColor: Number.isInteger(saved.hairColor) ? saved.hairColor % HAIR_COLORS.length : fallback.hairColor,
+    hairStyle: HAIR_STYLES.includes(saved.hairStyle) ? saved.hairStyle : fallback.hairStyle,
+    beard: typeof saved.beard === 'boolean' ? saved.beard : fallback.beard,
+  };
+}
+
+export function playerNumber(player) {
+  if (Number.isInteger(player?.number)) return player.number;
+  return (hashSeed(player?.id || player?.name || 'giocatore') % 89) + 1;
+}
+
+function safeColor(value, fallback) {
+  return /^#[0-9a-f]{6}$/i.test(value ?? '') ? value : fallback;
+}
+
+// Restituisce markup SVG. decorative=true per le liste, dove il nome del
+// giocatore è già il testo del link: niente doppia lettura screen reader.
+export function playerAvatarSvg(player, team, { decorative = true } = {}) {
+  const look = playerAppearance(player);
+  const skin = SKIN_TONES[look.skin];
+  const hair = HAIR_COLORS[look.hairColor];
+  const helmet = safeColor(team?.color, '#006d77');
+  const accent = safeColor(team?.accent, '#f26a21');
+  const number = playerNumber(player);
+  const hairSides = look.hairStyle === 'rasati' ? '' : `
+    <path d="M27 43 q-3 17 3 27 l7 -3 q-4 -12 -2 -24z" fill="${hair}"/>
+    <path d="M73 43 q3 17 -3 27 l-7 -3 q4 -12 2 -24z" fill="${hair}"/>`;
+  const longHair = look.hairStyle === 'lunghi' ? `
+    <path d="M25 42 q-5 28 4 40 l8 -4 q-6 -18 -4 -36z" fill="${hair}"/>
+    <path d="M75 42 q5 28 -4 40 l-8 -4 q6 -18 4 -36z" fill="${hair}"/>` : '';
+  const curls = look.hairStyle === 'ricci' ? `
+    <circle cx="29" cy="48" r="5" fill="${hair}"/><circle cx="71" cy="48" r="5" fill="${hair}"/>
+    <circle cx="30" cy="60" r="4" fill="${hair}"/><circle cx="70" cy="60" r="4" fill="${hair}"/>` : '';
+  const beard = look.beard ? `<path d="M35 66 q15 15 30 0 q-2 14 -15 14 q-13 0 -15 -14z" fill="${hair}" opacity=".92"/>` : '';
+  const label = decorative
+    ? 'aria-hidden="true" focusable="false"'
+    : `role="img" aria-label="Icona di ${String(player?.name ?? 'giocatore').replaceAll('"', '&quot;')} con casco numero ${number}"`;
+  return `<svg class="player-avatar" viewBox="0 0 100 100" ${label} xmlns="http://www.w3.org/2000/svg">
+    <circle cx="50" cy="50" r="48" fill="${accent}" opacity=".22"/>
+    <path d="M14 100 q4 -24 36 -24 q32 0 36 24z" fill="${helmet}"/>
+    <path d="M38 78 h24 l-4 22 h-16z" fill="${accent}"/>
+    <text x="50" y="96" text-anchor="middle" font-size="13" font-weight="800" fill="#ffffff">${number}</text>
+    ${longHair}
+    <ellipse cx="50" cy="55" rx="21" ry="25" fill="${skin}"/>
+    ${hairSides}${curls}
+    <circle cx="42" cy="55" r="2.4" fill="#17202a"/><circle cx="58" cy="55" r="2.4" fill="#17202a"/>
+    <path d="M50 57 q-2 6 2 7" fill="none" stroke="#8a5a3b" stroke-width="2" stroke-linecap="round"/>
+    ${beard}
+    <path d="M42 72 q8 5 16 0" fill="none" stroke="#7c3f2c" stroke-width="2.5" stroke-linecap="round"/>
+    <path d="M24 48 q0 -34 26 -34 q26 0 26 34 l-7 3 q-2 -19 -19 -19 q-17 0 -19 19z" fill="${helmet}"/>
+    <path d="M46 14 h8 l2 18 h-12z" fill="${accent}"/>
+    <circle cx="27" cy="50" r="6" fill="${helmet}"/><circle cx="73" cy="50" r="6" fill="${helmet}"/>
+    <path d="M27 58 h46 M32 58 v12 h36 v-12 M42 58 v12 M58 58 v12" fill="none" stroke="#d7dee6" stroke-width="3.5" stroke-linecap="round"/>
+  </svg>`;
+}
+
+export function playerAvatar(player, team, options) {
+  const wrap = document.createElement('span');
+  wrap.className = 'player-avatar-wrap';
+  wrap.innerHTML = playerAvatarSvg(player, team, options);
+  return wrap;
+}
