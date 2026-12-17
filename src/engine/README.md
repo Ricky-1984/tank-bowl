@@ -6,7 +6,7 @@ Regole e simulazione: motore partita, generazione squadre/rose. Qui non entra gr
 
 - `management.js`: formazione, tattiche, allenamento, staff, morale/personalita, condizione e infortuni.
 
-- `market.js`: draft/scouting, free agency unica, scambi/scelte/protezioni, tagli e practice squad.
+- `market.js`: draft/scouting, free agency unica, scambi/scelte/protezioni, tagli e practice squad (firma free agent in practice anche in stagione, promozione/taglio, offerte CPU con indennizzo).
 - `finances.js`: cassa, contratti/stipendi, biglietti/merch/sponsor/TV/premi, ledger e rapporti settimanali.
 
 - `stadium.js`: settori/servizi/strutture, capienza, atmosfera, cantieri, naming.

@@ -53,7 +53,9 @@ export function staffSalary(member, roleId) {
 }
 
 export function payroll(team) {
-  return roundMoney((team.roster ?? []).reduce((sum, player) => sum + (ensureContract(player).salary || 0), 0));
+  // Rosa + practice squad: anche i contratti practice si pagano.
+  return roundMoney([...(team.roster ?? []), ...(team.practiceSquad ?? [])]
+    .reduce((sum, player) => sum + (ensureContract(player).salary || 0), 0));
 }
 
 export function staffPayroll(team) {

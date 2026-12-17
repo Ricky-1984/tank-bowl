@@ -7,12 +7,14 @@ import { userTeam } from '../../state/game-state.js';
 import { startRegularSeason } from '../../engine/season.js';
 import { financeSummary, formatMoney } from '../../engine/finances.js';
 import {
-  DRAFT_ROUNDS, PRACTICE_SQUAD_LIMIT, PRESEASON_LIMIT, ROSTER_LIMIT,
+  DRAFT_ROUNDS, IN_SEASON_PHASES, PRACTICE_SQUAD_LIMIT, PRESEASON_LIMIT, ROSTER_LIMIT,
   acceptPracticeOffer, autoCutRoster, closeFreeAgency, currentDraftPick,
-  cutPlayer, evaluateTrade, executeTrade, freeAgentAskingPrice,
-  generateTradeOffers, makeDraftPick, pickLabel, pickValue, playerTradeValue,
-  practiceSquadOffers, promotePracticePlayer, scoutEstimate,
-  signFreeAgent, signRecommendedFreeAgents, simulateDraftUntilUser,
+  cutPlayer, dismissPracticeOffer, ensureInSeasonFreeAgents, evaluateTrade,
+  executeTrade, freeAgentAskingPrice, generateTradeOffers, makeDraftPick,
+  pickLabel, pickValue, playerTradeValue, practiceContractSalary,
+  practiceSquadOffers, promotePracticePlayer, releasePracticePlayer,
+  scoutEstimate, signFreeAgent, signFreeAgentToPracticeSquad,
+  signRecommendedFreeAgents, simulateDraftUntilUser,
   teamLabel, teamPicks,
 } from '../../engine/market.js';
 
@@ -26,10 +28,10 @@ function metric(label, value) {
 
 function phaseText(state) {
   return {
-    regular: 'Stagione regolare: scambi aperti, draft e free agency in offseason',
-    wildcard: 'Playoff: scambi aperti fino a fine stagione',
-    semifinal: 'Playoff: scambi aperti fino a fine stagione',
-    final: 'Finale: scambi aperti fino a fine stagione',
+    regular: 'Stagione regolare: scambi aperti e free agent firmabili in practice squad (Tagli e practice)',
+    wildcard: 'Playoff: scambi aperti e practice squad gestibile fino a fine stagione',
+    semifinal: 'Playoff: scambi aperti e practice squad gestibile fino a fine stagione',
+    final: 'Finale: scambi aperti e practice squad gestibile fino a fine stagione',
     'season-end': 'Stagione finita: Continua in Home apre l’offseason',
     'offseason-draft': `Draft ${state.season}: 5 round, ordine inverso alla classifica`,
     'offseason-free-agency': 'Free agency unica: firma fino a 60, poi chiudi la finestra',
@@ -175,7 +177,7 @@ export function renderMarket(root, ctx) {
     { label: 'Scelte', content: picksPanel(ctx, team) },
   ];
   const initial = state.phase === 'offseason-free-agency' ? 1
-    : state.phase === 'preseason' ? 3 : 0;
+    : state.phase === 'preseason' || IN_SEASON_PHASES.includes(state.phase) ? 3 : 0;
   root.append(renderTabs('Sezioni mercato', panels, 'management-tabs market-tabs', { initialIndex: initial }));
 }
 
@@ -269,8 +271,20 @@ function freeAgencyPanel(ctx, team, refresh, status) {
     const card = el('section', 'card');
     card.append(
       el('h4', null, 'Free agency unica, dopo il draft'),
-      el('p', null, 'Una sola finestra in offseason: contratti scaduti, undrafted e veterani liberi. Firmi fino a 60 giocatori pagando un bonus firma; poi tagli preseason a 53. Niente seconda finestra.'),
+      el('p', null, 'Una sola finestra in offseason per firmare in rosa: contratti scaduti, undrafted e veterani liberi, fino a 60 giocatori. Niente seconda finestra.'),
     );
+    if (IN_SEASON_PHASES.includes(state.phase) || state.phase === 'preseason') {
+      card.append(el('p', null,
+        `Durante la stagione puoi comunque firmare free agent in practice squad (max ${PRACTICE_SQUAD_LIMIT}), promuoverli tagliando un giocatore di rosa e decidere sulle offerte CPU con indennizzo: tutto nella tab Tagli e practice.`));
+      const go = el('button', 'button primary', 'Vai a Tagli e practice');
+      go.type = 'button';
+      go.addEventListener('click', () => {
+        document.querySelectorAll('.market-tabs .box-tab').forEach((tab) => {
+          if (tab.textContent === 'Tagli e practice') tab.click();
+        });
+      });
+      card.append(go);
+    }
     wrap.append(card);
     return wrap;
   }
@@ -501,15 +515,69 @@ function tradesPanel(ctx, team, refresh, status) {
   return wrap;
 }
 
+// Firma free agent in practice squad a stagione in corso: lista
+// con scroll interno, ricerca e filtri ruolo, costo practice in
+// chiaro prima di firmare. Stessa card in preseason.
+function practiceSigningCard(ctx, team, refresh, status) {
+  const state = ctx.state;
+  ensureInSeasonFreeAgents(state);
+  const card = el('section', 'card');
+  card.append(el('h4', null, `Firma free agent in practice squad (${team.practiceSquad.length}/${PRACTICE_SQUAD_LIMIT})`));
+  card.append(el('p', 'muted',
+    'Contratto practice ridotto rispetto alla richiesta da rosa, piccolo bonus firma. ' +
+    'Chi firmi può essere promosso in rosa (tagliando un giocatore se sei a 53) ' +
+    'oppure rubato da una CPU con indennizzo, se accetti l’offerta.'));
+  let roleFilter = 'Tutti';
+  let query = '';
+  const listWrap = el('div', 'market-list market-scroll-list');
+  listWrap.setAttribute('aria-label', 'Free agent firmabili in practice squad');
+  function renderList() {
+    listWrap.replaceChildren();
+    const available = [...state.freeAgents]
+      .sort((a, b) => b.overall - a.overall)
+      .filter((player) => roleFilter === 'Tutti' || player.role === roleFilter)
+      .filter((player) => !query || player.name.toLowerCase().includes(query));
+    if (!available.length) listWrap.append(el('p', 'muted', 'Nessun free agent con questi filtri.'));
+    for (const player of available) {
+      const row = el('article', 'card market-row');
+      const text = el('div', 'market-row-text');
+      text.append(
+        el('strong', null, `${player.name} · ${player.role} · overall ${player.overall} · ${player.age} anni`),
+        el('small', null, `Potenziale ${player.potential} · ${player.personality} · practice ${formatMoney(practiceContractSalary(player))}/anno (richiesta rosa ${formatMoney(freeAgentAskingPrice(player))}/anno)`),
+      );
+      const sign = el('button', 'button primary market-row-action', 'Firma in practice');
+      sign.type = 'button';
+      sign.disabled = team.practiceSquad.length >= PRACTICE_SQUAD_LIMIT || Boolean(state.liveMatch);
+      sign.setAttribute('aria-label', `Firma ${player.name} in practice squad`);
+      sign.addEventListener('click', () => {
+        const result = signFreeAgentToPracticeSquad(state, team.id, player.id);
+        if (!result.ok) { status.textContent = result.reason; return; }
+        refresh(`${player.name} firmato in practice squad a ${formatMoney(result.salary)}/anno. Practice a ${team.practiceSquad.length}/${PRACTICE_SQUAD_LIMIT}.`);
+      });
+      row.append(text, sign);
+      listWrap.append(row);
+    }
+  }
+  const filters = el('div', 'market-filters');
+  filters.append(searchBox('Cerca free agent', (value) => { query = value; renderList(); }));
+  filters.append(roleChips((role) => { roleFilter = role; renderList(); }));
+  card.append(filters, listWrap);
+  renderList();
+  return card;
+}
+
 function cutsPanel(ctx, team, refresh, status) {
   const state = ctx.state;
   const wrap = el('div', 'management-panel');
   const grid = el('div', 'management-grid');
   const rosterCard = el('section', 'card');
   rosterCard.append(el('h4', null, `Rosa (${team.roster.length})`));
+  const canManageRoster = state.phase === 'preseason' || IN_SEASON_PHASES.includes(state.phase);
   rosterCard.append(el('p', 'muted', state.phase === 'preseason'
     ? `Taglia fino a ${ROSTER_LIMIT}. Giovani (max 26 anni) possono andare in practice squad.`
-    : 'I tagli si fanno in preseason, dopo draft e free agency.'));
+    : canManageRoster
+      ? `In stagione puoi tagliare un giocatore per fare spazio a una promozione dalla practice squad. Giovani (max 26 anni) possono andare in practice squad se c'è posto.`
+      : 'Tagli e practice squad si gestiscono in preseason e durante la stagione.'));
   const list = el('div', 'market-list market-scroll-list');
   for (const player of [...team.roster].sort((a, b) => a.overall - b.overall)) {
     const row = el('article', 'card market-row');
@@ -519,24 +587,26 @@ function cutsPanel(ctx, team, refresh, status) {
       el('small', null, `Potenziale ${player.potential} · ${formatMoney(player.contract?.salary ?? 0)}/anno · ${player.contract?.yearsLeft ?? 0} anni`),
     );
     const actions = el('div', 'action-row market-row-actions');
-    if (state.phase === 'preseason' && player.age <= 26) {
+    if (canManageRoster && player.age <= 26) {
       const practice = el('button', 'button', 'Practice');
       practice.type = 'button';
-      practice.disabled = team.practiceSquad.length >= PRACTICE_SQUAD_LIMIT;
+      practice.disabled = team.practiceSquad.length >= PRACTICE_SQUAD_LIMIT || Boolean(state.liveMatch);
       practice.setAttribute('aria-label', `Taglia ${player.name} in practice squad`);
       practice.addEventListener('click', () => {
         const result = cutPlayer(state, team.id, player.id, { practiceSquad: true });
-        refresh(result.ok ? `${player.name} in practice squad.` : result.reason);
+        if (!result.ok) { status.textContent = result.reason; return; }
+        refresh(`${player.name} in practice squad. Rosa a ${team.roster.length}.`);
       });
       actions.append(practice);
     }
     const cut = el('button', 'button', 'Taglia');
     cut.type = 'button';
-    cut.disabled = state.phase !== 'preseason';
+    cut.disabled = !canManageRoster || Boolean(state.liveMatch);
     cut.setAttribute('aria-label', `Taglia ${player.name}`);
     cut.addEventListener('click', () => {
       const result = cutPlayer(state, team.id, player.id);
-      refresh(result.ok ? `${player.name} tagliato: ora è free agent.` : result.reason);
+      if (!result.ok) { status.textContent = result.reason; return; }
+      refresh(`${player.name} tagliato: ora è free agent. Rosa a ${team.roster.length}.`);
     });
     actions.append(cut);
     row.append(text, actions);
@@ -547,24 +617,36 @@ function cutsPanel(ctx, team, refresh, status) {
 
   const practiceCard = el('section', 'card');
   practiceCard.append(el('h4', null, `Practice squad (${team.practiceSquad.length}/${PRACTICE_SQUAD_LIMIT})`));
-  if (!team.practiceSquad.length) practiceCard.append(el('p', 'muted', 'Vuota: i giovani tagliati in preseason possono finire qui.'));
+  if (!team.practiceSquad.length) practiceCard.append(el('p', 'muted', 'Vuota: firma un free agent qui sotto o manda qui un giovane tagliato.'));
   const practiceList = el('div', 'market-list market-scroll-list');
   for (const player of team.practiceSquad) {
     const row = el('article', 'card market-row');
     const text = el('div', 'market-row-text');
     text.append(
       el('strong', null, `${player.name} · ${player.role} ${player.overall} · ${player.age} anni`),
-      el('small', null, `Potenziale ${player.potential}`),
+      el('small', null, `Potenziale ${player.potential} · contratto practice ${formatMoney(player.contract?.salary ?? 0)}/anno`),
     );
-    const promote = el('button', 'button primary market-row-action', 'Promuovi');
+    const actions = el('div', 'action-row market-row-actions');
+    const promote = el('button', 'button primary', 'Promuovi');
     promote.type = 'button';
+    promote.disabled = Boolean(state.liveMatch);
     promote.setAttribute('aria-label', `Promuovi ${player.name} in rosa`);
     promote.addEventListener('click', () => {
       const result = promotePracticePlayer(state, team.id, player.id);
       if (!result.ok) { status.textContent = result.reason; return; }
-      refresh(`${player.name} promosso in rosa.`);
+      refresh(`${player.name} promosso in rosa. Rosa a ${team.roster.length}.`);
     });
-    row.append(text, promote);
+    const release = el('button', 'button', 'Taglia');
+    release.type = 'button';
+    release.disabled = Boolean(state.liveMatch);
+    release.setAttribute('aria-label', `Taglia ${player.name} dalla practice squad`);
+    release.addEventListener('click', () => {
+      const result = releasePracticePlayer(state, team.id, player.id);
+      if (!result.ok) { status.textContent = result.reason; return; }
+      refresh(`${player.name} tagliato dalla practice squad: ora è free agent.`);
+    });
+    actions.append(promote, release);
+    row.append(text, actions);
     practiceList.append(row);
   }
   practiceCard.append(practiceList);
@@ -573,17 +655,30 @@ function cutsPanel(ctx, team, refresh, status) {
     const offerCard = el('section', 'card market-offer');
     offerCard.append(el('p', null,
       `${teamLabel(state, offer.fromTeamId)} vuole ${offer.playerName} (${offer.role} ${offer.overall}) dalla tua practice squad: indennizzo ${formatMoney(offer.compensation)}.`));
-    const accept = el('button', 'button', 'Accetta indennizzo');
+    const actions = el('div', 'action-row');
+    const accept = el('button', 'button primary', 'Accetta indennizzo');
     accept.type = 'button';
+    accept.disabled = Boolean(state.liveMatch);
+    accept.setAttribute('aria-label', `Accetta indennizzo per ${offer.playerName}`);
     accept.addEventListener('click', () => {
       const result = acceptPracticeOffer(state, offer);
-      refresh(result.ok ? `${offer.playerName} ceduto per ${formatMoney(offer.compensation)}.` : result.reason);
+      if (!result.ok) { status.textContent = result.reason; return; }
+      refresh(`${offer.playerName} ceduto per ${formatMoney(offer.compensation)}.`);
     });
-    offerCard.append(accept);
+    const reject = el('button', 'button', 'Rifiuta');
+    reject.type = 'button';
+    reject.setAttribute('aria-label', `Rifiuta offerta per ${offer.playerName}: resta in practice squad`);
+    reject.addEventListener('click', () => {
+      dismissPracticeOffer(state, offer);
+      refresh(`Offerta rifiutata: ${offer.playerName} resta nella tua practice squad.`);
+    });
+    actions.append(accept, reject);
+    offerCard.append(actions);
     practiceCard.append(offerCard);
   }
   grid.append(practiceCard);
   wrap.append(grid);
+  if (canManageRoster) wrap.append(practiceSigningCard(ctx, team, refresh, status));
   return wrap;
 }
 

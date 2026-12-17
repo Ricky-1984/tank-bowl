@@ -15,6 +15,7 @@ export const ROSTER_LIMIT = 53;
 export const PRESEASON_LIMIT = 60;
 export const PRACTICE_SQUAD_LIMIT = 8;
 export const OFFSEASON_PHASES = ['offseason-draft', 'offseason-free-agency', 'preseason'];
+export const IN_SEASON_PHASES = ['regular', 'wildcard', 'semifinal', 'final'];
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const round1 = (value) => Math.round(value * 10) / 10;
@@ -238,7 +239,7 @@ export function resolveProtections(state, draftYear, draftOrderTeamIds) {
 
 // Pool free agent sempre coperto per ruolo: senza, una squadra può
 // restare senza K/P/LS dopo scadenze e draft e il motore si rompe.
-export function supplementFreeAgents(state) {
+export function supplementFreeAgents(state, { minPerRole = 14, practicePool = false } = {}) {
   const random = createRandom(`${state.seed}-fa-supplemento-${state.season}`);
   const used = new Set([
     ...state.teams.flatMap((team) => team.roster.map((player) => player.lastName)),
@@ -246,15 +247,19 @@ export function supplementFreeAgents(state) {
   ]);
   for (const [role] of ROSTER_TEMPLATE) {
     let count = state.freeAgents.filter((player) => player.role === role).length;
-    while (count < 14) {
+    while (count < minPerRole) {
       const { firstName, lastName } = uniqueName(random, used);
-      const overall = Math.round(clamp(70 + random.normal() * 6, 58, 84));
+      const overall = practicePool
+        ? Math.round(clamp(66 + random.normal() * 6, 56, 80))
+        : Math.round(clamp(70 + random.normal() * 6, 58, 84));
       const [minNumber, maxNumber] = NUMBER_RANGES[role];
+      state.market ??= {};
+      state.market.faCounter = (state.market.faCounter ?? state.freeAgents.length) + 1;
       state.freeAgents.push({
-        id: `fa-${role}-${Math.floor(random.next() * 1e9).toString(36)}`,
+        id: `fa-${role}-${Math.floor(random.next() * 1e9).toString(36)}-${state.market.faCounter}`,
         name: `${firstName} ${lastName}`, firstName, lastName,
         number: random.int(minNumber, maxNumber), role,
-        age: random.int(24, 33), overall,
+        age: practicePool ? random.int(21, 29) : random.int(24, 33), overall,
         potential: clamp(overall + random.int(0, 5), overall, 99),
         morale: random.int(55, 80), form: random.int(50, 75),
         condition: random.int(80, 96), personality: random.pick(PERSONALITIES),
@@ -506,6 +511,51 @@ export function signFreeAgent(state, teamId, playerId, years = 2) {
   return { ok: true, player, salary, signingBonus };
 }
 
+// Pool svincolati disponibile anche a stagione in corso: senza,
+// a inizio carriera la lista sarebbe vuota e la practice squad
+// non si potrebbe riempire firmando free agent.
+export function ensureInSeasonFreeAgents(state) {
+  ensureMarket(state);
+  if (IN_SEASON_PHASES.includes(state.phase) || state.phase === 'preseason') {
+    supplementFreeAgents(state, { minPerRole: 5, practicePool: true });
+  }
+  return state.freeAgents;
+}
+
+export function practiceContractSalary(player) {
+  return Math.round(clamp(freeAgentAskingPrice(player) * 0.3, 0.35, 2.5) * 100) / 100;
+}
+
+// Firma un free agent direttamente in practice squad durante la
+// stagione (e in preseason): max 8, contratto practice ridotto
+// rispetto alla richiesta da rosa, piccolo bonus firma in cassa.
+export function signFreeAgentToPracticeSquad(state, teamId, playerId) {
+  ensureInSeasonFreeAgents(state);
+  if (!IN_SEASON_PHASES.includes(state.phase) && state.phase !== 'preseason') {
+    return { ok: false, reason: 'In offseason firma in rosa dalla free agency: la practice squad si riempie in stagione e preseason' };
+  }
+  if (state.liveMatch) return { ok: false, reason: 'Partita in corso: mercato bloccato fino a fine cronaca' };
+  const team = state.teams.find((candidate) => candidate.id === teamId);
+  const index = state.freeAgents.findIndex((player) => player.id === playerId);
+  if (!team || index < 0) return { ok: false, reason: 'Giocatore non disponibile' };
+  if (team.practiceSquad.length >= PRACTICE_SQUAD_LIMIT) {
+    return { ok: false, reason: `Practice squad piena (${PRACTICE_SQUAD_LIMIT}/${PRACTICE_SQUAD_LIMIT}): promuovi o taglia qualcuno prima` };
+  }
+  const player = state.freeAgents[index];
+  const salary = practiceContractSalary(player);
+  const signingBonus = Math.round(salary * 0.1 * 100) / 100;
+  if (team.finance.cash - signingBonus < -25) {
+    return { ok: false, reason: `Cassa insufficiente: bonus firma ${formatMoney(signingBonus)}` };
+  }
+  state.freeAgents.splice(index, 1);
+  player.contract = { salary, yearsLeft: 1, type: 'practice' };
+  player.morale = clamp((player.morale ?? 65) + 2, 5, 99);
+  player.moraleReason = 'Firmato in practice squad';
+  team.practiceSquad.push(player);
+  addLedger(state, team, `Bonus firma practice ${player.name}`, -signingBonus, 'mercato');
+  return { ok: true, player, salary, signingBonus };
+}
+
 function cpuFillRoster(state, team, target) {
   const random = createRandom(`${state.seed}-fa-${state.season}-${team.id}`);
   const template = Object.fromEntries(ROSTER_TEMPLATE);
@@ -577,9 +627,24 @@ export function closeFreeAgency(state) {
 
 export function cutPlayer(state, teamId, playerId, { practiceSquad = false } = {}) {
   ensureMarket(state);
+  if (state.liveMatch) return { ok: false, reason: 'Partita in corso: mercato bloccato fino a fine cronaca' };
   const team = state.teams.find((candidate) => candidate.id === teamId);
   const index = team?.roster.findIndex((player) => player.id === playerId) ?? -1;
   if (!team || index < 0) return { ok: false, reason: 'Giocatore non in rosa' };
+  // Mai tagliare sotto il minimo da titolari di un ruolo (es. unico
+  // punter): la formazione resterebbe scoperta.
+  const candidate = team.roster[index];
+  const minimum = Object.fromEntries(STARTER_SLOTS)[candidate.role] ?? 1;
+  const roleCount = team.roster.filter((player) => player.role === candidate.role).length;
+  if (roleCount <= minimum) {
+    return { ok: false, reason: `Non puoi tagliare ${candidate.name}: resterebbe scoperto il ruolo ${candidate.role}` };
+  }
+  if (practiceSquad && candidate.age > 26) {
+    return { ok: false, reason: 'In practice squad dai tagli vanno solo i giovani (max 26 anni): taglialo da free agent' };
+  }
+  if (practiceSquad && team.practiceSquad.length >= PRACTICE_SQUAD_LIMIT) {
+    return { ok: false, reason: `Practice squad piena (${PRACTICE_SQUAD_LIMIT}/${PRACTICE_SQUAD_LIMIT})` };
+  }
   const [player] = team.roster.splice(index, 1);
   let destination = 'free-agent';
   if (practiceSquad && player.age <= 26 && team.practiceSquad.length < PRACTICE_SQUAD_LIMIT) {
@@ -591,7 +656,7 @@ export function cutPlayer(state, teamId, playerId, { practiceSquad = false } = {
     state.freeAgents.push(player);
   }
   player.morale = clamp((player.morale ?? 65) - 6, 5, 99);
-  player.moraleReason = destination === 'practice-squad' ? 'Tagliato in practice squad' : 'Tagliato in preseason';
+  player.moraleReason = destination === 'practice-squad' ? 'Tagliato in practice squad' : 'Tagliato dalla rosa';
   autoDepthChart(team, { onlyMissing: true });
   return { ok: true, player, destination };
 }
@@ -621,13 +686,30 @@ export function autoCutRoster(state, teamId) {
   return cuts;
 }
 
+// Taglia un giocatore dalla practice squad: torna free agent e
+// libera un posto per una nuova firma in stagione.
+export function releasePracticePlayer(state, teamId, playerId) {
+  ensureMarket(state);
+  if (state.liveMatch) return { ok: false, reason: 'Partita in corso: mercato bloccato fino a fine cronaca' };
+  const team = state.teams.find((candidate) => candidate.id === teamId);
+  const index = team?.practiceSquad.findIndex((player) => player.id === playerId) ?? -1;
+  if (!team || index < 0) return { ok: false, reason: 'Giocatore non in practice squad' };
+  const [player] = team.practiceSquad.splice(index, 1);
+  player.contract = { salary: salaryFor(player), yearsLeft: 0, type: 'veteran' };
+  player.morale = clamp((player.morale ?? 65) - 4, 5, 99);
+  player.moraleReason = 'Tagliato dalla practice squad';
+  state.freeAgents.push(player);
+  return { ok: true, player };
+}
+
 export function promotePracticePlayer(state, teamId, playerId) {
   ensureMarket(state);
+  if (state.liveMatch) return { ok: false, reason: 'Partita in corso: mercato bloccato fino a fine cronaca' };
   const team = state.teams.find((candidate) => candidate.id === teamId);
   const index = team?.practiceSquad.findIndex((player) => player.id === playerId) ?? -1;
   if (!team || index < 0) return { ok: false, reason: 'Giocatore non in practice squad' };
   const limit = state.phase === 'preseason' ? PRESEASON_LIMIT : ROSTER_LIMIT;
-  if (team.roster.length >= limit) return { ok: false, reason: `Rosa già a ${limit}` };
+  if (team.roster.length >= limit) return { ok: false, reason: `Rosa già a ${limit}: taglia un giocatore per fare spazio` };
   const [player] = team.practiceSquad.splice(index, 1);
   player.contract = { salary: Math.max(0.55, salaryFor(player) * 0.55), yearsLeft: 1, type: 'veteran' };
   team.roster.push(player);
@@ -642,33 +724,53 @@ export function practiceSquadOffers(state) {
   const user = state.teams.find((team) => team.id === state.userTeamId);
   if (!user?.practiceSquad.length || state.phase === 'season-end') return [];
   const random = createRandom(`${state.seed}-ps-offerte-${state.season}-${state.week}`);
+  const dismissed = new Set(state.market.dismissedPracticeOffers ?? []);
   return user.practiceSquad
     .filter((player) => player.overall >= 68 && random.chance(0.4))
     .slice(0, 2)
     .map((player) => {
       const cpu = random.pick(state.teams.filter((team) => !team.isUser));
       return {
+        id: `ps-offerta-${state.season}-${state.week}-${player.id}-${cpu.id}`,
         playerId: player.id, playerName: player.name, role: player.role,
         overall: player.overall, fromTeamId: cpu.id,
         compensation: Math.round((0.6 + Math.max(0, player.overall - 65) * 0.12) * 100) / 100,
       };
-    });
+    })
+    .filter((offer) => !dismissed.has(offer.id));
+}
+
+export function dismissPracticeOffer(state, offer) {
+  ensureMarket(state);
+  if (!offer?.id) return { ok: false, reason: 'Offerta non valida' };
+  state.market.dismissedPracticeOffers = [
+    ...new Set([...(state.market.dismissedPracticeOffers ?? []), offer.id]),
+  ].slice(-40);
+  return { ok: true };
 }
 
 export function acceptPracticeOffer(state, offer) {
+  ensureMarket(state);
+  if (state.liveMatch) return { ok: false, reason: 'Partita in corso: mercato bloccato fino a fine cronaca' };
   const user = state.teams.find((team) => team.id === state.userTeamId);
   const cpu = state.teams.find((team) => team.id === offer.fromTeamId);
   const index = user?.practiceSquad.findIndex((player) => player.id === offer.playerId) ?? -1;
   if (!user || !cpu || index < 0) return { ok: false, reason: 'Offerta non più valida' };
   if (cpu.roster.length >= ROSTER_LIMIT) {
-    const worst = [...cpu.roster].sort((a, b) => effectiveOverall(a) - effectiveOverall(b))[0];
-    cutPlayer(state, cpu.id, worst.id);
+    const minimums = Object.fromEntries(STARTER_SLOTS);
+    const counts = {};
+    for (const candidate of cpu.roster) counts[candidate.role] = (counts[candidate.role] ?? 0) + 1;
+    const worst = [...cpu.roster]
+      .filter((candidate) => counts[candidate.role] > (minimums[candidate.role] ?? 1))
+      .sort((a, b) => effectiveOverall(a) - effectiveOverall(b))[0];
+    if (worst) cutPlayer(state, cpu.id, worst.id);
   }
   const [player] = user.practiceSquad.splice(index, 1);
   player.contract = { salary: Math.max(0.6, salaryFor(player) * 0.7), yearsLeft: 2, type: 'veteran' };
   cpu.roster.push(player);
   addLedger(state, user, `Indennizzo practice squad ${player.name}`, offer.compensation, 'mercato');
   addLedger(state, cpu, `Acquisto practice squad ${player.name}`, -offer.compensation, 'mercato');
+  dismissPracticeOffer(state, offer);
   autoDepthChart(cpu, { onlyMissing: true });
   return { ok: true, player };
 }
