@@ -90,10 +90,7 @@ export function renderMatch(root, ctx, fixtureId = null) {
   const savedLive = state.liveMatch?.fixtureId === fixture.id && !fixture.played
     ? state.liveMatch : null;
   if (state.liveMatch && !savedLive) delete state.liveMatch;
-  root.append(el('p', 'muted',
-    `${fixtureTitle(state, fixture)}. La cronaca parte sempre a x1; durante la partita puoi variare tra x1, x2 e x3. ` +
-    'Se cambi pagina, la cronaca si mette in pausa e riprende da dove eri: non perdi nulla. ' +
-    'Il risultato viene registrato solo a fine cronaca.'));
+  root.append(el('p', 'muted', fixtureTitle(state, fixture)));
   const pauseNotice = el('p', 'card live-pause-notice');
   pauseNotice.setAttribute('role', 'status');
   pauseNotice.hidden = !savedLive;

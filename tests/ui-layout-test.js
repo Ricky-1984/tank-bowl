@@ -41,6 +41,8 @@ assert.match(home, /event\.key === 'Escape'/);
 assert.match(home, /viewButton\.focus\(\)/);
 assert.match(css, /\.inbox-read-all, \.inbox-view \{ min-height: 44px; \}/);
 assert.match(css, /\.inbox-dialog-body \{ overflow-y: auto;/);
+// Partita: in cima solo titolo fixture, niente testo esplicativo x1.
+assert.doesNotMatch(match, /La cronaca parte sempre a x1/);
 // Partita: preparazione e velocità nella stessa card, pulsanti
 // Continua/Classifica/Pausa compatti affiancati (target >=44px).
 assert.match(match, /match-prep-grid/);

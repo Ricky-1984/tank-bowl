@@ -15,7 +15,7 @@ assert.match(match, /persistLive\(\);\n      showScore/);
 assert.match(match, /savedLive \? 'Riprendi partita' : 'Gioca partita'/);
 assert.match(match, /liveResult\.events\.slice\(0, liveIndex\)/);
 assert.match(match, /Partita in pausa/);
-assert.match(match, /non perdi nulla/);
+assert.match(match, /la cronaca continua dalla stessa azione/);
 // Pausa manuale e pulizia a fine partita.
 assert.match(match, /match-pause-button/);
 assert.match(match, /delete state\.liveMatch/);
