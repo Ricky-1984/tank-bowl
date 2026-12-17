@@ -14,3 +14,5 @@
 
 - Fine partita: scheda riassuntiva con statistiche squadre e prestazioni giocatori per reparto (passaggio, corsa, ricezione, difesa, calci), coerenti con la cronaca; attribuzione individuale con RNG separato per non alterare punteggi e bilanciamento.
 - 2026-12-17: fase 2 stagione su branch `frizz/fase-2-stagione`: calendario 18 giornate andata/ritorno, classifica (vittorie, scontri diretti, differenza punti, punti segnati), playoff a 6 con bye prime due e reseeding semifinali, Continua manuale che non salta la partita utente, inbox con messaggi da leggere, box score salvati per ogni partita, statistiche stagionali accumulate, nuova stagione base con archivio/età/statistiche carriera.
+- Dalla pagina Lega si possono aprire le rose di tutte le squadre (`#/squadra/<id>`), con stesso filtro per ruolo, colonne ordinabili e schede giocatore/statistiche della propria rosa; dalla scheda di un avversario si torna alla sua rosa.
+- Pool generazione giocatori almeno doppio: 582 nomi e 1.121 cognomi unici (prima 229 e 429); vale per nuove carriere/giocatori generati, le rose salvate restano invariate.

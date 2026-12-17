@@ -1,6 +1,6 @@
 import { el, teamBadge } from '../components/team-badge.js';
 import { playerAvatar, playerNumber } from '../components/player-avatar.js';
-import { ROLE_LABELS } from './roster.js';
+import { ROLE_LABELS, teamRosterHref } from './roster.js';
 
 const STAT_LABELS = {
   games: 'Partite',
@@ -88,17 +88,22 @@ function descriptionValueList(rows, className) {
 
 export function renderPlayer(root, ctx, playerId) {
   const found = findPlayer(ctx.state, playerId);
-  const back = el('a', 'button', '← Torna alla rosa');
-  back.href = '#/rosa';
-  root.append(back);
-
   if (!found) {
+    const back = el('a', 'button', '← Torna alla Lega');
+    back.href = '#/lega';
+    root.append(back);
     root.append(el('h2', null, 'Giocatore non trovato'));
-    root.append(el('p', 'muted', 'Questo giocatore non è più nella rosa o il collegamento è vecchio.'));
+    root.append(el('p', 'muted', 'Questo giocatore non è più in una rosa o il collegamento è vecchio.'));
     return;
   }
 
   const { player, team } = found;
+  const isUserTeam = team.id === ctx.state.userTeamId;
+  const back = el('a', 'button', isUserTeam
+    ? '← Torna alla rosa'
+    : `← Torna alla rosa ${team.city} ${team.name}`.replace(/\s+/g, ' ').trim());
+  back.href = isUserTeam ? '#/rosa' : teamRosterHref(team.id);
+  root.append(back);
 
   // Una sola card per tutti i dati del giocatore: descrizione a
   // sinistra, valore allineato a destra su ogni riga.

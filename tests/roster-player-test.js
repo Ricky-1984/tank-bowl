@@ -14,9 +14,10 @@ const rosterPage = read('src/ui/pages/roster.js');
 const app = read('src/ui/app.js');
 const style = read('assets/css/style.css');
 
-// Pool molto più ampio e senza duplicati interni.
-assert.ok(FIRST_NAMES.length >= 200, `nomi: ${FIRST_NAMES.length}`);
-assert.ok(LAST_NAMES.length >= 350, `cognomi: ${LAST_NAMES.length}`);
+// Pool almeno doppio rispetto ai precedenti 229 nomi e 429 cognomi,
+// senza duplicati interni.
+assert.ok(FIRST_NAMES.length >= 458, `nomi: ${FIRST_NAMES.length}`);
+assert.ok(LAST_NAMES.length >= 858, `cognomi: ${LAST_NAMES.length}`);
 assert.equal(new Set(FIRST_NAMES).size, FIRST_NAMES.length);
 assert.equal(new Set(LAST_NAMES).size, LAST_NAMES.length);
 

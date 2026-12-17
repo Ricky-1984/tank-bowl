@@ -31,10 +31,31 @@ export function sortPlayers(players, key, direction) {
   });
 }
 
-export function renderRoster(root, ctx) {
-  const team = userTeam(ctx.state);
-  root.append(el('h2', null, `Rosa — ${team.name} (${team.roster.length})`));
-  root.append(el('p', 'muted', 'Filtra per ruolo, ordina toccando le intestazioni delle colonne e tocca un giocatore per aprire la sua pagina personale.'));
+export function teamRosterHref(teamId) {
+  return `#/squadra/${encodeURIComponent(teamId)}`;
+}
+
+export function renderRoster(root, ctx, teamId = null) {
+  const team = teamId
+    ? ctx.state.teams.find((candidate) => candidate.id === teamId)
+    : userTeam(ctx.state);
+  if (!team) {
+    const back = el('a', 'button', '← Torna alla Lega');
+    back.href = '#/lega';
+    root.append(back, el('h2', null, 'Squadra non trovata'));
+    root.append(el('p', 'muted', 'Questa squadra non esiste più o il collegamento è vecchio.'));
+    return;
+  }
+  const isUserTeam = team.id === ctx.state.userTeamId;
+  if (!isUserTeam) {
+    const back = el('a', 'button', '← Torna alla Lega');
+    back.href = '#/lega';
+    root.append(back);
+  }
+  root.append(el('h2', null, `Rosa — ${team.city} ${team.name} (${team.roster.length})`.replace(/\s+/g, ' ').trim()));
+  root.append(el('p', 'muted', isUserTeam
+    ? 'Filtra per ruolo, ordina toccando le intestazioni delle colonne e tocca un giocatore per aprire la sua pagina personale.'
+    : 'Rosa avversaria: filtra per ruolo, ordina toccando le intestazioni delle colonne e tocca un giocatore per aprire la sua pagina personale con le statistiche.'));
 
   const roles = Object.keys(ROLE_LABELS).filter((role) => team.roster.some((player) => player.role === role));
   let selectedRole = 'all';
@@ -73,7 +94,7 @@ export function renderRoster(root, ctx) {
   let sortKey = 'overall';
   let sortDirection = 'desc';
   const table = el('table', 'data-table roster-table');
-  const caption = el('caption', 'visually-hidden', 'Giocatori della rosa, colonne ordinabili');
+  const caption = el('caption', 'visually-hidden', `Giocatori della rosa ${team.city} ${team.name}, colonne ordinabili`);
   const head = el('thead');
   const headRow = el('tr');
   const headerCells = new Map();

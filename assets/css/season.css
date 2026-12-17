@@ -17,6 +17,8 @@
 .season-table .numeric { text-align: right; font-variant-numeric: tabular-nums; }
 .season-table .user-row { background: var(--bg); font-weight: 750; }
 .season-table .playoff-row { box-shadow: inset 4px 0 0 var(--accent); }
+.team-roster-link { display: inline-flex; align-items: center; min-height: 44px; color: var(--text); text-decoration: none; }
+.team-roster-link:hover { color: var(--accent); text-decoration: underline; }
 .round-select { display: grid; gap: .35rem; max-width: 360px; font-weight: 700; margin-bottom: .7rem; }
 .fixture-item.user-fixture { font-weight: 800; }
 .leader-grid { display: grid; gap: 1rem; }

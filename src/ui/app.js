@@ -140,6 +140,9 @@ syncSidebar();
 function currentRoute() {
   const path = location.hash.replace('#/', '') || 'home';
   const [id, param] = path.split('/');
+  if (id === 'squadra' && param) {
+    return { id, label: 'Rosa squadra', navId: 'lega', renderPage: (root, context) => renderRoster(root, context, decodeURIComponent(param)) };
+  }
   if (id === 'giocatore' && param) {
     return { id, label: 'Giocatore', navId: 'rosa', renderPage: (root, context) => renderPlayer(root, context, decodeURIComponent(param)) };
   }

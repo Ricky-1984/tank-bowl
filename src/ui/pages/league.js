@@ -1,6 +1,15 @@
 import { el, teamBadge } from '../components/team-badge.js';
 import { continueButton, fixtureLabel } from '../components/continue-button.js';
 import { STAGE_LABELS, standings } from '../../engine/season.js';
+import { teamRosterHref } from './roster.js';
+
+function teamRosterLink(team) {
+  const link = el('a', 'team-roster-link');
+  link.href = teamRosterHref(team.id);
+  link.setAttribute('aria-label', `Vedi la rosa di ${team.city} ${team.name}`.replace(/\s+/g, ' ').trim());
+  link.append(teamBadge(team));
+  return link;
+}
 
 function table(caption, headers, rows, className = '') {
   const wrap = el('div', `table-wrap ${className}`.trim());
@@ -56,7 +65,8 @@ export function renderLeague(root, ctx) {
   root.append(el('h2', null, `Lega — stagione ${state.season}`));
   root.append(el('p', 'muted',
     '18 giornate andata/ritorno. Prime sei ai playoff, bye per le prime due. ' +
-    'A pari vittorie decidono scontri diretti, differenza punti e punti segnati.'));
+    'A pari vittorie decidono scontri diretti, differenza punti e punti segnati. ' +
+    'Tocca una squadra in classifica per vedere la sua rosa e le schede dei giocatori.'));
   const actions = el('div', 'action-row');
   actions.append(continueButton(ctx));
   root.append(actions);
@@ -68,7 +78,7 @@ export function renderLeague(root, ctx) {
     ].join(' ').trim() || null,
     cells: [
       row.position,
-      teamBadge(row.team),
+      teamRosterLink(row.team),
       row.wins,
       row.losses,
       row.pointsFor,
@@ -90,11 +100,13 @@ export function renderLeague(root, ctx) {
     const card = el('section', 'card');
     card.append(el('h3', null, 'Playoff'));
     if (state.playoffs.seeds.length) {
-      const seeds = state.playoffs.seeds.map((teamId, index) => {
+      const seedsLine = el('p', null, 'Teste di serie: ');
+      state.playoffs.seeds.forEach((teamId, index) => {
         const team = state.teams.find((candidate) => candidate.id === teamId);
-        return `${index + 1}. ${team.city} ${team.name}`.trim();
+        if (index) seedsLine.append(document.createTextNode(' · '));
+        seedsLine.append(document.createTextNode(`${index + 1}. `), teamRosterLink(team));
       });
-      card.append(el('p', null, `Teste di serie: ${seeds.join(' · ')}`));
+      card.append(seedsLine);
     }
     for (const stage of ['wildcard', 'semifinal', 'final']) {
       const fixtures = playoffFixtures.filter((fixture) => fixture.stage === stage);
