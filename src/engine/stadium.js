@@ -9,10 +9,10 @@ export const SECTORS = [
   { id: 'sud', label: 'Sud', kind: 'side', adjacent: [] },
   { id: 'est', label: 'Est', kind: 'side', adjacent: [] },
   { id: 'ovest', label: 'Ovest', kind: 'side', adjacent: [] },
-  { id: 'nord-est', label: 'Nord-Est', kind: 'corner', adjacent: ['nord', 'est'] },
-  { id: 'nord-ovest', label: 'Nord-Ovest', kind: 'corner', adjacent: ['nord', 'ovest'] },
-  { id: 'sud-est', label: 'Sud-Est', kind: 'corner', adjacent: ['sud', 'est'] },
-  { id: 'sud-ovest', label: 'Sud-Ovest', kind: 'corner', adjacent: ['sud', 'ovest'] },
+  { id: 'nord-est', label: 'Nord-Est', shortLabel: 'NE', kind: 'corner', adjacent: ['nord', 'est'] },
+  { id: 'nord-ovest', label: 'Nord-Ovest', shortLabel: 'NO', kind: 'corner', adjacent: ['nord', 'ovest'] },
+  { id: 'sud-est', label: 'Sud-Est', shortLabel: 'SE', kind: 'corner', adjacent: ['sud', 'est'] },
+  { id: 'sud-ovest', label: 'Sud-Ovest', shortLabel: 'SO', kind: 'corner', adjacent: ['sud', 'ovest'] },
 ];
 
 export const SECTOR_TYPES = [

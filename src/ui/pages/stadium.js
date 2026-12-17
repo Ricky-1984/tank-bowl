@@ -68,13 +68,15 @@ function stadiumPlan(team, sectors, { interactive = false, onSector = null } = {
       'stroke-width': current.type === 'double' ? 3 : 1.5,
       'stroke-dasharray': current.type === 'none' ? '5 4' : 'none',
     }));
+    // Angoli abbreviati (NO/NE/SO/SE): il nome intero usciva dal
+    // riquadro. Il nome completo resta in aria-label e nella modale.
     group.append(svgNode('text', {
       x: shape.x, y: shape.y - 4, class: 'stadium-sector-name',
-      'text-anchor': 'middle',
-    }, sector.label));
+      'text-anchor': 'middle', 'aria-hidden': 'true',
+    }, sector.shortLabel ?? sector.label));
     group.append(svgNode('text', {
       x: shape.x, y: shape.y + 13, class: 'stadium-sector-capacity',
-      'text-anchor': 'middle',
+      'text-anchor': 'middle', 'aria-hidden': 'true',
     }, capacity ? fmt(capacity) : '—'));
     if (interactive) {
       group.setAttribute('role', 'button');

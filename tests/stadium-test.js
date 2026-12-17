@@ -11,6 +11,11 @@ import {
 
 assert.equal(SECTORS.length, 8);
 assert.equal(SECTORS.filter((s) => s.kind === 'corner').length, 4);
+// Angoli: abbreviazione in pianta, nome completo per accessibilità.
+assert.deepEqual(
+  SECTORS.filter((s) => s.kind === 'corner').map((s) => [s.shortLabel, s.label]),
+  [['NE', 'Nord-Est'], ['NO', 'Nord-Ovest'], ['SE', 'Sud-Est'], ['SO', 'Sud-Ovest']],
+);
 assert.deepEqual(SECTOR_TYPES.map((t) => t.id), ['none', 'open', 'covered', 'double']);
 assert.deepEqual(SERVICES.map((s) => s.id), ['bar', 'restaurant', 'shop']);
 assert.equal(FACILITIES.length, 5);
@@ -184,6 +189,10 @@ for (const label of ['Panoramica', 'Editor', 'Servizi', 'Nome',
 }
 assert.match(page, /role', 'button'/);
 assert.match(page, /aria-label/);
+// In pianta si vede l'abbreviazione, aria-label/modale nome completo.
+assert.match(page, /sector\.shortLabel \?\? sector\.label/);
+assert.match(page, /`Settore \$\{sector\.label\}/);
+assert.match(page, /`Settore \$\{sector\.label\}`/);
 const css = readFileSync(new URL('../assets/css/stadium.css', import.meta.url), 'utf8');
 assert.match(css, /minmax\(min\(100%, 260px\), 1fr\)/);
 assert.match(css, /min-height: 48px/);
