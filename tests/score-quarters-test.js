@@ -1,9 +1,10 @@
-// Dettaglio punti per quarto nel tabellone: Q1 Q2 Q3 Q4 OT.
+// Dettaglio punti per quarto nel tabellone: Q1-Q4 e OT solo in overtime.
 // Esegui: node tests/score-quarters-test.js
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { createCareer } from '../src/state/game-state.js';
 import { scoringByQuarter, simulateMatch } from '../src/engine/match-engine.js';
+import { scoreQuarterLabels } from '../src/ui/pages/match.js';
 
 const state = createCareer({ seed: 'quarti' });
 const [home, away] = state.teams;
@@ -21,6 +22,14 @@ assert.deepEqual(scoringByQuarter(synthetic, home.id, away.id),
   [[7, 0, 2, 0, 3], [0, 3, 0, 8, 0]], 'punti per quarto e OT');
 assert.deepEqual(scoringByQuarter([], home.id, away.id),
   [[0, 0, 0, 0, 0], [0, 0, 0, 0, 0]], 'inizio partita tutto zero');
+// Colonna OT solo quando l'overtime e stato raggiunto/mostrato.
+assert.deepEqual(scoreQuarterLabels([]), ['Q1', 'Q2', 'Q3', 'Q4', 'Tot']);
+assert.deepEqual(scoreQuarterLabels(synthetic.slice(0, 4)),
+  ['Q1', 'Q2', 'Q3', 'Q4', 'Tot'], 'fine Q4 senza OT: niente colonna OT');
+assert.deepEqual(scoreQuarterLabels([{ quarter: 5, scoring: null }]),
+  ['Q1', 'Q2', 'Q3', 'Q4', 'OT', 'Tot'], 'prima azione OT: colonna OT visibile');
+assert.deepEqual(scoreQuarterLabels(synthetic),
+  ['Q1', 'Q2', 'Q3', 'Q4', 'OT', 'Tot']);
 
 // Partite vere: somma quarti = punteggio finale, anche in overtime;
 // a meta cronaca (pausa) la somma = punteggio mostrato in quel momento.
@@ -35,6 +44,14 @@ for (let i = 0; i < 600; i++) {
   if (result.events.some((event) => event.quarter === 5)) {
     overtimeMatches++;
     assert.ok(byQuarter[0][4] + byQuarter[1][4] > 0, 'punti OT in colonna OT');
+    assert.deepEqual(scoreQuarterLabels(result.events),
+      ['Q1', 'Q2', 'Q3', 'Q4', 'OT', 'Tot']);
+    const beforeOvertime = result.events.filter((event) => event.quarter < 5);
+    assert.deepEqual(scoreQuarterLabels(beforeOvertime),
+      ['Q1', 'Q2', 'Q3', 'Q4', 'Tot'], 'prima dell OT niente colonna OT');
+  } else {
+    assert.deepEqual(scoreQuarterLabels(result.events),
+      ['Q1', 'Q2', 'Q3', 'Q4', 'Tot'], 'finale regolamentare senza colonna OT');
   }
   const half = Math.floor(result.events.length / 2);
   const partial = scoringByQuarter(result.events.slice(0, half), a.id, b.id);
@@ -49,7 +66,8 @@ const [match, css] = await Promise.all([
   readFile(new URL('../assets/css/match.css', import.meta.url), 'utf8'),
 ]);
 assert.match(match, /score-quarters/);
-assert.match(match, /'Q1', 'Q2', 'Q3', 'Q4', 'OT', 'Tot'/);
+assert.match(match, /scoreQuarterLabels\(shownEvents\)/);
+assert.match(match, /byQuarter\[teamIndex\]\.slice\(0, labels\.length - 1\)/);
 assert.match(match, /scoringByQuarter\(shownEvents, home\.id, away\.id\)/);
 assert.match(match, /showScore\(last\.score, last\.quarter, last\.clock, liveResult\.events\.slice\(0, liveIndex\)\)/);
 assert.match(match, /showScore\(item\.score, item\.quarter, item\.clock, result\.events\.slice\(0, liveIndex\)\)/);

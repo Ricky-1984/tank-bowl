@@ -12,6 +12,15 @@ const SCORING_LABEL = {
   'extra-point': 'Extra point', 'two-point': 'Two-point!',
 };
 
+// La colonna OT compare solo quando la cronaca ha raggiunto e
+// mostrato l'overtime (quarto 5); prima restano Q1-Q4 e Tot.
+export function scoreQuarterLabels(shownEvents = []) {
+  const hasOvertime = shownEvents.some((item) => Number(item?.quarter) >= 5);
+  return hasOvertime
+    ? ['Q1', 'Q2', 'Q3', 'Q4', 'OT', 'Tot']
+    : ['Q1', 'Q2', 'Q3', 'Q4', 'Tot'];
+}
+
 function fixtureTitle(state, fixture) {
   return fixture.stage === 'regular'
     ? `Giornata ${fixture.round} · ${fixtureLabel(state, fixture)}`
@@ -142,7 +151,8 @@ export function renderMatch(root, ctx, fixtureId = null) {
     const head = el('thead');
     const headRow = el('tr');
     headRow.append(el('th', null, ''));
-    for (const label of ['Q1', 'Q2', 'Q3', 'Q4', 'OT', 'Tot']) {
+    const labels = scoreQuarterLabels(shownEvents);
+    for (const label of labels) {
       const th = el('th', null, label);
       th.scope = 'col';
       headRow.append(th);
@@ -154,7 +164,7 @@ export function renderMatch(root, ctx, fixtureId = null) {
       const name = el('th', null, team.name);
       name.scope = 'row';
       row.append(name);
-      for (const points of byQuarter[teamIndex]) {
+      for (const points of byQuarter[teamIndex].slice(0, labels.length - 1)) {
         row.append(el('td', null, String(points)));
       }
       row.append(el('td', 'score-quarters-total', String(score[teamIndex])));
