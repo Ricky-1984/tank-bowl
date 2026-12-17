@@ -16,9 +16,10 @@ assert.match(match, /score-record/);
 assert.match(match, /computeRecords\(state\)/);
 assert.match(match, /vittorie e .* sconfitte in stagione/);
 // Lega: tab Classifica/Calendario, niente pulsante gioca/continua.
-assert.match(league, /renderTabs\('Classifica e calendario'/);
+assert.match(league, /renderTabs\('Classifica, calendario e playoff'/);
 assert.match(league, /label: 'Classifica'/);
 assert.match(league, /label: 'Calendario'/);
+assert.match(league, /label: 'Playoff'/);
 assert.doesNotMatch(league, /continueButton/);
 // Home: card in griglia, due colonne desktop.
 assert.match(home, /home-grid/);

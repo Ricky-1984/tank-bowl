@@ -1,7 +1,8 @@
 import { el, teamBadge } from '../components/team-badge.js';
 import { fixtureLabel } from '../components/continue-button.js';
 import { renderTabs } from '../components/tabs.js';
-import { STAGE_LABELS, standings } from '../../engine/season.js';
+import { renderPlayoffBracket } from '../components/playoff-bracket.js';
+import { standings } from '../../engine/season.js';
 import { teamRosterHref } from './roster.js';
 
 function teamRosterLink(team) {
@@ -108,34 +109,6 @@ export function renderLeague(root, ctx) {
     'standings-wrap',
   ));
 
-  const playoffFixtures = state.schedule.filter((fixture) => fixture.stage !== 'regular');
-  if (playoffFixtures.length || state.playoffs.seeds.length) {
-    const card = el('section', 'card');
-    card.append(el('h3', null, 'Playoff'));
-    if (state.playoffs.seeds.length) {
-      const seedsLine = el('p', null, 'Teste di serie: ');
-      state.playoffs.seeds.forEach((teamId, index) => {
-        const team = state.teams.find((candidate) => candidate.id === teamId);
-        if (index) seedsLine.append(document.createTextNode(' · '));
-        seedsLine.append(document.createTextNode(`${index + 1}. `), teamRosterLink(team));
-      });
-      card.append(seedsLine);
-    }
-    for (const stage of ['wildcard', 'semifinal', 'final']) {
-      const fixtures = playoffFixtures.filter((fixture) => fixture.stage === stage);
-      if (!fixtures.length) continue;
-      card.append(el('h4', null, STAGE_LABELS[stage]));
-      const list = el('ul', 'fixture-list');
-      fixtures.forEach((fixture) => list.append(fixtureItem(state, fixture)));
-      card.append(list);
-    }
-    if (state.playoffs.championId) {
-      const champion = state.teams.find((team) => team.id === state.playoffs.championId);
-      card.append(el('p', 'champion-line', `🏆 Campione: ${champion.city} ${champion.name}`.trim()));
-    }
-    standingsPanel.append(card);
-  }
-
   const calendar = el('section', 'card');
   calendar.append(el('h3', null, 'Calendario e risultati'));
   const selectLabel = el('label', 'round-select', 'Giornata');
@@ -171,8 +144,14 @@ export function renderLeague(root, ctx) {
     history.append(list);
     standingsPanel.append(history);
   }
-  root.append(renderTabs('Classifica e calendario', [
+  const playoffsStarted = ['wildcard', 'semifinal', 'final', 'season-end'].includes(state.phase);
+  root.append(renderTabs('Classifica, calendario e playoff', [
     { label: 'Classifica', content: standingsPanel },
     { label: 'Calendario', content: calendar },
-  ], 'league-tabs'));
+    {
+      label: 'Playoff',
+      ariaLabel: playoffsStarted ? 'Playoff in corso: apri il tabellone' : 'Playoff: anteprima teste di serie',
+      content: renderPlayoffBracket(state, teamRosterHref),
+    },
+  ], 'league-tabs', { initialIndex: playoffsStarted ? 2 : 0 }));
 }

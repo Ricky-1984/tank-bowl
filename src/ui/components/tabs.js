@@ -14,7 +14,7 @@ export function tabIndexForKey(key, current, count) {
   return null;
 }
 
-export function renderTabs(label, items, className = '') {
+export function renderTabs(label, items, className = '', { initialIndex = 0 } = {}) {
   tabsInstance += 1;
   const base = `tabs-${tabsInstance}`;
   const wrap = el('div', `box-tabs ${className}`.trim());
@@ -57,6 +57,6 @@ export function renderTabs(label, items, className = '') {
     panels.push(panel);
   });
   wrap.append(list, ...panels);
-  activate(0);
+  activate(Math.max(0, Math.min(initialIndex, items.length - 1)));
   return wrap;
 }
