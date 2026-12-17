@@ -369,3 +369,17 @@ dialog { max-width: calc(100vw - 2rem); }
     grid-template-columns: repeat(auto-fill, minmax(min(76px, 100%), 1fr));
   }
 }
+
+/* Spacing audit fasi 5+6: card e bottoni mai attaccati.
+   Card impilate: margine inferiore 1rem (regola .card) o gap
+   1rem nelle griglie; qui la rete di sicurezza per bottoni e
+   gruppi chip appoggiati direttamente in una card dopo testo,
+   liste o altri controlli, e per bottoni inline affiancati
+   fuori dai contenitori flex con gap. */
+.card > .button, .card > .chip-group { margin-top: .7rem; }
+.card > .button:first-child, .card > .chip-group:first-child { margin-top: 0; }
+p + .button, ul + .button, ol + .button { margin-top: .7rem; }
+.button + .button { margin-inline-start: .5rem; }
+.action-row > .button + .button, .match-actions > .button + .button,
+.save-actions > .button + .button, .stadium-actions > .button + .button,
+.header-actions > .button + .button { margin-inline-start: 0; }

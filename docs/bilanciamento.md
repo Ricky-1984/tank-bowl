@@ -53,3 +53,14 @@ Problemi trovati e corretti: (1) nelle stagioni avanzate alcune rose restavano s
 
 ## Fasi 5+6 (stadio + rifinitura)
 Massa 16 carriere x 5 stagioni (80 stagioni, 7.600 partite, con cantieri stadio in un quarto delle carriere): 45,1 punti/partita, vittorie casa 52,5%, margine medio 11,7, 46,7% entro 8 punti, titoli a tutte le 10 squadre, rose sempre a 53, notizie generate in 80/80 stagioni, salvataggio max 1,67 MB. Cassa mediana 93,3 M€ dopo 5 stagioni (min -106,6, max 348,4; 36/160 squadre in rosso: chi spende troppo o costruisce grande senza entrate va in rosso, meccanica voluta con interessi). Vantaggio campo stadio default 1,6 come prima: atmosfera catino 92, due tribune 31.
+
+
+## Massa lunga fasi 5+6 e stadio massimo (2026-12-17)
+
+Massa oltre i test precedenti: 40 carriere x 8 stagioni = 320 stagioni, 30.400 partite (prima: 144 stagioni fase 4, 80 fasi 5+6), offseason automatiche complete, in 10 carriere stadio massimo costruito subito dall'utente. Risultati: 45,1 punti/partita, vittorie casa 51,5%, margine medio 11,8, 46,0% entro 8 punti, blowout 21+ 16,3%. Titoli a tutte le 10 squadre (da 4 a 69 su 320: identità di forza persistenti, le deboli restano deboli a lungo). Rose sempre a 53, nessun errore/NaN, età 21-41, overall 50-99, inbox mai oltre il tetto 160, salvataggio max 1,9 MB dopo 8 stagioni.
+
+Economia a 8 stagioni: cassa mediana 11,6 M€, 186/400 squadre in rosso (utente senza stadio massimo: mediana 4,8 M€). Troppo stretta sul lungo: diritti TV 76→84 M€/stagione (+64 M€ cumulati in 8 stagioni a squadra), freno cassa invariato per chi spende troppo.
+
+Stadio più grande possibile (8 settori doppio anello, tutti i servizi, strutture livello 5): 98.000 posti (default 54.000), costo da default 359,3 M€ in 18 settimane (rata 19,96 M€/settimana, capienza ridotta a 45.900 durante i lavori), atmosfera 94 (default 57), vantaggio campo 2,42 (default 1,6), manutenzione 1,06 M€/settimana (default 0,42), moltiplicatori cibo 1,61 e merch 1,35, domanda 1,19. Presenze attese a record medio: 98.000 a 20 €, 80.939 a 55 €, 50.557 a 80 €, 48.491 a 120 €. Nelle 10 carriere con stadio massimo immediato cassa mediana utente -17,9 M€ dopo 8 stagioni (6/10 in rosso): è un investimento da fine carriera o da cassa piena, non da prima stagione; il naming migliore (16 M€/anno) copre solo una frazione della rata.
+
+Audit spacing/accessibilità: card impilate con margine 1rem o gap 1rem nelle griglie, bottoni in action-row/chip-group con gap; aggiunta rete di sicurezza per bottoni e chip-group appoggiati direttamente in card e bottoni inline affiancati fuori dai contenitori flex (mai attaccati), con asserzioni di regressione in layout-audit-test. Target interattivi >= 44px (checkbox dentro label >= 52px), focus visibile anche sui settori stadio SVG, aria-label su controlli icona/modali. Audit statico CSS/DOM: nessuna verifica visiva su dispositivo reale.

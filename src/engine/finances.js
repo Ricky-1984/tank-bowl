@@ -158,9 +158,11 @@ export function applyWeeklyFinances(state, key) {
   const weeks = 21;
   const report = {};
   for (const team of state.teams) {
-    // Diritti TV ritoccati dopo massa 24 carriere x 6 stagioni:
-    // a 68 metà lega finiva in rosso entro la sesta stagione.
-    const tv = 76 / weeks;
+    // Diritti TV ritoccati dopo le masse lunghe: a 68 metà lega
+    // in rosso entro la 6ª stagione, a 76 cassa mediana quasi a
+    // zero dopo 8 (40 carriere x 8). 84 tiene il freno cassa
+    // senza strangolare le carriere lunghe.
+    const tv = 84 / weeks;
     const sponsor = (team.finance.sponsor.annual ?? 20) / weeks;
     const salaries = payroll(team) / weeks;
     const staff = staffPayroll(team) / weeks;
@@ -212,7 +214,7 @@ export function financeSummary(state, team) {
   const salaries = payroll(team);
   const staff = staffPayroll(team);
   const effects = stadiumEffects(state, team);
-  const weeklyIncome = roundMoney((76 + (team.finance.sponsor.annual ?? 29)) / 21 + effects.namingWeekly);
+  const weeklyIncome = roundMoney((84 + (team.finance.sponsor.annual ?? 29)) / 21 + effects.namingWeekly);
   const weeklyExpenses = roundMoney((salaries + staff) / 21 + effects.weeklyMaintenance + effects.constructionWeekly);
   return {
     cash: team.finance.cash,

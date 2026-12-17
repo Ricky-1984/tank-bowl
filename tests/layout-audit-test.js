@@ -64,4 +64,20 @@ assert.equal(state.inbox[0].id, 'm0', 'messaggi recenti conservati');
 assert.ok(state.inbox.every((item) => !item.read),
   'potati prima i già letti più vecchi');
 
+// Spacing: card e bottoni mai attaccati tra loro.
+assert.match(css['style.css'], /\.card \{[^}]*margin: 0 0 1rem/,
+  'card impilate con margine');
+for (const grid of ['.home-grid', '.leader-grid', '.management-grid',
+  '.stadium-facilities-grid']) {
+  const escaped = grid.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  assert.match(all, new RegExp(`${escaped}[^{]*\\{[^}]*gap: 1rem`),
+    `${grid} gap 1rem tra card`);
+}
+assert.match(all, /\.action-row \{[^}]*gap: \.7rem/, 'bottoni azione con gap');
+assert.match(all, /\.chip-group \{[^}]*gap: \.5rem/, 'chip con gap');
+assert.match(css['style.css'], /\.card > \.button, \.card > \.chip-group \{ margin-top: \.7rem; \}/,
+  'bottone in card mai attaccato al contenuto sopra');
+assert.match(css['style.css'], /\.button \+ \.button \{ margin-inline-start: \.5rem; \}/,
+  'bottoni inline affiancati mai attaccati');
+
 console.log(`layout-audit-test PASS · ${pages.length} pagine, ${cssFiles.length} css, inbox max ${INBOX_LIMIT}`);
