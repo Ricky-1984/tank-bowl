@@ -35,8 +35,9 @@ function uniqueNumber(random, role, used) {
 }
 
 export function generatePlayer(random, role, teamStrength = 0, used = {}) {
-  const base = 11 + teamStrength + random.normal() * 2.2;
-  const overall = Math.round(clamp(base, 5, 19));
+  // Overall su scala 1-100: media ~72, titolari piu alti, riserve piu basse.
+  const base = 76 + teamStrength * 4 + random.normal() * 8.8;
+  const overall = Math.round(clamp(base, 50, 97));
   const firstName = random.pick(FIRST_NAMES);
   // Cognome unico nella rosa: niente più tanti omonimi di cognome.
   const lastName = uniquePick(random, LAST_NAMES, used.lastNames ?? new Set());
@@ -50,7 +51,7 @@ export function generatePlayer(random, role, teamStrength = 0, used = {}) {
     role,
     age: random.int(21, 36),
     overall,
-    potential: Math.round(clamp(overall + random.range(-1, 4), overall, 20)),
+    potential: Math.round(clamp(overall + random.range(-4, 16), overall, 99)),
     morale: random.int(55, 85),
     form: random.int(45, 80),
     personality: random.pick(PERSONALITIES),

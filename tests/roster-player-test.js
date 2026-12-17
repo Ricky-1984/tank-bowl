@@ -3,7 +3,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { FIRST_NAMES, LAST_NAMES } from '../src/data/names.js';
-import { generateRoster } from '../src/engine/team-generator.js';
+import { generateRoster, teamRatings } from '../src/engine/team-generator.js';
+import { migrateRatings } from '../src/state/save-load.js';
 import { createCareer } from '../src/state/game-state.js';
 import { playerAvatarSvg, playerNumber } from '../src/ui/components/player-avatar.js';
 import { findPlayer } from '../src/ui/pages/player.js';
@@ -28,6 +29,8 @@ for (let seed = 0; seed < 40; seed++) {
   assert.equal(new Set(roster.map((p) => p.number)).size, 53, `numeri duplicati seed ${seed}`);
   for (const player of roster) {
     assert.ok(player.number >= 1 && player.number <= 99);
+    assert.ok(player.overall >= 50 && player.overall <= 97, `overall ${player.overall}`);
+    assert.ok(player.potential >= player.overall && player.potential <= 99);
     assert.ok(player.appearance);
     assert.ok(['corti', 'lunghi', 'ricci', 'rasati'].includes(player.appearance.hairStyle));
   }
@@ -62,3 +65,12 @@ assert.equal(findPlayer(state, player.id).player.id, player.id);
 assert.equal(findPlayer(state, 'inesistente'), null);
 
 console.log(`OK rosa: ${FIRST_NAMES.length} nomi, ${LAST_NAMES.length} cognomi, filtro ruoli, pagina giocatore, icone casco`);
+
+// Overall squadra su scala 1-100 e migrazione vecchi salvataggi 1-20.
+for (const team of state.teams) {
+  const overall = teamRatings(team).overall;
+  assert.ok(overall >= 60 && overall <= 85, `overall squadra ${overall}`);
+}
+const migrated = migrateRatings({ teams: [{ roster: [{ overall: 9, potential: 13 }] }] });
+assert.equal(migrated.teams[0].roster[0].overall, 68);
+assert.equal(migrated.teams[0].roster[0].potential, 84);

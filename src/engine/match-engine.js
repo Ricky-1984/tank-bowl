@@ -25,7 +25,7 @@ export function simulateMatch(home, away, options = {}) {
   const teams = [home, away];
   const ratings = teams.map(teamRatings);
   // Piccolo vantaggio campo per la squadra di casa.
-  ratings[0] = { ...ratings[0], passOffense: ratings[0].passOffense + 0.25, runOffense: ratings[0].runOffense + 0.25 };
+  ratings[0] = { ...ratings[0], passOffense: ratings[0].passOffense + 1, runOffense: ratings[0].runOffense + 1 };
 
   const score = [0, 0];
   const stats = teams.map(() => ({
@@ -109,7 +109,7 @@ export function simulateMatch(home, away, options = {}) {
         if (down === 4) {
           const distance = 100 - yardLine;
           if (distance <= 38 && random.chance(0.80)) {
-            const makeProb = clamp(0.95 - distance * 0.012 + (rOff.kicking - 12) * 0.01, 0.45, 0.98);
+            const makeProb = clamp(0.95 - distance * 0.012 + (rOff.kicking - 76) * 0.0025, 0.45, 0.98);
             clock -= random.int(6, 12);
             if (random.chance(makeProb)) {
               stats[offense].fieldGoals++;
@@ -135,7 +135,7 @@ export function simulateMatch(home, away, options = {}) {
 
         stats[offense].plays++;
         const passShare = clamp(
-          0.56 + (rOff.passOffense - rOff.runOffense) * 0.02 + (toGo >= 8 ? 0.18 : 0)
+          0.56 + (rOff.passOffense - rOff.runOffense) * 0.005 + (toGo >= 8 ? 0.18 : 0)
           - (toGo <= 2 ? 0.18 : 0) + (lateAndBehind ? 0.2 : 0), 0.25, 0.85);
         const isPass = random.chance(passShare);
         const playClock = lateAndBehind ? random.int(14, 26) : random.int(22, 36);
@@ -143,7 +143,7 @@ export function simulateMatch(home, away, options = {}) {
         const downLabel = `${down}° e ${Math.max(1, Math.round(toGo))}`;
 
         if (isPass) {
-          const edge = (rOff.passOffense - rDef.passDefense) * 0.009;
+          const edge = (rOff.passOffense - rDef.passDefense) * 0.00225;
           const roll = random.next();
           if (roll < 0.024 - edge * 0.4) {
             // Intercetto, a volte ritornato in touchdown.
@@ -192,7 +192,7 @@ export function simulateMatch(home, away, options = {}) {
               `${downLabel}: completo per ${receiver.name}, guadagno di ${gain} yard.`);
           }
         } else {
-          const edge = (rOff.runOffense - rDef.runDefense) * 0.009;
+          const edge = (rOff.runOffense - rDef.runDefense) * 0.00225;
           if (random.chance(0.018)) {
             stats[offense].fumblesLost++;
             const defender = bestPlayer(def, ['DL', 'LB', 'DB']);
@@ -252,7 +252,7 @@ export function simulateMatch(home, away, options = {}) {
 
   // Overtime secco in caso di parita: chi segna per primo vince.
   if (score[0] === score[1]) {
-    const winner = random.chance(0.5 + (ratings[0].overall - ratings[1].overall) * 0.02) ? 0 : 1;
+    const winner = random.chance(0.5 + (ratings[0].overall - ratings[1].overall) * 0.005) ? 0 : 1;
     if (random.chance(0.55)) {
       stats[winner].fieldGoals++;
       addScore(5, 420, winner, 'field-goal', 3,

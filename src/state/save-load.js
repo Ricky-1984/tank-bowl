@@ -2,6 +2,17 @@
 // Il salvataggio vive sul dispositivo: esporta il file per backup o cambio device.
 const KEY = 'tank-bowl-save-v1';
 
+// Vecchi salvataggi: overall/potenziale erano su scala 1-20, ora 1-100.
+export function migrateRatings(state) {
+  for (const team of state?.teams ?? []) {
+    for (const player of team.roster ?? []) {
+      if (player.overall <= 20) player.overall = Math.round(76 + (player.overall - 11) * 4);
+      if (player.potential <= 20) player.potential = Math.max(player.overall, Math.round(76 + (player.potential - 11) * 4));
+    }
+  }
+  return state;
+}
+
 export function saveGame(state, storage = globalThis.localStorage) {
   if (!storage) return false;
   storage.setItem(KEY, JSON.stringify(state));
@@ -12,7 +23,7 @@ export function loadGame(storage = globalThis.localStorage) {
   if (!storage) return null;
   try {
     const raw = storage.getItem(KEY);
-    return raw ? JSON.parse(raw) : null;
+    return raw ? migrateRatings(JSON.parse(raw)) : null;
   } catch {
     return null;
   }
@@ -31,5 +42,5 @@ export function importSave(json) {
   if (!state || !Array.isArray(state.teams) || state.teams.length !== 10) {
     throw new Error('File di salvataggio non valido');
   }
-  return state;
+  return migrateRatings(state);
 }
