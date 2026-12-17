@@ -221,7 +221,7 @@ export function simulateMatch(home, away, options = {}) {
         // Quarto down: punt, field goal o si gioca.
         if (down === 4) {
           const distance = 100 - yardLine;
-          const fgBias = tactics[offense].fourthDown === 'conservative' ? 0.94 : tactics[offense].fourthDown === 'aggressive' ? 0.58 : 0.80;
+          const fgBias = tactics[offense].fourthDown === 'conservative' ? 0.88 : tactics[offense].fourthDown === 'aggressive' ? 0.74 : 0.80;
           if (distance <= 38 && random.chance(fgBias)) {
             const makeProb = clamp(0.95 - distance * 0.012 + (rOff.kicking - 76) * 0.0025, 0.45, 0.98);
             clock -= random.int(6, 12);
@@ -241,9 +241,9 @@ export function simulateMatch(home, away, options = {}) {
           }
           const aggression = tactics[offense].fourthDown;
           const goForIt = aggression === 'conservative'
-            ? lateAndBehind && toGo <= 3
+            ? toGo <= 2 || (lateAndBehind && toGo <= 4)
             : aggression === 'aggressive'
-              ? toGo <= 5 || lateAndBehind || (quarter >= 3 && score[offense] < score[defense] && toGo <= 7)
+              ? toGo <= 3 || lateAndBehind || (quarter >= 3 && score[offense] < score[defense] && toGo <= 5)
               : toGo <= 2 || lateAndBehind || (quarter === 4 && clock < 420 && score[offense] < score[defense]);
           if (!goForIt) {
             clock -= random.int(8, 15);
@@ -277,11 +277,12 @@ export function simulateMatch(home, away, options = {}) {
         if (isPass) {
           const defenseIdentity = tactics[defense].defense;
           let edge = (rOff.passOffense - rDef.passDefense) * 0.00165;
-          if (offenseIdentity === 'vertical') edge += 0.004;
+          if (offenseIdentity === 'vertical') edge += 0.007;
+          if (offenseIdentity === 'pass') edge += 0.004;
           if (offenseIdentity === 'control') edge += 0.006;
-          if (defenseIdentity === 'coverage') edge -= 0.012;
-          if (defenseIdentity === 'blitz') edge -= 0.002;
-          if (defenseIdentity === 'runStop') edge += 0.006;
+          if (defenseIdentity === 'coverage') edge -= 0.010;
+          if (defenseIdentity === 'blitz') edge += 0.004;
+          if (defenseIdentity === 'runStop') edge += 0.011;
           const roll = random.next();
           const qb = pickPlayer(offense, ['QB'], 6);
           if (roll < 0.024 - edge * 0.4 + (offenseIdentity === 'vertical' ? 0.010 : offenseIdentity === 'control' ? -0.003 : offenseIdentity === 'pass' ? 0.001 : 0) + (defenseIdentity === 'blitz' ? 0.010 : defenseIdentity === 'coverage' ? 0.005 : 0)) {
@@ -348,10 +349,10 @@ export function simulateMatch(home, away, options = {}) {
           }
         } else {
           let edge = (rOff.runOffense - rDef.runDefense) * 0.00165;
-          if (tactics[defense].defense === 'runStop') edge -= 0.016;
-          if (tactics[defense].defense === 'coverage') edge += 0.012;
-          if (tactics[defense].defense === 'blitz') edge += 0.006;
-          if (offenseIdentity === 'run') edge -= 0.002;
+          if (tactics[defense].defense === 'runStop') edge -= 0.014;
+          if (tactics[defense].defense === 'coverage') edge += 0.017;
+          if (tactics[defense].defense === 'blitz') edge += 0.009;
+          if (offenseIdentity === 'run') edge += 0.002;
           const runner = pickPlayer(offense, ['RB', 'QB'], 2.8);
           stats[offense].rushAttempts++; credit(offense, runner, 'rushAttempts');
           if (random.chance(0.018 + (tactics[defense].defense === 'blitz' ? 0.004 : 0))) {

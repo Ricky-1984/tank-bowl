@@ -11,3 +11,4 @@ Test automatici con Node, senza dipendenze: `node tests/match-engine-test.js` si
 
 - `stadium-test.js`: settori, validazione angoli, atmosfera, cantieri, naming.
 - `news-pwa-test.js`: notizie da dati veri, manifest/service worker, statistiche squadre/carriera.
+- `parity-test.js`: parità identità CPU, free agency a turno in ordine inverso, tagli con practice piena, quarto down ribilanciato.

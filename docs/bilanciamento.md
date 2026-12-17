@@ -64,3 +64,50 @@ Economia a 8 stagioni: cassa mediana 11,6 M€, 186/400 squadre in rosso (utente
 Stadio più grande possibile (8 settori doppio anello, tutti i servizi, strutture livello 5): 98.000 posti (default 54.000), costo da default 359,3 M€ in 18 settimane (rata 19,96 M€/settimana, capienza ridotta a 45.900 durante i lavori), atmosfera 94 (default 57), vantaggio campo 2,42 (default 1,6), manutenzione 1,06 M€/settimana (default 0,42), moltiplicatori cibo 1,61 e merch 1,35, domanda 1,19. Presenze attese a record medio: 98.000 a 20 €, 80.939 a 55 €, 50.557 a 80 €, 48.491 a 120 €. Nelle 10 carriere con stadio massimo immediato cassa mediana utente -17,9 M€ dopo 8 stagioni (6/10 in rosso): è un investimento da fine carriera o da cassa piena, non da prima stagione; il naming migliore (16 M€/anno) copre solo una frazione della rata.
 
 Audit spacing/accessibilità: card impilate con margine 1rem o gap 1rem nelle griglie, bottoni in action-row/chip-group con gap; aggiunta rete di sicurezza per bottoni e chip-group appoggiati direttamente in card e bottoni inline affiancati fuori dai contenitori flex (mai attaccati), con asserzioni di regressione in layout-audit-test. Target interattivi >= 44px (checkbox dentro label >= 52px), focus visibile anche sui settori stadio SVG, aria-label su controlli icona/modali. Audit statico CSS/DOM: nessuna verifica visiva su dispositivo reale.
+
+## Titoli squilibrati e identità CPU (2026-12-17)
+
+Domanda: nella massa 40x8 i titoli andavano da 4 a 69 su 320. Le
+identità CPU sono fisse per squadra (tattiche) ma forza iniziale,
+staff e sponsor sono casuali per carriera: una squadra debole in
+ogni carriera segnala quindi un difetto sistemico, non sfortuna.
+
+Analisi mirata 12 carriere x 5 stagioni (60 stagioni, stessi seed
+prima/dopo): prima Waves (equilibrata, prima CPU in lista) 11
+titoli, rating titolari a fine periodo 82,2 e monte stipendi
+154 M€; Flames (verticale, ultima in lista) 2 titoli, rating 74,6,
+payroll 81; Anchors (ricostruzione) 0 titoli, 6,4 vittorie/stagione,
+posizione media 8,2. Il rating finale scendeva quasi in ordine di
+lista CPU: 82,2 / 80,9 / 80,1 / 78,3 / 77,9 / 76,4 / 77,2 / 75,8 /
+74,6.
+
+Cause trovate, in ordine di peso:
+1. Free agency CPU in ordine fisso di lista: ogni offseason la
+   prima squadra firmava tutti i migliori liberi fino a 58-60,
+   l'ultima prendeva gli scarti. Gerarchia permanente.
+2. Quarto down aggressivo troppo forte e prudente troppo debole
+   (rose identiche, 800 partite: aggressivo +1,3 punti/partita vs
+   normale, prudente -1,8): le identità con quarto down aggressivo
+   (aggressiva, fisica, spendacciona) vincevano a parità di rosa,
+   ricostruzione (prudente) perdeva. Anche le difese specializzate
+   (blitz, anti-corsa, copertura) rendevano più della equilibrata
+   senza pagare abbastanza i loro costi.
+3. Draft e finanze invece aiutano chi perde (ordine inverso,
+   rookie economici): non erano la causa.
+
+Correzioni: firme CPU a turno, una per squadra, in ordine inverso
+alla classifica; obiettivo rosa preseason non più legato all'id
+squadra; riempimenti a 53 in ordine inverso; quarto down
+ribilanciato (prudente gioca il corto, aggressivo meno field goal
+saltati e soglie più strette); costi reali per blitz/copertura/
+anti-corsa; piccolo bonus a passaggio/verticale/corsa. In più
+corretto un blocco: tagli automatici fermi sopra i 53 con practice
+squad piena (il giovane tagliato ora diventa free agent).
+
+Dopo, stessi seed 12x5: rating CPU finali compressi 78,8-80,2
+(prima 74,6-82,2), payroll 106-111 (prima 81-154), Anchors 0->3
+titoli e 6,4->7,8 vittorie, Flames 2->4, Waves 11->3. Restano
+identità con carattere: spendacciona forte in attacco, difensiva
+solida, ma senza gerarchia permanente. Test tattico controllato
+(rose identiche, round robin identità): differenziale da
+-2,6..+2,7 a circa -1,1..+1,3 punti/partita.

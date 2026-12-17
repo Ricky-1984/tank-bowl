@@ -556,13 +556,14 @@ export function signFreeAgentToPracticeSquad(state, teamId, playerId) {
   return { ok: true, player, salary, signingBonus };
 }
 
-function cpuFillRoster(state, team, target) {
+function cpuFillRoster(state, team, target, { limit = Infinity } = {}) {
   const random = createRandom(`${state.seed}-fa-${state.season}-${team.id}`);
   const template = Object.fromEntries(ROSTER_TEMPLATE);
   const minimums = Object.fromEntries(STARTER_SLOTS);
   let guard = 0;
+  let signed = 0;
   const failed = new Set();
-  while (team.roster.length < target && guard++ < 120) {
+  while (team.roster.length < target && signed < limit && guard++ < 120) {
     const counts = {};
     for (const player of team.roster) counts[player.role] = (counts[player.role] ?? 0) + 1;
     const missingMinimum = Object.keys(minimums).filter((role) => (counts[role] ?? 0) < minimums[role]);
@@ -590,7 +591,8 @@ function cpuFillRoster(state, team, target) {
     const choice = candidates[0];
     if (!choice) { supplementFreeAgents(state); continue; }
     const result = signFreeAgent(state, team.id, choice.id, random.int(1, 3));
-    if (!result.ok) failed.add(choice.id);
+    if (result.ok) signed++;
+    else failed.add(choice.id);
   }
 }
 
@@ -609,8 +611,27 @@ export function closeFreeAgency(state) {
   supplementFreeAgents(state);
   const user = state.teams.find((team) => team.id === state.userTeamId);
   if (user.roster.length < ROSTER_LIMIT) cpuFillRoster(state, user, ROSTER_LIMIT);
-  for (const team of state.teams) {
-    if (!team.isUser) cpuFillRoster(state, team, PRESEASON_LIMIT - (team.id.charCodeAt(4) % 3));
+  // Firme CPU a turno, una per squadra, in ordine inverso alla
+  // classifica (ordine draft): in ordine di lista la prima squadra
+  // prendeva ogni anno i migliori free agent e l'ultima gli scarti,
+  // creando una gerarchia permanente tra le identità CPU.
+  const priorityIds = (state.draft?.order ?? state.teams.map((team) => team.id))
+    .filter((id) => id !== state.userTeamId);
+  const targets = new Map(priorityIds.map((id) => {
+    const random = createRandom(`${state.seed}-fa-target-${state.season}-${id}`);
+    return [id, PRESEASON_LIMIT - random.int(0, 2)];
+  }));
+  let progress = true;
+  let rounds = 0;
+  while (progress && rounds++ < 30) {
+    progress = false;
+    for (const id of priorityIds) {
+      const team = state.teams.find((candidate) => candidate.id === id);
+      if (!team || team.roster.length >= targets.get(id)) continue;
+      const before = team.roster.length;
+      cpuFillRoster(state, team, targets.get(id), { limit: 1 });
+      if (team.roster.length > before) progress = true;
+    }
   }
   state.phase = 'preseason';
   state.week = 0;
@@ -679,7 +700,10 @@ export function autoCutRoster(state, teamId) {
           - Math.max(0, (player.contract?.salary ?? 0) - 5) * 0.5;
         return score(a) - score(b);
       })[0];
-    const result = cutPlayer(state, teamId, candidate.id, { practiceSquad: candidate.age <= 26 });
+    let result = cutPlayer(state, teamId, candidate.id, { practiceSquad: candidate.age <= 26 });
+    // Practice squad piena: il giovane tagliato diventa free agent,
+    // non bloccare i tagli automatici sopra i 53.
+    if (!result.ok) result = cutPlayer(state, teamId, candidate.id, { practiceSquad: false });
     if (!result.ok) break;
     cuts.push(result);
   }

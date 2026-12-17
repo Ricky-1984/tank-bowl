@@ -641,7 +641,15 @@ export function startRegularSeason(state) {
   for (const team of state.teams) {
     if (!team.isUser) autoCutRoster(state, team.id);
   }
-  for (const team of state.teams) {
+  // Riempimenti in ordine inverso alla classifica (ordine draft),
+  // non in ordine di lista: chi è in fondo alla lista non deve
+  // prendere ogni anno gli scarti del pool.
+  const fillOrder = [...state.teams].sort((a, b) => {
+    const order = state.draft?.order ?? [];
+    const ai = order.indexOf(a.id); const bi = order.indexOf(b.id);
+    return (ai < 0 ? 99 : ai) - (bi < 0 ? 99 : bi);
+  });
+  for (const team of fillOrder) {
     let guard = 0;
     while (team.roster.length < 53 && guard++ < 40) {
       supplementFreeAgents(state);
