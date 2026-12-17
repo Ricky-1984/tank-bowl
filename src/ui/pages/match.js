@@ -69,9 +69,20 @@ export function renderMatch(root, ctx, fixtureId = null) {
   const fixture = action.fixture;
   const home = teamById(state, fixture.homeId);
   const away = teamById(state, fixture.awayId);
+  const savedLive = state.liveMatch?.fixtureId === fixture.id && !fixture.played
+    ? state.liveMatch : null;
+  if (state.liveMatch && !savedLive) delete state.liveMatch;
   root.append(el('p', 'muted',
     `${fixtureTitle(state, fixture)}. La cronaca parte sempre a x1; durante la partita puoi variare tra x1, x2 e x3. ` +
+    'Se cambi pagina, la cronaca si mette in pausa e riprende da dove eri: non perdi nulla. ' +
     'Il risultato viene registrato solo a fine cronaca.'));
+  const pauseNotice = el('p', 'card live-pause-notice');
+  pauseNotice.setAttribute('role', 'status');
+  pauseNotice.hidden = !savedLive;
+  if (savedLive) {
+    pauseNotice.textContent = 'Partita in pausa: hai cambiato pagina o ricaricato. Premi “Riprendi partita” per continuare dalla stessa azione.';
+  }
+  root.append(pauseNotice);
 
   const controls = el('form', 'card controls match-controls');
   controls.innerHTML = `
@@ -84,10 +95,11 @@ export function renderMatch(root, ctx, fixtureId = null) {
       </div>
     </fieldset>
     <label class="check"><input type="checkbox" name="animations"> Animazioni punti</label>
-    <button type="submit" class="button primary match-play-button">Gioca partita</button>`;
+    <button type="submit" class="button primary match-play-button">${savedLive ? 'Riprendi partita' : 'Gioca partita'}</button>
+    <button type="button" class="button match-pause-button" hidden>Metti in pausa</button>`;
   const speedInputs = [...controls.querySelectorAll('[name=speed]')];
   const setSpeed = (speed) => { for (const input of speedInputs) input.checked = Number(input.value) === speed; };
-  setSpeed(1);
+  setSpeed([1, 2, 3].includes(savedLive?.speed) ? savedLive.speed : 1);
   controls.querySelector('[name=animations]').checked = state.settings.animations;
   root.append(controls);
 
@@ -105,8 +117,12 @@ export function renderMatch(root, ctx, fixtureId = null) {
   root.append(scoreboard, banner, liveScore, boxScoreSlot, afterSlot, log);
 
   let timer = null;
-  let currentSpeed = 1;
+  let currentSpeed = [1, 2, 3].includes(savedLive?.speed) ? savedLive.speed : 1;
   let stepEvent = null;
+  let liveIndex = Math.max(0, Number(savedLive?.index) || 0);
+  let liveResult = null;
+  const playButton = controls.querySelector('.match-play-button');
+  const pauseButton = controls.querySelector('.match-pause-button');
   const reducedMotion = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   function scoreTeam(team) {
     const record = computeRecords(state).get(team.id);
@@ -126,6 +142,46 @@ export function renderMatch(root, ctx, fixtureId = null) {
     );
   }
   showScore([0, 0], 1, '15:00');
+  function eventRow(item) {
+    return el('li', item.scoring ? 'event scoring' : `event ${item.type}`,
+      `${item.quarter}°Q ${item.clock} — ${item.text}`);
+  }
+  function persistLive() {
+    if (!liveResult) return;
+    state.liveMatch = {
+      fixtureId: fixture.id,
+      index: liveIndex,
+      speed: currentSpeed,
+      animations: controls.querySelector('[name=animations]').checked,
+    };
+    ctx.save();
+  }
+  function pauseLive({ announce = true } = {}) {
+    if (!stepEvent) return;
+    clearInterval(timer);
+    timer = null;
+    globalThis.__tankBowlMatchTimer = null;
+    stepEvent = null;
+    persistLive();
+    playButton.disabled = false;
+    playButton.textContent = 'Riprendi partita';
+    pauseButton.hidden = true;
+    pauseNotice.hidden = false;
+    pauseNotice.textContent = 'Partita in pausa. Puoi cambiare pagina: quando torni, premi “Riprendi partita” e la cronaca continua dalla stessa azione.';
+    if (announce) liveScore.textContent = 'Cronaca in pausa. La partita non è persa.';
+  }
+  globalThis.__tankBowlMatchPause = () => pauseLive({ announce: false });
+  pauseButton.addEventListener('click', () => pauseLive());
+  if (savedLive) {
+    liveResult = simulateMatch(home, away, { seed: fixture.seed });
+    liveIndex = Math.min(liveIndex, liveResult.events.length);
+    for (const item of liveResult.events.slice(0, liveIndex)) log.prepend(eventRow(item));
+    const last = liveResult.events[liveIndex - 1];
+    if (last) showScore(last.score, last.quarter, last.clock);
+    if (typeof savedLive.animations === 'boolean') {
+      controls.querySelector('[name=animations]').checked = savedLive.animations;
+    }
+  }
   function restartTimer() {
     clearInterval(timer);
     timer = stepEvent ? setInterval(stepEvent, 900 / currentSpeed) : null;
@@ -134,6 +190,7 @@ export function renderMatch(root, ctx, fixtureId = null) {
   for (const input of speedInputs) input.addEventListener('change', () => {
     if (!input.checked) return;
     currentSpeed = Number(input.value);
+    if (liveResult) persistLive();
     if (stepEvent) restartTimer();
   });
   function celebrate(scoring, speed) {
@@ -161,24 +218,35 @@ export function renderMatch(root, ctx, fixtureId = null) {
     event.preventDefault();
     if (fixture.played || stepEvent) return;
     clearInterval(timer);
-    currentSpeed = 1;
-    setSpeed(1);
+    const resuming = Boolean(liveResult);
+    if (!resuming) {
+      currentSpeed = 1;
+      setSpeed(1);
+      liveIndex = 0;
+      liveResult = simulateMatch(home, away, { seed: fixture.seed });
+      boxScoreSlot.replaceChildren();
+      afterSlot.replaceChildren();
+      log.replaceChildren();
+      showScore([0, 0], 1, '15:00');
+    }
     state.settings.animations = controls.querySelector('[name=animations]').checked;
-    controls.querySelector('button[type=submit]').disabled = true;
-    const result = simulateMatch(home, away, { seed: fixture.seed });
-    boxScoreSlot.replaceChildren();
-    afterSlot.replaceChildren();
-    log.replaceChildren();
-    showScore([0, 0], 1, '15:00');
-    ctx.save();
-    let index = 0;
+    playButton.disabled = true;
+    playButton.textContent = resuming ? 'Partita ripresa' : 'Partita in corso';
+    pauseButton.hidden = false;
+    pauseNotice.hidden = true;
+    const result = liveResult;
+    persistLive();
     const step = () => {
-      const item = result.events[index++];
+      const item = result.events[liveIndex++];
       if (!item) {
         clearInterval(timer);
         timer = null;
         stepEvent = null;
         globalThis.__tankBowlMatchTimer = null;
+        globalThis.__tankBowlMatchPause = null;
+        delete state.liveMatch;
+        liveResult = null;
+        pauseButton.hidden = true;
         const winner = result.winnerId === home.id ? home : away;
         liveScore.textContent = `Partita finita: ${home.name} ${result.score[0]}, ${away.name} ${result.score[1]}. Vincono i ${winner.name}.`;
         recordFixtureResult(state, fixture, result);
@@ -200,9 +268,10 @@ export function renderMatch(root, ctx, fixtureId = null) {
         complete.focus({ preventScroll: false });
         return;
       }
-      const row = el('li', item.scoring ? 'event scoring' : `event ${item.type}`,
-        `${item.quarter}°Q ${item.clock} — ${item.text}`);
-      log.prepend(row);
+      log.prepend(eventRow(item));
+      // Salva il punto esatto della cronaca: cambiando pagina o
+      // ricaricando, la ripresa riparte da qui e non da zero.
+      persistLive();
       showScore(item.score, item.quarter, item.clock);
       if (item.scoring) {
         celebrate(item.scoring, currentSpeed);

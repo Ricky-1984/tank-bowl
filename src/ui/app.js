@@ -154,6 +154,9 @@ function currentRoute() {
 }
 
 function render() {
+  // Cambiare pagina mette la cronaca in pausa e salva il punto esatto:
+  // tornando in Partita si riprende dalla stessa azione, senza perdere nulla.
+  if (globalThis.__tankBowlMatchPause) globalThis.__tankBowlMatchPause();
   if (globalThis.__tankBowlMatchTimer) {
     clearInterval(globalThis.__tankBowlMatchTimer);
     globalThis.__tankBowlMatchTimer = null;
