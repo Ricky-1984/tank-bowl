@@ -193,4 +193,28 @@ export function renderSettings(root, ctx) {
   saveActions.append(exportButton, importLabel, resetButton);
   saveCard.append(saveActions);
   root.append(saveCard);
+
+  // PWA: installazione app (se il browser la offre) + offline.
+  const pwaCard = el('section', 'card controls');
+  pwaCard.append(el('h3', null, 'App installabile'));
+  pwaCard.append(el('p', 'muted',
+    'Tank Bowl si può installare sul telefono o sul PC e funziona anche offline: salvataggio e partite restano sul dispositivo.'));
+  const installButton = el('button', 'button', 'Installa Tank Bowl');
+  installButton.type = 'button';
+  const installStatus = el('p', 'muted', window.__tankBowlInstallPrompt
+    ? 'Installazione disponibile su questo browser.'
+    : 'Se il pulsante non è attivo, usa “Aggiungi a schermata Home” dal menu del browser.');
+  installButton.disabled = !window.__tankBowlInstallPrompt;
+  installButton.addEventListener('click', async () => {
+    const prompt = window.__tankBowlInstallPrompt;
+    if (!prompt) return;
+    await prompt.prompt();
+    const choice = await prompt.userChoice.catch(() => null);
+    installStatus.textContent = choice?.outcome === 'accepted'
+      ? 'Installazione avviata.' : 'Installazione rimandata: puoi riprovare quando vuoi.';
+    window.__tankBowlInstallPrompt = null;
+    installButton.disabled = true;
+  });
+  pwaCard.append(installButton, installStatus);
+  root.append(pwaCard);
 }

@@ -10,6 +10,7 @@ import {
   closeFreeAgency, ensureMarket, ensurePicks, generateTradeOffers, pruneInbox,
   promotePracticePlayer, signRecommendedFreeAgents, simulateDraftUntilUser, supplementFreeAgents,
 } from './market.js';
+import { advanceStadiumProjects, ensureStadiums, stadiumEffects } from './stadium.js';
 import {
   applyMatchFinances, applySeasonPrizes, applyWeeklyFinances, ensureFinances,
   financeSummary, formatMoney, resetSeasonFinances,
@@ -265,7 +266,7 @@ export function simulateFixture(state, fixture) {
   if (!fixture || fixture.played) return null;
   const home = teamById(state, fixture.homeId);
   const away = teamById(state, fixture.awayId);
-  const result = simulateMatch(home, away, { seed: fixture.seed });
+  const result = simulateMatch(home, away, { seed: fixture.seed, homeAdvantage: stadiumEffects(state, home).homeAdvantage });
   recordFixtureResult(state, fixture, result);
   return result;
 }
@@ -458,6 +459,13 @@ export function continueSeason(state) {
     });
   }
   const weeklyKey = `${state.season}-${state.phase}-${state.week}`;
+  const completedProjects = advanceStadiumProjects(state);
+  for (const done of completedProjects) {
+    if (done.teamId === state.userTeamId) addInbox(state, {
+      id: `stadio-completato-${weeklyKey}`, kind: 'stadium',
+      title: 'Lavori stadio completati', body: `${done.label}: il nuovo stadio è pronto. Dettagli in Stadio.`,
+    });
+  }
   const weekly = applyWeeklyManagement(state, weeklyKey);
   const financeReport = applyWeeklyFinances(state, weeklyKey);
   generateTradeOffers(state);
@@ -543,6 +551,7 @@ export function ensureSeason(state) {
   ensureManagement(state);
   ensureMarket(state);
   ensureFinances(state);
+  ensureStadiums(state);
   // Offseason vera ha draft/mercato; un vecchio salvataggio in
   // "preseason" senza calendario va migrato alla stagione regolare.
   const inOffseason = OFFSEASON_PHASES.includes(state.phase) && Boolean(state.draft);

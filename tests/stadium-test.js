@@ -1,0 +1,194 @@
+// Test fase 5 stadio: default, validazione angoli, atmosfera
+// catino vs due tribune, stima/cantiere, naming, range effetti.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import {
+  FACILITIES, NAMING_OFFERS, SECTORS, SECTOR_TYPES, SERVICES,
+  advanceStadiumProjects, chooseNaming, defaultStadium, ensureStadium,
+  ensureStadiums, estimateProject, sectorCapacity, setStadiumName,
+  stadiumCapacity, stadiumEffects, startStadiumProject, validateStadium,
+} from '../src/engine/stadium.js';
+
+assert.equal(SECTORS.length, 8);
+assert.equal(SECTORS.filter((s) => s.kind === 'corner').length, 4);
+assert.deepEqual(SECTOR_TYPES.map((t) => t.id), ['none', 'open', 'covered', 'double']);
+assert.deepEqual(SERVICES.map((s) => s.id), ['bar', 'restaurant', 'shop']);
+assert.equal(FACILITIES.length, 5);
+assert.equal(NAMING_OFFERS.length, 4);
+assert.equal(sectorCapacity('nord', 'open'), 9500);
+assert.equal(sectorCapacity('nord-est', 'double'), 7500);
+assert.equal(sectorCapacity('inesistente', 'open'), 0);
+
+// Default: capienza 52–56k, facilities livello 2 circa.
+const user = { id: 'user', isUser: true, city: '', name: 'Tank Bowl FC' };
+const userStadium = defaultStadium(user, 'test-1');
+const defaultCapacity = stadiumCapacity(userStadium);
+assert.ok(defaultCapacity >= 52000 && defaultCapacity <= 56000,
+  `capienza default ${defaultCapacity}`);
+assert.ok(Object.values(userStadium.facilities).every((level) => level === 2));
+assert.equal(userStadium.project, null);
+assert.equal(userStadium.naming.offerId, null);
+
+// CPU: variazione deterministica da seed + team.id.
+const cpuA = { id: 'cpu-3', isUser: false, city: 'Città Alta', name: 'Rockets' };
+const cpuB = { id: 'cpu-3', isUser: false, city: 'Città Alta', name: 'Rockets' };
+assert.deepEqual(defaultStadium(cpuA, 'seed-x'), defaultStadium(cpuB, 'seed-x'),
+  'stesso seed e id = stesso stadio CPU');
+const cpuLevels = Object.values(defaultStadium(cpuA, 'seed-x').facilities);
+assert.ok(cpuLevels.every((level) => level >= 1 && level <= 3), 'facilities CPU 1–3');
+assert.equal(stadiumCapacity(defaultStadium(cpuA, 'seed-x')), defaultCapacity);
+
+// ensure su salvataggio vecchio senza stadio + normalizzazione.
+const state = {
+  seed: 'test-1',
+  teams: [
+    { id: 'user', isUser: true, name: 'Tank Bowl FC' },
+    { id: 'cpu-1', isUser: false, city: 'Porto Azzurro', name: 'Waves',
+      stadium: { name: 'Vecchio Nome', sectors: { nord: { type: 'covered', services: ['bar', 'bogus'] } } } },
+  ],
+};
+ensureStadiums(state);
+assert.equal(stadiumCapacity(state.teams[0].stadium), defaultCapacity);
+assert.equal(state.teams[1].stadium.sectors.nord.type, 'covered');
+assert.deepEqual(state.teams[1].stadium.sectors.nord.services, ['bar']);
+assert.equal(state.teams[1].stadium.customName, 'Vecchio Nome');
+assert.equal(ensureStadium(state, state.teams[0]).name, state.teams[0].stadium.name);
+
+// Validazione: angolo senza lati adiacenti, stadio vuoto.
+const empty = Object.fromEntries(SECTORS.map((s) => [s.id, { type: 'none', services: [] }]));
+assert.equal(validateStadium(empty).ok, false);
+const orphanCorner = structuredClone(empty);
+orphanCorner.nord = { type: 'open', services: [] };
+orphanCorner['nord-est'] = { type: 'open', services: [] };
+const orphanResult = validateStadium(orphanCorner);
+assert.equal(orphanResult.ok, false);
+assert.match(orphanResult.errors.join(' '), /Nord-Est/);
+orphanCorner.est = { type: 'open', services: [] };
+assert.equal(validateStadium(orphanCorner).ok, true);
+
+// Atmosfera: catino chiuso (tutto doppio anello) > due tribune
+// altissime, e default vicino alla base vantaggio casa 1,6.
+function stadiumWith(types, facilities = 2) {
+  const stadium = defaultStadium(user, 'test-1');
+  for (const sector of SECTORS) {
+    stadium.sectors[sector.id] = { type: types(sector), services: ['bar', 'shop'] };
+  }
+  for (const facility of FACILITIES) stadium.facilities[facility.id] = facilities;
+  return stadium;
+}
+const bowlTeam = { ...user, stadium: stadiumWith(() => 'double', 4) };
+const twoStandsTeam = {
+  ...user,
+  stadium: stadiumWith((s) => (s.id === 'est' || s.id === 'ovest' ? 'double' : 'none')),
+};
+const bowl = stadiumEffects(state, bowlTeam);
+const twoStands = stadiumEffects(state, twoStandsTeam);
+assert.equal(bowl.closedBowl, true);
+assert.equal(bowl.roof, true);
+assert.equal(twoStands.closedBowl, false);
+assert.ok(bowl.atmosphere > twoStands.atmosphere + 25,
+  `catino ${bowl.atmosphere} vs due tribune ${twoStands.atmosphere}`);
+assert.ok(bowl.homeAdvantage > twoStands.homeAdvantage);
+const base = stadiumEffects(state, state.teams[0]);
+assert.ok(base.homeAdvantage >= 1.45 && base.homeAdvantage <= 1.8,
+  `vantaggio casa default ${base.homeAdvantage} vicino a 1,6`);
+
+// Range effetti su configurazioni estreme.
+for (const effects of [bowl, twoStands, base]) {
+  assert.ok(effects.atmosphere >= 0 && effects.atmosphere <= 100);
+  assert.ok(effects.homeAdvantage >= 0.6 && effects.homeAdvantage <= 2.8);
+  assert.ok(effects.demandFactor >= 0.85 && effects.demandFactor <= 1.2);
+  assert.ok(effects.foodMultiplier > 0 && effects.merchMultiplier > 0);
+  assert.ok(effects.weeklyMaintenance > 0);
+  assert.equal(effects.constructionWeekly, 0);
+  assert.equal(effects.namingWeekly, 0);
+}
+assert.ok(bowl.demandFactor > twoStands.demandFactor);
+assert.ok(bowl.weeklyMaintenance > base.weeklyMaintenance);
+
+// Stima: upgrade costa, settimane 1–18, demolizione rimborso piccolo.
+const team = state.teams[0];
+const draftSectors = structuredClone(team.stadium.sectors);
+draftSectors.nord = { type: 'double', services: ['bar', 'restaurant', 'shop'] };
+draftSectors.sud = { type: 'covered', services: ['bar'] };
+const draftFacilities = { ...team.stadium.facilities, comfort: 4, screen: 3 };
+const estimate = estimateProject(team.stadium, draftSectors, draftFacilities);
+assert.equal(estimate.valid, true);
+assert.ok(estimate.cost > 0 && estimate.weeks >= 1 && estimate.weeks <= 18);
+assert.ok(Math.abs(estimate.weeklyCost * estimate.weeks - estimate.cost) < 0.1);
+assert.ok(estimate.capacityDelta > 0);
+const noChange = estimateProject(team.stadium, team.stadium.sectors, team.stadium.facilities);
+assert.equal(noChange.changed, false);
+assert.equal(noChange.cost, 0);
+const demolish = structuredClone(team.stadium.sectors);
+demolish['nord-est'] = { type: 'none', services: [] };
+demolish['sud-est'] = { type: 'none', services: [] };
+const demolishEstimate = estimateProject(team.stadium, demolish, team.stadium.facilities);
+assert.ok(demolishEstimate.cost < 0 && demolishEstimate.cost > -3,
+  `rimborso demolizione limitato: ${demolishEstimate.cost}`);
+
+// Cantiere: avvio, un solo cantiere, capienza −15%, completamento.
+const started = startStadiumProject(state, team, { sectors: draftSectors, facilities: draftFacilities });
+assert.equal(started.ok, true);
+assert.equal(team.stadium.project.weeksLeft, estimate.weeks);
+assert.equal(startStadiumProject(state, team, { sectors: draftSectors }).ok, false,
+  'secondo cantiere rifiutato');
+const during = stadiumEffects(state, team);
+assert.equal(during.capacity, Math.round(during.rawCapacity * 0.85));
+assert.equal(during.constructionWeekly, team.stadium.project.weeklyCost);
+let completed = [];
+for (let week = 0; week < estimate.weeks; week++) {
+  completed = advanceStadiumProjects(state);
+}
+assert.deepEqual(completed.map((item) => item.teamId), ['user']);
+assert.equal(team.stadium.project, null);
+assert.equal(team.stadium.sectors.nord.type, 'double');
+assert.equal(team.stadium.facilities.comfort, 4);
+assert.deepEqual(advanceStadiumProjects(state), [], 'nessun cantiere = nessun completamento');
+
+// Costo <= 0: applicato subito, gratis, senza cantiere.
+const shrink = structuredClone(team.stadium.sectors);
+shrink['nord-ovest'] = { type: 'none', services: [] };
+const applied = startStadiumProject(state, team, { sectors: shrink, facilities: team.stadium.facilities });
+assert.equal(applied.ok, true);
+assert.equal(applied.applied, true);
+assert.equal(team.stadium.project, null);
+assert.equal(team.stadium.sectors['nord-ovest'].type, 'none');
+// Bozza invalida rifiutata con errore in chiaro.
+const invalid = structuredClone(team.stadium.sectors);
+invalid.est = { type: 'none', services: [] };
+invalid['nord-est'] = { type: 'double', services: [] };
+const refused = startStadiumProject(state, team, { sectors: invalid });
+assert.equal(refused.ok, false);
+assert.match(refused.error, /Nord-Est/);
+
+// Nome personale e naming sponsor.
+assert.equal(setStadiumName(state, team, '  Arena   del Porto '), true);
+assert.equal(team.stadium.name, 'Arena del Porto');
+assert.equal(setStadiumName(state, team, '   '), false);
+assert.equal(chooseNaming(state, team, 'kite'), true);
+assert.equal(team.stadium.name, 'Kite Airways Stadium');
+assert.ok(stadiumEffects(state, team).namingWeekly > 0);
+assert.equal(setStadiumName(state, team, 'Arena Nuova'), true);
+assert.equal(team.stadium.name, 'Kite Airways Stadium', 'sponsor attivo: nome mostrato resta suo');
+assert.equal(chooseNaming(state, team, null), true);
+assert.equal(team.stadium.name, 'Arena Nuova', 'tolto lo sponsor torna il nome personale');
+assert.equal(chooseNaming(state, team, 'inesistente'), false);
+
+// UI/CSS: tab, pianta interattiva accessibile, preset, bozza.
+const page = readFileSync(new URL('../src/ui/pages/stadium.js', import.meta.url), 'utf8');
+assert.match(page, /export function renderStadium/);
+for (const label of ['Panoramica', 'Editor', 'Servizi e strutture', 'Nome e sponsor',
+  'Conferma lavori', 'Annulla modifiche', 'Catino chiuso', 'Due tribune altissime']) {
+  assert.ok(page.includes(label), `UI contiene ${label}`);
+}
+assert.match(page, /role', 'button'/);
+assert.match(page, /aria-label/);
+const css = readFileSync(new URL('../assets/css/stadium.css', import.meta.url), 'utf8');
+assert.match(css, /minmax\(min\(100%, 260px\), 1fr\)/);
+assert.match(css, /min-height: 48px/);
+
+console.log(
+  `stadium-test PASS · default ${defaultCapacity} posti, atmosfera catino ${bowl.atmosphere} ` +
+  `vs due tribune ${twoStands.atmosphere}, vantaggio casa default ${base.homeAdvantage}`,
+);

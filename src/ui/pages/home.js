@@ -4,6 +4,8 @@ import { userTeam } from '../../state/game-state.js';
 import { STAGE_LABELS, nextAction, standings } from '../../engine/season.js';
 import { TRAINING_FOCUSES, TRAINING_INTENSITIES, managementSummary } from '../../engine/management.js';
 import { financeSummary, formatMoney } from '../../engine/finances.js';
+import { generateLeagueNews } from '../../engine/news.js';
+import { stadiumEffects } from '../../engine/stadium.js';
 
 function phaseLabel(state) {
   if (state.phase === 'regular') return `Giornata ${state.week} di 18`;
@@ -85,6 +87,40 @@ export function renderHome(root, ctx) {
   marketActions.append(marketLink, financeLink);
   marketCard.append(marketActions);
   grid.append(marketCard);
+
+  // Card stadio compatta + notizie lega (fasi 5-6): sintesi e link,
+  // dettagli nelle pagine dedicate. Notizie solo da dati veri.
+  const stadiumCard = el('section', 'card stadium-home-card');
+  const effects = stadiumEffects(state, team);
+  stadiumCard.append(el('h3', null, 'Stadio'));
+  stadiumCard.append(el('p', null,
+    `${team.stadium?.name ?? 'Stadio'} · capienza ${effects.capacity.toLocaleString('it-IT')} · atmosfera ${Math.round(effects.atmosphere)}/100` +
+    `${team.stadium?.project ? ` · lavori in corso (${team.stadium.project.weeksLeft} settimane)` : ''}.`));
+  const stadiumActions = el('div', 'action-row');
+  const stadiumLink = el('a', 'button', 'Editor stadio');
+  stadiumLink.href = '#/stadio';
+  stadiumActions.append(stadiumLink);
+  stadiumCard.append(stadiumActions);
+  grid.append(stadiumCard);
+
+  const newsItems = generateLeagueNews(state, { limit: 4 });
+  if (newsItems.length) {
+    const newsCard = el('section', 'card news-card');
+    newsCard.append(el('h3', null, 'Notizie lega'));
+    const newsList = el('ul', 'result-list news-list');
+    for (const item of newsItems) {
+      const li = el('li');
+      li.append(el('strong', null, item.title), el('span', 'muted', ` — ${item.body}`));
+      if (item.fixtureId) {
+        const link = el('a', null, ' Box score');
+        link.href = `#/partita/${item.fixtureId}`;
+        li.append(link);
+      }
+      newsList.append(li);
+    }
+    newsCard.append(newsList);
+    grid.append(newsCard);
+  }
 
   const recent = [...state.schedule].filter((fixture) => fixture.played).slice(-5).reverse();
   if (recent.length) {

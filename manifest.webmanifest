@@ -1,0 +1,25 @@
+{
+  "name": "Tank Bowl",
+  "short_name": "Tank Bowl",
+  "description": "Tank Bowl: manageriale testuale di football americano.",
+  "lang": "it",
+  "dir": "ltr",
+  "start_url": ".",
+  "scope": ".",
+  "display": "standalone",
+  "orientation": "any",
+  "theme_color": "#006d77",
+  "background_color": "#f4f6f8",
+  "categories": [
+    "games",
+    "sports"
+  ],
+  "icons": [
+    {
+      "src": "assets/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

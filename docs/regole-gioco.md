@@ -1,4 +1,4 @@
-# Regole in breve (fase 4)
+# Regole in breve (fasi 5+6, app completa)
 Partita simulata giocata per giocata: down, yard, cronometro, punt, field goal, touchdown, safety, intercetti (anche ritornati in touchdown), fumble. Stesso seed = stessa partita. La partita parte sempre a x1; durante la cronaca si puo variare x1/x2/x3, senza mai passare direttamente al risultato finale. Tema automatico/chiaro/scuro selezionabile da Impostazioni. Salvataggio automatico sul dispositivo, con export/import in file.
 
 
@@ -6,3 +6,8 @@ Gestione: i titolari scelti in Tattiche determinano i rating effettivi insieme a
 
 
 Mercato e finanze: a fine stagione Continua apre l'offseason. Draft 5 round in ordine inverso alla classifica con stime scout imperfette e contratti rookie di 4 anni; poi free agency unica (contratti scaduti, undrafted, veterani) fino a 60 giocatori; infine tagli preseason a 53, con practice squad max 8. Scambi aperti in stagione e preseason: giocatori e scelte future fino a 2 anni, protezione top-3 solo sulle 1ª scelte future, massimo 2 prime cedute in 3 anni. Budget libero senza salary cap: entrate da biglietti (prezzo scelto da te), merch, sponsor, diritti TV, premi e servizi stadio; uscite stipendi giocatori e staff, manutenzione e interessi se la cassa va in rosso.
+
+
+Stadio: editor dall'alto con 4 lati e 4 angoli; ogni settore nessuna/scoperta/coperta/doppio anello con servizi bar, ristorante, negozio. Gli angoli richiedono i lati adiacenti; due tribune altissime sono permesse ma senza bonus catino/tetto. Strutture comfort/parcheggi/maxi schermo/centro allenamento/centro medico livelli 0-5. La bozza si prova gratis con capienza/costo/durata/rata in chiaro; confermando parte un cantiere (uno alla volta, capienza ridotta durante i lavori, rata settimanale in Finanze). Nome proprio o naming sponsor a pagamento annuo. Capienza, domanda, incassi servizi, manutenzione, atmosfera e vantaggio campo dipendono dallo stadio.
+
+Rifinitura: notizie lega in Home generate dai dati veri (risultati, classifica, leader, infortuni, mercato); Statistiche con Giocatori (Totale/Regular/Playoff), Squadre e Record carriera; app installabile PWA e utilizzabile offline, salvataggio sul dispositivo.

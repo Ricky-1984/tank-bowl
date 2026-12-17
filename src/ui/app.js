@@ -15,7 +15,7 @@ import { renderMarket } from './pages/market.js';
 import { renderFinances } from './pages/finances.js';
 import { ensureSeason } from '../engine/season.js';
 import { renderSettings } from './pages/settings.js';
-import { placeholderPage } from './pages/placeholder.js';
+import { renderStadium } from './pages/stadium.js';
 import { COLOR_THEMES, applyColorTheme, applyTheme, colorThemeLabel, normalizeColorTheme, normalizeTheme, resolveTheme, toggledTheme } from './theme.js';
 import { applySidebar, loadSidebar, saveSidebar, toggledSidebar } from './sidebar.js';
 import { captureTabSelections, clearPreservedTabSelections } from './components/tabs.js';
@@ -27,7 +27,7 @@ const PAGES = [
   ['allenamento', 'Allenamento', '🏋️', renderTraining],
   ['mercato', 'Mercato', '🔁', renderMarket],
   ['finanze', 'Finanze', '💶', renderFinances],
-  ['stadio', 'Stadio', '🏟️', placeholderPage('Stadio', 'Editor visuale dall’alto: 4 lati + 4 angoli, tribune e servizi per settore, capienza calcolata da te.')],
+  ['stadio', 'Stadio', '🏟️', renderStadium],
   ['lega', 'Lega', '🏆', renderLeague],
   ['partita', 'Partita', '🏈', renderMatch],
   ['statistiche', 'Statistiche', '📊', renderStatistics],
@@ -354,3 +354,15 @@ function render({ preserveUi = false } = {}) {
 
 window.addEventListener('hashchange', () => render());
 render();
+
+// PWA (fase 6): installabile e offline. Registrazione service worker
+// e cattura prompt di installazione per il pulsante in Impostazioni.
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('service-worker.js').catch(() => {});
+  });
+}
+window.addEventListener('beforeinstallprompt', (event) => {
+  event.preventDefault();
+  window.__tankBowlInstallPrompt = event;
+});

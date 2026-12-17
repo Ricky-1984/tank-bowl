@@ -3,7 +3,7 @@
 Manageriale testuale di football americano stile Hattrick: lega finta da 10 squadre, rosa da 53, draft da 5 round, cronaca play-by-play. Nessun nome o marchio NFL.
 
 ## Stato
-Fase 4 su branch `frizz/fase-4-mercato-finanze` (da fase 3): stagione, gestione, mercato e finanze. A fine stagione Continua apre l'offseason interattiva: draft 5 round con scouting imperfetto, free agency unica fino a 60, tagli preseason a 53 con practice squad. Scambi con giocatori e scelte future (protezione top-3 sulle 1ª, registro scelte), offerte CPU in arrivo. Finanze a budget libero: cassa, biglietti a prezzo scelto, merch, sponsor con bonus, diritti TV, premi, servizi stadio; uscite stipendi giocatori/staff, manutenzione e interessi sul rosso. Stadio visuale in fase 5. Pubblicazione rimandata: prima test locali.
+Fasi 5+6 in unico blocco su branch `frizz/fase-5-6-stadio-rifinitura` (da fase 4): app completa da provare in un giro totale. Stadio editor visuale dall'alto (4 lati + 4 angoli, nessuna/scoperta/coperta/doppio anello, servizi bar/ristorante/negozio per settore, preset anche due tribune altissime, catino chiuso con tetto), strutture livelli 0-5 (comfort, parcheggi, maxi schermo, centro allenamento, centro medico), cantieri con costo/durata/rata settimanale e capienza ridotta durante i lavori, nome personalizzato o naming sponsor. Effetti reali: capienza e domanda biglietti, incassi servizi/merch, manutenzione, atmosfera e vantaggio campo. Rifinitura: notizie lega in Home da dati veri, Statistiche Giocatori/Squadre/Record carriera, PWA installabile e offline (manifest + service worker, pulsante in Impostazioni). Pubblicazione rimandata: prima test locali.
 
 ## Come testare in locale
 Serve un server statico (i moduli JavaScript non girano da file://).
@@ -34,6 +34,8 @@ node tests/roster-player-test.js
 node tests/season-test.js
 node tests/management-test.js
 node tests/market-test.js
+node tests/stadium-test.js
+node tests/news-pwa-test.js
 ```
 
 ## Mappa cartelle

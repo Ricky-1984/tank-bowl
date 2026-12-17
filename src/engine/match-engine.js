@@ -98,7 +98,8 @@ export function simulateMatch(home, away, options = {}) {
   const fieldIds = teams.map((team) => starterIds(team));
   const ratings = teams.map(teamRatings);
   // Piccolo vantaggio campo per la squadra di casa.
-  ratings[0] = { ...ratings[0], passOffense: ratings[0].passOffense + 1.6, runOffense: ratings[0].runOffense + 1.6 };
+  const homeAdvantage = Number.isFinite(options.homeAdvantage) ? options.homeAdvantage : 1.6;
+  ratings[0] = { ...ratings[0], passOffense: ratings[0].passOffense + homeAdvantage, runOffense: ratings[0].runOffense + homeAdvantage };
 
   const score = [0, 0];
   const stats = teams.map(() => ({

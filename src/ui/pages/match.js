@@ -7,6 +7,7 @@ import {
 import { renderBoxScore } from '../components/box-score.js';
 import { showChampionsModal } from '../components/champions-modal.js';
 import { TACTIC_OPTIONS, injuredPlayers } from '../../engine/management.js';
+import { stadiumEffects } from '../../engine/stadium.js';
 
 const SCORING_LABEL = {
   touchdown: 'TOUCHDOWN!', 'pick-six': 'PICK-SIX!', 'fumble-return': 'FUMBLE RETURN TD!',
@@ -253,7 +254,7 @@ export function renderMatch(root, ctx, fixtureId = null) {
   globalThis.__tankBowlMatchPause = () => pauseLive({ announce: false });
   pauseButton.addEventListener('click', () => pauseLive());
   if (savedLive) {
-    liveResult = simulateMatch(home, away, { seed: fixture.seed });
+    liveResult = simulateMatch(home, away, { seed: fixture.seed, homeAdvantage: stadiumEffects(state, home).homeAdvantage });
     liveIndex = Math.min(liveIndex, liveResult.events.length);
     for (const item of liveResult.events.slice(0, liveIndex)) log.prepend(eventRow(item));
     const last = liveResult.events[liveIndex - 1];
@@ -303,7 +304,7 @@ export function renderMatch(root, ctx, fixtureId = null) {
       currentSpeed = 1;
       setSpeed(1);
       liveIndex = 0;
-      liveResult = simulateMatch(home, away, { seed: fixture.seed });
+      liveResult = simulateMatch(home, away, { seed: fixture.seed, homeAdvantage: stadiumEffects(state, home).homeAdvantage });
       boxScoreSlot.replaceChildren();
       afterSlot.replaceChildren();
       log.replaceChildren();

@@ -1,0 +1,81 @@
+// Service worker Tank Bowl: app shell precache + runtime cache per
+// gli asset statici same-origin, così il gioco si apre anche offline.
+// La registrazione avviene in src/ui/app.js; qui solo cache.
+// A ogni deploy con JS/CSS cambiati va alzata la versione cache,
+// perché gli asset sono cache-first (la navigazione è network-first).
+const CACHE_NAME = 'tank-bowl-v1';
+
+const PRECACHE_URLS = [
+  './',
+  './index.html',
+  './manifest.webmanifest',
+  './assets/icon.svg',
+  './assets/css/style.css',
+  './assets/css/match.css',
+  './assets/css/season.css',
+  './assets/css/management.css',
+  './assets/css/market.css',
+  './assets/css/stadium.css',
+];
+
+self.addEventListener('install', (event) => {
+  event.waitUntil((async () => {
+    const cache = await caches.open(CACHE_NAME);
+    // Precache resiliente: un singolo file mancante (es. un CSS non
+    // ancora presente in una build) non deve far fallire tutta
+    // l'installazione; verrà recuperato a runtime alla prima visita.
+    await Promise.allSettled(PRECACHE_URLS.map((url) => cache.add(url)));
+    await self.skipWaiting();
+  })());
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil((async () => {
+    const cacheNames = await caches.keys();
+    await Promise.all(cacheNames
+      .filter((cacheName) => cacheName !== CACHE_NAME)
+      .map((cacheName) => caches.delete(cacheName)));
+    await self.clients.claim();
+  })());
+});
+
+self.addEventListener('fetch', (event) => {
+  const { request } = event;
+  if (request.method !== 'GET') return;
+  const url = new URL(request.url);
+  if (url.origin !== self.location.origin) return;
+
+  // Navigazione: network-first per avere sempre l'index aggiornato,
+  // fallback alla copia in cache quando si è offline.
+  if (request.mode === 'navigate') {
+    event.respondWith((async () => {
+      try {
+        const response = await fetch(request);
+        if (response.ok) {
+          const cache = await caches.open(CACHE_NAME);
+          await cache.put('./index.html', response.clone());
+        }
+        return response;
+      } catch {
+        const cache = await caches.open(CACHE_NAME);
+        return (await cache.match('./index.html'))
+          ?? (await cache.match('./'))
+          ?? Response.error();
+      }
+    })());
+    return;
+  }
+
+  // Asset statici same-origin (JS, CSS, manifest, icona):
+  // cache-first, con riempimento runtime alla prima richiesta.
+  event.respondWith((async () => {
+    const cache = await caches.open(CACHE_NAME);
+    const cached = await cache.match(request, { ignoreSearch: true });
+    if (cached) return cached;
+    const response = await fetch(request);
+    if (response.ok) {
+      await cache.put(request, response.clone());
+    }
+    return response;
+  })());
+});
