@@ -23,4 +23,11 @@ assert.doesNotMatch(league, /continueButton/);
 // Home: card in griglia, due colonne desktop.
 assert.match(home, /home-grid/);
 assert.match(css, /@media \(min-width: 860px\) \{\s*\.home-grid \{ grid-template-columns: repeat\(2,/);
+// Inbox: "Segna tutti come letti" a destra del titolo, non in basso.
+assert.match(home, /inbox-header/);
+assert.match(home, /button inbox-read-all/);
+assert.match(home, /inboxHeader\.append\(readAll\)/);
+assert.doesNotMatch(home, /inbox\.append\(readAll\)/);
+assert.match(css, /\.inbox-header \{[^}]*justify-content: space-between/);
+assert.match(css, /\.inbox-read-all \{[^}]*min-height: 44px/);
 console.log('ui-layout-test: PASS');

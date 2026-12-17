@@ -9,6 +9,9 @@
 .leader-list { margin: 0; padding-left: 2.6rem; font-variant-numeric: tabular-nums; }
 .result-list li, .fixture-list li { padding: .45rem 0; border-bottom: 1px solid var(--border); }
 .result-list a, .fixture-list a, .leader-list a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 700; }
+.inbox-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .6rem 1rem; margin-bottom: .8rem; }
+.inbox-header h3 { margin: 0; }
+.inbox-read-all { min-height: 44px; margin-left: auto; }
 .inbox-list { list-style: none; padding: 0; display: grid; gap: .8rem; }
 .inbox-item { border: 1px solid var(--border); border-radius: 12px; padding: .85rem; }
 .inbox-item.unread { border-left: 6px solid var(--accent); background: var(--bg); }

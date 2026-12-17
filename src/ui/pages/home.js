@@ -63,9 +63,22 @@ export function renderHome(root, ctx) {
     grid.append(results);
   }
 
-  const inbox = el('section', 'card');
+  const inbox = el('section', 'card inbox-card');
   const unread = state.inbox.filter((message) => !message.read).length;
-  inbox.append(el('h3', null, unread ? `Inbox (${unread} da leggere)` : 'Inbox'));
+  const inboxHeader = el('div', 'inbox-header');
+  inboxHeader.append(el('h3', null, unread ? `Inbox (${unread} da leggere)` : 'Inbox'));
+  if (unread) {
+    const readAll = el('button', 'button inbox-read-all', 'Segna tutti come letti');
+    readAll.type = 'button';
+    readAll.setAttribute('aria-label', `Segna tutti i ${unread} messaggi inbox come letti`);
+    readAll.addEventListener('click', () => {
+      for (const message of state.inbox) message.read = true;
+      ctx.save();
+      ctx.refresh?.();
+    });
+    inboxHeader.append(readAll);
+  }
+  inbox.append(inboxHeader);
   if (!state.inbox.length) inbox.append(el('p', 'muted', 'Nessun messaggio.'));
   const list = el('ul', 'inbox-list');
   for (const message of state.inbox.slice(0, 12)) {
@@ -92,15 +105,5 @@ export function renderHome(root, ctx) {
     list.append(item);
   }
   inbox.append(list);
-  if (unread) {
-    const readAll = el('button', 'button', 'Segna tutti come letti');
-    readAll.type = 'button';
-    readAll.addEventListener('click', () => {
-      for (const message of state.inbox) message.read = true;
-      ctx.save();
-      ctx.refresh?.();
-    });
-    inbox.append(readAll);
-  }
   grid.append(inbox);
 }
