@@ -11,6 +11,12 @@ function teamRosterLink(team) {
   return link;
 }
 
+export function formatWinPercentage(wins, losses) {
+  const games = wins + losses;
+  const percentage = games ? wins / games : 0;
+  return percentage.toFixed(3).replace(/^0/, '');
+}
+
 function table(caption, headers, rows, className = '') {
   const wrap = el('div', `table-wrap ${className}`.trim());
   wrap.tabIndex = 0;
@@ -21,7 +27,15 @@ function table(caption, headers, rows, className = '') {
   const thead = el('thead');
   const headRow = el('tr');
   headers.forEach((header, index) => {
-    const th = el('th', index > 1 ? 'numeric' : null, header);
+    const label = typeof header === 'string' ? header : header.label;
+    const th = el('th', index > 1 ? 'numeric' : null);
+    if (typeof header === 'string') th.textContent = label;
+    else {
+      const abbreviation = el('abbr', null, label);
+      abbreviation.title = header.description;
+      th.append(abbreviation);
+      th.setAttribute('aria-label', header.description);
+    }
     th.scope = 'col';
     headRow.append(th);
   });
@@ -81,6 +95,7 @@ export function renderLeague(root, ctx) {
       teamRosterLink(row.team),
       row.wins,
       row.losses,
+      formatWinPercentage(row.wins, row.losses),
       row.pointsFor,
       row.pointsAgainst,
       row.pointDiff > 0 ? `+${row.pointDiff}` : row.pointDiff,
@@ -90,7 +105,7 @@ export function renderLeague(root, ctx) {
   }));
   root.append(table(
     `Classifica stagione ${state.season}`,
-    ['#', 'Squadra', 'V', 'P', 'PF', 'PS', 'Diff.', 'Serie', 'Playoff'],
+    ['#', 'Squadra', 'V', 'P', { label: 'PCT', description: 'Percentuale vittorie' }, 'PF', 'PS', 'Diff.', 'Serie', 'Playoff'],
     rows,
     'standings-wrap',
   ));

@@ -9,6 +9,7 @@ import {
   continueSeason, createSchedule, ensureSeason, fixtureBoxScore,
   nextAction, simulateFixture, simulateSeason, standings, startNextSeason,
 } from '../src/engine/season.js';
+import { formatWinPercentage } from '../src/ui/pages/league.js';
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 
@@ -135,6 +136,11 @@ const css = read('assets/css/season.css');
 assert.match(home, /continueButton/);
 assert.match(home, /Segna come letto/);
 assert.match(league, /Classifica stagione/);
+assert.equal(formatWinPercentage(12, 6), '.667');
+assert.equal(formatWinPercentage(18, 0), '1.000');
+assert.equal(formatWinPercentage(0, 18), '.000');
+assert.equal(formatWinPercentage(0, 0), '.000');
+assert.match(league, /\{ label: 'PCT', description: 'Percentuale vittorie' \}/);
 assert.match(league, /Calendario e risultati/);
 assert.match(league, /Playoff/);
 assert.match(match, /recordFixtureResult/);
