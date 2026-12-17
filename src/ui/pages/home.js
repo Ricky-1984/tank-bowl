@@ -16,6 +16,8 @@ export function renderHome(root, ctx) {
   const userRow = table.find((row) => row.teamId === state.userTeamId);
   const action = nextAction(state);
   root.append(el('h2', null, 'Home'));
+  const grid = el('div', 'home-grid');
+  root.append(grid);
   const card = el('section', 'card season-hero');
   card.setAttribute('aria-labelledby', 'home-team');
   const title = el('h3', null, 'La tua squadra');
@@ -41,7 +43,7 @@ export function renderHome(root, ctx) {
   leagueLink.href = '#/lega';
   actions.append(leagueLink);
   card.append(actions);
-  root.append(card);
+  grid.append(card);
 
   const recent = [...state.schedule].filter((fixture) => fixture.played).slice(-5).reverse();
   if (recent.length) {
@@ -58,7 +60,7 @@ export function renderHome(root, ctx) {
       list.append(item);
     }
     results.append(list);
-    root.append(results);
+    grid.append(results);
   }
 
   const inbox = el('section', 'card');
@@ -100,5 +102,5 @@ export function renderHome(root, ctx) {
     });
     inbox.append(readAll);
   }
-  root.append(inbox);
+  grid.append(inbox);
 }

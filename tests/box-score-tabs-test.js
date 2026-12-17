@@ -14,6 +14,7 @@ assert.equal(tabIndexForKey('Tab', 1, 3), null);
 assert.equal(tabIndexForKey('Enter', 1, 3), null);
 
 const source = await readFile(new URL('../src/ui/components/box-score.js', import.meta.url), 'utf8');
+const tabsSource = await readFile(new URL('../src/ui/components/tabs.js', import.meta.url), 'utf8');
 const css = await readFile(new URL('../assets/css/match.css', import.meta.url), 'utf8');
 // Tab esterne: confronto + una per squadra; sottotab per reparto.
 assert.match(source, /label: 'Confronto squadre'/);
@@ -22,14 +23,14 @@ for (const group of ['Passaggio', 'Corsa', 'Ricezione', 'Difesa', 'Calci']) {
   assert.match(source, new RegExp(`title: '${group}'`));
 }
 // Pattern ARIA tabs completo.
-assert.match(source, /setAttribute\('role', 'tablist'\)/);
-assert.match(source, /setAttribute\('role', 'tab'\)/);
-assert.match(source, /setAttribute\('role', 'tabpanel'\)/);
-assert.match(source, /setAttribute\('aria-selected'/);
-assert.match(source, /setAttribute\('aria-controls'/);
-assert.match(source, /setAttribute\('aria-labelledby', button\.id\)/);
-assert.match(source, /button\.tabIndex = selected \? 0 : -1/);
-assert.match(source, /panels\[i\]\.hidden = !selected/);
+assert.match(tabsSource, /setAttribute\('role', 'tablist'\)/);
+assert.match(tabsSource, /setAttribute\('role', 'tab'\)/);
+assert.match(tabsSource, /setAttribute\('role', 'tabpanel'\)/);
+assert.match(tabsSource, /setAttribute\('aria-selected'/);
+assert.match(tabsSource, /setAttribute\('aria-controls'/);
+assert.match(tabsSource, /setAttribute\('aria-labelledby', button\.id\)/);
+assert.match(tabsSource, /button\.tabIndex = selected \? 0 : -1/);
+assert.match(tabsSource, /panels\[i\]\.hidden = !selected/);
 // Niente più sezioni impilate con titoli h4/h5 per squadra/reparto.
 assert.doesNotMatch(source, /el\('h4'|el\('h5'/);
 // CSS: tab ovali >=44px, lista scorrevole, pannello nascosto davvero.

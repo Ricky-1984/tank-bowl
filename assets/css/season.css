@@ -33,3 +33,17 @@
   .action-row .button { flex: 1 1 100%; justify-content: center; text-align: center; }
   .season-table { min-width: 680px; }
 }
+
+/* Home: card affiancate due alla volta su desktop, una su mobile. */
+.home-grid { display: grid; gap: 1rem; align-items: start; }
+.home-grid > .card { margin: 0; }
+@media (min-width: 860px) {
+  .home-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+/* Lega: classifica e calendario in tab, niente scroll lungo. */
+.league-tabs { margin-top: .5rem; }
+.league-tabs > .box-tab-list .box-tab { font-size: 1.02rem; padding-inline: 1.15rem; }
+.league-panel .card { margin-top: 1rem; }
+.league-tabs .card { margin-bottom: 0; }
+/* Fine partita: completa giornata al posto di Gioca partita. */
+.match-complete-row { margin-top: 0; }

@@ -84,7 +84,7 @@ export function renderMatch(root, ctx, fixtureId = null) {
       </div>
     </fieldset>
     <label class="check"><input type="checkbox" name="animations"> Animazioni punti</label>
-    <button type="submit" class="button primary">Gioca partita</button>`;
+    <button type="submit" class="button primary match-play-button">Gioca partita</button>`;
   const speedInputs = [...controls.querySelectorAll('[name=speed]')];
   const setSpeed = (speed) => { for (const input of speedInputs) input.checked = Number(input.value) === speed; };
   setSpeed(1);
@@ -175,11 +175,18 @@ export function renderMatch(root, ctx, fixtureId = null) {
         ctx.save();
         const boxScore = renderBoxScore(home, away, result);
         boxScoreSlot.replaceChildren(boxScore);
-        afterSlot.replaceChildren(continueButton(ctx));
+        // A fine partita il pulsante per completare la giornata
+        // sostituisce "Gioca partita" nello stesso posto, in alto:
+        // niente scroll fino in fondo per avanzare.
+        const completeRow = el('div', 'action-row match-complete-row');
+        const complete = continueButton(ctx);
+        complete.classList.add('match-complete-button');
         const league = el('a', 'button', 'Classifica e calendario');
         league.href = '#/lega';
-        afterSlot.append(league);
-        boxScore.querySelector('#box-score-title')?.focus({ preventScroll: false });
+        completeRow.append(complete, league);
+        controls.querySelector('.match-play-button')?.replaceWith(completeRow);
+        afterSlot.replaceChildren();
+        complete.focus({ preventScroll: false });
         return;
       }
       const row = el('li', item.scoring ? 'event scoring' : `event ${item.type}`,

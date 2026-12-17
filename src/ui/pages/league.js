@@ -1,5 +1,6 @@
 import { el, teamBadge } from '../components/team-badge.js';
-import { continueButton, fixtureLabel } from '../components/continue-button.js';
+import { fixtureLabel } from '../components/continue-button.js';
+import { renderTabs } from '../components/tabs.js';
 import { STAGE_LABELS, standings } from '../../engine/season.js';
 import { teamRosterHref } from './roster.js';
 
@@ -81,10 +82,6 @@ export function renderLeague(root, ctx) {
     '18 giornate andata/ritorno. Prime sei ai playoff, bye per le prime due. ' +
     'A pari vittorie decidono scontri diretti, differenza punti e punti segnati. ' +
     'Tocca una squadra in classifica per vedere la sua rosa e le schede dei giocatori.'));
-  const actions = el('div', 'action-row');
-  actions.append(continueButton(ctx));
-  root.append(actions);
-
   const rows = standings(state).map((row) => ({
     className: [
       row.teamId === state.userTeamId ? 'user-row' : '',
@@ -103,7 +100,8 @@ export function renderLeague(root, ctx) {
       row.seed ? `Playoff n. ${row.seed}${row.seed <= 2 ? ' · bye' : ''}` : '—',
     ],
   }));
-  root.append(table(
+  const standingsPanel = el('div', 'league-panel');
+  standingsPanel.append(table(
     `Classifica stagione ${state.season}`,
     ['#', 'Squadra', 'V', 'P', { label: 'PCT', description: 'Percentuale vittorie' }, 'PF', 'PS', 'Diff.', 'Serie', 'Playoff'],
     rows,
@@ -135,7 +133,7 @@ export function renderLeague(root, ctx) {
       const champion = state.teams.find((team) => team.id === state.playoffs.championId);
       card.append(el('p', 'champion-line', `🏆 Campione: ${champion.city} ${champion.name}`.trim()));
     }
-    root.append(card);
+    standingsPanel.append(card);
   }
 
   const calendar = el('section', 'card');
@@ -161,7 +159,6 @@ export function renderLeague(root, ctx) {
   renderRound();
   calendar.append(selectLabel, list);
   calendar.append(el('p', 'muted', 'Tocca un risultato per aprire il box score salvato.'));
-  root.append(calendar);
 
   if (state.history.length) {
     const history = el('section', 'card');
@@ -172,6 +169,10 @@ export function renderLeague(root, ctx) {
         `${season.season}: ${season.championName} · tua posizione ${season.userPosition ?? '—'}°`));
     }
     history.append(list);
-    root.append(history);
+    standingsPanel.append(history);
   }
+  root.append(renderTabs('Classifica e calendario', [
+    { label: 'Classifica', content: standingsPanel },
+    { label: 'Calendario', content: calendar },
+  ], 'league-tabs'));
 }
