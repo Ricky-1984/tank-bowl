@@ -11,7 +11,11 @@
       const saved = JSON.parse(localStorage.getItem('tank-bowl-save-v1') || 'null');
       const theme = saved?.settings?.theme;
       document.documentElement.dataset.theme = ['light', 'dark'].includes(theme) ? theme : 'auto';
-    } catch { document.documentElement.dataset.theme = 'auto'; }
+      document.documentElement.dataset.sidebar = localStorage.getItem('tank-bowl-sidebar') === 'closed' ? 'closed' : 'open';
+    } catch {
+      document.documentElement.dataset.theme = 'auto';
+      document.documentElement.dataset.sidebar = 'open';
+    }
   </script>
   <link rel="stylesheet" href="assets/css/style.css">
   <link rel="stylesheet" href="assets/css/match.css">
@@ -19,6 +23,9 @@
 <body>
   <a class="skip-link" href="#page">Salta al contenuto</a>
   <header class="app-header">
+    <button id="menu-toggle" class="menu-toggle" type="button" aria-label="Chiudi il menu" aria-expanded="true" aria-controls="main-nav" title="Chiudi il menu">
+      <span aria-hidden="true">☰</span>
+    </button>
     <div class="header-text">
       <p class="brand"><span aria-hidden="true">🏆</span> Tank Bowl</p>
       <p class="muted">Manageriale testuale di football americano</p>

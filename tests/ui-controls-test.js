@@ -4,6 +4,8 @@ const roster = await readFile(new URL('../src/ui/pages/roster.js', import.meta.u
 const match = await readFile(new URL('../src/ui/pages/match.js', import.meta.url), 'utf8');
 const css = await readFile(new URL('../assets/css/style.css', import.meta.url), 'utf8');
 const app = await readFile(new URL('../src/ui/app.js', import.meta.url), 'utf8');
+const index = await readFile(new URL('../index.html', import.meta.url), 'utf8');
+const { loadSidebar, normalizeSidebar, saveSidebar, toggledSidebar } = await import('../src/ui/sidebar.js');
 assert.match(roster, /addChip\('all'/);
 assert.match(roster, /Object\.keys\(ROLE_LABELS\)/);
 assert.match(roster, /aria-pressed/);
@@ -14,4 +16,25 @@ assert.doesNotMatch(match, /<select name="speed">/);
 assert.match(css, /\.chip \{[^}]*border-radius: 999px/);
 assert.match(css, /\.more-button \{ display: flex;/);
 assert.match(app, /if \(!MOBILE_MAIN\.includes\(page\[0\]\)\) moreMenu\.append/);
+// Sidebar desktop a scomparsa: hamburger accessibile, stato ricordato,
+// mobile invariato (barra inferiore + Altro, hamburger nascosto).
+assert.match(index, /id="menu-toggle"[^>]*aria-expanded="true"[^>]*aria-controls="main-nav"/);
+assert.match(index, /tank-bowl-sidebar/);
+assert.match(css, /\.menu-toggle \{ display: none; \}/);
+assert.match(css, /@media \(min-width: 860px\) \{[\s\S]*\.main-nav \{\s+position: fixed;[^}]*left: 0; top: 0; bottom: 0;[^}]*height: 100dvh;/);
+assert.match(css, /html\[data-sidebar="closed"\] \.main-nav \{\s+transform: translateX\(-100%\); visibility: hidden;/);
+assert.match(css, /html\[data-sidebar="closed"\] \.app-header,\s+html\[data-sidebar="closed"\] \.layout \{ margin-left: 0; \}/);
+assert.match(app, /menuToggle\?\.setAttribute\('aria-expanded'/);
+assert.match(app, /event\.key !== 'Escape'/);
+assert.match(app, /menuToggle\?\.focus\(\)/);
+assert.match(app, /const hiddenOnDesktop = desktopLayout\.matches && !open;/);
+assert.equal(normalizeSidebar('closed'), 'closed');
+assert.equal(normalizeSidebar('altro'), 'open');
+assert.equal(toggledSidebar('open'), 'closed');
+assert.equal(toggledSidebar('closed'), 'open');
+const memory = new Map();
+const storage = { getItem: (k) => memory.get(k) ?? null, setItem: (k, v) => memory.set(k, v) };
+assert.equal(loadSidebar(storage), 'open');
+saveSidebar('closed', storage);
+assert.equal(loadSidebar(storage), 'closed');
 console.log('ui-controls-test: PASS');
