@@ -189,6 +189,12 @@ const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf
   assert.match(index, /management\.css/);
   assert.match(css, /@media \(min-width: 1100px\)/);
   assert.match(css, /grid-template-columns: repeat\(3/);
+  // Regressione desktop: la card Avversaria è larga metà griglia, quindi
+  // le sue piccole card metriche restano su 2 colonne e non ereditano
+  // le 6 colonne della sintesi a tutta larghezza (venivano tagliate).
+  assert.match(tactics, /management-metrics opponent-metrics/);
+  assert.match(css,
+    /\.management-metrics\.opponent-metrics \{\s*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);/);
   assert.match(css, /min-height: 48px/);
 }
 

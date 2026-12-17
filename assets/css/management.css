@@ -12,9 +12,19 @@
 }
 .management-metric {
   display: flex; justify-content: space-between; gap: .8rem; align-items: baseline;
-  padding: .55rem .7rem; background: var(--bg); border: 1px solid var(--border); border-radius: 10px;
+  min-width: 0; padding: .55rem .7rem; background: var(--bg);
+  border: 1px solid var(--border); border-radius: 10px;
 }
-.management-metric strong { font-size: 1.12rem; font-variant-numeric: tabular-nums; }
+.management-metric span { min-width: 0; overflow-wrap: anywhere; }
+.management-metric strong {
+  flex: 0 0 auto; font-size: 1.12rem; font-variant-numeric: tabular-nums;
+}
+/* La card Avversaria occupa metà griglia su desktop: le sue metriche
+   restano su 2 colonne, altrimenti la regola a 6 colonne della
+   sintesi a tutta larghezza le schiaccia e le taglia. */
+.management-metrics.opponent-metrics {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
 .management-warning { font-weight: 750; }
 .management-tabs { margin-top: .5rem; }
 .management-tabs > .box-tab-list, .management-subtabs > .box-tab-list {

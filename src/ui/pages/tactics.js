@@ -145,7 +145,7 @@ function opponentPanel(ctx, opponent) {
   const grid = el('div', 'management-grid');
   const card = el('section', 'card');
   card.append(el('h4', null, 'Avversaria'), teamBadge(opponent));
-  const metrics = el('div', 'management-metrics');
+  const metrics = el('div', 'management-metrics opponent-metrics');
   metrics.append(
     ratingLine('Passaggio', ratings.passOffense),
     ratingLine('Corsa', ratings.runOffense),
