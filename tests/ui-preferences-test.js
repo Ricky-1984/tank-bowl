@@ -95,6 +95,11 @@ assert.match(settings, /type="radio" name="logo"/);
 assert.doesNotMatch(settings, /<select name="logo"/);
 assert.match(settings, /save-actions/);
 assert.match(style, /input\[type="file"\]\{width:100%\}/);
+// Pastiglia colore a tutto riquadro e anteprima palette che riempie l'ovale.
+assert.match(style, /input\[type="color"\] \{ width: 100%; height: 48px; padding: 0;/);
+assert.match(style, /::-webkit-color-swatch-wrapper \{ padding: 0; \}/);
+assert.match(style, /\.palette-swatches\{[^}]*width:48px;height:30px/);
+assert.match(style, /\.palette-swatches span\{flex:1 1 0;min-width:0\}/);
 assert.match(style, /\.controls input[^{]*\{max-width:100%;min-width:0\}/);
 for (const palette of COLOR_THEMES.filter((p) => p.id !== 'brezza-oceanica')) {
   assert.match(style, new RegExp(`data-palette="${palette.id}"`));

@@ -101,6 +101,12 @@ a { color: var(--accent); }
 .controls .check { display: flex; align-items: center; gap: .6rem; min-height: 44px; }
 input, select { min-height: 44px; padding: .55rem .7rem; border: 1px solid var(--border); border-radius: 9px; background: var(--surface); color: var(--text); font: inherit; }
 input[type="checkbox"] { width: 24px; height: 24px; }
+/* Campo colore: senza padding generico la pastiglia riempie tutto il riquadro,
+   altrimenti il browser la disegna piccola a sinistra in un ovale vuoto. */
+input[type="color"] { width: 100%; height: 48px; padding: 0; overflow: hidden; cursor: pointer; }
+input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
+input[type="color"]::-webkit-color-swatch { border: 0; border-radius: 8px; }
+input[type="color"]::-moz-color-swatch { border: 0; border-radius: 8px; }
 .team-badge { display: inline-flex; gap: .45rem; align-items: center; border-left: 6px solid var(--team-color); padding-left: .5rem; }
 .team-list { list-style: none; padding: 0; margin: 0; }
 .team-row { display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
@@ -226,8 +232,8 @@ input[type="file"]{width:100%}
 .palette-choice input{position:absolute;opacity:0;width:1px;height:1px;min-height:0;margin:0}
 .palette-choice:has(input:checked){border-color:var(--accent);background:var(--bg);box-shadow:inset 0 0 0 2px var(--accent)}
 .palette-choice:has(input:focus-visible){outline:3px solid var(--focus);outline-offset:2px}
-.palette-swatches{display:inline-flex;flex:0 0 auto;overflow:hidden;border:1px solid var(--border);border-radius:999px}
-.palette-swatches span{width:22px;height:28px}
+.palette-swatches{display:inline-flex;flex:0 0 auto;width:48px;height:30px;overflow:hidden;border:1px solid var(--border);border-radius:999px}
+.palette-swatches span{flex:1 1 0;min-width:0}
 
 :root[data-palette="deserto-scarlatto"]{--bg:#f9f2f3;--surface:#ffffff;--text:#3c0c19;--muted:#7a5a63;--border:#e2c1c9;--accent:#8f1d3a;--accent-text:#ffffff;--focus:#8f1d3a;--header-bg:linear-gradient(135deg,#5c1226,#330a15);--header-muted:#949494;--header-accent:#111111;}
 @media (prefers-color-scheme:dark){:root[data-palette="deserto-scarlatto"]:not([data-theme="light"]){--bg:#290811;--surface:#6c2a3c;--text:#f7f5ef;--muted:#d4c2c2;--border:#8a5463;--accent:#f2a7bb;--accent-text:#111111;--focus:#f2a7bb;--header-bg:linear-gradient(135deg,#450e1c,#20060d);--header-muted:#949494;--header-accent:#111111;}}
