@@ -46,8 +46,54 @@
 .management-grid > .card, .tactic-grid > .card,
 .formation-grid > .card, .staff-grid > .card { margin: 0; }
 .formation-card h4 { margin-bottom: .6rem; }
-.formation-slot { display: grid; gap: .3rem; margin-top: .65rem; font-weight: 750; }
-.formation-slot select { width: 100%; min-height: 48px; }
+.formation-slot { display: grid; gap: .35rem; margin-top: .75rem; }
+.formation-slot-label { color: var(--muted); font-weight: 800; }
+/* Mix scelto da Riccardo: lo slot è un pulsante ovale col titolare,
+   il click apre la modale con l'elenco del ruolo. Niente select. */
+.formation-player-button {
+  display: flex; align-items: center; gap: .65rem; width: 100%; min-height: 52px;
+  padding: .65rem 1rem; border: 1px solid var(--accent); border-radius: 999px;
+  background: var(--accent); color: var(--accent-text); font: inherit; font-weight: 800;
+  text-align: left; cursor: pointer;
+}
+.formation-player-button:hover:not(:disabled) { filter: brightness(1.06); }
+.formation-player-button:disabled { opacity: .58; cursor: not-allowed; }
+.formation-player-name { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.formation-player-value {
+  flex: 0 0 auto; font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.formation-player-chevron { flex: 0 0 auto; font-size: 1.45rem; line-height: 1; }
+.formation-dialog { width: min(720px, calc(100vw - 2rem)); }
+.formation-player-columns, .formation-player-option {
+  display: grid; grid-template-columns: minmax(0, 1fr) repeat(4, 3.4rem);
+  align-items: center; gap: .55rem;
+}
+.formation-player-columns {
+  padding: .65rem .8rem .45rem; border-bottom: 1px solid var(--border);
+  color: var(--muted); font-size: .86rem; font-weight: 800;
+}
+.formation-player-columns span:not(:first-child),
+.formation-player-metric { text-align: center; }
+.formation-player-options { display: grid; gap: .55rem; padding-top: .65rem; }
+.formation-player-option {
+  width: 100%; min-height: 64px; padding: .7rem .8rem;
+  border: 1px solid var(--border); border-radius: 14px;
+  background: var(--surface); color: var(--text); font: inherit; text-align: left; cursor: pointer;
+}
+.formation-player-option:hover { border-color: var(--accent); }
+.formation-player-option.is-current {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+  box-shadow: inset 4px 0 0 var(--accent);
+}
+.formation-player-identity { min-width: 0; }
+.formation-player-identity strong, .formation-player-identity small { display: block; }
+.formation-player-identity strong { overflow-wrap: anywhere; }
+.formation-player-identity small { color: var(--muted); margin-top: .12rem; }
+.formation-player-option.is-current .formation-player-identity small {
+  color: var(--accent); font-weight: 800;
+}
+.formation-player-metric { font-weight: 800; font-variant-numeric: tabular-nums; }
 .tactic-card { border: 1px solid var(--border); }
 .tactic-card legend { font-weight: 850; padding-inline: .35rem; }
 .tactic-options { display: grid; gap: .55rem; }
@@ -106,6 +152,11 @@
   .formation-grid, .staff-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 @media (max-width: 640px) {
+  .formation-player-columns, .formation-player-option {
+    grid-template-columns: minmax(0, 1fr) repeat(4, 2.45rem); gap: .3rem;
+  }
+  .formation-player-columns { padding-inline: .65rem; font-size: .76rem; }
+  .formation-player-option { padding-inline: .65rem; }
   .management-actions .button { flex: 1 1 100%; justify-content: center; text-align: center; }
   .management-tabs > .box-tab-list .box-tab,
   .management-subtabs > .box-tab-list .box-tab { flex: 1 1 30%; }

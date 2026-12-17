@@ -202,6 +202,26 @@ const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf
   // nei pannelli gestione hanno margin-top coerente col gap griglia.
   assert.match(training, /Scelta rapida consigliata/);
   assert.match(css, /\.management-panel > \.card \{ margin-top: 1rem; \}/);
+  // Formazione mix chip+modale: slot come pulsante ovale col titolare
+  // scelto, click apre la modale elenco ruolo. Niente select in Tattiche.
+  assert.doesNotMatch(tactics, /el\('select'\)|createElement\('select'\)|<select/);
+  assert.match(tactics, /formation-player-button/);
+  assert.match(tactics, /aria-haspopup', 'dialog'/);
+  assert.match(tactics, /aria-controls', dialog\.id/);
+  assert.match(tactics, /Scegli titolare \$\{label\}/);
+  assert.match(tactics, /sortedByRole\(team, role\)/);
+  assert.match(tactics, /setStarter\(team, role, slot, player\.id\)/);
+  assert.match(tactics, /aria-current', 'true'/);
+  assert.match(tactics, /Titolare attuale/);
+  assert.match(tactics, /si scambiano/);
+  assert.match(tactics, /dialog\.addEventListener\('close', \(\) => opener\?\.focus\(\)\)/);
+  assert.match(tactics, /event\.key === 'Escape'/);
+  assert.match(tactics, /event\.key !== 'Tab'/);
+  assert.match(tactics, /ArrowDown/);
+  assert.match(css, /\.formation-player-button \{[^}]*border-radius: 999px;/s);
+  assert.match(css, /\.formation-player-button \{[^}]*min-height: 52px;/s);
+  assert.match(css, /\.formation-player-option \{[^}]*min-height: 64px;/s);
+  assert.doesNotMatch(css, /\.formation-slot select/);
 }
 
 console.log('OK fase 3 gestione: formazione, tattiche, staff, allenamento, morale e infortuni');

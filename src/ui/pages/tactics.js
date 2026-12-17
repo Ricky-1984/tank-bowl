@@ -52,11 +52,181 @@ function summaryCard(team, opponent) {
   return card;
 }
 
-function formationPanel(root, ctx, team, locked, status) {
+function slotLabel(role, slot, count) {
+  return count > 1 ? `${role} ${slot + 1}` : role;
+}
+
+function playerMetricsLabel(player) {
+  return `valore effettivo ${effectiveOverall(player).toFixed(0)}, forma ${player.form}, ` +
+    `morale ${player.morale}, condizione ${player.condition}` +
+    (isAvailable(player) ? '' : `, infortunato per ${player.injuredWeeks} settimane`);
+}
+
+function formationPanel(ctx, team, locked, status, onFormationChange) {
   const wrap = el('div', 'management-panel');
   wrap.append(el('p', 'muted',
-    'Scegli i titolari per ruolo. Tra parentesi valore effettivo con forma, morale e condizione. ' +
+    'Tocca il pulsante ovale di uno slot, per esempio WR 1, e scegli il titolare dalla modale con tutti i giocatori del ruolo a confronto. ' +
     'Gli infortunati restano selezionabili come titolari nominali, ma in campo subentra la migliore riserva finché non rientrano.'));
+
+  const slotButtons = [];
+  let opener = null;
+
+  const dialog = el('dialog', 'management-dialog formation-dialog');
+  dialog.id = 'formation-player-dialog';
+  dialog.setAttribute('aria-labelledby', 'formation-dialog-title');
+  dialog.setAttribute('aria-describedby', 'formation-dialog-description');
+  const dialogHeader = el('div', 'management-dialog-header');
+  const dialogTitle = el('h3', null, 'Scegli titolare');
+  dialogTitle.id = 'formation-dialog-title';
+  const close = el('button', 'button', 'Chiudi');
+  close.type = 'button';
+  dialogHeader.append(dialogTitle, close);
+  const dialogBody = el('div', 'management-dialog-body');
+  const dialogDescription = el('p', 'muted',
+    'Tocca un giocatore per metterlo titolare. Se è già titolare in un altro slot dello stesso ruolo, i due si scambiano di posto.');
+  dialogDescription.id = 'formation-dialog-description';
+  const columns = el('div', 'formation-player-columns');
+  columns.setAttribute('aria-hidden', 'true');
+  columns.append(
+    el('span', null, 'Giocatore'),
+    el('span', null, 'Eff.'),
+    el('span', null, 'Forma'),
+    el('span', null, 'Morale'),
+    el('span', null, 'Cond.'),
+  );
+  const options = el('div', 'formation-player-options');
+  options.setAttribute('role', 'group');
+  dialogBody.append(dialogDescription, columns, options);
+  dialog.append(dialogHeader, dialogBody);
+  wrap.append(dialog);
+
+  function renderSlotButton(entry) {
+    const { button, role, slot, count } = entry;
+    const player = team.roster.find((candidate) => candidate.id === team.depthChart[role][slot]);
+    const label = slotLabel(role, slot, count);
+    button.replaceChildren();
+    if (!player) {
+      button.append(el('span', 'formation-player-name', 'Nessun giocatore'));
+      button.setAttribute('aria-label', `${label}: nessun titolare. Scegli il titolare`);
+      return;
+    }
+    const name = el('span', 'formation-player-name',
+      `${player.name}${isAvailable(player) ? '' : ` · 🤕 ${player.injuredWeeks} sett.`}`);
+    const value = el('span', 'formation-player-value', `${effectiveOverall(player).toFixed(0)} eff.`);
+    const chevron = el('span', 'formation-player-chevron', '›');
+    chevron.setAttribute('aria-hidden', 'true');
+    button.append(name, value, chevron);
+    button.setAttribute('aria-label',
+      `${label}: ${player.name}, ${playerMetricsLabel(player)}. Cambia titolare`);
+  }
+
+  function refreshSlotButtons(role) {
+    for (const entry of slotButtons) {
+      if (entry.role === role) renderSlotButton(entry);
+    }
+  }
+
+  function openDialog(entry) {
+    if (locked) return;
+    opener = entry.button;
+    const { role, slot, count } = entry;
+    const label = slotLabel(role, slot, count);
+    const currentId = team.depthChart[role][slot];
+    dialogTitle.textContent = `Scegli titolare ${label}`;
+    options.setAttribute('aria-label', `Giocatori ${ROLE_LABELS[role]} disponibili per lo slot ${label}`);
+    options.replaceChildren();
+
+    for (const player of sortedByRole(team, role)) {
+      const current = player.id === currentId;
+      const otherSlot = team.depthChart[role].indexOf(player.id);
+      const option = el('button', `formation-player-option${current ? ' is-current' : ''}`);
+      option.type = 'button';
+      option.dataset.playerId = player.id;
+      if (current) option.setAttribute('aria-current', 'true');
+
+      const identity = el('span', 'formation-player-identity');
+      const note = current
+        ? '★ Titolare attuale'
+        : otherSlot >= 0
+          ? `Titolare ${slotLabel(role, otherSlot, count)} · tocchi e si scambiano`
+          : 'Tocca per scegliere';
+      identity.append(
+        el('strong', null, `${player.name}${isAvailable(player) ? '' : ` · 🤕 inf. ${player.injuredWeeks} sett.`}`),
+        el('small', null, note),
+      );
+      option.append(
+        identity,
+        el('span', 'formation-player-metric', effectiveOverall(player).toFixed(0)),
+        el('span', 'formation-player-metric', String(player.form)),
+        el('span', 'formation-player-metric', String(player.morale)),
+        el('span', 'formation-player-metric', String(player.condition)),
+      );
+      option.setAttribute('aria-label', current
+        ? `${player.name}, titolare attuale ${label}, ${playerMetricsLabel(player)}. Tocca per chiudere senza cambiare`
+        : `Scegli ${player.name} come titolare ${label}, ${playerMetricsLabel(player)}` +
+          (otherSlot >= 0 ? `. Ora è titolare ${slotLabel(role, otherSlot, count)}: i due si scambieranno di posto` : ''));
+
+      option.addEventListener('click', () => {
+        if (current) {
+          status.textContent = `${player.name} resta il titolare ${label}.`;
+          dialog.close();
+          return;
+        }
+        if (!setStarter(team, role, slot, player.id)) {
+          status.textContent = `Non è stato possibile scegliere ${player.name} per ${label}.`;
+          return;
+        }
+        ctx.save();
+        refreshSlotButtons(role);
+        onFormationChange?.();
+        status.textContent = `${player.name} è il nuovo titolare ${label}. Formazione salvata.`;
+        dialog.close();
+      });
+      options.append(option);
+    }
+
+    if (typeof dialog.showModal === 'function') dialog.showModal();
+    else dialog.setAttribute('open', '');
+    const currentOption = options.querySelector('.is-current') ?? options.querySelector('button');
+    (currentOption ?? close).focus();
+  }
+
+  close.addEventListener('click', () => dialog.close());
+  dialog.addEventListener('click', (event) => {
+    if (event.target === dialog) dialog.close();
+  });
+  dialog.addEventListener('close', () => opener?.focus());
+  dialog.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      dialog.close();
+      return;
+    }
+    const optionButtons = [...options.querySelectorAll('button:not([disabled])')];
+    const activeIndex = optionButtons.indexOf(document.activeElement);
+    if (activeIndex >= 0 && ['ArrowDown', 'ArrowRight', 'ArrowUp', 'ArrowLeft', 'Home', 'End'].includes(event.key)) {
+      event.preventDefault();
+      const nextIndex = event.key === 'Home' ? 0
+        : event.key === 'End' ? optionButtons.length - 1
+          : event.key === 'ArrowDown' || event.key === 'ArrowRight'
+            ? Math.min(optionButtons.length - 1, activeIndex + 1)
+            : Math.max(0, activeIndex - 1);
+      optionButtons[nextIndex]?.focus();
+      return;
+    }
+    if (event.key !== 'Tab') return;
+    const focusable = [close, ...optionButtons];
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  });
+
   const unitPanels = Object.entries(SLOT_UNITS).map(([unit, roles]) => {
     const panel = el('div', 'formation-grid');
     for (const role of roles) {
@@ -64,30 +234,19 @@ function formationPanel(root, ctx, team, locked, status) {
       const card = el('section', 'card formation-card');
       card.append(el('h4', null, `${role} · ${ROLE_LABELS[role]} (${count})`));
       for (let slot = 0; slot < count; slot++) {
-        const label = el('label', 'formation-slot');
-        const labelText = el('span', null, count > 1 ? `${role} ${slot + 1}` : role);
-        const select = el('select');
-        select.disabled = locked;
-        select.setAttribute('aria-label', `Titolare ${role}${count > 1 ? ` numero ${slot + 1}` : ''}`);
-        const currentId = team.depthChart[role][slot];
-        for (const player of sortedByRole(team, role)) {
-          const option = el('option', null,
-            `${player.name} · ${effectiveOverall(player).toFixed(0)} eff. · forma ${player.form} · morale ${player.morale}${isAvailable(player) ? '' : ` · 🤕 ${player.injuredWeeks} sett.`}`);
-          option.value = player.id;
-          option.selected = player.id === currentId;
-          select.append(option);
-        }
-        select.addEventListener('change', () => {
-          if (!setStarter(team, role, slot, select.value)) return;
-          ctx.save();
-          const player = team.roster.find((candidate) => candidate.id === select.value);
-          status.textContent = `${player.name} è il nuovo titolare ${role}${count > 1 ? ` ${slot + 1}` : ''}. Formazione salvata.`;
-          // Ridisegna solo la pagina: niente scroll a sorpresa oltre
-          // al riposizionamento standard del routing.
-          ctx.refresh?.();
-        });
-        label.append(labelText, select);
-        card.append(label);
+        const slotWrap = el('div', 'formation-slot');
+        slotWrap.append(el('span', 'formation-slot-label', slotLabel(role, slot, count)));
+        const button = el('button', 'formation-player-button');
+        button.type = 'button';
+        button.disabled = locked;
+        button.setAttribute('aria-haspopup', 'dialog');
+        button.setAttribute('aria-controls', dialog.id);
+        const entry = { button, role, slot, count };
+        slotButtons.push(entry);
+        renderSlotButton(entry);
+        button.addEventListener('click', () => openDialog(entry));
+        slotWrap.append(button);
+        card.append(slotWrap);
       }
       panel.append(card);
     }
@@ -220,9 +379,15 @@ export function renderTactics(root, ctx) {
   const trainingLink = el('a', 'button', 'Allenamento e staff');
   trainingLink.href = '#/allenamento';
   actions.append(auto, matchLink, trainingLink);
-  root.append(actions, status, summaryCard(team, opponent));
+  let summary = summaryCard(team, opponent);
+  const refreshSummary = () => {
+    const nextSummary = summaryCard(team, opponent);
+    summary.replaceWith(nextSummary);
+    summary = nextSummary;
+  };
+  root.append(actions, status, summary);
   root.append(renderTabs('Tattiche', [
-    { label: 'Formazione', content: formationPanel(root, ctx, team, locked, status) },
+    { label: 'Formazione', content: formationPanel(ctx, team, locked, status, refreshSummary) },
     { label: 'Piano gara', content: planPanel(ctx, team, locked, status) },
     { label: 'Avversaria', content: opponentPanel(ctx, opponent) },
   ], 'management-tabs'));
