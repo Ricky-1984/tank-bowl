@@ -196,6 +196,12 @@ const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf
   assert.match(css,
     /\.management-metrics\.opponent-metrics \{\s*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);/);
   assert.match(css, /min-height: 48px/);
+  // Regressione spacing: la card "Scelta rapida consigliata" segue la
+  // griglia focus/intensità (card con margin 0) e restava attaccata
+  // alla precedente su mobile e desktop. Le card a tutta larghezza
+  // nei pannelli gestione hanno margin-top coerente col gap griglia.
+  assert.match(training, /Scelta rapida consigliata/);
+  assert.match(css, /\.management-panel > \.card \{ margin-top: 1rem; \}/);
 }
 
 console.log('OK fase 3 gestione: formazione, tattiche, staff, allenamento, morale e infortuni');

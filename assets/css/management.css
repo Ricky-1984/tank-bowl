@@ -35,6 +35,11 @@
   min-height: 48px; padding-inline: 1.1rem; font-size: 1.02rem;
 }
 .management-panel { padding-top: .8rem; }
+/* Card a tutta larghezza dopo una griglia (es. "Scelta rapida
+   consigliata" in Allenamento): le card in griglia hanno margin 0,
+   quindi senza questo margine la card successiva resta attaccata
+   alla precedente, su mobile e desktop. */
+.management-panel > .card { margin-top: 1rem; }
 .management-grid, .tactic-grid, .formation-grid, .staff-grid {
   display: grid; gap: 1rem; align-items: start;
 }
