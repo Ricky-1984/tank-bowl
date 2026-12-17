@@ -2,7 +2,7 @@ import { el, teamBadge } from '../components/team-badge.js';
 import { continueButton, fixtureLabel } from '../components/continue-button.js';
 import { simulateMatch } from '../../engine/match-engine.js';
 import {
-  STAGE_LABELS, fixtureBoxScore, nextAction, recordFixtureResult, teamById,
+  STAGE_LABELS, computeRecords, fixtureBoxScore, nextAction, recordFixtureResult, teamById,
 } from '../../engine/season.js';
 import { renderBoxScore } from '../components/box-score.js';
 
@@ -108,11 +108,21 @@ export function renderMatch(root, ctx, fixtureId = null) {
   let currentSpeed = 1;
   let stepEvent = null;
   const reducedMotion = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  function scoreTeam(team) {
+    const record = computeRecords(state).get(team.id);
+    const wrap = el('span', 'score-team');
+    const wins = record?.wins ?? 0;
+    const losses = record?.losses ?? 0;
+    const recordLine = el('small', 'score-record', `${wins}-${losses}`);
+    recordLine.setAttribute('aria-label', `${wins} vittorie e ${losses} sconfitte in stagione`);
+    wrap.append(teamBadge(team), recordLine);
+    return wrap;
+  }
   function showScore(score, quarter, clock) {
     scoreboard.replaceChildren(
-      teamBadge(home), el('strong', 'score-num', String(score[0])),
-      el('span', 'muted', quarter ? `${quarter}° quarto · ${clock}` : '—'),
-      el('strong', 'score-num', String(score[1])), teamBadge(away),
+      scoreTeam(home), el('strong', 'score-num', String(score[0])),
+      el('span', 'muted', quarter ? (clock ? `${quarter}° quarto · ${clock}` : String(quarter)) : '—'),
+      el('strong', 'score-num', String(score[1])), scoreTeam(away),
     );
   }
   showScore([0, 0], 1, '15:00');
@@ -172,6 +182,7 @@ export function renderMatch(root, ctx, fixtureId = null) {
         const winner = result.winnerId === home.id ? home : away;
         liveScore.textContent = `Partita finita: ${home.name} ${result.score[0]}, ${away.name} ${result.score[1]}. Vincono i ${winner.name}.`;
         recordFixtureResult(state, fixture, result);
+        showScore(result.score, 'Fine', '');
         ctx.save();
         const boxScore = renderBoxScore(home, away, result);
         boxScoreSlot.replaceChildren(boxScore);

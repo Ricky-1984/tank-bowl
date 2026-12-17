@@ -11,6 +11,10 @@ assert.match(match, /match-play-button/);
 assert.match(match, /replaceWith\(completeRow\)/);
 assert.match(match, /match-complete-button/);
 assert.doesNotMatch(match, /afterSlot\.replaceChildren\(continueButton/);
+// Tabellone: record vinte-perse in piccolo sotto i nomi squadra.
+assert.match(match, /score-record/);
+assert.match(match, /computeRecords\(state\)/);
+assert.match(match, /vittorie e .* sconfitte in stagione/);
 // Lega: tab Classifica/Calendario, niente pulsante gioca/continua.
 assert.match(league, /renderTabs\('Classifica e calendario'/);
 assert.match(league, /label: 'Classifica'/);
