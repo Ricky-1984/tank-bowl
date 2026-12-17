@@ -3,6 +3,7 @@ import { playerAvatar, playerNumber } from '../components/player-avatar.js';
 import { ROLE_LABELS, teamRosterHref } from './roster.js';
 import { renderTabs } from '../components/tabs.js';
 import { STAT_SCOPES, playerStatsForScope } from '../../data/statistics.js';
+import { PERSONALITY_EFFECTS, effectiveOverall, potentialEstimate, starterIds } from '../../engine/management.js';
 
 const STAT_LABELS = {
   games: 'Partite',
@@ -124,14 +125,26 @@ export function renderPlayer(root, ctx, playerId) {
   header.append(titleWrap);
   card.append(header);
 
+  const estimate = potentialEstimate(team, player);
+  const isStarter = starterIds(team).has(player.id);
+  const badges = el('div', 'player-status-badges');
+  badges.append(
+    el('span', 'player-status-badge', isStarter ? '★ Titolare scelto' : 'Riserva'),
+    el('span', 'player-status-badge', player.injuredWeeks > 0 ? `🤕 Fuori ${player.injuredWeeks} settimane` : '✅ Disponibile'),
+    el('span', 'player-status-badge', `Valore effettivo ${effectiveOverall(player).toFixed(1)}`),
+  );
+  card.append(badges);
   card.append(descriptionValueList([
     ['Età', `${player.age} anni`],
     ['Overall', player.overall],
-    ['Potenziale', player.potential],
+    ['Potenziale stimato', estimate.exact ? estimate.max : `${estimate.min}–${estimate.max} (scout livello ${team.staff.scout.level}/5)`],
     ['Forma', player.form],
+    ['Condizione', player.condition],
     ['Morale', player.morale],
+    ['Perché questo morale', player.moraleReason ?? 'Nessun evento recente registrato'],
     ['Personalità', player.personality],
-    ['Infortunio', player.injuredWeeks > 0 ? `Fuori circa ${player.injuredWeeks} settimane` : 'Disponibile'],
+    ['Effetto personalità', PERSONALITY_EFFECTS[player.personality] ?? '—'],
+    ['Infortunio', player.injuredWeeks > 0 ? `${player.injuryLabel ?? 'Infortunio'}: fuori circa ${player.injuredWeeks} settimane` : 'Disponibile'],
   ], 'player-facts description-value-list'));
   root.append(card);
 

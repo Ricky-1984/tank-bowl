@@ -3,6 +3,7 @@
 // Nessuna grafica qui dentro: la UI decide come mostrare gli eventi.
 import { createRandom } from '../utils/random.js';
 import { teamRatings } from './team-generator.js';
+import { effectiveOverall, ensureTeamManagement, fieldStarters, generateMatchInjuries, isAvailable, starterIds } from './management.js';
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 
@@ -40,12 +41,7 @@ export function applyPlayerMatchStats(teams, result, { stage = 'regular', totals
     const team = byId.get(teamId);
     if (!team) return;
     const matchStats = new Map((result.playerStats?.[teamIndex] ?? []).map((row) => [row.playerId, row]));
-    const starterIds = new Set();
-    for (const [role, count] of Object.entries(STARTER_COUNTS)) {
-      [...team.roster].filter((player) => player.role === role)
-        .sort((a, b) => b.overall - a.overall).slice(0, count)
-        .forEach((player) => starterIds.add(player.id));
-    }
+    const starterIds = new Set(fieldStarters(team).map((player) => player.id));
     for (const player of team.roster) {
       const row = matchStats.get(player.id);
       if (!row && !starterIds.has(player.id)) continue;
@@ -97,9 +93,12 @@ export function simulateMatch(home, away, options = {}) {
   const seed = options.seed ?? `${home.id}-${away.id}`;
   const random = createRandom(seed);
   const teams = [home, away];
+  teams.forEach((team) => ensureTeamManagement(team));
+  const tactics = teams.map((team) => team.tactics);
+  const fieldIds = teams.map((team) => starterIds(team));
   const ratings = teams.map(teamRatings);
   // Piccolo vantaggio campo per la squadra di casa.
-  ratings[0] = { ...ratings[0], passOffense: ratings[0].passOffense + 1, runOffense: ratings[0].runOffense + 1 };
+  ratings[0] = { ...ratings[0], passOffense: ratings[0].passOffense + 1.6, runOffense: ratings[0].runOffense + 1.6 };
 
   const score = [0, 0];
   const stats = teams.map(() => ({
@@ -124,9 +123,11 @@ export function simulateMatch(home, away, options = {}) {
   };
   // Scelta pesata per overall: i titolari giocano di piu, ma ruotano.
   const pickPlayer = (teamIndex, roles, sharpness = 2.2) => {
-    const candidates = teams[teamIndex].roster.filter((player) => roles.includes(player.role));
+    let candidates = teams[teamIndex].roster.filter((player) => roles.includes(player.role) && isAvailable(player));
+    if (!candidates.length) candidates = teams[teamIndex].roster.filter((player) => roles.includes(player.role));
     if (!candidates.length) return null;
-    const weights = candidates.map((player) => Math.exp((player.overall - 72) / 9 * sharpness / 2.2));
+    const weights = candidates.map((player) => Math.exp((effectiveOverall(player) - 72) / 9 * sharpness / 2.2)
+      * (fieldIds[teamIndex].has(player.id) ? 3.2 : 0.55));
     let roll = aux.next() * weights.reduce((sum, weight) => sum + weight, 0);
     for (let i = 0; i < candidates.length; i++) {
       roll -= weights[i];
@@ -157,7 +158,7 @@ export function simulateMatch(home, away, options = {}) {
 
   const conversion = (quarter, clock, teamIndex) => {
     const diff = score[teamIndex] - score[1 - teamIndex];
-    const goForTwo = [-5, -2, 1, 5].includes(diff) && quarter >= 4;
+    const goForTwo = (([-5, -2, 1, 5].includes(diff) && quarter >= 4) || (tactics[teamIndex].fourthDown === 'aggressive' && quarter >= 3 && [-8, -5, -2, 1, 5].includes(diff))) && tactics[teamIndex].fourthDown !== 'conservative';
     if (goForTwo) {
       if (random.chance(0.47)) {
         stats[teamIndex].twoPointConversions++;
@@ -219,7 +220,8 @@ export function simulateMatch(home, away, options = {}) {
         // Quarto down: punt, field goal o si gioca.
         if (down === 4) {
           const distance = 100 - yardLine;
-          if (distance <= 38 && random.chance(0.80)) {
+          const fgBias = tactics[offense].fourthDown === 'conservative' ? 0.94 : tactics[offense].fourthDown === 'aggressive' ? 0.58 : 0.80;
+          if (distance <= 38 && random.chance(fgBias)) {
             const makeProb = clamp(0.95 - distance * 0.012 + (rOff.kicking - 76) * 0.0025, 0.45, 0.98);
             clock -= random.int(6, 12);
             const kicker = pickPlayer(offense, ['K'], 6);
@@ -236,7 +238,12 @@ export function simulateMatch(home, away, options = {}) {
             }
             offense = defense; yardLine = 30; driveOver = true; break;
           }
-          const goForIt = toGo <= 2 || lateAndBehind || (quarter === 4 && clock < 420 && score[offense] < score[defense]);
+          const aggression = tactics[offense].fourthDown;
+          const goForIt = aggression === 'conservative'
+            ? lateAndBehind && toGo <= 3
+            : aggression === 'aggressive'
+              ? toGo <= 5 || lateAndBehind || (quarter >= 3 && score[offense] < score[defense] && toGo <= 7)
+              : toGo <= 2 || lateAndBehind || (quarter === 4 && clock < 420 && score[offense] < score[defense]);
           if (!goForIt) {
             clock -= random.int(8, 15);
             const punter = pickPlayer(offense, ['P'], 6);
@@ -254,19 +261,29 @@ export function simulateMatch(home, away, options = {}) {
         }
 
         stats[offense].plays++;
+        const offenseIdentity = tactics[offense].offense;
+        const identityPass = { balanced: 0, pass: 0.12, run: -0.12, vertical: 0.08, control: 0.04 }[offenseIdentity] ?? 0;
         const passShare = clamp(
-          0.56 + (rOff.passOffense - rOff.runOffense) * 0.005 + (toGo >= 8 ? 0.18 : 0)
-          - (toGo <= 2 ? 0.18 : 0) + (lateAndBehind ? 0.2 : 0), 0.25, 0.85);
+          0.56 + identityPass + (rOff.passOffense - rOff.runOffense) * 0.005 + (toGo >= 8 ? 0.18 : 0)
+          - (toGo <= 2 ? 0.18 : 0) + (lateAndBehind ? 0.2 : 0), 0.18, 0.88);
         const isPass = random.chance(passShare);
-        const playClock = lateAndBehind ? random.int(14, 26) : random.int(22, 36);
+        const tempoShift = tactics[offense].tempo === 'fast' ? -4 : tactics[offense].tempo === 'slow' ? 5 : 0;
+        const identityClock = offenseIdentity === 'run' || offenseIdentity === 'control' ? 2 : offenseIdentity === 'vertical' ? -1 : 0;
+        const playClock = Math.max(10, (lateAndBehind ? random.int(14, 26) : random.int(22, 36)) + tempoShift + identityClock);
         clock -= playClock;
         const downLabel = `${down}° e ${Math.max(1, Math.round(toGo))}`;
 
         if (isPass) {
-          const edge = (rOff.passOffense - rDef.passDefense) * 0.00225;
+          const defenseIdentity = tactics[defense].defense;
+          let edge = (rOff.passOffense - rDef.passDefense) * 0.00165;
+          if (offenseIdentity === 'vertical') edge += 0.004;
+          if (offenseIdentity === 'control') edge += 0.006;
+          if (defenseIdentity === 'coverage') edge -= 0.012;
+          if (defenseIdentity === 'blitz') edge -= 0.002;
+          if (defenseIdentity === 'runStop') edge += 0.006;
           const roll = random.next();
           const qb = pickPlayer(offense, ['QB'], 6);
-          if (roll < 0.024 - edge * 0.4) {
+          if (roll < 0.024 - edge * 0.4 + (offenseIdentity === 'vertical' ? 0.010 : offenseIdentity === 'control' ? -0.003 : offenseIdentity === 'pass' ? 0.001 : 0) + (defenseIdentity === 'blitz' ? 0.010 : defenseIdentity === 'coverage' ? 0.005 : 0)) {
             // Intercetto, a volte ritornato in touchdown.
             const receiver = pickPlayer(offense, ['WR', 'TE', 'RB']);
             const defender = pickPlayer(defense, ['DB', 'LB']);
@@ -285,7 +302,7 @@ export function simulateMatch(home, away, options = {}) {
             }
             driveOver = true; break;
           }
-          if (roll < (yardLine <= 15 ? 0.19 : 0.075)) {
+          if (roll < (yardLine <= 15 ? 0.19 : 0.075) + (defenseIdentity === 'blitz' ? 0.020 : defenseIdentity === 'coverage' ? -0.006 : 0) + (offenseIdentity === 'vertical' ? 0.012 : offenseIdentity === 'control' ? -0.005 : 0)) {
             // Sack: se sei nella tua end zone e safety. Non e un tentativo di passaggio.
             const defender = pickPlayer(defense, ['DL', 'LB', 'DB']);
             stats[offense].sacksTaken++;
@@ -304,14 +321,14 @@ export function simulateMatch(home, away, options = {}) {
             toGo += loss;
             push(quarter, clock, offense, 'play',
               `${downLabel}: sack di ${defender.name}! ${qb.name} placcato, perdita di ${loss} yard.`);
-          } else if (roll < 0.345 - edge) {
+          } else if (roll < 0.345 - edge + (offenseIdentity === 'vertical' ? 0.045 : offenseIdentity === 'control' ? -0.030 : 0)) {
             const receiver = pickPlayer(offense, ['WR', 'TE', 'RB']);
             stats[offense].passAttempts++;
             credit(offense, qb, 'passAttempts'); credit(offense, receiver, 'targets');
             push(quarter, clock, offense, 'play',
               `${downLabel}: lancio di ${qb.name} per ${receiver.name} incompleto.`);
           } else {
-            const rawGain = Math.max(0, Math.round(8.55 + random.normal() * 7.0 + edge * 45));
+            const rawGain = Math.max(0, Math.round((offenseIdentity === 'vertical' ? 9.7 : offenseIdentity === 'control' ? 7.5 : 8.65) + random.normal() * (offenseIdentity === 'vertical' ? 7.8 : offenseIdentity === 'control' ? 5.4 : 6.9) + edge * 38));
             const gain = Math.min(rawGain, 100 - yardLine);
             const receiver = pickPlayer(offense, ['WR', 'TE', 'RB']);
             stats[offense].passAttempts++; stats[offense].passCompletions++; stats[offense].passYards += gain;
@@ -329,10 +346,14 @@ export function simulateMatch(home, away, options = {}) {
               `${downLabel}: completo di ${qb.name} per ${receiver.name}, guadagno di ${gain} yard.`);
           }
         } else {
-          const edge = (rOff.runOffense - rDef.runDefense) * 0.00225;
+          let edge = (rOff.runOffense - rDef.runDefense) * 0.00165;
+          if (tactics[defense].defense === 'runStop') edge -= 0.016;
+          if (tactics[defense].defense === 'coverage') edge += 0.012;
+          if (tactics[defense].defense === 'blitz') edge += 0.006;
+          if (offenseIdentity === 'run') edge -= 0.002;
           const runner = pickPlayer(offense, ['RB', 'QB'], 2.8);
           stats[offense].rushAttempts++; credit(offense, runner, 'rushAttempts');
-          if (random.chance(0.018)) {
+          if (random.chance(0.018 + (tactics[defense].defense === 'blitz' ? 0.004 : 0))) {
             const defender = pickPlayer(defense, ['DL', 'LB', 'DB']);
             stats[offense].fumblesLost++; stats[offense].turnovers++;
             credit(offense, runner, 'fumblesLost');
@@ -349,7 +370,7 @@ export function simulateMatch(home, away, options = {}) {
             }
             driveOver = true; break;
           }
-          const rawGain = Math.round(4.9 + random.normal() * 4.4 + edge * 38);
+          const rawGain = Math.round(5.15 + random.normal() * 4.4 + edge * 34);
           const gain = rawGain > 0 ? Math.min(rawGain, 100 - yardLine) : rawGain;
           stats[offense].runYards += gain;
           credit(offense, runner, 'rushYards', gain);
@@ -420,9 +441,10 @@ export function simulateMatch(home, away, options = {}) {
   const playerRows = playerStats.map((map) => [...map.values()]
     .filter((row) => PLAYER_STAT_FIELDS.some((field) => row[field] !== 0))
     .sort((a, b) => (b.passYards + b.rushYards + b.receivingYards) - (a.passYards + a.rushYards + a.receivingYards)));
+  const injuries = generateMatchInjuries(teams, aux);
   return {
     seed, homeId: home.id, awayId: away.id,
-    score: [...score], events, stats, playerStats: playerRows,
+    score: [...score], events, stats, playerStats: playerRows, injuries,
     boxScore: { teams: stats, players: playerRows },
     winnerId: score[0] > score[1] ? home.id : away.id,
   };

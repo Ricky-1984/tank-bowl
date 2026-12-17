@@ -3,3 +3,5 @@ Test automatici con Node, senza dipendenze: `node tests/match-engine-test.js` si
 
 - `season-test.js`: 24 stagioni simulate, calendario/playoff/box score/nuova stagione.
 - `hall-of-fame-test.js`: Albo d'oro, archivio leader e split statistiche regular/playoff/totale, inclusa migrazione dai box score.
+
+- `management-test.js`: fase 3, formazione/tattiche/staff/allenamento/morale/infortuni, migrazione salvataggi e UI in tab/modali.

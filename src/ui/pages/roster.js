@@ -1,6 +1,7 @@
 import { el } from '../components/team-badge.js';
 import { playerAvatar, playerNumber } from '../components/player-avatar.js';
 import { userTeam } from '../../state/game-state.js';
+import { managementSummary, starterIds } from '../../engine/management.js';
 
 export const ROLE_LABELS = {
   QB: 'Quarterback', RB: 'Running back', WR: 'Wide receiver', TE: 'Tight end',
@@ -14,6 +15,8 @@ export const ROSTER_COLUMNS = [
   { key: 'age', label: 'Età', type: 'number' },
   { key: 'overall', label: 'Overall', type: 'number' },
   { key: 'morale', label: 'Morale', type: 'number' },
+  { key: 'form', label: 'Forma', type: 'number' },
+  { key: 'condition', label: 'Condizione', type: 'number' },
   { key: 'personality', label: 'Personalità', type: 'text' },
 ];
 
@@ -56,6 +59,23 @@ export function renderRoster(root, ctx, teamId = null) {
   root.append(el('p', 'muted', isUserTeam
     ? 'Filtra per ruolo, ordina toccando le intestazioni delle colonne e tocca un giocatore per aprire la sua pagina personale.'
     : 'Rosa avversaria: filtra per ruolo, ordina toccando le intestazioni delle colonne e tocca un giocatore per aprire la sua pagina personale con le statistiche.'));
+
+  const summary = managementSummary(team);
+  const starters = starterIds(team);
+  const summaryCard = el('section', 'card roster-management-summary');
+  summaryCard.append(el('p', null,
+    `Morale medio ${summary.morale} · condizione titolari ${summary.condition} · valore titolari ${summary.starterRating.toFixed(1)} · ` +
+    `${summary.injured.length ? `${summary.injured.length} infortunati` : 'nessun infortunato'} · ★ = titolare scelto.`));
+  if (isUserTeam) {
+    const row = el('div', 'action-row');
+    const tactics = el('a', 'button', 'Cambia formazione');
+    tactics.href = '#/tattiche';
+    const training = el('a', 'button', 'Allenamento e staff');
+    training.href = '#/allenamento';
+    row.append(tactics, training);
+    summaryCard.append(row);
+  }
+  root.append(summaryCard);
 
   const roles = Object.keys(ROLE_LABELS).filter((role) => team.roster.some((player) => player.role === role));
   let selectedRole = 'all';
@@ -113,7 +133,7 @@ export function renderRoster(root, ctx, teamId = null) {
         sortDirection = sortDirection === 'asc' ? 'desc' : 'asc';
       } else {
         sortKey = column.key;
-        sortDirection = column.key === 'overall' || column.key === 'morale' ? 'desc' : 'asc';
+        sortDirection = ['overall', 'morale', 'form', 'condition'].includes(column.key) ? 'desc' : 'asc';
       }
       updateHeaders();
       renderRows();
@@ -153,10 +173,12 @@ export function renderRoster(root, ctx, teamId = null) {
       const link = el('a', 'player-link');
       link.href = `#/giocatore/${encodeURIComponent(player.id)}`;
       link.setAttribute('aria-label', `Pagina personale di ${player.name}, ${player.role}, numero ${playerNumber(player)}`);
-      link.append(playerAvatar(player, team), el('span', null, player.name), el('span', 'player-number', `#${playerNumber(player)}`));
+      link.append(playerAvatar(player, team),
+        el('span', null, `${starters.has(player.id) ? '★ ' : ''}${player.name}${player.injuredWeeks ? ` 🤕 ${player.injuredWeeks} sett.` : ''}`),
+        el('span', 'player-number', `#${playerNumber(player)}`));
       nameCell.append(link);
       row.append(nameCell);
-      for (const value of [player.role, player.age, player.overall, player.morale, player.personality]) {
+      for (const value of [player.role, player.age, player.overall, player.morale, player.form, player.condition, player.personality]) {
         row.append(el('td', null, String(value)));
       }
       body.append(row);

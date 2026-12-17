@@ -105,8 +105,11 @@ for (let i = 0; i < seasons; i++) {
     totalGames++;
   }
   // Statistiche stagionali accumulate: QB titolari con partite reali.
-  const qbs = state.teams.map((team) => [...team.roster].filter((p) => p.role === 'QB').sort((a, b) => b.overall - a.overall)[0]);
-  assert.ok(qbs.every((qb) => (qb.seasonStats.games ?? 0) >= 18));
+  // Fase 3: un QB titolare puo saltare partite per infortunio; il
+  // reparto nel complesso copre comunque tutte le 18 giornate.
+  assert.ok(state.teams.every((team) => team.roster
+    .filter((p) => p.role === 'QB')
+    .reduce((sum, p) => sum + (p.seasonStats.starts ?? 0), 0) >= 18));
   // Salvataggio completo ricaricabile con box score.
   const loaded = importSave(exportSave(state));
   assert.equal(loaded.schedule.filter((fixture) => fixture.boxScore).length, 95);

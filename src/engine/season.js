@@ -4,6 +4,7 @@
 import { simulateMatch, applyPlayerMatchStats, PLAYER_STAT_FIELDS } from './match-engine.js';
 import { createRandom } from '../utils/random.js';
 import { buildSeasonArchive } from './hall-of-fame.js';
+import { applyMatchConsequences, applyWeeklyManagement, autoDepthChart, ensureManagement } from './management.js';
 
 export const REGULAR_ROUNDS = 18;
 export const PLAYOFF_TEAMS = 6;
@@ -215,7 +216,9 @@ export function recordFixtureResult(state, fixture, result) {
     teams: result.stats,
     players: result.playerStats.map(compactPlayerRows),
   };
+  fixture.injuries = result.injuries ?? [];
   applyPlayerMatchStats(state.teams, result, { stage: fixture.stage });
+  applyMatchConsequences(state, fixture, result);
   syncTeamRecords(state);
   state.lastMatch = {
     fixtureId: fixture.id,
@@ -224,6 +227,16 @@ export function recordFixtureResult(state, fixture, result) {
     awayId: fixture.awayId,
     score: [...result.score],
   };
+  const userInjuries = (result.injuries ?? []).filter((injury) => injury.teamId === state.userTeamId);
+  if (userInjuries.length) {
+    addInbox(state, {
+      id: `infortuni-${fixture.id}`,
+      kind: 'injuries',
+      fixtureId: fixture.id,
+      title: userInjuries.length === 1 ? 'Un infortunio nella tua squadra' : `${userInjuries.length} infortuni nella tua squadra`,
+      body: userInjuries.map((injury) => `${injury.name} (${injury.role}): ${injury.label}, fuori circa ${injury.weeks} ${injury.weeks === 1 ? 'settimana' : 'settimane'}. La formazione userà la migliore riserva disponibile.`).join(' '),
+    });
+  }
   if (fixture.homeId === state.userTeamId || fixture.awayId === state.userTeamId) {
     const won = fixture.winnerId === state.userTeamId;
     addInbox(state, {
@@ -423,6 +436,24 @@ export function continueSeason(state) {
         `${teamLabel(state, fixture.homeId)} ${fixture.score[0]}–${fixture.score[1]} ${teamLabel(state, fixture.awayId)}`).join(' · '),
     });
   }
+  const weeklyKey = `${state.season}-${state.phase}-${state.week}`;
+  const weekly = applyWeeklyManagement(state, weeklyKey);
+  if (weekly?.user) {
+    const bits = [
+      `Allenamento ${weekly.user.focus}/${weekly.user.intensity}`,
+      `morale medio ${weekly.user.morale}`,
+      `condizione titolari ${weekly.user.condition}`,
+      weekly.user.injured ? `${weekly.user.injured} infortunati` : 'nessun infortunato',
+    ];
+    if (weekly.recoveries.length) bits.push(`rientri: ${weekly.recoveries.join(', ')}`);
+    if (weekly.growth.length) bits.push(`crescita overall: ${weekly.growth.join(', ')}`);
+    addInbox(state, {
+      id: `gestione-${weeklyKey}`,
+      kind: 'management',
+      title: 'Rapporto settimanale gestione',
+      body: `${bits.join(' · ')}. Dettagli in Tattiche e Allenamento.`,
+    });
+  }
   advanceAfterRound(state);
   return { type: 'advanced', results, phase: state.phase, week: state.week };
 }
@@ -455,6 +486,8 @@ export function startSeason(state, { rotate = false } = {}) {
   state.week = 1;
   state.lastMatch = null;
   resetSeasonStats(state);
+  ensureManagement(state);
+  for (const team of state.teams) autoDepthChart(team, { onlyMissing: true });
   addInbox(state, {
     id: `inizio-${state.season}`,
     kind: 'season',
@@ -470,6 +503,7 @@ export function ensureSeason(state) {
   if (!state || !Array.isArray(state.teams)) return state;
   state.inbox ??= [];
   state.history ??= [];
+  ensureManagement(state);
   if (!Array.isArray(state.schedule) || !state.schedule.length) {
     state.season ??= 2026;
     startSeason(state);
@@ -536,12 +570,23 @@ export function startNextSeason(state) {
       player.form = Math.max(35, Math.min(95, Math.round(58 + random.normal() * 12)));
       player.morale = Math.max(40, Math.min(95, Math.round(66 + random.normal() * 11)));
       player.injuredWeeks = 0;
+      delete player.injuryLabel;
+      delete player.injurySetKey;
+      player.condition = Math.max(70, Math.min(98, Math.round(86 + random.normal() * 6)));
       // Crescita/decadimento leggero verso il potenziale o con l'età.
       const drift = player.age <= 27
         ? Math.sign(player.potential - player.overall) * random.int(0, 2)
         : -random.int(0, player.age >= 34 ? 3 : 1);
       player.overall = Math.max(45, Math.min(99, player.overall + drift));
     }
+  }
+  for (const team of state.teams) {
+    for (const member of Object.values(team.staff ?? {})) member.age = Math.min(75, (member.age ?? 45) + 1);
+  }
+  if (state.management) {
+    delete state.management.lastWeeklyKey;
+    delete state.management.lastStaffChangeKey;
+    delete state.management.lastWeeklyReport;
   }
   startSeason(state, { rotate: true });
   addInbox(state, {

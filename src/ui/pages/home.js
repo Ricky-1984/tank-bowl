@@ -2,6 +2,7 @@ import { el, teamBadge } from '../components/team-badge.js';
 import { continueButton, fixtureLabel } from '../components/continue-button.js';
 import { userTeam } from '../../state/game-state.js';
 import { STAGE_LABELS, nextAction, standings } from '../../engine/season.js';
+import { TRAINING_FOCUSES, TRAINING_INTENSITIES, managementSummary } from '../../engine/management.js';
 
 function phaseLabel(state) {
   if (state.phase === 'regular') return `Giornata ${state.week} di 18`;
@@ -44,6 +45,25 @@ export function renderHome(root, ctx) {
   actions.append(leagueLink);
   card.append(actions);
   grid.append(card);
+
+  // Card gestione compatta: le scelte frequenti a un tocco dalla Home,
+  // dettagli nelle pagine dedicate in tab.
+  const management = el('section', 'card management-home-card');
+  management.append(el('h3', null, 'Gestione squadra'));
+  const summary = managementSummary(team);
+  const focus = TRAINING_FOCUSES.find((item) => item.id === team.training.focus)?.label ?? team.training.focus;
+  const intensity = TRAINING_INTENSITIES.find((item) => item.id === team.training.intensity)?.label ?? team.training.intensity;
+  management.append(el('p', null,
+    `Morale ${summary.morale} · condizione titolari ${summary.condition} · ` +
+    `${summary.injured.length ? `${summary.injured.length} infortunati` : 'nessun infortunato'} · allenamento ${focus}/${intensity}.`));
+  const managementActions = el('div', 'action-row');
+  const tacticsLink = el('a', 'button', 'Formazione e tattiche');
+  tacticsLink.href = '#/tattiche';
+  const trainingLink = el('a', 'button', 'Allenamento e staff');
+  trainingLink.href = '#/allenamento';
+  managementActions.append(tacticsLink, trainingLink);
+  management.append(managementActions);
+  grid.append(management);
 
   const recent = [...state.schedule].filter((fixture) => fixture.played).slice(-5).reverse();
   if (recent.length) {

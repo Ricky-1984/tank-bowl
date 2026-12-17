@@ -1,0 +1,195 @@
+// Fase 3 gestione: formazione, tattiche, allenamento, staff,
+// morale/personalita, infortuni, migrazione salvataggi e UI in tab.
+// Esegui: node tests/management-test.js
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { createCareer } from '../src/state/game-state.js';
+import { exportSave, importSave } from '../src/state/save-load.js';
+import { simulateMatch } from '../src/engine/match-engine.js';
+import { teamRatings } from '../src/engine/team-generator.js';
+import {
+  continueSeason, ensureSeason, simulateFixture, simulateSeason,
+} from '../src/engine/season.js';
+import {
+  applyWeeklyManagement, autoDepthChart, effectiveOverall,
+  ensureManagement, fieldStarters, hireStaff, injuredPlayers,
+  potentialEstimate, setStarter, setTactic, setTraining,
+  staffCandidates, starterIds,
+} from '../src/engine/management.js';
+
+const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
+
+// Nuova carriera: ogni squadra ha gestione completa e 25 titolari.
+{
+  const state = createCareer({ seed: 'gestione-base' });
+  for (const team of state.teams) {
+    assert.ok(team.tactics && team.training && team.staff, 'gestione presente');
+    assert.equal(Object.keys(team.staff).length, 5, 'cinque ruoli staff');
+    assert.equal(fieldStarters(team).length, 25, '25 titolari in campo');
+    assert.equal(starterIds(team).size, 25, 'titolari senza duplicati');
+    assert.ok(team.roster.every((p) => Number.isFinite(p.condition)), 'condizione presente');
+  }
+}
+
+// Migrazione salvataggio fase 2: niente gestione salvata, viene
+// creata senza perdere stagione e rosa.
+{
+  const state = createCareer({ seed: 'gestione-migrazione' });
+  for (const team of state.teams) {
+    delete team.tactics; delete team.training; delete team.staff; delete team.depthChart;
+    for (const player of team.roster) delete player.condition;
+  }
+  delete state.management;
+  const loaded = importSave(exportSave(state));
+  assert.ok(loaded.teams.every((team) => team.tactics && team.staff && team.depthChart));
+  assert.equal(loaded.schedule.length, 90, 'calendario conservato');
+}
+
+// Formazione: scelta utente rispettata, scambio pulito, infortunato
+// sostituito in campo ma titolare nominale conservato.
+{
+  const state = createCareer({ seed: 'gestione-formazione' });
+  const team = state.teams[0];
+  const qbs = team.roster.filter((p) => p.role === 'QB')
+    .sort((a, b) => a.overall - b.overall);
+  const weakest = qbs[0];
+  assert.equal(setStarter(team, 'QB', 0, weakest.id), true);
+  assert.equal(team.depthChart.QB[0], weakest.id, 'scelta utente salvata');
+  const ratingWeak = teamRatings(team).passOffense;
+  autoDepthChart(team);
+  const ratingAuto = teamRatings(team).passOffense;
+  assert.ok(ratingAuto >= ratingWeak, 'formazione automatica non peggiora il passaggio');
+  const starterQb = team.roster.find((p) => p.id === team.depthChart.QB[0]);
+  starterQb.injuredWeeks = 2;
+  starterQb.injuryLabel = 'spalla contusa';
+  const fieldQb = fieldStarters(team).find((p) => p.role === 'QB');
+  assert.notEqual(fieldQb.id, starterQb.id, 'riserva in campo se titolare infortunato');
+  assert.equal(team.depthChart.QB[0], starterQb.id, 'titolare nominale conservato al rientro');
+  assert.ok(!simulateMatch(team, state.teams[1], { seed: 'qb-infortunato' })
+    .playerStats[0].some((row) => row.playerId === starterQb.id), 'infortunato non registra prestazioni');
+}
+
+// Tattiche: passaggio/corsa cambiano davvero il mix di giocate.
+{
+  let passAttempts = { pass: 0, run: 0 };
+  let rushAttempts = { pass: 0, run: 0 };
+  for (const identity of ['pass', 'run']) {
+    for (let i = 0; i < 160; i++) {
+      const state = createCareer({ seed: `tattica-${identity}-${i}` });
+      const [home, away] = state.teams;
+      setTactic(home, 'offense', identity);
+      setTactic(away, 'offense', 'balanced');
+      const result = simulateMatch(home, away, { seed: `tattica-match-${i}` });
+      passAttempts[identity] += result.stats[0].passAttempts;
+      rushAttempts[identity] += result.stats[0].rushAttempts;
+    }
+  }
+  assert.ok(passAttempts.pass > passAttempts.run * 1.25, 'identita passaggio: piu lanci');
+  assert.ok(rushAttempts.run > rushAttempts.pass * 1.2, 'identita corsa: piu corse');
+}
+
+// Staff: candidati deterministici, un cambio a settimana, scout
+// migliore = stima potenziale piu stretta.
+{
+  const state = createCareer({ seed: 'gestione-staff' });
+  const team = state.teams[0];
+  const candidates = staffCandidates(state, 'doctor');
+  assert.equal(candidates.length, 3);
+  assert.deepEqual(candidates, staffCandidates(state, 'doctor'), 'candidati deterministici');
+  assert.equal(hireStaff(state, team, 'doctor', candidates[0]), true);
+  assert.equal(team.staff.doctor.name, candidates[0].name);
+  assert.equal(hireStaff(state, team, 'scout', staffCandidates(state, 'scout')[0]), false,
+    'un solo cambio staff a settimana');
+  const player = team.roster[0];
+  team.staff.scout.level = 1;
+  const wide = potentialEstimate(team, player);
+  team.staff.scout.level = 5;
+  const exact = potentialEstimate(team, player);
+  assert.ok(wide.max - wide.min > exact.max - exact.min, 'scout forte restringe la stima');
+  assert.equal(exact.exact, true);
+}
+
+// Allenamento settimanale idempotente, recupero infortuni e morale.
+{
+  const state = createCareer({ seed: 'gestione-settimana' });
+  const team = state.teams[0];
+  setTraining(team, { focus: 'recovery', intensity: 'light' });
+  const hurt = team.roster[0];
+  hurt.injuredWeeks = 1;
+  hurt.injuryLabel = 'contusione';
+  hurt.injurySetKey = 'vecchio-turno';
+  const conditionBefore = team.roster.reduce((sum, p) => sum + p.condition, 0);
+  const report = applyWeeklyManagement(state, '2026-regular-1');
+  assert.ok(report?.user, 'rapporto settimanale utente');
+  assert.equal(hurt.injuredWeeks, 0, 'infortunio da una settimana recuperato');
+  assert.ok(team.roster.reduce((sum, p) => sum + p.condition, 0) >= conditionBefore,
+    'recupero non peggiora la condizione complessiva');
+  assert.equal(applyWeeklyManagement(state, '2026-regular-1'), null, 'settimana idempotente');
+}
+
+// Stagione completa: infortuni reali ma contenuti, morale/condizione
+// nei limiti, conseguenze registrate una sola volta.
+{
+  let totalInjuries = 0;
+  let seasons = 0;
+  for (let i = 0; i < 12; i++) {
+    const state = createCareer({ seed: `gestione-stagione-${i}` });
+    simulateSeason(state);
+    seasons++;
+    assert.equal(state.phase, 'season-end');
+    totalInjuries += state.schedule.reduce((sum, fixture) => sum + (fixture.injuries?.length ?? 0), 0);
+    for (const team of state.teams) {
+      for (const player of team.roster) {
+        assert.ok(player.morale >= 5 && player.morale <= 99, 'morale nei limiti');
+        assert.ok(player.condition >= 0 && player.condition <= 100, 'condizione nei limiti');
+        assert.ok(player.form >= 5 && player.form <= 99, 'forma nei limiti');
+      }
+    }
+    assert.ok(state.inbox.some((message) => message.kind === 'management'),
+      'rapporto gestione in inbox');
+  }
+  const perTeamSeason = totalInjuries / (seasons * 10);
+  assert.ok(perTeamSeason > 1 && perTeamSeason < 14,
+    `infortuni per squadra/stagione plausibili: ${perTeamSeason.toFixed(1)}`);
+  console.log(`Infortuni medi per squadra/stagione: ${perTeamSeason.toFixed(1)}`);
+}
+
+// Continua applica la settimana una volta e avanza.
+{
+  const state = createCareer({ seed: 'gestione-continua' });
+  ensureSeason(state);
+  const userFixture = state.schedule.find((fixture) =>
+    fixture.round === 1 && (fixture.homeId === state.userTeamId || fixture.awayId === state.userTeamId));
+  simulateFixture(state, userFixture);
+  const before = state.week;
+  continueSeason(state);
+  assert.equal(state.week, before + 1);
+  assert.equal(state.management.lastWeeklyKey, `2026-regular-${before}`);
+}
+
+// UI anti-scrolling: tab, azioni in alto, modali, card affiancate.
+{
+  const tactics = read('src/ui/pages/tactics.js');
+  const training = read('src/ui/pages/training.js');
+  const css = read('assets/css/management.css');
+  const app = read('src/ui/app.js');
+  const index = read('index.html');
+  assert.match(tactics, /renderTabs\('Tattiche'/);
+  assert.match(tactics, /label: 'Formazione'/);
+  assert.match(tactics, /label: 'Piano gara'/);
+  assert.match(tactics, /label: 'Avversaria'/);
+  assert.match(training, /renderTabs\('Allenamento'/);
+  assert.match(training, /label: 'Settimana'/);
+  assert.match(training, /label: 'Staff'/);
+  assert.match(training, /label: 'Squadra'/);
+  assert.match(training, /management-dialog/, 'liste lunghe e candidati in modale');
+  assert.match(app, /renderTactics/);
+  assert.match(app, /renderTraining/);
+  assert.doesNotMatch(app, /placeholderPage\('Tattiche|placeholderPage\('Allenamento/);
+  assert.match(index, /management\.css/);
+  assert.match(css, /@media \(min-width: 1100px\)/);
+  assert.match(css, /grid-template-columns: repeat\(3/);
+  assert.match(css, /min-height: 48px/);
+}
+
+console.log('OK fase 3 gestione: formazione, tattiche, staff, allenamento, morale e infortuni');

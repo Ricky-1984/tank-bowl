@@ -6,6 +6,7 @@ import {
 } from '../../engine/season.js';
 import { renderBoxScore } from '../components/box-score.js';
 import { showChampionsModal } from '../components/champions-modal.js';
+import { TACTIC_OPTIONS, injuredPlayers } from '../../engine/management.js';
 
 const SCORING_LABEL = {
   touchdown: 'TOUCHDOWN!', 'pick-six': 'PICK-SIX!', 'fumble-return': 'FUMBLE RETURN TD!',
@@ -41,6 +42,10 @@ function renderSavedBoxScore(root, ctx, fixtureId) {
   root.append(el('p', null, fixtureTitle(ctx.state, fixture)));
   const home = teamById(ctx.state, fixture.homeId);
   const away = teamById(ctx.state, fixture.awayId);
+  if (fixture.injuries?.length) {
+    root.append(el('p', 'card management-warning',
+      `🤕 Infortuni in partita: ${fixture.injuries.map((injury) => `${injury.name} (${injury.role}, ${injury.label}, circa ${injury.weeks} settimane)`).join('; ')}.`));
+  }
   root.append(renderBoxScore(home, away, fixtureBoxScore(fixture)));
 }
 
@@ -93,6 +98,30 @@ export function renderMatch(root, ctx, fixtureId = null) {
     pauseNotice.textContent = 'Partita in pausa: hai cambiato pagina o ricaricato. Premi “Riprendi partita” per continuare dalla stessa azione.';
   }
   root.append(pauseNotice);
+
+  // Sintesi gestione prima del kickoff: piano gara e assenze a colpo
+  // d'occhio, con link diretti. A cronaca iniziata le scelte si
+  // bloccano fino alla fine.
+  const user = home.id === state.userTeamId ? home : away;
+  const rival = user === home ? away : home;
+  const prep = el('section', 'card match-prep');
+  prep.append(el('h3', null, 'Preparazione partita'));
+  const tacticText = ['offense', 'defense', 'tempo', 'fourthDown'].map((group) =>
+    TACTIC_OPTIONS[group].find((option) => option.id === user.tactics[group])?.label ?? user.tactics[group]).join(' · ');
+  const userInjured = injuredPlayers(user);
+  const oppInjured = injuredPlayers(rival);
+  prep.append(el('p', null,
+    `Piano gara: ${tacticText}. Allenamento: ${user.training.focus}/${user.training.intensity}. ` +
+    `${userInjured.length ? `Tue assenze: ${userInjured.map((player) => `${player.name} (${player.role})`).join(', ')}.` : 'Nessuna tua assenza.'} ` +
+    `${oppInjured.length ? `Assenze avversarie: ${oppInjured.map((player) => `${player.name} (${player.role})`).join(', ')}.` : 'Avversaria al completo.'}`));
+  const prepActions = el('div', 'action-row');
+  const tacticsLink = el('a', 'button', savedLive ? 'Tattiche (bloccate in partita)' : 'Formazione e tattiche');
+  tacticsLink.href = '#/tattiche';
+  const trainingLink = el('a', 'button', 'Allenamento e staff');
+  trainingLink.href = '#/allenamento';
+  prepActions.append(tacticsLink, trainingLink);
+  prep.append(prepActions);
+  root.append(prep);
 
   const controls = el('form', 'card controls match-controls');
   controls.innerHTML = `
@@ -297,7 +326,13 @@ export function renderMatch(root, ctx, fixtureId = null) {
         showScore(result.score, 'Fine', '', result.events);
         ctx.save();
         const boxScore = renderBoxScore(home, away, result);
-        boxScoreSlot.replaceChildren(boxScore);
+        if (result.injuries?.length) {
+          const notice = el('p', 'card management-warning',
+            `🤕 Infortuni in partita: ${result.injuries.map((injury) => `${injury.name} (${injury.role}, ${injury.label}, circa ${injury.weeks} settimane)`).join('; ')}. Dettagli in Allenamento → Squadra.`);
+          boxScoreSlot.replaceChildren(notice, boxScore);
+        } else {
+          boxScoreSlot.replaceChildren(boxScore);
+        }
         // A fine partita il pulsante per completare la giornata
         // sostituisce "Gioca partita" nello stesso posto, in alto:
         // niente scroll fino in fondo per avanzare.

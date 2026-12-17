@@ -9,6 +9,8 @@ import { renderLeague } from './pages/league.js';
 import { renderMatch } from './pages/match.js';
 import { renderStatistics } from './pages/statistics.js';
 import { renderHallOfFame } from './pages/hall-of-fame.js';
+import { renderTactics } from './pages/tactics.js';
+import { renderTraining } from './pages/training.js';
 import { ensureSeason } from '../engine/season.js';
 import { renderSettings } from './pages/settings.js';
 import { placeholderPage } from './pages/placeholder.js';
@@ -18,8 +20,8 @@ import { applySidebar, loadSidebar, saveSidebar, toggledSidebar } from './sideba
 const PAGES = [
   ['home', 'Home', '🏠', renderHome],
   ['rosa', 'Rosa', '👥', renderRoster],
-  ['tattiche', 'Tattiche', '📋', placeholderPage('Tattiche / Playbook', 'Formazione, identità offensiva e difensiva, percentuali per situazione e aggressività sul quarto down.')],
-  ['allenamento', 'Allenamento', '🏋️', placeholderPage('Allenamento', 'Focus settimanale, intensità e staff: head coach, coordinatori, scout e medico.')],
+  ['tattiche', 'Tattiche', '📋', renderTactics],
+  ['allenamento', 'Allenamento', '🏋️', renderTraining],
   ['mercato', 'Mercato', '🔁', placeholderPage('Mercato', 'Free agency unica dopo il draft, scambi con scelte future e protezione top-3 sulle prime scelte.')],
   ['finanze', 'Finanze', '💶', placeholderPage('Finanze', 'Budget libero: biglietti, merchandising, premi, sponsor, diritti TV, ristoranti e bar dello stadio.')],
   ['stadio', 'Stadio', '🏟️', placeholderPage('Stadio', 'Editor visuale dall’alto: 4 lati + 4 angoli, tribune e servizi per settore, capienza calcolata da te.')],

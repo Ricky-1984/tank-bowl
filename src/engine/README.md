@@ -3,3 +3,5 @@ Regole e simulazione: motore partita, generazione squadre/rose. Qui non entra gr
 
 - `season.js`: calendario, classifica/tiebreaker, playoff, Continua, nuova stagione.
 - `hall-of-fame.js`: campioni, snapshot leader per categoria/scope e conteggio titoli.
+
+- `management.js`: formazione, tattiche, allenamento, staff, morale/personalita, condizione e infortuni.

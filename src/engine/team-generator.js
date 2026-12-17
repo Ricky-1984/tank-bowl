@@ -1,6 +1,7 @@
 // Generazione squadre e rose da 53. Nessuna grafica: solo dati.
 import { createRandom } from '../utils/random.js';
 import { FIRST_NAMES, HAIR_COLORS, HAIR_STYLES, LAST_NAMES, PERSONALITIES, SKIN_TONES } from '../data/names.js';
+import { effectiveOverall, ensureTeamManagement, fieldStarters } from './management.js';
 
 // Conteggio per ruolo: totale 53, come deciso.
 export const ROSTER_TEMPLATE = [
@@ -56,6 +57,7 @@ export function generatePlayer(random, role, teamStrength = 0, used = {}) {
     form: random.int(45, 80),
     personality: random.pick(PERSONALITIES),
     injuredWeeks: 0,
+    condition: random.int(78, 96),
     appearance: {
       skin: random.int(0, SKIN_TONES.length - 1),
       hairColor: random.int(0, HAIR_COLORS.length - 1),
@@ -81,26 +83,46 @@ export function generateRoster(seed, teamStrength = 0) {
   return roster;
 }
 
-function unitRating(roster, roles, starters) {
-  const players = roster.filter((p) => roles.includes(p.role));
-  const sorted = [...players].sort((a, b) => b.overall - a.overall).slice(0, starters);
-  return sorted.reduce((sum, p) => sum + p.overall, 0) / Math.max(1, sorted.length);
+function unitRating(starters, roles) {
+  const players = starters.filter((p) => roles.includes(p.role));
+  if (!players.length) return 65;
+  // Il QB pesa piu degli altri nel passaggio: media pesata semplice.
+  let total = 0; let weight = 0;
+  for (const player of players) {
+    const w = player.role === 'QB' ? 2.2 : player.role === 'RB' && roles.includes('RB') ? 1.5 : 1;
+    total += effectiveOverall(player) * w; weight += w;
+  }
+  return total / weight;
 }
 
+// Rating effettivi fase 3: formazione scelta (con subentri per gli
+// infortunati), forma/morale/condizione, staff e focus allenamento.
+// Effetti volutamente piccoli: la rosa resta il fattore principale.
 export function teamRatings(team) {
-  const roster = team.roster;
+  ensureTeamManagement(team);
+  const starters = fieldStarters(team);
+  const staff = team.staff;
+  const focus = team.training.focus;
+  const prep = team.training.intensity === 'intense' ? 0.35 : team.training.intensity === 'light' ? -0.2 : 0;
   return {
-    passOffense: unitRating(roster, ['QB', 'WR', 'TE', 'OL'], 11),
-    runOffense: unitRating(roster, ['RB', 'OL', 'TE'], 8),
-    passDefense: unitRating(roster, ['DB', 'LB', 'DL'], 11),
-    runDefense: unitRating(roster, ['DL', 'LB'], 9),
-    kicking: unitRating(roster, ['K', 'P'], 2),
-    overall: roster.reduce((sum, p) => sum + p.overall, 0) / roster.length,
+    passOffense: unitRating(starters, ['QB', 'WR', 'TE', 'OL'])
+      + (staff.offensiveCoordinator.level - 3) * 0.45 + (focus === 'offense' ? 0.7 : 0) + prep,
+    runOffense: unitRating(starters, ['RB', 'OL', 'TE'])
+      + (staff.offensiveCoordinator.level - 3) * 0.35 + (focus === 'offense' ? 0.55 : 0) + prep,
+    passDefense: unitRating(starters, ['DB', 'LB', 'DL'])
+      + (staff.defensiveCoordinator.level - 3) * 0.45 + (focus === 'defense' ? 0.7 : 0) + prep,
+    runDefense: unitRating(starters, ['DL', 'LB'])
+      + (staff.defensiveCoordinator.level - 3) * 0.35 + (focus === 'defense' ? 0.55 : 0) + prep,
+    kicking: unitRating(starters, ['K', 'P']) + (focus === 'special' ? 0.9 : 0),
+    overall: starters.length
+      ? starters.reduce((sum, p) => sum + effectiveOverall(p), 0) / starters.length
+        + (staff.headCoach.level - 3) * 0.25
+      : team.roster.reduce((sum, p) => sum + p.overall, 0) / Math.max(1, team.roster.length),
   };
 }
 
 export function bestPlayer(team, roles) {
   return [...team.roster]
     .filter((p) => roles.includes(p.role))
-    .sort((a, b) => b.overall - a.overall)[0];
+    .sort((a, b) => effectiveOverall(b) - effectiveOverall(a))[0];
 }

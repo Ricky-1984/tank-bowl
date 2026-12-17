@@ -101,7 +101,7 @@ assert.equal(migrated.teams[0].roster[0].potential, 84);
 // Colonne ordinabili: ordinamento puro asc/desc, testo e numeri,
 // filtro ruoli compatibile, aria-sort e pulsanti intestazione.
 const { sortPlayers, ROSTER_COLUMNS } = await import('../src/ui/pages/roster.js');
-assert.equal(ROSTER_COLUMNS.length, 6);
+assert.equal(ROSTER_COLUMNS.length, 8); // fase 3: + Forma e Condizione
 const sample = [
   { name: 'Zeno Bianchi', role: 'QB', age: 30, overall: 80, morale: 70, personality: 'Leader' },
   { name: 'Alba Conti', role: 'WR', age: 22, overall: 90, morale: 60, personality: 'Freddo' },
