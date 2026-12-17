@@ -64,6 +64,21 @@ assert.equal(state.inbox[0].id, 'm0', 'messaggi recenti conservati');
 assert.ok(state.inbox.every((item) => !item.read),
   'potati prima i già letti più vecchi');
 
+// Checkbox/radio normali (24px), label cliccabile da 44px: la regola
+// che allarga i campi nei controlli non deve ingigantire i check.
+assert.match(css['style.css'],
+  /input\[type="checkbox"\], input\[type="radio"\] \{[^}]*width: 24px; height: 24px; min-height: 24px; padding: 0;/,
+  'checkbox/radio 24px');
+assert.match(css['style.css'],
+  /\.check \{ display: flex; align-items: center; gap: \.6rem; min-height: 44px;/,
+  'label check target 44px');
+assert.match(css['style.css'],
+  /\.controls input:not\(\[type="checkbox"\]\):not\(\[type="radio"\]\)/,
+  'campi larghi esclusi checkbox/radio');
+assert.doesNotMatch(css['style.css'],
+  /\.controls input, \.controls select/,
+  'niente width 100% indiscriminata sugli input dei controlli');
+
 // Spacing: card e bottoni mai attaccati tra loro.
 assert.match(css['style.css'], /\.card \{[^}]*margin: 0 0 1rem/,
   'card impilate con margine');
@@ -79,5 +94,13 @@ assert.match(css['style.css'], /\.card > \.button, \.card > \.chip-group \{ marg
   'bottone in card mai attaccato al contenuto sopra');
 assert.match(css['style.css'], /\.button \+ \.button \{ margin-inline-start: \.5rem; \}/,
   'bottoni inline affiancati mai attaccati');
+
+// Rosa mobile: nomi orizzontali, mai lettera per lettera. La colonna
+// nome ha larghezza minima e resta sticky; il resto scorre nel wrap.
+assert.match(css['style.css'], /\.roster-table \{ min-width: 780px; \}/, 'roster scroll interno');
+assert.match(css['style.css'], /\.roster-table th:first-child, \.roster-table td:first-child \{[^}]*min-width: 240px; position: sticky;/, 'colonna nome larga e sticky');
+assert.match(css['style.css'], /\.player-name \{[^}]*overflow-wrap: normal; word-break: normal;/, 'nome non spezzato ovunque');
+assert.doesNotMatch(css['style.css'], /\.player-link[^}]*overflow-wrap: anywhere/, 'player-link senza anywhere');
+assert.match(css['style.css'], /\.season-table th:nth-child\(2\)[\s\S]*?min-width: 180px;/, 'altre tabelle nome minimo');
 
 console.log(`layout-audit-test PASS · ${pages.length} pagine, ${cssFiles.length} css, inbox max ${INBOX_LIMIT}`);

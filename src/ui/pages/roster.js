@@ -157,7 +157,10 @@ export function renderRoster(root, ctx, teamId = null) {
   updateHeaders();
   const body = el('tbody');
   table.append(body);
-  const wrap = el('div', 'table-wrap');
+  const wrap = el('div', 'table-wrap roster-table-wrap');
+  wrap.tabIndex = 0;
+  wrap.setAttribute('role', 'region');
+  wrap.setAttribute('aria-label', `Tabella rosa ${team.city} ${team.name}: scorri lateralmente per le altre colonne`);
   wrap.append(table);
   root.append(wrap);
 
@@ -174,7 +177,7 @@ export function renderRoster(root, ctx, teamId = null) {
       link.href = `#/giocatore/${encodeURIComponent(player.id)}`;
       link.setAttribute('aria-label', `Pagina personale di ${player.name}, ${player.role}, numero ${playerNumber(player)}`);
       link.append(playerAvatar(player, team),
-        el('span', null, `${starters.has(player.id) ? '★ ' : ''}${player.name}${player.injuredWeeks ? ` 🤕 ${player.injuredWeeks} sett.` : ''}`),
+        el('span', 'player-name', `${starters.has(player.id) ? '★ ' : ''}${player.name}${player.injuredWeeks ? ` 🤕 ${player.injuredWeeks} sett.` : ''}`),
         el('span', 'player-number', `#${playerNumber(player)}`));
       nameCell.append(link);
       row.append(nameCell);
