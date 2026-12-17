@@ -5,6 +5,7 @@ import {
   STAGE_LABELS, computeRecords, fixtureBoxScore, nextAction, recordFixtureResult, teamById,
 } from '../../engine/season.js';
 import { renderBoxScore } from '../components/box-score.js';
+import { showChampionsModal } from '../components/champions-modal.js';
 
 const SCORING_LABEL = {
   touchdown: 'TOUCHDOWN!', 'pick-six': 'PICK-SIX!', 'fumble-return': 'FUMBLE RETURN TD!',
@@ -308,7 +309,17 @@ export function renderMatch(root, ctx, fixtureId = null) {
         completeRow.append(complete, league);
         controls.querySelector('.match-play-button')?.replaceWith(completeRow);
         afterSlot.replaceChildren();
-        complete.focus({ preventScroll: false });
+        if (fixture.stage === 'final') {
+          // Fine finale: modale campioni coi colori della vincente,
+          // anche se è una CPU. Alla chiusura focus sul pulsante
+          // per completare la giornata.
+          showChampionsModal(winner, {
+            animations: state.settings.animations,
+            onClose: () => complete.focus({ preventScroll: false }),
+          });
+        } else {
+          complete.focus({ preventScroll: false });
+        }
         return;
       }
       log.prepend(eventRow(item));

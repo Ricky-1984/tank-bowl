@@ -1,7 +1,8 @@
 // Pulsante Continua condiviso: avanza solo quando l'utente è pronto.
 // Non salta mai la sua partita: se è da giocare porta alla cronaca.
 import { el } from './team-badge.js';
-import { continueSeason, nextAction, startNextSeason } from '../../engine/season.js';
+import { continueSeason, nextAction, startNextSeason, teamById } from '../../engine/season.js';
+import { showChampionsModal } from './champions-modal.js';
 
 export function continueButton(ctx, { primary = true } = {}) {
   const action = nextAction(ctx.state);
@@ -15,10 +16,19 @@ export function continueButton(ctx, { primary = true } = {}) {
       if (alreadyThere) ctx.refresh?.();
       return;
     }
+    // Finale CPU-CPU simulata con Continua: dopo l'avanzamento
+    // mostriamo la stessa modale campioni coi colori della vincente.
+    const cpuFinalPending = ctx.state.phase === 'final'
+      && ctx.state.schedule?.some((fixture) => fixture.stage === 'final' && !fixture.played);
     if (action.type === 'new-season') startNextSeason(ctx.state);
     else continueSeason(ctx.state);
     ctx.save();
     ctx.refresh?.();
+    if (cpuFinalPending && ctx.state.playoffs?.championId) {
+      showChampionsModal(teamById(ctx.state, ctx.state.playoffs.championId), {
+        animations: ctx.state.settings?.animations !== false,
+      });
+    }
   });
   return button;
 }

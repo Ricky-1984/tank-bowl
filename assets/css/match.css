@@ -80,3 +80,22 @@
   .box-tab-list { margin-inline: -.2rem; padding-inline: .2rem; }
   .box-tab { padding-inline: .85rem; }
 }
+
+/* Modale campioni fine finale: due giocatori col trofeo. */
+.champions-dialog {
+  border: 0; border-radius: 18px; padding: 1.2rem;
+  width: min(92vw, 30rem); max-height: calc(100dvh - 2rem); overflow-y: auto;
+  background: var(--surface); color: var(--text); text-align: center;
+  box-shadow: 0 24px 60px rgb(0 0 0 / .35);
+}
+.champions-dialog::backdrop { background: rgb(0 0 0 / .6); }
+.champions-title { margin: 0 0 .8rem; font-size: clamp(1.8rem, 7vw, 2.6rem); }
+.champions-art-wrap { position: relative; overflow: hidden; border-radius: 14px; }
+.champions-art { display: block; width: 100%; height: auto; }
+.champions-confetti { animation-duration: 1.8s; }
+.champions-team { margin: .9rem 0 .2rem; font-size: clamp(1.4rem, 6vw, 2rem); font-weight: 900; }
+.champions-sub { margin: 0 0 1rem; }
+.champions-close { min-height: 48px; min-width: 10rem; }
+@media (prefers-reduced-motion: reduce) {
+  .champions-confetti { animation: none !important; display: none; }
+}
