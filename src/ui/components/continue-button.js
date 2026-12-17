@@ -1,7 +1,7 @@
 // Pulsante Continua condiviso: avanza solo quando l'utente è pronto.
 // Non salta mai la sua partita: se è da giocare porta alla cronaca.
 import { el } from './team-badge.js';
-import { continueSeason, nextAction, startNextSeason, teamById } from '../../engine/season.js';
+import { beginOffseason, continueSeason, nextAction, teamById } from '../../engine/season.js';
 import { showChampionsModal } from './champions-modal.js';
 
 export function continueButton(ctx, { primary = true } = {}) {
@@ -20,8 +20,19 @@ export function continueButton(ctx, { primary = true } = {}) {
     // mostriamo la stessa modale campioni coi colori della vincente.
     const cpuFinalPending = ctx.state.phase === 'final'
       && ctx.state.schedule?.some((fixture) => fixture.stage === 'final' && !fixture.played);
-    if (action.type === 'new-season') startNextSeason(ctx.state);
-    else continueSeason(ctx.state);
+    if (action.type === 'new-season') {
+      beginOffseason(ctx.state);
+      ctx.save();
+      location.hash = '#/mercato';
+      ctx.refresh?.();
+      return;
+    }
+    if (action.type === 'offseason') {
+      location.hash = '#/mercato';
+      ctx.refresh?.();
+      return;
+    }
+    continueSeason(ctx.state);
     ctx.save();
     ctx.refresh?.();
     if (cpuFinalPending && ctx.state.playoffs?.championId) {

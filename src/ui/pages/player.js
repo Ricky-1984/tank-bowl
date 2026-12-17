@@ -4,6 +4,7 @@ import { ROLE_LABELS, teamRosterHref } from './roster.js';
 import { renderTabs } from '../components/tabs.js';
 import { STAT_SCOPES, playerStatsForScope } from '../../data/statistics.js';
 import { PERSONALITY_EFFECTS, effectiveOverall, potentialEstimate, starterIds } from '../../engine/management.js';
+import { formatMoney } from '../../engine/finances.js';
 
 const STAT_LABELS = {
   games: 'Partite',
@@ -144,6 +145,9 @@ export function renderPlayer(root, ctx, playerId) {
     ['Perché questo morale', player.moraleReason ?? 'Nessun evento recente registrato'],
     ['Personalità', player.personality],
     ['Effetto personalità', PERSONALITY_EFFECTS[player.personality] ?? '—'],
+    ['Contratto', player.contract
+      ? `${formatMoney(player.contract.salary)}/anno · ${player.contract.yearsLeft} ${player.contract.yearsLeft === 1 ? 'anno rimasto' : 'anni rimasti'} · ${player.contract.type === 'rookie' ? 'rookie' : 'veterano'}`
+      : '—'],
     ['Infortunio', player.injuredWeeks > 0 ? `${player.injuryLabel ?? 'Infortunio'}: fuori circa ${player.injuredWeeks} settimane` : 'Disponibile'],
   ], 'player-facts description-value-list'));
   root.append(card);

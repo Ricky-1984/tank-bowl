@@ -5,6 +5,15 @@ import { simulateMatch, applyPlayerMatchStats, PLAYER_STAT_FIELDS } from './matc
 import { createRandom } from '../utils/random.js';
 import { buildSeasonArchive } from './hall-of-fame.js';
 import { applyMatchConsequences, applyWeeklyManagement, autoDepthChart, ensureManagement } from './management.js';
+import {
+  OFFSEASON_PHASES, autoCutRoster, autoDraftUserPick, beginOffseason as beginMarketOffseason,
+  closeFreeAgency, ensureMarket, ensurePicks, generateTradeOffers,
+  promotePracticePlayer, signRecommendedFreeAgents, simulateDraftUntilUser, supplementFreeAgents,
+} from './market.js';
+import {
+  applyMatchFinances, applySeasonPrizes, applyWeeklyFinances, ensureFinances,
+  financeSummary, formatMoney, resetSeasonFinances,
+} from './finances.js';
 
 export const REGULAR_ROUNDS = 18;
 export const PLAYOFF_TEAMS = 6;
@@ -219,6 +228,7 @@ export function recordFixtureResult(state, fixture, result) {
   fixture.injuries = result.injuries ?? [];
   applyPlayerMatchStats(state.teams, result, { stage: fixture.stage });
   applyMatchConsequences(state, fixture, result);
+  applyMatchFinances(state, fixture);
   syncTeamRecords(state);
   state.lastMatch = {
     fixtureId: fixture.id,
@@ -281,7 +291,15 @@ export function nextUserFixture(state) {
 export function nextAction(state) {
   ensureSeason(state);
   if (state.phase === 'season-end') {
-    return { type: 'new-season', label: 'Inizia nuova stagione' };
+    return { type: 'new-season', label: 'Apri offseason: draft e mercato' };
+  }
+  if (OFFSEASON_PHASES.includes(state.phase)) {
+    const labels = {
+      'offseason-draft': 'Vai al draft',
+      'offseason-free-agency': 'Vai alla free agency',
+      preseason: 'Vai ai tagli preseason',
+    };
+    return { type: 'offseason', label: labels[state.phase] };
   }
   const userFixture = nextUserFixture(state);
   if (userFixture) {
@@ -383,14 +401,15 @@ function finishSeason(state) {
   const final = state.schedule.find((fixture) => fixture.stage === 'final');
   state.playoffs.championId = final.winnerId;
   state.phase = 'season-end';
+  applySeasonPrizes(state, standings(state));
   addInbox(state, {
     id: `campione-${state.season}`,
     kind: 'champion',
     fixtureId: final.id,
     title: `${teamLabel(state, final.winnerId)} vince il Tank Bowl ${state.season}`,
     body: final.winnerId === state.userTeamId
-      ? 'Campione! Quando sei pronto, Continua apre la nuova stagione.'
-      : 'Stagione chiusa. Quando sei pronto, Continua apre la nuova stagione.',
+      ? 'Campione! Premi e bonus incassati. Quando sei pronto, Continua apre l’offseason: draft, free agency e tagli.'
+      : 'Stagione chiusa, premi incassati. Quando sei pronto, Continua apre l’offseason: draft, free agency e tagli.',
   });
 }
 
@@ -418,6 +437,7 @@ function advanceAfterRound(state) {
 export function continueSeason(state) {
   ensureSeason(state);
   if (state.phase === 'season-end') return { type: 'new-season' };
+  if (OFFSEASON_PHASES.includes(state.phase)) return { type: 'offseason', phase: state.phase };
   const userFixture = nextUserFixture(state);
   if (userFixture) return { type: 'user-match', fixture: userFixture };
   const pending = currentFixtures(state).filter((fixture) => !fixture.played);
@@ -438,6 +458,18 @@ export function continueSeason(state) {
   }
   const weeklyKey = `${state.season}-${state.phase}-${state.week}`;
   const weekly = applyWeeklyManagement(state, weeklyKey);
+  const financeReport = applyWeeklyFinances(state, weeklyKey);
+  generateTradeOffers(state);
+  if (financeReport?.[state.userTeamId]) {
+    const userFinance = financeReport[state.userTeamId];
+    const summary = financeSummary(state, teamById(state, state.userTeamId));
+    addInbox(state, {
+      id: `finanze-${weeklyKey}`,
+      kind: 'finance',
+      title: 'Rapporto finanziario settimanale',
+      body: `Entrate rate ${formatMoney(userFinance.income)}, uscite ${formatMoney(userFinance.expenses)} (stipendi, staff, manutenzione${summary.cash < 0 ? ', interessi sul rosso' : ''}). Cassa: ${formatMoney(summary.cash)}. Dettagli in Finanze.`,
+    });
+  }
   if (weekly?.user) {
     const bits = [
       `Allenamento ${weekly.user.focus}/${weekly.user.intensity}`,
@@ -487,6 +519,9 @@ export function startSeason(state, { rotate = false } = {}) {
   state.lastMatch = null;
   resetSeasonStats(state);
   ensureManagement(state);
+  ensureMarket(state);
+  ensurePicks(state, [state.season + 1, state.season + 2]);
+  resetSeasonFinances(state);
   for (const team of state.teams) autoDepthChart(team, { onlyMissing: true });
   addInbox(state, {
     id: `inizio-${state.season}`,
@@ -504,7 +539,12 @@ export function ensureSeason(state) {
   state.inbox ??= [];
   state.history ??= [];
   ensureManagement(state);
-  if (!Array.isArray(state.schedule) || !state.schedule.length) {
+  ensureMarket(state);
+  ensureFinances(state);
+  // Offseason vera ha draft/mercato; un vecchio salvataggio in
+  // "preseason" senza calendario va migrato alla stagione regolare.
+  const inOffseason = OFFSEASON_PHASES.includes(state.phase) && Boolean(state.draft);
+  if (!inOffseason && (!Array.isArray(state.schedule) || !state.schedule.length)) {
     state.season ??= 2026;
     startSeason(state);
     addInbox(state, {
@@ -534,54 +574,82 @@ export function ensureSeason(state) {
     }
     state.statsSplitVersion = 1;
   }
-  if (state.phase === 'preseason') state.phase = 'regular';
   state.week ??= 1;
   syncTeamRecords(state);
   return state;
 }
 
-// Nuova stagione base: archivio, età +1, forma/morale rimescolati con
-// seed, statistiche carriera conservate, calendario nuovo.
-export function startNextSeason(state) {
+// Apertura offseason interattiva: archivio stagione, contratti,
+// ritiri, ordine draft e protezioni risolte. Poi l'utente gioca
+// draft, free agency unica e tagli in pagina Mercato.
+export function beginOffseason(state) {
   ensureSeason(state);
   if (state.phase !== 'season-end') return false;
   const table = standings(state);
-  state.history.push(buildSeasonArchive(state, {
+  return beginMarketOffseason(state, {
     standingsRows: table,
-    computeRecords,
-  }));
-  const finishedSeason = state.season;
-  // Archivia le statistiche prima di azzerarle in startSeason.
-  for (const team of state.teams) {
-    for (const player of team.roster) {
-      if (player.seasonStats) {
-        player.careerStats ??= {};
-        for (const [field, value] of Object.entries(player.seasonStats)) {
-          if (Number.isFinite(value)) player.careerStats[field] = (player.careerStats[field] ?? 0) + value;
+    archiveSeason: () => {
+      state.history.push(buildSeasonArchive(state, {
+        standingsRows: table,
+        computeRecords,
+      }));
+      for (const team of state.teams) {
+        for (const player of team.roster) {
+          if (player.seasonStats) {
+            player.careerStats ??= {};
+            for (const [field, value] of Object.entries(player.seasonStats)) {
+              if (Number.isFinite(value)) player.careerStats[field] = (player.careerStats[field] ?? 0) + value;
+            }
+          }
         }
       }
-    }
-  }
-  state.season++;
-  const random = createRandom(`${state.seed}-stagione-${state.season}`);
+    },
+  });
+}
+
+// Dai tagli preseason alla stagione regolare: rose a 53 (promozioni
+// practice squad o firme minime se sotto), calendario nuovo.
+export function startRegularSeason(state) {
+  ensureSeason(state);
+  if (state.phase !== 'preseason') return false;
+  const user = teamById(state, state.userTeamId);
+  if (user.roster.length > 53) return false;
   for (const team of state.teams) {
-    for (const player of team.roster) {
-      player.age++;
-      player.form = Math.max(35, Math.min(95, Math.round(58 + random.normal() * 12)));
-      player.morale = Math.max(40, Math.min(95, Math.round(66 + random.normal() * 11)));
-      player.injuredWeeks = 0;
-      delete player.injuryLabel;
-      delete player.injurySetKey;
-      player.condition = Math.max(70, Math.min(98, Math.round(86 + random.normal() * 6)));
-      // Crescita/decadimento leggero verso il potenziale o con l'età.
-      const drift = player.age <= 27
-        ? Math.sign(player.potential - player.overall) * random.int(0, 2)
-        : -random.int(0, player.age >= 34 ? 3 : 1);
-      player.overall = Math.max(45, Math.min(99, player.overall + drift));
+    if (!team.isUser) autoCutRoster(state, team.id);
+    let guard = 0;
+    while (team.roster.length < 53 && guard++ < 20) {
+      const practice = team.practiceSquad?.[0];
+      if (practice && promotePracticePlayer(state, team.id, practice.id).ok) continue;
+      const freeAgent = [...(state.freeAgents ?? [])]
+        .sort((a, b) => b.overall - a.overall)[0];
+      if (!freeAgent) break;
+      state.freeAgents = state.freeAgents.filter((player) => player.id !== freeAgent.id);
+      freeAgent.contract = { salary: 0.55, yearsLeft: 1, type: 'veteran' };
+      team.roster.push(freeAgent);
     }
-  }
-  for (const team of state.teams) {
-    for (const member of Object.values(team.staff ?? {})) member.age = Math.min(75, (member.age ?? 45) + 1);
+    // Riparazione ruoli scoperti: mai iniziare senza K/P/LS/QB ecc.
+    supplementFreeAgents(state);
+    for (const [role] of [['QB'],['RB'],['WR'],['TE'],['OL'],['DL'],['LB'],['DB'],['K'],['P'],['LS']]) {
+      if (team.roster.some((player) => player.role === role)) continue;
+      const candidate = [...state.freeAgents].filter((player) => player.role === role)
+        .sort((a, b) => b.overall - a.overall)[0];
+      if (!candidate) continue;
+      if (team.roster.length >= 53) {
+        const counts = {};
+        for (const player of team.roster) counts[player.role] = (counts[player.role] ?? 0) + 1;
+        const surplus = [...team.roster]
+          .filter((player) => counts[player.role] > 2)
+          .sort((a, b) => a.overall - b.overall)[0];
+        if (surplus) {
+          team.roster = team.roster.filter((player) => player.id !== surplus.id);
+          state.freeAgents.push(surplus);
+        }
+      }
+      state.freeAgents = state.freeAgents.filter((player) => player.id !== candidate.id);
+      candidate.contract = { salary: 0.55, yearsLeft: 1, type: 'veteran' };
+      team.roster.push(candidate);
+    }
+    autoDepthChart(team, { onlyMissing: true });
   }
   if (state.management) {
     delete state.management.lastWeeklyKey;
@@ -592,10 +660,32 @@ export function startNextSeason(state) {
   addInbox(state, {
     id: `nuova-stagione-${state.season}`,
     kind: 'season',
-    title: `Nuova stagione ${state.season}`,
-    body: `Archiviata la ${finishedSeason}. Età aggiornate, statistiche stagionali azzerate e conservate in carriera.`,
+    title: `Stagione ${state.season} al via`,
+    body: 'Offseason chiusa: draft, free agency e tagli completati. Rose a 53, calendario nuovo, finanze azzerate per la stagione.',
   });
   return true;
+}
+
+// Nuova stagione automatica completa (test, simulazioni in massa):
+// offseason giocata dalla CPU anche per l'utente, poi regolare.
+export function startNextSeason(state) {
+  ensureSeason(state);
+  if (state.phase !== 'season-end') return false;
+  if (!beginOffseason(state)) return false;
+  let guard = 0;
+  while (state.phase === 'offseason-draft' && guard++ < 80) {
+    simulateDraftUntilUser(state);
+    if (state.phase === 'offseason-draft') autoDraftUserPick(state);
+  }
+  if (state.phase === 'offseason-free-agency') {
+    signRecommendedFreeAgents(state, 58);
+    closeFreeAgency(state);
+  }
+  if (state.phase === 'preseason') {
+    autoCutRoster(state, state.userTeamId);
+    return startRegularSeason(state);
+  }
+  return false;
 }
 
 // Simulazione completa per test e bilanciamento: gioca anche la

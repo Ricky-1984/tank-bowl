@@ -84,9 +84,14 @@ assert.ok(state.teams.every((team) => team.roster.every((p) =>
   Object.keys(p.seasonStats).length === 0
   && Object.keys(p.regularSeasonStats).length === 0
   && Object.keys(p.playoffStats).length === 0)));
+// Fase 4: rose cambiano in offseason (scadenze, ritiri, draft), quindi
+// la carriera si somma su rosa + practice squad + free agent rimasti.
 const careerGames = state.teams.reduce((sum, team) =>
-  sum + team.roster.reduce((inner, p) => inner + (p.careerStats?.games ?? 0), 0), 0);
-assert.equal(careerGames, careerGamesBefore, 'carriera include regular + playoff');
+  sum + [...team.roster, ...(team.practiceSquad ?? [])]
+    .reduce((inner, p) => inner + (p.careerStats?.games ?? 0), 0), 0)
+  + (state.freeAgents ?? []).reduce((sum, p) => sum + (p.careerStats?.games ?? 0), 0);
+assert.ok(careerGames <= careerGamesBefore && careerGames > careerGamesBefore * 0.8,
+  'carriera include regular + playoff (ritirati esclusi)');
 seasons = hallOfFameSeasons(state, {
   standingsRows: standings(state),
   computeRecords,

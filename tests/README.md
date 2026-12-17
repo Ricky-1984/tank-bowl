@@ -5,3 +5,5 @@ Test automatici con Node, senza dipendenze: `node tests/match-engine-test.js` si
 - `hall-of-fame-test.js`: Albo d'oro, archivio leader e split statistiche regular/playoff/totale, inclusa migrazione dai box score.
 
 - `management-test.js`: fase 3, formazione/tattiche/staff/allenamento/morale/infortuni, migrazione salvataggi e UI in tab/modali.
+
+- `market-test.js`: fase 4, draft/free agency/scambi/protezioni/tagli/finanze e massa 6 carriere x 2 stagioni.

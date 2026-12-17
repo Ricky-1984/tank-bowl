@@ -3,7 +3,7 @@
 Manageriale testuale di football americano stile Hattrick: lega finta da 10 squadre, rosa da 53, draft da 5 round, cronaca play-by-play. Nessun nome o marchio NFL.
 
 ## Stato
-Fase 3 su branch `frizz/fase-3-gestione` (da fase 2): stagione completa più gestione base. In Tattiche scegli formazione per ruolo, identità offensiva/difensiva, tempo e quarto down, con scouting della prossima avversaria. In Allenamento imposti focus/intensità settimanale, gestisci staff (head coach, coordinatori, scout, medico), morale, personalità, condizione e infortuni. Le scelte influenzano rating effettivi, mix passaggio/corsa, turnover, crescita e recuperi. Mercato/finanze/stadio nelle prossime fasi. Pubblicazione rimandata: prima test locali.
+Fase 4 su branch `frizz/fase-4-mercato-finanze` (da fase 3): stagione, gestione, mercato e finanze. A fine stagione Continua apre l'offseason interattiva: draft 5 round con scouting imperfetto, free agency unica fino a 60, tagli preseason a 53 con practice squad. Scambi con giocatori e scelte future (protezione top-3 sulle 1ª, registro scelte), offerte CPU in arrivo. Finanze a budget libero: cassa, biglietti a prezzo scelto, merch, sponsor con bonus, diritti TV, premi, servizi stadio; uscite stipendi giocatori/staff, manutenzione e interessi sul rosso. Stadio visuale in fase 5. Pubblicazione rimandata: prima test locali.
 
 ## Come testare in locale
 Serve un server statico (i moduli JavaScript non girano da file://).
@@ -33,6 +33,7 @@ node tests/ui-preferences-test.js
 node tests/roster-player-test.js
 node tests/season-test.js
 node tests/management-test.js
+node tests/market-test.js
 ```
 
 ## Mappa cartelle

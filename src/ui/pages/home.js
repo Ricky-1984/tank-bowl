@@ -3,10 +3,14 @@ import { continueButton, fixtureLabel } from '../components/continue-button.js';
 import { userTeam } from '../../state/game-state.js';
 import { STAGE_LABELS, nextAction, standings } from '../../engine/season.js';
 import { TRAINING_FOCUSES, TRAINING_INTENSITIES, managementSummary } from '../../engine/management.js';
+import { financeSummary, formatMoney } from '../../engine/finances.js';
 
 function phaseLabel(state) {
   if (state.phase === 'regular') return `Giornata ${state.week} di 18`;
-  if (state.phase === 'season-end') return 'Stagione conclusa';
+  if (state.phase === 'season-end') return 'Stagione conclusa: offseason pronta';
+  if (state.phase === 'offseason-draft') return `Offseason · Draft ${state.season}`;
+  if (state.phase === 'offseason-free-agency') return 'Offseason · Free agency unica';
+  if (state.phase === 'preseason') return 'Preseason · Tagli 60 → 53';
   return STAGE_LABELS[state.phase];
 }
 
@@ -64,6 +68,23 @@ export function renderHome(root, ctx) {
   managementActions.append(tacticsLink, trainingLink);
   management.append(managementActions);
   grid.append(management);
+
+  // Card mercato/finanze compatta: cassa e prossima decisione.
+  const marketCard = el('section', 'card market-home-card');
+  marketCard.append(el('h3', null, 'Mercato e finanze'));
+  const finance = financeSummary(state, team);
+  marketCard.append(el('p', null,
+    `Cassa ${formatMoney(finance.cash)} · monte stipendi ${formatMoney(finance.payroll)} · ` +
+    `rosa ${team.roster.length} · sponsor ${finance.sponsor.name}.`));
+  const marketActions = el('div', 'action-row');
+  const marketLink = el('a', 'button', state.phase.startsWith('offseason') || state.phase === 'preseason'
+    ? 'Vai all’offseason' : 'Mercato e scambi');
+  marketLink.href = '#/mercato';
+  const financeLink = el('a', 'button', 'Finanze');
+  financeLink.href = '#/finanze';
+  marketActions.append(marketLink, financeLink);
+  marketCard.append(marketActions);
+  grid.append(marketCard);
 
   const recent = [...state.schedule].filter((fixture) => fixture.played).slice(-5).reverse();
   if (recent.length) {

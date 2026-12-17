@@ -5,3 +5,5 @@ Fase 2: Home con Continua/inbox, Lega con classifica/calendario/playoff, Partita
 
 
 Fase 3: Tattiche (Formazione/Piano gara/Avversaria) e Allenamento (Settimana/Staff/Squadra) in tab, azioni in alto, card affiancate desktop e modali per liste lunghe/candidati, per ridurre lo scrolling.
+
+Fase 4: Mercato (Draft/Free agency/Scambi/Tagli e practice/Scelte) e Finanze (Panoramica/Bilancio/Sponsor e prezzi/Contratti) in tab, azioni in alto, liste con scroll interno e modali dettaglio.

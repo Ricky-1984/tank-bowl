@@ -114,7 +114,7 @@ for (let i = 0; i < seasons; i++) {
   const loaded = importSave(exportSave(state));
   assert.equal(loaded.schedule.filter((fixture) => fixture.boxScore).length, 95);
   // Nuova stagione base.
-  const ageBefore = state.teams[0].roster[0].age;
+  const agesBefore = new Map(state.teams[0].roster.map((p) => [p.id, p.age]));
   assert.equal(startNextSeason(state), true);
   assert.equal(state.season, 2027);
   assert.equal(state.phase, 'regular');
@@ -122,7 +122,8 @@ for (let i = 0; i < seasons; i++) {
   assert.equal(state.schedule.length, 90);
   assert.ok(state.schedule.every((fixture) => !fixture.played));
   assert.equal(state.history.length, 1);
-  assert.equal(state.teams[0].roster[0].age, ageBefore + 1);
+  // Fase 4: la rosa cambia in offseason; chi resta invecchia di 1 anno.
+  assert.ok(state.teams[0].roster.some((p) => agesBefore.get(p.id) === p.age - 1));
   assert.deepEqual(state.teams[0].roster[0].seasonStats, {});
   assert.ok(Object.values(state.teams[0].roster[0].careerStats ?? {}).some((value) => value > 0)
     || state.teams[0].roster.some((p) => Object.values(p.careerStats ?? {}).some((value) => value > 0)));

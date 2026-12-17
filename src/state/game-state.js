@@ -1,11 +1,11 @@
 // Stato carriera: lega da 10 squadre, squadra utente, impostazioni.
-// Fase 3: stagione completa più gestione base. Mercato dopo.
+// Fase 4: stagione, gestione, mercato e finanze.
 import { CPU_TEAMS } from '../data/names.js';
 import { generateRoster } from '../engine/team-generator.js';
 import { createRandom } from '../utils/random.js';
 import { startSeason } from '../engine/season.js';
 
-export const SAVE_VERSION = 3;
+export const SAVE_VERSION = 4;
 
 export function createCareer({ teamName = 'Tank Bowl FC', color = '#008e97', accent = '#f26a21', logo = '🏈', seed = 'carriera-1' } = {}) {
   const random = createRandom(seed);
@@ -32,7 +32,7 @@ export function createCareer({ teamName = 'Tank Bowl FC', color = '#008e97', acc
     teams: [userTeam, ...cpuTeams],
     // La velocità cronaca non è un'impostazione: ogni partita parte a x1.
     settings: { animations: true, theme: 'auto', colorTheme: 'brezza-oceanica' },
-    inbox: [{ id: 'benvenuto', title: 'Benvenuto in Tank Bowl', body: 'Stagione da 18 giornate e playoff a sei. In Tattiche scegli formazione e piano gara; in Allenamento gestisci settimana, staff, morale e infortuni.', read: false }],
+    inbox: [{ id: 'benvenuto', title: 'Benvenuto in Tank Bowl', body: 'Stagione da 18 giornate e playoff a sei. Gestisci formazione, allenamento, scambi e finanze; in offseason draft, free agency unica e tagli 60 → 53.', read: false }],
     schedule: [],
     playoffs: { seeds: [], championId: null },
     history: [],

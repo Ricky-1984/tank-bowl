@@ -278,8 +278,8 @@ export function setTraining(team, patch) {
 }
 
 // Candidati staff della settimana: deterministici, cambiano a ogni
-// giornata. Finanze in fase 4: per ora niente costi, ma un solo
-// cambio staff a settimana per evitare giri infiniti.
+// giornata. Fase 4: stipendio secondo livello/ruolo, addebitato a
+// rate settimanali in Finanze; un solo cambio a settimana.
 export function staffCandidates(state, roleId) {
   const random = createRandom(`${state.seed}-candidati-${state.season}-${state.week}-${roleId}`);
   const used = new Set();

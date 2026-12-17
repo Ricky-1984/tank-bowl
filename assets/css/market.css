@@ -1,0 +1,65 @@
+/* Fase 4 mercato/finanze: tab, card affiancate, liste con scroll
+   interno e azioni in alto. Target >= 44px, mobile una colonna. */
+.market-top-actions { margin-top: .8rem; }
+.market-filters { display: grid; gap: .6rem; margin: .8rem 0; }
+.market-search { display: grid; gap: .3rem; font-weight: 750; }
+.market-search input {
+  min-height: 48px; padding: .6rem .8rem; width: 100%; box-sizing: border-box;
+  border: 1px solid var(--border); border-radius: 12px;
+  background: var(--surface); color: var(--text); font: inherit;
+}
+.market-chip { min-height: 44px; cursor: pointer; }
+.market-chip[aria-pressed="true"] {
+  background: var(--accent); color: var(--accent-text); border-color: var(--accent);
+  font-weight: 850;
+}
+.market-list { display: grid; gap: .55rem; }
+.market-scroll-list {
+  max-height: 34rem; overflow-y: auto; padding-right: .25rem;
+  scrollbar-gutter: stable;
+}
+.market-row {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: .8rem; margin: 0; padding: .7rem .85rem;
+}
+.market-row-text { min-width: 0; }
+.market-row-text strong, .market-row-text small { display: block; }
+.market-row-text strong { overflow-wrap: anywhere; }
+.market-row-text small { color: var(--muted); margin-top: .15rem; }
+.market-row-text a {
+  display: inline-flex; align-items: center; min-height: 44px; font-weight: 750;
+}
+.market-row-action { flex: 0 0 auto; min-height: 48px; }
+.market-row-actions { flex: 0 0 auto; margin: 0; }
+.market-offer { margin: 0; }
+.market-picker h5 { margin: 0 0 .5rem; font-size: 1rem; }
+.market-picker-list { max-height: 20rem; }
+.market-picker-row {
+  width: 100%; min-height: 48px; padding: .55rem .75rem; text-align: left;
+  border: 1px solid var(--border); border-radius: 12px;
+  background: var(--surface); color: var(--text); font: inherit; cursor: pointer;
+}
+.market-picker-row:hover { border-color: var(--accent); }
+.market-picker-row[aria-pressed="true"] {
+  border-color: var(--accent); font-weight: 800;
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+  box-shadow: inset 4px 0 0 var(--accent);
+}
+.market-protect { margin-top: .6rem; }
+.market-verdict { font-weight: 750; margin: .8rem 0; }
+.market-dialog { width: min(720px, calc(100vw - 2rem)); }
+.market-slider { display: grid; gap: .4rem; font-weight: 750; margin: .8rem 0; }
+.market-slider input[type="range"] { width: 100%; min-height: 44px; accent-color: var(--accent); }
+.market-slider output { font-variant-numeric: tabular-nums; font-weight: 850; }
+.finance-positive { color: var(--accent); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.finance-negative { font-variant-numeric: tabular-nums; white-space: nowrap; }
+@media (min-width: 760px) {
+  .market-filters { grid-template-columns: minmax(0, 1fr) auto; align-items: end; }
+  .market-trade-columns { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 640px) {
+  .market-row { align-items: stretch; flex-direction: column; }
+  .market-row-action, .market-row-actions .button { width: 100%; justify-content: center; }
+  .market-scroll-list { max-height: 28rem; }
+  .market-top-actions .button { flex: 1 1 100%; justify-content: center; text-align: center; }
+}

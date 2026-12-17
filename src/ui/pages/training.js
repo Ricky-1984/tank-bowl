@@ -9,6 +9,7 @@ import {
   ensureManagement, hireStaff, injuredPlayers, managementSummary,
   setTraining, staffCandidates,
 } from '../../engine/management.js';
+import { formatMoney, staffSalary } from '../../engine/finances.js';
 
 function metric(label, value) {
   const row = el('div', 'management-metric');
@@ -113,7 +114,7 @@ function staffDialog(ctx, team, role, locked, status) {
   header.append(title, close);
   const body = el('div', 'management-dialog-body');
   body.append(el('p', 'muted',
-    'Un solo cambio staff a settimana. Le finanze arrivano in fase 4: per ora nessun costo, conta il livello.'));
+    'Un solo cambio staff a settimana. Lo stipendio secondo livello e ruolo è addebitato a rate settimanali in Finanze.'));
   const list = el('div', 'staff-candidates');
   const changeKey = `${ctx.state.season}-${ctx.state.phase}-${ctx.state.week}`;
   const alreadyChanged = ctx.state.management?.lastStaffChangeKey === changeKey;
@@ -121,7 +122,7 @@ function staffDialog(ctx, team, role, locked, status) {
     const card = el('section', 'card staff-candidate');
     card.append(
       el('h4', null, candidate.name),
-      el('p', null, `Livello ${candidate.level}/5 · ${'★'.repeat(candidate.level)}${'☆'.repeat(5 - candidate.level)} · ${candidate.age} anni`),
+      el('p', null, `Livello ${candidate.level}/5 · ${'★'.repeat(candidate.level)}${'☆'.repeat(5 - candidate.level)} · ${candidate.age} anni · ${formatMoney(staffSalary(candidate, role.id))}/anno`),
       el('p', 'muted', role.effect),
     );
     const hire = el('button', 'button primary', alreadyChanged ? 'Cambio già usato questa settimana' : `Assumi ${candidate.name}`);
@@ -162,7 +163,7 @@ function staffPanel(ctx, team, locked, status) {
     card.append(
       el('h4', null, `${role.icon} ${role.label}`),
       el('p', 'staff-name', member.name),
-      el('p', null, `Livello ${member.level}/5 · ${'★'.repeat(member.level)}${'☆'.repeat(5 - member.level)} · ${member.age} anni`),
+      el('p', null, `Livello ${member.level}/5 · ${'★'.repeat(member.level)}${'☆'.repeat(5 - member.level)} · ${member.age} anni · ${formatMoney(staffSalary(member, role.id))}/anno`),
       el('p', 'muted', role.effect),
     );
     const button = el('button', 'button', 'Vedi candidati');

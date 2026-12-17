@@ -1,0 +1,233 @@
+// Pagina Finanze (fase 4): budget libero, freno = cassa.
+// Tab Panoramica / Bilancio / Sponsor e prezzi / Contratti, card
+// affiancate e liste con scroll interno: poco scrolling di pagina.
+import { el } from '../components/team-badge.js';
+import { renderTabs } from '../components/tabs.js';
+import { userTeam } from '../../state/game-state.js';
+import { STAFF_ROLES } from '../../engine/management.js';
+import {
+  SPONSOR_OFFERS, chooseSponsor, expectedAttendance, financeSummary,
+  formatMoney, setMerchLevel, setTicketPrice, staffSalary,
+} from '../../engine/finances.js';
+
+function metric(label, value) {
+  const row = el('div', 'management-metric');
+  row.append(el('span', null, label), el('strong', null, String(value)));
+  return row;
+}
+
+export function renderFinances(root, ctx) {
+  const state = ctx.state;
+  const team = userTeam(state);
+  const summary = financeSummary(state, team);
+  root.append(el('h2', null, 'Finanze'));
+  const status = el('p', 'management-status');
+  status.setAttribute('role', 'status');
+  status.setAttribute('aria-live', 'polite');
+  status.textContent = summary.cash < 0
+    ? `Cassa in rosso: ${formatMoney(summary.cash)}. Gli interessi settimanali pesano: alza entrate o taglia stipendi in offseason.`
+    : `Cassa ${formatMoney(summary.cash)} · bilancio settimanale ${summary.weeklyBalance >= 0 ? '+' : ''}${formatMoney(summary.weeklyBalance)} · budget libero, niente salary cap.`;
+  root.append(status);
+  const refresh = (message) => {
+    ctx.save();
+    ctx.refresh?.();
+    if (message) {
+      const next = document.querySelector('.management-status');
+      if (next) next.textContent = message;
+    }
+  };
+  root.append(renderTabs('Sezioni finanze', [
+    { label: 'Panoramica', content: overviewPanel(state, team, summary) },
+    { label: 'Bilancio', content: ledgerPanel(state, team, summary) },
+    { label: 'Sponsor e prezzi', content: sponsorPanel(ctx, team, summary, refresh, status) },
+    { label: 'Contratti', content: contractsPanel(state, team, summary) },
+  ], 'management-tabs market-tabs'));
+}
+
+function overviewPanel(state, team, summary) {
+  const wrap = el('div', 'management-panel');
+  const grid = el('div', 'management-grid');
+  const cash = el('section', 'card');
+  cash.append(el('h4', null, 'Cassa e settimana tipo'));
+  const metrics = el('div', 'management-metrics opponent-metrics');
+  metrics.append(
+    metric('Cassa', formatMoney(summary.cash)),
+    metric('Entrate/settimana', formatMoney(summary.weeklyIncome)),
+    metric('Uscite/settimana', formatMoney(summary.weeklyExpenses)),
+    metric('Bilancio/settimana', `${summary.weeklyBalance >= 0 ? '+' : ''}${formatMoney(summary.weeklyBalance)}`),
+    metric('Monte stipendi', formatMoney(summary.payroll)),
+    metric('Staff/anno', formatMoney(summary.staffPayroll)),
+  );
+  cash.append(metrics);
+  cash.append(el('p', 'muted',
+    'Entrate settimanali: diritti TV e rata sponsor. Uscite: stipendi giocatori e staff a rate, manutenzione, interessi se sei in rosso. ' +
+    'Biglietti, merch e servizi arrivano a ogni partita in casa.'));
+  grid.append(cash);
+
+  const season = el('section', 'card');
+  season.append(el('h4', null, `Stagione ${state.season}`));
+  const seasonMetrics = el('div', 'management-metrics opponent-metrics');
+  seasonMetrics.append(
+    metric('Entrate stagione', formatMoney(summary.seasonIncome)),
+    metric('Uscite stagione', formatMoney(summary.seasonExpenses)),
+    metric('Saldo stagione', `${summary.seasonBalance >= 0 ? '+' : ''}${formatMoney(summary.seasonBalance)}`),
+    metric('Spettatori medi', summary.averageAttendance ? summary.averageAttendance.toLocaleString('it-IT') : '—'),
+    metric('Prezzo biglietto', `${summary.ticketPrice} €`),
+    metric('Contratti in scadenza', summary.expiring),
+  );
+  season.append(seasonMetrics);
+  season.append(el('p', 'muted',
+    `Sponsor: ${summary.sponsor.name}, ${formatMoney(summary.sponsor.annual)}/anno + bonus vittoria ${formatMoney(summary.sponsor.winBonus)} e playoff ${formatMoney(summary.sponsor.playoffBonus)}.`));
+  grid.append(season);
+  wrap.append(grid);
+  return wrap;
+}
+
+function ledgerPanel(state, team, summary) {
+  const wrap = el('div', 'management-panel');
+  const card = el('section', 'card');
+  card.append(el('h4', null, 'Movimenti recenti'));
+  card.append(el('p', 'muted',
+    `Stagione: entrate ${formatMoney(summary.seasonIncome)}, uscite ${formatMoney(summary.seasonExpenses)}, saldo ${formatMoney(summary.seasonBalance)}.`));
+  const list = el('div', 'market-list market-scroll-list');
+  list.setAttribute('aria-label', 'Movimenti finanziari recenti');
+  const entries = [...team.finance.ledger].reverse();
+  if (!entries.length) list.append(el('p', 'muted', 'Nessun movimento registrato: i primi arrivano con la prima partita e il primo Continua.'));
+  for (const entry of entries) {
+    const row = el('article', 'card market-row');
+    const text = el('div', 'market-row-text');
+    text.append(
+      el('strong', null, entry.label),
+      el('small', null, `Stagione ${entry.season}${entry.week ? ` · settimana ${entry.week}` : ''} · cassa dopo: ${formatMoney(entry.cashAfter)}`),
+    );
+    const amount = el('strong', entry.amount >= 0 ? 'finance-positive' : 'finance-negative',
+      `${entry.amount >= 0 ? '+' : ''}${formatMoney(entry.amount)}`);
+    row.append(text, amount);
+    list.append(row);
+  }
+  card.append(list);
+  wrap.append(card);
+  return wrap;
+}
+
+function sponsorPanel(ctx, team, summary, refresh, status) {
+  const state = ctx.state;
+  const wrap = el('div', 'management-panel');
+  const grid = el('div', 'management-grid');
+
+  const prices = el('section', 'card');
+  prices.append(el('h4', null, 'Prezzo biglietto e merch'));
+  const attendance = expectedAttendance(state, team);
+  const estimate = el('p', null,
+    `A ${summary.ticketPrice} €: circa ${attendance.toLocaleString('it-IT')} spettatori, ` +
+    `${formatMoney(attendance * summary.ticketPrice / 1e6)} di biglietti a partita in casa. ` +
+    'Prezzo alto = più incasso per spettatore, meno pubblico e meno merch/servizi.');
+  const sliderLabel = el('label', 'market-slider');
+  sliderLabel.append(el('span', null, 'Prezzo biglietto (€)'));
+  const slider = el('input');
+  slider.type = 'range';
+  slider.min = '20';
+  slider.max = '120';
+  slider.step = '5';
+  slider.value = String(summary.ticketPrice);
+  slider.setAttribute('aria-label', 'Prezzo biglietto in euro');
+  const output = el('output', null, `${summary.ticketPrice} €`);
+  slider.addEventListener('input', () => { output.textContent = `${slider.value} €`; });
+  slider.addEventListener('change', () => {
+    const price = setTicketPrice(state, team, Number(slider.value));
+    refresh(`Prezzo biglietto impostato a ${price} €.`);
+  });
+  sliderLabel.append(slider, output);
+  prices.append(estimate, sliderLabel);
+  const merchWrap = el('div', 'chip-group');
+  merchWrap.setAttribute('role', 'group');
+  merchWrap.setAttribute('aria-label', 'Livello merchandising');
+  for (const [level, label] of [[1, 'Merch base'], [2, 'Merch curato'], [3, 'Merch spinto']]) {
+    const button = el('button', 'chip market-chip', label);
+    button.type = 'button';
+    button.setAttribute('aria-pressed', String(summary.merchLevel === level));
+    button.addEventListener('click', () => {
+      setMerchLevel(state, team, level);
+      refresh(`Merchandising: ${label}. Incasso partita aggiornato.`);
+    });
+    merchWrap.append(button);
+  }
+  prices.append(el('p', 'muted', 'Livello merchandising allo stadio:'), merchWrap);
+  grid.append(prices);
+
+  const sponsors = el('section', 'card');
+  sponsors.append(el('h4', null, 'Sponsor'));
+  const canChange = ['offseason-draft', 'offseason-free-agency', 'preseason', 'season-end'].includes(state.phase);
+  sponsors.append(el('p', 'muted', canChange
+    ? 'Puoi cambiare sponsor ora: anticipo del 15% alla firma, poi rate settimanali e bonus.'
+    : 'Lo sponsor si cambia in offseason: a stagione in corso restano rate e bonus di quello attuale.'));
+  const list = el('div', 'market-list');
+  for (const offer of SPONSOR_OFFERS) {
+    const current = summary.sponsor.id === offer.id;
+    const row = el('article', 'card market-row');
+    const text = el('div', 'market-row-text');
+    text.append(
+      el('strong', null, `${offer.name}${current ? ' · attuale' : ''}`),
+      el('small', null, `${formatMoney(offer.annual)}/anno · bonus vittoria ${formatMoney(offer.winBonus)} · bonus playoff ${formatMoney(offer.playoffBonus)}. ${offer.description}`),
+    );
+    const choose = el('button', 'button market-row-action', current ? 'Attuale' : 'Firma');
+    choose.type = 'button';
+    choose.disabled = current || !canChange;
+    choose.setAttribute('aria-label', `Firma sponsor ${offer.name}`);
+    choose.addEventListener('click', () => {
+      if (chooseSponsor(state, team, offer.id)) refresh(`Sponsor firmato: ${offer.name}. Anticipo incassato.`);
+      else status.textContent = 'Cambio sponsor non possibile ora.';
+    });
+    row.append(text, choose);
+    list.append(row);
+  }
+  sponsors.append(list);
+  grid.append(sponsors);
+  wrap.append(grid);
+  return wrap;
+}
+
+function contractsPanel(state, team, summary) {
+  const wrap = el('div', 'management-panel');
+  const grid = el('div', 'management-grid');
+  const players = el('section', 'card');
+  players.append(el('h4', null, `Contratti giocatori · monte ${formatMoney(summary.payroll)}`));
+  players.append(el('p', 'muted', 'Niente salary cap: il limite è la cassa. I contratti in scadenza diventano free agent in offseason.'));
+  const list = el('div', 'market-list market-scroll-list');
+  for (const player of [...team.roster].sort((a, b) => (b.contract?.salary ?? 0) - (a.contract?.salary ?? 0))) {
+    const row = el('article', 'card market-row');
+    const text = el('div', 'market-row-text');
+    const link = el('a', null, `${player.name} · ${player.role} ${player.overall} · ${player.age} anni`);
+    link.href = `#/giocatore/${encodeURIComponent(player.id)}`;
+    text.append(link, el('small', null,
+      `${player.contract?.type === 'rookie' ? 'Rookie' : 'Veterano'} · scade tra ${player.contract?.yearsLeft ?? 0} ${player.contract?.yearsLeft === 1 ? 'anno' : 'anni'}`));
+    row.append(text, el('strong', null, `${formatMoney(player.contract?.salary ?? 0)}/anno`));
+    list.append(row);
+  }
+  players.append(list);
+  grid.append(players);
+
+  const staff = el('section', 'card');
+  staff.append(el('h4', null, `Staff · ${formatMoney(summary.staffPayroll)}/anno`));
+  const staffList = el('ul', 'compact-list');
+  for (const role of STAFF_ROLES) {
+    const member = team.staff[role.id];
+    staffList.append(el('li', null,
+      `${role.icon} ${role.label}: ${member.name}, livello ${member.level}/5 · ${formatMoney(staffSalary(member, role.id))}/anno`));
+  }
+  staff.append(staffList);
+  staff.append(el('p', 'muted', 'Candidati e cambi staff in Allenamento → Staff: livello alto costa di più a rate settimanali.'));
+  const expiring = team.roster.filter((player) => (player.contract?.yearsLeft ?? 0) <= 1);
+  if (expiring.length) {
+    staff.append(el('h4', null, 'In scadenza a fine stagione'));
+    const expiringList = el('ul', 'compact-list');
+    for (const player of expiring.slice(0, 10)) {
+      expiringList.append(el('li', null, `${player.name} (${player.role} ${player.overall}) · ${formatMoney(player.contract.salary)}/anno`));
+    }
+    if (expiring.length > 10) expiringList.append(el('li', null, `…e altri ${expiring.length - 10}`));
+    staff.append(expiringList);
+  }
+  grid.append(staff);
+  wrap.append(grid);
+  return wrap;
+}
