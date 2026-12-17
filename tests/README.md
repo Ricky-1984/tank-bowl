@@ -1,2 +1,4 @@
 # tests
 Test automatici con Node, senza dipendenze: `node tests/match-engine-test.js` simula 600 partite e verifica determinismo e punteggi plausibili; `node tests/save-load-test.js` verifica il salvataggio; `node tests/ui-preferences-test.js` verifica tema, header e velocità cronaca; `node tests/roster-player-test.js` verifica filtro ruoli, pagina giocatore, icone e pool nomi.
+
+- `season-test.js`: 24 stagioni simulate, calendario/playoff/box score/nuova stagione.

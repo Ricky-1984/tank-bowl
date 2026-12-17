@@ -13,3 +13,4 @@
 - Pagina singolo giocatore: dati in una sola card con descrizione a sinistra e valore a destra; sotto, statistiche stagionali del giocatore consultabili senza andare nella pagina generale Statistiche, alimentate a fine partita dalle prestazioni individuali registrate dal motore.
 
 - Fine partita: scheda riassuntiva con statistiche squadre e prestazioni giocatori per reparto (passaggio, corsa, ricezione, difesa, calci), coerenti con la cronaca; attribuzione individuale con RNG separato per non alterare punteggi e bilanciamento.
+- 2026-12-17: fase 2 stagione su branch `frizz/fase-2-stagione`: calendario 18 giornate andata/ritorno, classifica (vittorie, scontri diretti, differenza punti, punti segnati), playoff a 6 con bye prime due e reseeding semifinali, Continua manuale che non salta la partita utente, inbox con messaggi da leggere, box score salvati per ogni partita, statistiche stagionali accumulate, nuova stagione base con archivio/età/statistiche carriera.

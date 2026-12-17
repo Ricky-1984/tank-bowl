@@ -1,7 +1,10 @@
 import { el, teamBadge } from '../components/team-badge.js';
-import { simulateMatch, applyPlayerMatchStats } from '../../engine/match-engine.js';
+import { continueButton, fixtureLabel } from '../components/continue-button.js';
+import { simulateMatch } from '../../engine/match-engine.js';
+import {
+  STAGE_LABELS, fixtureBoxScore, nextAction, recordFixtureResult, teamById,
+} from '../../engine/season.js';
 import { renderBoxScore } from '../components/box-score.js';
-import { userTeam } from '../../state/game-state.js';
 
 const SCORING_LABEL = {
   touchdown: 'TOUCHDOWN!', 'pick-six': 'PICK-SIX!', 'fumble-return': 'FUMBLE RETURN TD!',
@@ -9,16 +12,69 @@ const SCORING_LABEL = {
   'extra-point': 'Extra point', 'two-point': 'Two-point!',
 };
 
-export function renderMatch(root, ctx) {
-  const home = userTeam(ctx.state);
-  root.append(el('h2', null, 'Partita di prova'));
-  root.append(el('p', 'muted', 'Motore fase 1: la partita parte sempre a x1. Durante la cronaca puoi cambiare velocità tra x1, x2 e x3.'));
+function fixtureTitle(state, fixture) {
+  return fixture.stage === 'regular'
+    ? `Giornata ${fixture.round} · ${fixtureLabel(state, fixture)}`
+    : `${STAGE_LABELS[fixture.stage]} · ${fixtureLabel(state, fixture)}`;
+}
 
-  const controls = el('form', 'card controls');
+function renderSavedBoxScore(root, ctx, fixtureId) {
+  const fixture = ctx.state.schedule.find((candidate) => candidate.id === fixtureId);
+  root.append(el('h2', null, 'Box score'));
+  const back = el('a', 'button', '← Torna alla Lega');
+  back.href = '#/lega';
+  root.append(back);
+  if (!fixture?.played || !fixture.boxScore) {
+    root.append(el('p', 'muted', 'Risultato non trovato o partita non ancora giocata.'));
+    return;
+  }
+  root.append(el('p', null, fixtureTitle(ctx.state, fixture)));
+  const home = teamById(ctx.state, fixture.homeId);
+  const away = teamById(ctx.state, fixture.awayId);
+  root.append(renderBoxScore(home, away, fixtureBoxScore(fixture)));
+}
+
+export function renderMatch(root, ctx, fixtureId = null) {
+  if (fixtureId) {
+    renderSavedBoxScore(root, ctx, fixtureId);
+    return;
+  }
+  const state = ctx.state;
+  const action = nextAction(state);
+  root.append(el('h2', null, 'Partita'));
+  if (action.type !== 'user-match') {
+    const card = el('section', 'card');
+    card.append(el('h3', null, state.phase === 'season-end' ? 'Stagione conclusa' : 'Nessuna tua partita in questo turno'));
+    card.append(el('p', 'muted', state.phase === 'season-end'
+      ? 'Controlla campione, classifica e box score in Lega. Quando sei pronto inizia la nuova stagione.'
+      : 'Le altre squadre giocano in questo turno, oppure la tua partita è già stata registrata. Continua simula il resto e avanza.'));
+    const row = el('div', 'action-row');
+    row.append(continueButton(ctx));
+    const league = el('a', 'button', 'Vai alla Lega');
+    league.href = '#/lega';
+    row.append(league);
+    card.append(row);
+    root.append(card);
+    const last = [...state.schedule].filter((fixture) => fixture.played
+      && (fixture.homeId === state.userTeamId || fixture.awayId === state.userTeamId)).at(-1);
+    if (last?.boxScore) {
+      root.append(el('h3', null, 'Ultimo box score'));
+      root.append(renderBoxScore(
+        teamById(state, last.homeId), teamById(state, last.awayId), fixtureBoxScore(last),
+      ));
+    }
+    return;
+  }
+
+  const fixture = action.fixture;
+  const home = teamById(state, fixture.homeId);
+  const away = teamById(state, fixture.awayId);
+  root.append(el('p', 'muted',
+    `${fixtureTitle(state, fixture)}. La cronaca parte sempre a x1; durante la partita puoi variare tra x1, x2 e x3. ` +
+    'Il risultato viene registrato solo a fine cronaca.'));
+
+  const controls = el('form', 'card controls match-controls');
   controls.innerHTML = `
-    <label>Avversario
-      <select name="opponent"></select>
-    </label>
     <fieldset class="speed-field">
       <legend>Velocità cronaca</legend>
       <div class="chip-group" aria-label="Scegli la velocità della cronaca">
@@ -29,16 +85,10 @@ export function renderMatch(root, ctx) {
     </fieldset>
     <label class="check"><input type="checkbox" name="animations"> Animazioni punti</label>
     <button type="submit" class="button primary">Gioca partita</button>`;
-  const opponentSelect = controls.querySelector('[name=opponent]');
-  for (const team of ctx.state.teams.filter((t) => !t.isUser)) {
-    const option = el('option', null, `${team.city} ${team.name}`);
-    option.value = team.id;
-    opponentSelect.append(option);
-  }
   const speedInputs = [...controls.querySelectorAll('[name=speed]')];
   const setSpeed = (speed) => { for (const input of speedInputs) input.checked = Number(input.value) === speed; };
-  setSpeed(1); // Ogni partita parte a x1, nessuna preferenza salvata.
-  controls.querySelector('[name=animations]').checked = ctx.state.settings.animations;
+  setSpeed(1);
+  controls.querySelector('[name=animations]').checked = state.settings.animations;
   root.append(controls);
 
   const scoreboard = el('section', 'card scoreboard');
@@ -51,33 +101,31 @@ export function renderMatch(root, ctx) {
   const log = el('ol', 'match-log');
   log.setAttribute('aria-label', 'Cronaca della partita');
   const boxScoreSlot = el('div', 'box-score-slot');
-  root.append(scoreboard, banner, liveScore, boxScoreSlot, log);
+  const afterSlot = el('div', 'action-row match-after');
+  root.append(scoreboard, banner, liveScore, boxScoreSlot, afterSlot, log);
 
   let timer = null;
   let currentSpeed = 1;
   let stepEvent = null;
   const reducedMotion = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-
-  function restartTimer() {
-    clearInterval(timer);
-    timer = stepEvent ? setInterval(stepEvent, 900 / currentSpeed) : null;
-  }
-
-  // La velocità si può cambiare solo per la cronaca in corso: al via si riparte da x1.
-  for (const input of speedInputs) input.addEventListener('change', () => {
-    if (!input.checked) return;
-    currentSpeed = Number(input.value);
-    if (stepEvent) restartTimer();
-  });
-
-  function showScore(away, score, quarter, clock) {
+  function showScore(score, quarter, clock) {
     scoreboard.replaceChildren(
       teamBadge(home), el('strong', 'score-num', String(score[0])),
       el('span', 'muted', quarter ? `${quarter}° quarto · ${clock}` : '—'),
       el('strong', 'score-num', String(score[1])), teamBadge(away),
     );
   }
-
+  showScore([0, 0], 1, '15:00');
+  function restartTimer() {
+    clearInterval(timer);
+    timer = stepEvent ? setInterval(stepEvent, 900 / currentSpeed) : null;
+    globalThis.__tankBowlMatchTimer = timer;
+  }
+  for (const input of speedInputs) input.addEventListener('change', () => {
+    if (!input.checked) return;
+    currentSpeed = Number(input.value);
+    if (stepEvent) restartTimer();
+  });
   function celebrate(scoring, speed) {
     if (!scoring || !controls.querySelector('[name=animations]').checked) return;
     banner.hidden = false;
@@ -85,7 +133,7 @@ export function renderMatch(root, ctx) {
     banner.style.setProperty('--team-color', scoring.color);
     banner.style.setProperty('--team-accent', scoring.accent);
     banner.classList.remove('celebrate', 'celebrate-fast', 'celebrate-static');
-    void banner.offsetWidth; // riavvia l'animazione
+    void banner.offsetWidth;
     banner.classList.add(reducedMotion ? 'celebrate-static' : speed >= 3 ? 'celebrate-fast' : 'celebrate');
     if (!reducedMotion && scoring.points >= 3) {
       for (let i = 0; i < (speed >= 3 ? 10 : 24); i++) {
@@ -101,21 +149,18 @@ export function renderMatch(root, ctx) {
 
   controls.addEventListener('submit', (event) => {
     event.preventDefault();
+    if (fixture.played || stepEvent) return;
     clearInterval(timer);
-    timer = null;
-    stepEvent = null;
     currentSpeed = 1;
-    setSpeed(1); // Partenza sempre a x1, anche se prima era x2/x3.
-    const away = ctx.state.teams.find((t) => t.id === opponentSelect.value);
-    ctx.state.settings.animations = controls.querySelector('[name=animations]').checked;
-    const seed = `prova-${Date.now()}`;
-    const result = simulateMatch(home, away, { seed });
-    ctx.state.lastMatch = { seed, homeId: home.id, awayId: away.id, score: result.score };
+    setSpeed(1);
+    state.settings.animations = controls.querySelector('[name=animations]').checked;
+    controls.querySelector('button[type=submit]').disabled = true;
+    const result = simulateMatch(home, away, { seed: fixture.seed });
     boxScoreSlot.replaceChildren();
-    ctx.save();
+    afterSlot.replaceChildren();
     log.replaceChildren();
-    showScore(away, [0, 0], 1, '15:00');
-
+    showScore([0, 0], 1, '15:00');
+    ctx.save();
     let index = 0;
     const step = () => {
       const item = result.events[index++];
@@ -123,22 +168,24 @@ export function renderMatch(root, ctx) {
         clearInterval(timer);
         timer = null;
         stepEvent = null;
+        globalThis.__tankBowlMatchTimer = null;
         const winner = result.winnerId === home.id ? home : away;
         liveScore.textContent = `Partita finita: ${home.name} ${result.score[0]}, ${away.name} ${result.score[1]}. Vincono i ${winner.name}.`;
-        // A fine cronaca: prestazioni accumulate in stagione e scheda
-        // riassuntiva squadre/giocatori sopra la cronaca.
-        applyPlayerMatchStats(ctx.state.teams, result);
-        ctx.state.lastMatch = { seed, homeId: home.id, awayId: away.id, score: result.score, stats: result.stats, playerStats: result.playerStats };
+        recordFixtureResult(state, fixture, result);
         ctx.save();
         const boxScore = renderBoxScore(home, away, result);
         boxScoreSlot.replaceChildren(boxScore);
+        afterSlot.replaceChildren(continueButton(ctx));
+        const league = el('a', 'button', 'Classifica e calendario');
+        league.href = '#/lega';
+        afterSlot.append(league);
         boxScore.querySelector('#box-score-title')?.focus({ preventScroll: false });
         return;
       }
       const row = el('li', item.scoring ? 'event scoring' : `event ${item.type}`,
         `${item.quarter}°Q ${item.clock} — ${item.text}`);
       log.prepend(row);
-      showScore(away, item.score, item.quarter, item.clock);
+      showScore(item.score, item.quarter, item.clock);
       if (item.scoring) {
         celebrate(item.scoring, currentSpeed);
         liveScore.textContent = `${item.text} Punteggio ${home.name} ${item.score[0]}, ${away.name} ${item.score[1]}.`;

@@ -1,0 +1,33 @@
+/* Fase 2 stagione: Continua, inbox, classifica, calendario, leader. */
+.action-row { display: flex; flex-wrap: wrap; gap: .7rem; align-items: center; margin-top: 1rem; }
+.continue-button { min-height: 52px; font-size: 1.02rem; }
+.season-hero .team-badge { font-size: 1.15rem; }
+.champion-line { font-size: 1.15rem; font-weight: 850; }
+.result-list, .fixture-list, .inbox-list, .leader-list { margin: 0; padding-left: 1.2rem; }
+.result-list li, .fixture-list li { padding: .45rem 0; border-bottom: 1px solid var(--border); }
+.result-list a, .fixture-list a, .leader-list a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 700; }
+.inbox-list { list-style: none; padding: 0; display: grid; gap: .8rem; }
+.inbox-item { border: 1px solid var(--border); border-radius: 12px; padding: .85rem; }
+.inbox-item.unread { border-left: 6px solid var(--accent); background: var(--bg); }
+.inbox-item p { margin: .35rem 0 0; }
+.inbox-item .action-row { margin-top: .6rem; }
+.standings-wrap { margin-bottom: 1rem; }
+.season-table { min-width: 760px; }
+.season-table caption { text-align: left; font-weight: 800; padding: .7rem; }
+.season-table .numeric { text-align: right; font-variant-numeric: tabular-nums; }
+.season-table .user-row { background: var(--bg); font-weight: 750; }
+.season-table .playoff-row { box-shadow: inset 4px 0 0 var(--accent); }
+.round-select { display: grid; gap: .35rem; max-width: 360px; font-weight: 700; margin-bottom: .7rem; }
+.fixture-item.user-fixture { font-weight: 800; }
+.leader-grid { display: grid; gap: 1rem; }
+.leader-card { margin: 0; }
+.leader-card h3 { margin-top: 0; }
+.leader-list li { padding: .25rem 0; }
+.match-after:empty { display: none; }
+@media (min-width: 760px) {
+  .leader-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 640px) {
+  .action-row .button { flex: 1 1 100%; justify-content: center; text-align: center; }
+  .season-table { min-width: 680px; }
+}

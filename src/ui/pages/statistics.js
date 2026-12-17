@@ -1,0 +1,50 @@
+import { el } from '../components/team-badge.js';
+
+const CATEGORIES = [
+  ['Yard passate', 'passYards'],
+  ['Touchdown passati', 'passTouchdowns'],
+  ['Yard corse', 'rushYards'],
+  ['Touchdown su corsa', 'rushTouchdowns'],
+  ['Ricezioni', 'receptions'],
+  ['Yard ricevute', 'receivingYards'],
+  ['Placcaggi', 'tackles'],
+  ['Sack', 'sacks'],
+  ['Intercetti', 'interceptions'],
+  ['Field goal', 'fieldGoalsMade'],
+];
+
+export function seasonLeaders(state, field, limit = 5) {
+  return state.teams.flatMap((team) => team.roster.map((player) => ({
+    player,
+    team,
+    value: player.seasonStats?.[field] ?? 0,
+  }))).filter((row) => row.value > 0)
+    .sort((a, b) => b.value - a.value || a.player.name.localeCompare(b.player.name))
+    .slice(0, limit);
+}
+
+export function renderStatistics(root, ctx) {
+  root.append(el('h2', null, `Statistiche stagione ${ctx.state.season}`));
+  root.append(el('p', 'muted', 'Leader della lega dalle partite ufficiali giocate finora. Ogni nome apre la scheda personale.'));
+  const grid = el('div', 'leader-grid');
+  for (const [label, field] of CATEGORIES) {
+    const card = el('section', 'card leader-card');
+    card.append(el('h3', null, label));
+    const leaders = seasonLeaders(ctx.state, field);
+    if (!leaders.length) {
+      card.append(el('p', 'muted', 'Nessuna statistica registrata.'));
+    } else {
+      const list = el('ol', 'leader-list');
+      for (const row of leaders) {
+        const item = el('li');
+        const link = el('a', null, row.player.name);
+        link.href = `#/giocatore/${row.player.id}`;
+        item.append(link, el('span', 'muted', ` · ${row.team.name} · `), el('strong', null, String(row.value)));
+        list.append(item);
+      }
+      card.append(list);
+    }
+    grid.append(card);
+  }
+  root.append(grid);
+}

@@ -6,7 +6,7 @@ export function placeholderPage(title, description) {
     root.append(el('h2', null, title));
     const card = el('section', 'card');
     card.append(el('p', null, description));
-    card.append(el('p', 'muted', 'Fase 1: struttura e motore partita. Questa pagina si riempie nella fase gestione.'));
+    card.append(el('p', 'muted', 'Pagina prevista nella fase gestione: stagione e partita sono già attive.'));
     root.append(card);
   };
 }

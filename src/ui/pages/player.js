@@ -145,4 +145,11 @@ export function renderPlayer(root, ctx, playerId) {
   }
   statsCard.append(descriptionValueList(stats.rows, 'player-stats-list description-value-list'));
   root.append(statsCard);
+  if (player.careerStats && Object.values(player.careerStats).some((value) => value > 0)) {
+    const career = playerSeasonStats({ ...player, seasonStats: player.careerStats });
+    const careerCard = el('section', 'card player-stats');
+    careerCard.append(el('h3', null, 'Statistiche carriera (stagioni passate)'));
+    careerCard.append(descriptionValueList(career.rows, 'player-stats-list description-value-list'));
+    root.append(careerCard);
+  }
 }

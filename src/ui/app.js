@@ -7,6 +7,8 @@ import { renderRoster } from './pages/roster.js';
 import { renderPlayer } from './pages/player.js';
 import { renderLeague } from './pages/league.js';
 import { renderMatch } from './pages/match.js';
+import { renderStatistics } from './pages/statistics.js';
+import { ensureSeason } from '../engine/season.js';
 import { renderSettings } from './pages/settings.js';
 import { placeholderPage } from './pages/placeholder.js';
 import { applyTheme, normalizeTheme, resolveTheme, toggledTheme } from './theme.js';
@@ -22,12 +24,12 @@ const PAGES = [
   ['stadio', 'Stadio', '🏟️', placeholderPage('Stadio', 'Editor visuale dall’alto: 4 lati + 4 angoli, tribune e servizi per settore, capienza calcolata da te.')],
   ['lega', 'Lega', '🏆', renderLeague],
   ['partita', 'Partita', '🏈', renderMatch],
-  ['statistiche', 'Statistiche', '📊', placeholderPage('Statistiche', 'Statistiche squadra e giocatori, leader della lega e record.')],
+  ['statistiche', 'Statistiche', '📊', renderStatistics],
   ['impostazioni', 'Impostazioni', '⚙️', renderSettings],
 ];
 const MOBILE_MAIN = ['home', 'rosa', 'partita', 'lega'];
 
-let state = loadGame() ?? createCareer();
+let state = ensureSeason(loadGame() ?? createCareer());
 // Salvataggi vecchi o importati possono non avere tutte le impostazioni.
 state.settings = { animations: true, theme: 'auto', ...(state.settings ?? {}) };
 state.settings.theme = normalizeTheme(state.settings.theme);
@@ -66,8 +68,9 @@ const ctx = {
   get state() { return state; },
   save: () => saveGame(state),
   applyTheme: (theme) => setTheme(theme),
+  refresh: () => render(),
   replaceState(next) {
-    state = next;
+    state = ensureSeason(next);
     state.settings = { animations: true, theme: 'auto', ...(state.settings ?? {}) };
     state.settings.theme = normalizeTheme(state.settings.theme);
     applyTheme(state.settings.theme);
@@ -140,12 +143,25 @@ function currentRoute() {
   if (id === 'giocatore' && param) {
     return { id, label: 'Giocatore', navId: 'rosa', renderPage: (root, context) => renderPlayer(root, context, decodeURIComponent(param)) };
   }
+  if (id === 'partita' && param) {
+    return { id, label: 'Box score', navId: 'partita', renderPage: (root, context) => renderMatch(root, context, decodeURIComponent(param)) };
+  }
   const page = PAGES.find(([pageId]) => pageId === id) ?? PAGES[0];
   return { id: page[0], label: page[1], navId: page[0], renderPage: page[3] };
 }
 
 function render() {
+  if (globalThis.__tankBowlMatchTimer) {
+    clearInterval(globalThis.__tankBowlMatchTimer);
+    globalThis.__tankBowlMatchTimer = null;
+  }
   const route = currentRoute();
+  const unread = state.inbox?.filter((message) => !message.read).length ?? 0;
+  for (const link of document.querySelectorAll('[data-page="home"]')) {
+    const label = link.querySelector('span:last-child');
+    if (label) label.textContent = unread ? `Home (${unread})` : 'Home';
+    link.setAttribute('aria-label', unread ? `Home, ${unread} messaggi da leggere` : 'Home');
+  }
   document.title = `${route.label} · Tank Bowl`;
   for (const link of document.querySelectorAll('[data-page]')) {
     if (link.dataset.page === route.navId) link.setAttribute('aria-current', 'page');
