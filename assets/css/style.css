@@ -1,11 +1,26 @@
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
   --bg: #f4f6f8; --surface: #ffffff; --text: #17202a; --muted: #52616f;
   --border: #c8d2dc; --accent: #006d77; --accent-text: #ffffff; --danger: #a61c1c;
   --focus: #b35400;
+  --header-bg: linear-gradient(135deg, #006d77, #003f4d);
+  --header-text: #ffffff; --header-muted: #d9f0f2; --header-accent: #f26a21;
 }
 @media (prefers-color-scheme: dark) {
-  :root { --bg: #10161d; --surface: #1a232e; --text: #eef4f8; --muted: #b7c4d1; --border: #3a4a5a; --accent: #2aa7b4; --accent-text: #06272b; --focus: #ffb703; }
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #10161d; --surface: #1a232e; --text: #eef4f8; --muted: #b7c4d1;
+    --border: #3a4a5a; --accent: #2aa7b4; --accent-text: #06272b; --danger: #ff8a8a;
+    --focus: #ffb703;
+    --header-bg: linear-gradient(135deg, #0b4a56, #06272b);
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #10161d; --surface: #1a232e; --text: #eef4f8; --muted: #b7c4d1;
+  --border: #3a4a5a; --accent: #2aa7b4; --accent-text: #06272b; --danger: #ff8a8a;
+  --focus: #ffb703;
+  --header-bg: linear-gradient(135deg, #0b4a56, #06272b);
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.5 system-ui, sans-serif; }
@@ -14,9 +29,13 @@ a { color: var(--accent); }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .skip-link { position: absolute; left: 1rem; top: -4rem; z-index: 20; background: var(--surface); padding: .75rem 1rem; }
 .skip-link:focus { top: 1rem; }
-.app-header { padding: 1rem 1.25rem .5rem; }
-.brand { font-size: 1.6rem; font-weight: 800; margin: 0; }
-.app-header .muted { margin: .1rem 0 0; }
+.app-header {
+  padding: 1rem 1.25rem .9rem;
+  background: var(--header-bg); color: var(--header-text);
+  border-bottom: 5px solid var(--header-accent);
+}
+.brand { font-size: 1.6rem; font-weight: 800; margin: 0; letter-spacing: .01em; }
+.app-header .muted { margin: .1rem 0 0; color: var(--header-muted); }
 .muted { color: var(--muted); }
 .layout { display: block; padding: .75rem 1rem 6.5rem; max-width: 1200px; margin: 0 auto; }
 .page h2 { margin-top: .25rem; }

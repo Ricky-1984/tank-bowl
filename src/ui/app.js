@@ -7,6 +7,7 @@ import { renderLeague } from './pages/league.js';
 import { renderMatch } from './pages/match.js';
 import { renderSettings } from './pages/settings.js';
 import { placeholderPage } from './pages/placeholder.js';
+import { applyTheme, normalizeTheme } from './theme.js';
 
 const PAGES = [
   ['home', 'Home', '🏠', renderHome],
@@ -24,10 +25,22 @@ const PAGES = [
 const MOBILE_MAIN = ['home', 'rosa', 'partita', 'lega'];
 
 let state = loadGame() ?? createCareer();
+// Salvataggi vecchi o importati possono non avere tutte le impostazioni.
+state.settings = { animations: true, theme: 'auto', ...(state.settings ?? {}) };
+state.settings.theme = normalizeTheme(state.settings.theme);
+applyTheme(state.settings.theme);
 const ctx = {
   get state() { return state; },
   save: () => saveGame(state),
-  replaceState(next) { state = next; saveGame(state); render(); },
+  applyTheme: (theme) => { state.settings.theme = applyTheme(theme); saveGame(state); },
+  replaceState(next) {
+    state = next;
+    state.settings = { animations: true, theme: 'auto', ...(state.settings ?? {}) };
+    state.settings.theme = normalizeTheme(state.settings.theme);
+    applyTheme(state.settings.theme);
+    saveGame(state);
+    render();
+  },
 };
 ctx.save();
 

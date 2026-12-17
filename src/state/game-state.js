@@ -29,7 +29,8 @@ export function createCareer({ teamName = 'Tank Bowl FC', color = '#008e97', acc
     phase: 'preseason',
     userTeamId: 'user',
     teams: [userTeam, ...cpuTeams],
-    settings: { speed: 1, animations: true, theme: 'auto' },
+    // La velocità cronaca non è un'impostazione: ogni partita parte a x1.
+    settings: { animations: true, theme: 'auto' },
     inbox: [{ id: 'benvenuto', title: 'Benvenuto in Tank Bowl', body: 'Fase 1: prova una partita dalla pagina Partita.' }],
     lastMatch: null,
   };

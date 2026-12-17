@@ -19,6 +19,7 @@ Test automatici del motore (600 partite simulate, punteggi plausibili):
 ```bash
 node tests/match-engine-test.js
 node tests/save-load-test.js
+node tests/ui-preferences-test.js
 ```
 
 ## Mappa cartelle

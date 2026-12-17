@@ -16,7 +16,7 @@ Un **manageriale testuale** stile Hattrick: sei il GM/head coach di una squadra 
 - **Avanzamento manuale stile Football Manager**: il tempo non scorre da solo. Fai le tue cose con calma e premi **Continua** quando sei pronto: il gioco avanza al prossimo evento e si ferma lì.
 - **Draft da 5 round confermato**, con **scambi anche con scelte future** (pick degli anni successivi).
 - **Mercato free agent: una sola finestra**, la principale dopo il draft (niente seconda finestra — decisione Riccardo). Poi preseason.
-- **Velocità cronaca regolabile fino a x3** (x1/x2/x3 + risultato istantaneo).
+- **Velocità cronaca**: la partita parte sempre a **x1**, durante si può variare **x1/x2/x3**; niente risultato finale diretto/istantaneo.
 - **Piccole animazioni quando si realizzano punti** nella cronaca: touchdown offensivo, field goal, **safety**, **touchdown difensivo (pick-six e fumble return)**, extra point e two-point conversion, con colori della squadra che segna, punteggio aggiornato in modo animato, disattivabili da Impostazioni e rispettose di `prefers-reduced-motion` (vedi "Simulazione partita testuale").
 - **Budget libero, niente salary cap rigido**: spendi finché hai soldi; il freno è il bilancio, non un tetto.
 - **Stadio visuale a tribune**: editor dall'alto, decidi tu quali e quante tribune mettere in base ai posti che vuoi (vedi capitolo Stadio).
@@ -241,7 +241,7 @@ Prima stagione: rosa generata a 53, breve free agency di completamento e preseas
 ## Simulazione partita testuale
 - Motore **play-by-play**: ogni giocata genera testo ("3° e 7: lancio corto per il WR #88, completo, 9 yard, primo down!"), con orologio, down, posizione campo sempre visibili.
 - Probabilità da attributi, schemi, forma, morale, personalità, infortuni in corso, fattore campo e staff.
-- **Diretta testuale** a velocità regolabile **x1 / x2 / x3** (decisione Riccardo) con pause sulle scelte chiave, oppure **risultato istantaneo** con report completo. Velocità cambiabile in partita e da Impostazioni.
+- **Diretta testuale**: parte sempre a **x1** (decisione Riccardo), velocità cambiabile durante la partita tra **x1 / x2 / x3**, mai passaggio diretto al risultato finale.
 - **Animazioni sui punti** (richiesta Riccardo): quando una squadra segna, la cronaca fa festa in piccolo — senza diventare un videogioco arcade. Ogni tipo di punteggio ha la sua animazione breve, nei **colori della squadra che ha segnato** (i tuoi colori scelti all'avvio, quelli CPU per gli avversari):
   - **Touchdown (+6)**: la più vistosa — banner "TOUCHDOWN!" coi colori squadra, pioggia leggera di coriandoli, riga di cronaca evidenziata.
   - **Field goal (+3)**: banner più sobrio "FIELD GOAL", pochi coriandoli.
@@ -250,7 +250,7 @@ Prima stagione: rosa generata a 53, breve free agency di completamento e preseas
   - **Fumble return touchdown (+6)**: stessa famiglia dei touchdown difensivi, variante del pick-six con banner "FUMBLE RETURN TD!" e icona palla recuperata: così ogni TD della difesa è riconoscibile a colpo d'occhio e distinto da quello dell'attacco, senza inventare un'animazione nuova per ogni caso.
   - **Extra point (+1)** e **two-point conversion (+2)**: micro-animazione sul punteggio, niente coriandoli (o pochissimi per la two-point riuscita): sono la coda del touchdown, non devono rubare la scena.
   - **Punteggio animato**: il numero della squadra che segna sale contando (es. 17 → 23 → 24 con extra point) e fa un piccolo "pop" di scala/colore, così l'occhio va subito lì. Il punteggio resta sempre leggibile, anche a fine animazione.
-- **Non rallentano il gioco**: le animazioni girano in parallelo alla cronaca e **non bloccano** l'avanzamento delle giocate. A **x3** si accorciano e si alleggeriscono (meno coriandoli, durata dimezzata); col risultato istantaneo non partono proprio. Se segnano due volte ravvicinate, la seconda animazione sostituisce la prima, senza code.
+- **Non rallentano il gioco**: le animazioni girano in parallelo alla cronaca e **non bloccano** l'avanzamento delle giocate. A **x3** si accorciano e si alleggeriscono (meno coriandoli, durata dimezzata). Se segnano due volte ravvicinate, la seconda animazione sostituisce la prima, senza code.
 - **Accessibilità e controllo**: rispettano **`prefers-reduced-motion`** (niente coriandoli né movimenti: solo cambio punteggio e banner statico) e sono **disattivabili da Impostazioni** ("Animazioni punti: sì/no"), anche in partita. L'informazione non è mai solo animazione: testo di cronaca e punteggio dicono sempre cosa è successo.
 - Box score finale: yard pass/corsa, TD, intercetti, sack, voti singoli.
 - Motore deterministico con seed: stessa partita = stesso esito, testabile e bilanciabile. Niente "il gioco bara": le probabilità si possono mostrare in trasparenza.

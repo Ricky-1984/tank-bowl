@@ -11,7 +11,7 @@ const SCORING_LABEL = {
 export function renderMatch(root, ctx) {
   const home = userTeam(ctx.state);
   root.append(el('h2', null, 'Partita di prova'));
-  root.append(el('p', 'muted', 'Motore fase 1: scegli avversario e velocità, segui la cronaca giocata per giocata.'));
+  root.append(el('p', 'muted', 'Motore fase 1: la partita parte sempre a x1. Durante la cronaca puoi cambiare velocità tra x1, x2 e x3.'));
 
   const controls = el('form', 'card controls');
   controls.innerHTML = `
@@ -20,8 +20,8 @@ export function renderMatch(root, ctx) {
     </label>
     <label>Velocità cronaca
       <select name="speed">
-        <option value="1">x1</option><option value="2">x2</option>
-        <option value="3">x3</option><option value="instant">Risultato istantaneo</option>
+        <option value="1" selected>x1</option><option value="2">x2</option>
+        <option value="3">x3</option>
       </select>
     </label>
     <label class="check"><input type="checkbox" name="animations"> Animazioni punti</label>
@@ -32,7 +32,8 @@ export function renderMatch(root, ctx) {
     option.value = team.id;
     opponentSelect.append(option);
   }
-  controls.querySelector('[name=speed]').value = String(ctx.state.settings.speed);
+  const speedSelect = controls.querySelector('[name=speed]');
+  speedSelect.value = '1'; // Ogni partita parte a x1, nessuna preferenza salvata.
   controls.querySelector('[name=animations]').checked = ctx.state.settings.animations;
   root.append(controls);
 
@@ -48,7 +49,20 @@ export function renderMatch(root, ctx) {
   root.append(scoreboard, banner, liveScore, log);
 
   let timer = null;
+  let currentSpeed = 1;
+  let stepEvent = null;
   const reducedMotion = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+  function restartTimer() {
+    clearInterval(timer);
+    timer = stepEvent ? setInterval(stepEvent, 900 / currentSpeed) : null;
+  }
+
+  // La velocità si può cambiare solo per la cronaca in corso: al via si riparte da x1.
+  speedSelect.addEventListener('change', () => {
+    currentSpeed = Number(speedSelect.value);
+    if (stepEvent) restartTimer();
+  });
 
   function showScore(away, score, quarter, clock) {
     scoreboard.replaceChildren(
@@ -82,11 +96,11 @@ export function renderMatch(root, ctx) {
   controls.addEventListener('submit', (event) => {
     event.preventDefault();
     clearInterval(timer);
+    timer = null;
+    stepEvent = null;
+    currentSpeed = 1;
+    speedSelect.value = '1'; // Partenza sempre a x1, anche se prima era x2/x3.
     const away = ctx.state.teams.find((t) => t.id === opponentSelect.value);
-    const speedValue = controls.querySelector('[name=speed]').value;
-    const instant = speedValue === 'instant';
-    const speed = instant ? 3 : Number(speedValue);
-    ctx.state.settings.speed = speed;
     ctx.state.settings.animations = controls.querySelector('[name=animations]').checked;
     const seed = `prova-${Date.now()}`;
     const result = simulateMatch(home, away, { seed });
@@ -100,6 +114,8 @@ export function renderMatch(root, ctx) {
       const item = result.events[index++];
       if (!item) {
         clearInterval(timer);
+        timer = null;
+        stepEvent = null;
         const winner = result.winnerId === home.id ? home : away;
         liveScore.textContent = `Partita finita: ${home.name} ${result.score[0]}, ${away.name} ${result.score[1]}. Vincono i ${winner.name}.`;
         const summary = el('li', 'match-summary',
@@ -113,12 +129,11 @@ export function renderMatch(root, ctx) {
       log.prepend(row);
       showScore(away, item.score, item.quarter, item.clock);
       if (item.scoring) {
-        celebrate(item.scoring, speed);
+        celebrate(item.scoring, currentSpeed);
         liveScore.textContent = `${item.text} Punteggio ${home.name} ${item.score[0]}, ${away.name} ${item.score[1]}.`;
       }
-      if (instant) step();
     };
-    if (instant) step();
-    else timer = setInterval(step, 900 / speed);
+    stepEvent = step;
+    restartTimer();
   });
 }

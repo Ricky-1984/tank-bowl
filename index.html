@@ -5,6 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Tank Bowl</title>
   <meta name="description" content="Tank Bowl: manageriale testuale di football americano.">
+  <script>
+    // Applica il tema salvato prima del primo disegno, per evitare lampeggi.
+    try {
+      const saved = JSON.parse(localStorage.getItem('tank-bowl-save-v1') || 'null');
+      const theme = saved?.settings?.theme;
+      document.documentElement.dataset.theme = ['light', 'dark'].includes(theme) ? theme : 'auto';
+    } catch { document.documentElement.dataset.theme = 'auto'; }
+  </script>
   <link rel="stylesheet" href="assets/css/style.css">
   <link rel="stylesheet" href="assets/css/match.css">
 </head>

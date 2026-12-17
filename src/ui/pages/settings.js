@@ -12,8 +12,12 @@ export function renderSettings(root, ctx) {
     <label>Colore principale <input name="color" type="color"></label>
     <label>Colore secondario <input name="accent" type="color"></label>
     <label>Logo <select name="logo"></select></label>
-    <label>Velocità cronaca
-      <select name="speed"><option value="1">x1</option><option value="2">x2</option><option value="3">x3</option></select>
+    <label>Tema
+      <select name="theme">
+        <option value="auto">Automatico (sistema)</option>
+        <option value="light">Chiaro</option>
+        <option value="dark">Scuro</option>
+      </select>
     </label>
     <label class="check"><input type="checkbox" name="animations"> Animazioni punti</label>
     <button type="submit" class="button primary">Salva impostazioni</button>
@@ -28,7 +32,10 @@ export function renderSettings(root, ctx) {
     logoSelect.append(option);
   }
   logoSelect.value = team.logo;
-  form.querySelector('[name=speed]').value = String(ctx.state.settings.speed);
+  const themeSelect = form.querySelector('[name=theme]');
+  themeSelect.value = ctx.state.settings.theme ?? 'auto';
+  // Il tema si applica subito e resta salvato, senza aspettare il pulsante Salva.
+  themeSelect.addEventListener('change', () => ctx.applyTheme(themeSelect.value));
   form.querySelector('[name=animations]').checked = ctx.state.settings.animations;
   form.addEventListener('submit', (event) => {
     event.preventDefault();
@@ -37,7 +44,7 @@ export function renderSettings(root, ctx) {
     team.color = String(data.get('color'));
     team.accent = String(data.get('accent'));
     team.logo = String(data.get('logo'));
-    ctx.state.settings.speed = Number(data.get('speed'));
+    ctx.applyTheme(String(data.get('theme')));
     ctx.state.settings.animations = data.get('animations') === 'on';
     ctx.save();
     form.querySelector('[role=status]').textContent = 'Impostazioni salvate.';
