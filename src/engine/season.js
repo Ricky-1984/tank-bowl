@@ -7,7 +7,7 @@ import { buildSeasonArchive } from './hall-of-fame.js';
 import { applyMatchConsequences, applyWeeklyManagement, autoDepthChart, ensureManagement } from './management.js';
 import {
   OFFSEASON_PHASES, autoCutRoster, autoDraftUserPick, beginOffseason as beginMarketOffseason,
-  closeFreeAgency, ensureMarket, ensurePicks, generateTradeOffers,
+  closeFreeAgency, ensureMarket, ensurePicks, generateTradeOffers, pruneInbox,
   promotePracticePlayer, signRecommendedFreeAgents, simulateDraftUntilUser, supplementFreeAgents,
 } from './market.js';
 import {
@@ -207,6 +207,7 @@ function addInbox(state, message) {
   state.inbox ??= [];
   if (state.inbox.some((item) => item.id === message.id)) return;
   state.inbox.unshift({ read: false, season: state.season, ...message });
+  pruneInbox(state);
 }
 
 function teamLabel(state, teamId) {
@@ -537,6 +538,7 @@ export function startSeason(state, { rotate = false } = {}) {
 export function ensureSeason(state) {
   if (!state || !Array.isArray(state.teams)) return state;
   state.inbox ??= [];
+  pruneInbox(state);
   state.history ??= [];
   ensureManagement(state);
   ensureMarket(state);
@@ -614,10 +616,16 @@ export function startRegularSeason(state) {
   if (state.phase !== 'preseason') return false;
   const user = teamById(state, state.userTeamId);
   if (user.roster.length > 53) return false;
+  // Due passaggi: prima tutti i tagli CPU (i tagliati tornano nel
+  // pool), poi i riempimenti. In un passaggio solo chi era corto e
+  // veniva prima in lista restava sotto i 53 a pool esaurito.
   for (const team of state.teams) {
     if (!team.isUser) autoCutRoster(state, team.id);
+  }
+  for (const team of state.teams) {
     let guard = 0;
-    while (team.roster.length < 53 && guard++ < 20) {
+    while (team.roster.length < 53 && guard++ < 40) {
+      supplementFreeAgents(state);
       const practice = team.practiceSquad?.[0];
       if (practice && promotePracticePlayer(state, team.id, practice.id).ok) continue;
       const freeAgent = [...(state.freeAgents ?? [])]

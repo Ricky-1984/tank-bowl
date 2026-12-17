@@ -63,3 +63,15 @@
   .market-scroll-list { max-height: 28rem; }
   .market-top-actions .button { flex: 1 1 100%; justify-content: center; text-align: center; }
 }
+
+/* Audit overflow: testi lunghi nelle righe mercato/finanze vanno a
+   capo dentro la card, importi compresi su mobile. */
+.market-row-text small, .market-picker-row, .market-row > strong {
+  overflow-wrap: anywhere;
+}
+.market-row > strong { min-width: 0; text-align: right; }
+.market-offer p, .market-verdict { overflow-wrap: anywhere; }
+@media (max-width: 640px) {
+  .finance-positive, .finance-negative { white-space: normal; }
+  .market-row > strong { text-align: left; }
+}

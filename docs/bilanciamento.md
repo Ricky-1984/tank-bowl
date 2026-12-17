@@ -43,3 +43,9 @@ Verifica su 24 stagioni complete simulate con seed distinti (2.280 partite, gest
 | Infortuni/squadra/stagione | 9,4 | circa 20 settimane-uomo perse |
 
 Confronti tattici controllati, 500 partite per identità contro Equilibrata: Passaggio alza i lanci (45,4 vs 39,5) senza dominare; Corsa vince piu spesso in quel matchup ma segna uguale e controlla il clock; Verticale segna di piu (21,5 punti) con piu palle perse (1,76); Controllo segna meno ma perde pochissimi palloni (1,07). In difesa Blitz alza sack/turnover, Copertura concede meno punti ma fa meno sack, Anti-corsa soffre contro un attacco equilibrato/passante e va letta come scelta di matchup. Nessuna identità e sempre migliore: dipende da rosa e avversaria.
+
+## Fase 4, carriere lunghe (2026-12-17)
+
+Massa: 24 carriere x 6 stagioni = 144 stagioni, 13.680 partite con offseason automatiche complete (draft, free agency, tagli). Punti/partita 45,4; vittorie casa 51,5%; margine medio 11,5; partite entro 8 punti 46,9%; blowout 21+ 16,1%. Titoli distribuiti tra tutte le 10 squadre (utente automatico 21/144). Età rosa 21-40, overall 48-99, nessun errore/NaN, ruoli titolari sempre coperti.
+
+Problemi trovati e corretti: (1) nelle stagioni avanzate alcune rose restavano sotto i 53 (43 casi squadra-stagione, minimo 39): tagli CPU e riempimenti ora in due passaggi, pool free agent supplementato durante il riempimento, contratti minimi firmabili anche in rosso e restrizioni di cassa solo oltre i 53; riverifica 8 carriere x 6 stagioni: rose sempre a 53. (2) Inbox senza limite (~700 messaggi in 6 stagioni): tetto 160, potati prima i letti più vecchi. (3) Economia lunga troppo dura: dopo 6 stagioni cassa mediana 3,7 M€ e 115/240 squadre in rosso; diritti TV 68→76 M€/stagione e interessi settimanali sul rosso 0,6%→0,4%. Riverifica 8x6: mediana 76,7 M€, in rosso 24/80 (chi spende troppo), salvataggio massimo circa 1,8 MB.

@@ -155,12 +155,14 @@ export function applyWeeklyFinances(state, key) {
   const weeks = 21;
   const report = {};
   for (const team of state.teams) {
-    const tv = 68 / weeks;
+    // Diritti TV ritoccati dopo massa 24 carriere x 6 stagioni:
+    // a 68 metà lega finiva in rosso entro la sesta stagione.
+    const tv = 76 / weeks;
     const sponsor = (team.finance.sponsor.annual ?? 20) / weeks;
     const salaries = payroll(team) / weeks;
     const staff = staffPayroll(team) / weeks;
     const maintenance = 0.4;
-    const interest = team.finance.cash < 0 ? Math.abs(team.finance.cash) * 0.006 : 0;
+    const interest = team.finance.cash < 0 ? Math.abs(team.finance.cash) * 0.004 : 0;
     addLedger(state, team, 'Diritti TV (rata settimanale)', tv, 'tv');
     addLedger(state, team, `Sponsor ${team.finance.sponsor.name} (rata)`, sponsor, 'sponsor');
     addLedger(state, team, 'Stipendi giocatori (rata)', -salaries, 'stipendi');
@@ -201,7 +203,7 @@ export function financeSummary(state, team) {
   ensureTeamFinances(state, team);
   const salaries = payroll(team);
   const staff = staffPayroll(team);
-  const weeklyIncome = roundMoney((68 + (team.finance.sponsor.annual ?? 29)) / 21);
+  const weeklyIncome = roundMoney((76 + (team.finance.sponsor.annual ?? 29)) / 21);
   const weeklyExpenses = roundMoney((salaries + staff) / 21 + 0.4);
   return {
     cash: team.finance.cash,

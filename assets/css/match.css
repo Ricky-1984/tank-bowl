@@ -136,3 +136,14 @@
   .match-actions .button, .match-play-row .button { flex: 1 1 0; }
   .match-complete-row .match-continue-button { flex: 1.4 1 0; }
 }
+
+/* Audit overflow: tabellone, cronaca e banner restano nella pagina
+   anche con nomi squadra lunghi. */
+.score-main > * { min-width: 0; }
+.score-quarters { max-width: 100%; }
+.score-quarters th { overflow-wrap: anywhere; }
+.match-log .event, .match-log .match-summary, .score-banner {
+  overflow-wrap: anywhere;
+}
+.champions-team, .champions-title { overflow-wrap: anywhere; }
+.champions-close { max-width: 100%; }

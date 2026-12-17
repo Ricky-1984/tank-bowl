@@ -316,3 +316,56 @@ input[type="file"]{width:100%}
 .logo-choice-name{font-size:.86rem;font-weight:650;text-align:center;overflow-wrap:anywhere}
 .logo-count{margin:.35rem 0 .6rem}
 @media (max-width:560px){.logo-open{margin-left:0;width:100%}.logo-grid{grid-template-columns:repeat(auto-fill,minmax(76px,1fr))}}
+
+/* Audit layout desktop/mobile: nessun campo deve uscire dalla card o
+   dalla pagina, anche con nomi squadra/giocatore lunghi o schermi
+   stretti (320px). Le tabelle larghe restano scorrevoli nel loro
+   contenitore, tab e bracket idem: niente scroll orizzontale pagina. */
+html { -webkit-text-size-adjust: 100%; }
+body { overflow-x: clip; }
+img, svg, video, canvas { max-width: 100%; }
+.page, .card, .management-panel, .home-grid > *, .leader-grid > *,
+.management-grid > *, .tactic-grid > *, .formation-grid > *,
+.staff-grid > *, .controls > *, .market-filters > * { min-width: 0; }
+h2, h3, h4, h5, p, li, dt, dd, .brand, .app-header .muted {
+  overflow-wrap: break-word;
+}
+.button, .chip {
+  max-width: 100%; white-space: normal; overflow-wrap: break-word;
+  justify-content: center; text-align: center;
+}
+input, select, textarea { max-width: 100%; min-width: 0; }
+.controls input, .controls select, .round-select select { width: 100%; }
+dialog { max-width: calc(100vw - 2rem); }
+.table-wrap { max-width: 100%; -webkit-overflow-scrolling: touch; }
+.team-badge, .player-link, .score-team { min-width: 0; overflow-wrap: anywhere; }
+.description-value-row dt, .description-value-row dd { min-width: 0; }
+.description-value-row dt { overflow-wrap: anywhere; }
+.main-nav a, .more-button {
+  min-width: 0; overflow-wrap: anywhere; text-align: center;
+}
+.more-menu {
+  max-height: calc(100dvh - 6rem); overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.palette-grid, .palette-panel .palette-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr));
+}
+.logo-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(84px, 100%), 1fr));
+}
+.palette-choice > span:last-child, .palette-option > span:last-child {
+  min-width: 0; overflow-wrap: anywhere;
+}
+.logo-current-name { min-width: 0; overflow-wrap: anywhere; }
+.save-actions label { min-width: 0; }
+@media (min-width: 860px) {
+  .controls {
+    grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+  }
+}
+@media (max-width: 560px) {
+  .logo-grid {
+    grid-template-columns: repeat(auto-fill, minmax(min(76px, 100%), 1fr));
+  }
+}

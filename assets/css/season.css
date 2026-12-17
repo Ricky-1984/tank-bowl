@@ -140,3 +140,18 @@
 .hall-tabs, .statistics-tabs, .player-stats-tabs { margin-top: .5rem; }
 .hall-leader-grid .leader-card h4 { margin-top: 0; }
 .player-stats-panel { padding-top: .4rem; }
+
+/* Audit overflow: leader, risultati, inbox e bracket restano dentro
+   card e modali anche con nomi lunghi. */
+.leader-list li, .result-list li, .fixture-list li, .inbox-item {
+  overflow-wrap: anywhere;
+}
+.result-list a, .fixture-list a, .leader-list a, .team-roster-link {
+  min-width: 0;
+}
+.round-select { max-width: min(360px, 100%); }
+.bracket-match-footer { flex-wrap: wrap; }
+.inbox-dialog-header h3, .leader-dialog-header h3 {
+  min-width: 0; overflow-wrap: anywhere;
+}
+.inbox-dialog-header .button, .leader-dialog-header .button { flex: 0 0 auto; }

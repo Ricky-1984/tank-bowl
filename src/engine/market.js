@@ -24,10 +24,24 @@ export function teamLabel(state, teamId) {
   return team ? `${team.city} ${team.name}`.trim() : teamId;
 }
 
+// Inbox limitata: nelle carriere lunghe i messaggi settimanali
+// crescerebbero senza fine (salvataggio e modale sempre più pesanti).
+// Teniamo i più recenti, potando prima i già letti più vecchi.
+export const INBOX_LIMIT = 160;
+export function pruneInbox(state) {
+  if (!Array.isArray(state.inbox) || state.inbox.length <= INBOX_LIMIT) return;
+  let excess = state.inbox.length - INBOX_LIMIT;
+  for (let i = state.inbox.length - 1; i >= 0 && excess > 0; i--) {
+    if (state.inbox[i].read) { state.inbox.splice(i, 1); excess--; }
+  }
+  if (state.inbox.length > INBOX_LIMIT) state.inbox.length = INBOX_LIMIT;
+}
+
 function addInbox(state, message) {
   state.inbox ??= [];
   if (state.inbox.some((item) => item.id === message.id)) return;
   state.inbox.unshift({ read: false, season: state.season, ...message });
+  pruneInbox(state);
 }
 
 // ---------- Scelte draft: registro proprietà ----------
@@ -477,7 +491,9 @@ export function signFreeAgent(state, teamId, playerId, years = 2) {
   const player = state.freeAgents[index];
   const salary = freeAgentAskingPrice(player);
   const signingBonus = Math.round(salary * 0.18 * 100) / 100;
-  if (team.finance.cash - signingBonus < -25) {
+  // Contratti minimi sempre firmabili: una rosa incompleta è peggio
+  // del rosso, il freno cassa vale per le firme care.
+  if (salary > 1.2 && team.finance.cash - signingBonus < -25) {
     return { ok: false, reason: `Cassa insufficiente: bonus firma ${formatMoney(signingBonus)}` };
   }
   state.freeAgents.splice(index, 1);
@@ -495,16 +511,21 @@ function cpuFillRoster(state, team, target) {
   const template = Object.fromEntries(ROSTER_TEMPLATE);
   const minimums = Object.fromEntries(STARTER_SLOTS);
   let guard = 0;
-  while (team.roster.length < target && guard++ < 60) {
+  const failed = new Set();
+  while (team.roster.length < target && guard++ < 120) {
     const counts = {};
     for (const player of team.roster) counts[player.role] = (counts[player.role] ?? 0) + 1;
     const missingMinimum = Object.keys(minimums).filter((role) => (counts[role] ?? 0) < minimums[role]);
     const needs = rosterNeeds(team);
     const candidates = [...state.freeAgents]
+      .filter((player) => !failed.has(player.id))
       .filter((player) => {
-        // Cassa bassa: niente firme care, salvo ruoli scoperti.
-        if (!missingMinimum.length && team.finance.cash < 25 && freeAgentAskingPrice(player) > 3.5) return false;
-        if (!missingMinimum.length && team.finance.cash < 50 && freeAgentAskingPrice(player) > 7) return false;
+        // Cassa bassa: niente firme care oltre i 53, salvo ruoli
+        // scoperti; sotto i 53 la rosa va comunque completata.
+        if (team.roster.length >= ROSTER_LIMIT && !missingMinimum.length
+          && team.finance.cash < 25 && freeAgentAskingPrice(player) > 3.5) return false;
+        if (team.roster.length >= ROSTER_LIMIT && !missingMinimum.length
+          && team.finance.cash < 50 && freeAgentAskingPrice(player) > 7) return false;
         if (missingMinimum.length) return missingMinimum.includes(player.role);
         // Niente accumulo assurdo di specialisti: tetto template+1.
         return (counts[player.role] ?? 0) < (template[player.role] ?? 3) + 1;
@@ -519,7 +540,7 @@ function cpuFillRoster(state, team, target) {
     const choice = candidates[0];
     if (!choice) { supplementFreeAgents(state); continue; }
     const result = signFreeAgent(state, team.id, choice.id, random.int(1, 3));
-    if (!result.ok) break;
+    if (!result.ok) failed.add(choice.id);
   }
 }
 

@@ -7,3 +7,4 @@ Test automatici con Node, senza dipendenze: `node tests/match-engine-test.js` si
 - `management-test.js`: fase 3, formazione/tattiche/staff/allenamento/morale/infortuni, migrazione salvataggi e UI in tab/modali.
 
 - `market-test.js`: fase 4, draft/free agency/scambi/protezioni/tagli/finanze e massa 6 carriere x 2 stagioni.
+- `layout-audit-test.js`: audit overflow desktop/mobile (griglie contenute, campi/pulsanti/modali nelle card, testi lunghi a capo, tabelle/tab/bracket con scroll interno) e inbox limitata a 160 messaggi.

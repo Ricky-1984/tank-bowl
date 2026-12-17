@@ -161,3 +161,16 @@
   .management-tabs > .box-tab-list .box-tab,
   .management-subtabs > .box-tab-list .box-tab { flex: 1 1 30%; }
 }
+
+/* Audit overflow: metriche, opzioni tattiche e liste gestione non
+   escono dalle card su desktop stretto e mobile. */
+.management-metric strong {
+  overflow-wrap: anywhere; text-align: right; min-width: 0;
+}
+.tactic-option > span, .management-dialog-header h3 {
+  min-width: 0; overflow-wrap: anywhere;
+}
+.management-dialog-header .button { flex: 0 0 auto; }
+.staff-name, .compact-list li, .personality-list dd {
+  overflow-wrap: anywhere;
+}
