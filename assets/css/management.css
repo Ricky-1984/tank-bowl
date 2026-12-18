@@ -8,14 +8,14 @@
 }
 .management-summary h3, .management-panel h4 { margin-top: 0; }
 .management-metrics {
-  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .55rem;
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(140px, 100%), 1fr)); gap: .55rem;
 }
 .management-metric {
-  display: flex; justify-content: space-between; gap: .8rem; align-items: baseline;
+  display: flex; flex-direction: column; justify-content: center; gap: .15rem; align-items: flex-start;
   min-width: 0; padding: .55rem .7rem; background: var(--bg);
   border: 1px solid var(--border); border-radius: 10px;
 }
-.management-metric span { min-width: 0; overflow-wrap: anywhere; }
+.management-metric span { min-width: 0; overflow-wrap: normal; word-break: normal; color: var(--muted); font-size: .92rem; }
 .management-metric strong {
   flex: 0 0 auto; font-size: 1.12rem; font-variant-numeric: tabular-nums;
 }
@@ -71,7 +71,7 @@
 .formation-player-button {
   position: absolute; transform: translate(-50%, -50%);
   display: flex; flex-direction: column; align-items: center; justify-content: center;
-  gap: .05rem; width: clamp(48px, 11.5vw, 88px); min-height: 56px;
+  gap: .05rem; width: clamp(48px, 10.5vw, 84px); min-height: 56px;
   padding: .3rem .2rem; border: 2px solid var(--team-accent, #fff); border-radius: 18px;
   background: var(--team-color, var(--accent)); color: #fff;
   font: inherit; cursor: pointer; box-shadow: 0 3px 8px rgb(0 0 0 / .45);
@@ -178,13 +178,11 @@
   border: 1px solid var(--border); border-radius: 999px; background: var(--bg); font-weight: 750;
 }
 @media (min-width: 760px) {
-  .management-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .management-grid, .tactic-grid, .formation-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .staff-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .staff-candidates { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 @media (min-width: 1100px) {
-  .management-metrics { grid-template-columns: repeat(6, minmax(0, 1fr)); }
   .formation-grid, .staff-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 @media (max-width: 640px) {

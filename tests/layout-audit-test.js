@@ -104,3 +104,19 @@ assert.doesNotMatch(css['style.css'], /\.player-link[^}]*overflow-wrap: anywhere
 assert.match(css['style.css'], /\.season-table th:nth-child\(2\)[\s\S]*?min-width: 180px;/, 'altre tabelle nome minimo');
 
 console.log(`layout-audit-test PASS · ${pages.length} pagine, ${cssFiles.length} css, inbox max ${INBOX_LIMIT}`);
+
+// Margine minimo card/pulsanti e focus: gap tab >= .5rem, metriche
+// adattive con etichetta sopra il valore (niente parole spezzate),
+// bordo focus solo da tastiera (:focus-visible), mai col mouse.
+assert.match(css['match.css'], /\.box-tab-list \{[^}]*gap: \.5rem;/, 'gap tab minimo 8px');
+assert.match(css['management.css'],
+  /\.management-metrics \{[^}]*repeat\(auto-fit, minmax\(min\(140px, 100%\), 1fr\)\)/,
+  'metriche adattive al contenitore');
+assert.doesNotMatch(css['management.css'], /repeat\(6, minmax\(0, 1fr\)\)/,
+  'niente 6 colonne metriche forzate nelle card strette');
+assert.match(css['style.css'], /:focus:not\(:focus-visible\) \{ outline: none; \}/,
+  'niente bordo focus col mouse');
+assert.match(css['style.css'], /:focus-visible \{ outline: 3px solid var\(--focus\)/,
+  'focus tastiera visibile');
+assert.match(css['style.css'], /#page:focus \{ outline: none; \}/,
+  'niente bordo attorno alla pagina Home');

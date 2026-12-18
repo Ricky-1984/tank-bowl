@@ -67,6 +67,10 @@
 body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.5 system-ui, sans-serif; }
 a { color: var(--accent); }
 :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+/* Niente bordo focus col mouse o da focus programmatico (es. Home):
+   l'indicatore resta ben visibile solo navigando da tastiera. */
+:focus:not(:focus-visible) { outline: none; }
+#page:focus { outline: none; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .skip-link { position: absolute; left: 1rem; top: -4rem; z-index: 20; background: var(--surface); padding: .75rem 1rem; }
 .skip-link:focus { top: 1rem; }
@@ -188,7 +192,7 @@ input[type="color"]::-moz-color-swatch { border: 0; border-radius: 8px; }
 .chip-radio:has(input:focus-visible) { outline: 3px solid var(--focus); outline-offset: 2px; }
 .roster-status { margin: 0; }
 /* Intestazioni ordinabili: pulsante a tutta cella, target >=44px. */
-.sort-button { display: inline-flex; align-items: center; gap: .15rem; min-height: 44px; margin: -.55rem -.7rem; padding: .55rem .7rem; border: 0; background: transparent; color: inherit; font: inherit; font-weight: 700; cursor: pointer; text-align: left; }
+.sort-button { display: inline-flex; align-items: center; gap: .15rem; min-height: 44px; width: calc(100% - .5rem); margin: -.3rem .25rem; padding: .55rem .45rem; border-radius: 8px; border: 0; background: transparent; color: inherit; font: inherit; font-weight: 700; cursor: pointer; text-align: left; }
 .sort-button:hover { color: var(--accent); text-decoration: underline; }
 .sort-indicator { color: var(--muted); font-size: .85em; }
 th[aria-sort] .sort-indicator { color: var(--accent); }
