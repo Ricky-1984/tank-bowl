@@ -1,7 +1,7 @@
 // Generazione squadre e rose da 53. Nessuna grafica: solo dati.
 import { createRandom } from '../utils/random.js';
 import { FIRST_NAMES, HAIR_COLORS, HAIR_STYLES, LAST_NAMES, PERSONALITIES, SKIN_TONES } from '../data/names.js';
-import { effectiveOverall, ensureTeamManagement, fieldStarters } from './management.js';
+import { effectiveOverall, ensureTeamManagement, fieldStarters, trainingRatingBonuses } from './management.js';
 
 // Conteggio per ruolo: totale 53, come deciso.
 export const ROSTER_TEMPLATE = [
@@ -105,18 +105,17 @@ export function teamRatings(team) {
   ensureTeamManagement(team);
   const starters = fieldStarters(team);
   const staff = team.staff;
-  const focus = team.training.focus;
-  const prep = team.training.intensity === 'intense' ? 0.35 : team.training.intensity === 'light' ? -0.2 : 0;
+  const training = trainingRatingBonuses(team);
   return {
     passOffense: unitRating(starters, ['QB', 'WR', 'TE', 'OL'])
-      + (staff.offensiveCoordinator.level - 3) * 0.45 + (focus === 'offense' ? 0.7 : 0) + prep,
+      + (staff.offensiveCoordinator.level - 3) * 0.45 + training.passOffense,
     runOffense: unitRating(starters, ['RB', 'OL', 'TE'])
-      + (staff.offensiveCoordinator.level - 3) * 0.35 + (focus === 'offense' ? 0.55 : 0) + prep,
+      + (staff.offensiveCoordinator.level - 3) * 0.35 + training.runOffense,
     passDefense: unitRating(starters, ['CB', 'S', 'LB', 'DL'], { CB: 1.35, S: 1.15, LB: 0.8, DL: 0.7 })
-      + (staff.defensiveCoordinator.level - 3) * 0.45 + (focus === 'defense' ? 0.7 : 0) + prep,
+      + (staff.defensiveCoordinator.level - 3) * 0.45 + training.passDefense,
     runDefense: unitRating(starters, ['DL', 'LB', 'S', 'CB'], { DL: 1.15, LB: 1.1, S: 0.75, CB: 0.35 })
-      + (staff.defensiveCoordinator.level - 3) * 0.35 + (focus === 'defense' ? 0.55 : 0) + prep,
-    kicking: unitRating(starters, ['K', 'P']) + (focus === 'special' ? 0.9 : 0),
+      + (staff.defensiveCoordinator.level - 3) * 0.35 + training.runDefense,
+    kicking: unitRating(starters, ['K', 'P']) + training.kicking,
     overall: starters.length
       ? starters.reduce((sum, p) => sum + effectiveOverall(p), 0) / starters.length
         + (staff.headCoach.level - 3) * 0.25

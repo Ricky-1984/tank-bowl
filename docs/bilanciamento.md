@@ -269,3 +269,19 @@ Massa: 8 carriere × 3 stagioni = 24 stagioni, 2.280 partite
   calendario (preparazione/riposo valgono per tutte).
 - Overall medio 69,4 → 74,8 in 3 stagioni (deriva già nota).
 - Cassa utente tra -17,8 e 127,1 M€ nelle stagioni simulate.
+
+## Argomenti allenamento per reparto (2026-12-18)
+
+Focus generici sostituiti da argomenti sensati per colonna
+(Attacco Passaggio/Corsa/Protezione QB/Red zone, Difesa
+Copertura/Anti-corsa/Blitz/Placcaggi, Speciali Calci/Punt/Ritorni),
+intensità separata. Effetti rating accumulati dalle sedute con
+rendimenti decrescenti sulle ripetizioni e normalizzazione sul
+numero di sedute: tetto 0,85 per rating, in linea col vecchio
+bonus di focus generico.
+
+Massa di controllo: 8 carriere × 3 stagioni = 24 stagioni,
+2.280 partite. Punti/squadra 23,76 (Bozza C prima: 23,8; NFL
+2024: 22,9), margine 10,8, 49,9% entro 8 punti, casa 52,9%.
+Vittorie per identità 7,4–10,8 a stagione, titoli distribuiti
+su 9 identità su 10 in 24 stagioni: nessuna gerarchia nuova.

@@ -3,7 +3,7 @@ import { continueButton, fixtureLabel } from '../components/continue-button.js';
 import { renderTabs } from '../components/tabs.js';
 import { userTeam } from '../../state/game-state.js';
 import { STAGE_LABELS, calendarInfo, nextAction, standings } from '../../engine/season.js';
-import { TRAINING_FOCUSES, TRAINING_INTENSITIES, managementSummary } from '../../engine/management.js';
+import { managementSummary, trainingSummaryLabel } from '../../engine/management.js';
 import { financeSummary, formatMoney } from '../../engine/finances.js';
 import { generateLeagueNews } from '../../engine/news.js';
 import { stadiumEffects } from '../../engine/stadium.js';
@@ -73,11 +73,9 @@ export function renderHome(root, ctx) {
   const management = el('section', 'card management-home-card');
   management.append(el('h3', null, 'Gestione'));
   const summary = managementSummary(team);
-  const focus = TRAINING_FOCUSES.find((item) => item.id === team.training.focus)?.label ?? team.training.focus;
-  const intensity = TRAINING_INTENSITIES.find((item) => item.id === team.training.intensity)?.label ?? team.training.intensity;
   management.append(el('p', null,
     `Morale ${summary.morale} · condizione titolari ${summary.condition} · ` +
-    `${summary.injured.length ? `${summary.injured.length} infortunati` : 'nessun infortunato'} · allenamento ${focus}/${intensity}.`));
+    `${summary.injured.length ? `${summary.injured.length} infortunati` : 'nessun infortunato'} · allenamento ${trainingSummaryLabel(team)}.`));
   const managementActions = el('div', 'action-row');
   const tacticsLink = el('a', 'button', 'Tattiche');
   tacticsLink.href = '#/tattiche';

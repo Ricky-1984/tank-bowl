@@ -233,6 +233,10 @@ export function deleteFormation(team, formationId) {
   return team.playbook.saved.length < before;
 }
 
+// Focus legacy di sintesi settimanale: resta solo per compatibilità
+// con vecchi salvataggi e rapporti. Le scelte vere in pagina sono
+// quelle per reparto qui sotto: ogni colonna ha solo argomenti sensati
+// per quel reparto (niente "Difesa" nella colonna Attacco).
 export const TRAINING_FOCUSES = [
   { id: 'balanced', label: 'Equilibrato', description: 'Forma e crescita distribuite su tutta la rosa.' },
   { id: 'offense', label: 'Attacco', description: 'Preparazione e crescita extra per QB, RB, WR, TE e OL.' },
@@ -241,6 +245,91 @@ export const TRAINING_FOCUSES = [
   { id: 'conditioning', label: 'Condizione', description: 'Atletismo e resistenza: condizione su, rischio infortuni giù.' },
   { id: 'recovery', label: 'Recupero', description: 'Settimana leggera: condizione e morale risalgono, crescita minima.' },
 ];
+
+// Argomenti di allenamento per reparto. `roles` dice chi ne trae
+// forma/crescita (peso 0-1), `ratings` il piccolo effetto in partita
+// accumulato dalle sedute della settimana, `risk` il moltiplicatore
+// del rischio infortunio in allenamento (contatto = un po' più alto).
+// Ogni scelta ha un vantaggio e un costo di opportunità: ripetere
+// sempre lo stesso argomento rende meno (rendimenti decrescenti).
+export const TRAINING_UNIT_FOCUSES = {
+  offense: [
+    { id: 'passing', label: 'Passaggio', description: 'QB, WR e TE: più efficacia nel passaggio.', roles: { QB: 1, WR: 1, TE: 0.8, OL: 0.35, RB: 0.3 }, ratings: { passOffense: 1, runOffense: -0.12 }, risk: 0.96 },
+    { id: 'rushing', label: 'Corsa', description: 'RB, OL e TE: più efficacia nella corsa.', roles: { RB: 1, OL: 1, TE: 0.7, QB: 0.25, WR: 0.2 }, ratings: { runOffense: 1, passOffense: -0.12 }, risk: 1.08 },
+    { id: 'protection', label: 'Protezione QB', description: 'OL e QB: tasca più pulita, meno sack subiti.', roles: { OL: 1, QB: 0.8, TE: 0.55, RB: 0.45, WR: 0.15 }, ratings: { passOffense: 0.8, runOffense: 0.2 }, risk: 0.94 },
+    { id: 'redZone', label: 'Red zone', description: 'QB, RB, WR e TE vicino alla end zone avversaria.', roles: { QB: 0.85, RB: 0.85, WR: 0.85, TE: 0.85, OL: 0.5 }, ratings: { passOffense: 0.45, runOffense: 0.45 }, risk: 1 },
+  ],
+  defense: [
+    { id: 'coverage', label: 'Copertura', description: 'CB, S e LB: più efficacia contro il passaggio.', roles: { CB: 1, S: 1, LB: 0.65, DL: 0.2 }, ratings: { passDefense: 1, runDefense: -0.12 }, risk: 0.96 },
+    { id: 'runDefense', label: 'Anti-corsa', description: 'DL, LB e S: più efficacia contro la corsa.', roles: { DL: 1, LB: 1, S: 0.7, CB: 0.3 }, ratings: { runDefense: 1, passDefense: -0.12 }, risk: 1.08 },
+    { id: 'blitz', label: 'Blitz', description: 'DL e LB: pressione sul QB avversario.', roles: { DL: 1, LB: 0.9, S: 0.45, CB: 0.35 }, ratings: { passDefense: 0.65, runDefense: 0.3 }, risk: 1.05 },
+    { id: 'tackling', label: 'Placcaggi', description: 'LB, S, CB e DL: placcaggi più sicuri, meno yard dopo il contatto.', roles: { LB: 1, S: 0.9, CB: 0.8, DL: 0.7 }, ratings: { runDefense: 0.65, passDefense: 0.3 }, risk: 1.12 },
+  ],
+  special: [
+    { id: 'kicking', label: 'Calci', description: 'K e LS: field goal ed extra point più precisi.', roles: { K: 1, LS: 0.8, P: 0.25 }, ratings: { kicking: 1 }, risk: 0.7 },
+    { id: 'punting', label: 'Punt', description: 'P e LS: punt più lunghi e posizione di campo migliore.', roles: { P: 1, LS: 0.8, K: 0.25 }, ratings: { kicking: 0.55 }, risk: 0.7 },
+    { id: 'returns', label: 'Ritorni', description: 'Ritorni e copertura dei calci: campo guadagnato sugli special team.', roles: { K: 0.55, P: 0.55, LS: 0.8 }, ratings: { kicking: 0.35 }, risk: 1.1 },
+  ],
+};
+
+// Migrazione dai vecchi focus generici agli argomenti per reparto:
+// si conserva l'intento (es. colonna Attacco con "Difesa" diventa
+// Protezione QB, colonna Difesa con "Attacco" diventa Blitz).
+const LEGACY_UNIT_FOCUS = {
+  offense: { balanced: 'passing', offense: 'passing', defense: 'protection', special: 'redZone', conditioning: 'rushing', recovery: 'protection' },
+  defense: { balanced: 'coverage', defense: 'coverage', offense: 'blitz', special: 'tackling', conditioning: 'tackling', recovery: 'coverage' },
+  special: { balanced: 'kicking', special: 'kicking', offense: 'returns', defense: 'punting', conditioning: 'returns', recovery: 'kicking' },
+};
+
+export function trainingFocusOptions(unitId) {
+  return TRAINING_UNIT_FOCUSES[unitId] ?? [];
+}
+
+export function isTrainingFocus(unitId, focusId) {
+  return trainingFocusOptions(unitId).some((item) => item.id === focusId);
+}
+
+export function normalizeTrainingFocus(unitId, focusId) {
+  if (isTrainingFocus(unitId, focusId)) return focusId;
+  return LEGACY_UNIT_FOCUS[unitId]?.[focusId]
+    ?? trainingFocusOptions(unitId)[0]?.id
+    ?? 'passing';
+}
+
+export function trainingFocusLabel(unitId, focusId) {
+  const normalized = normalizeTrainingFocus(unitId, focusId);
+  return trainingFocusOptions(unitId).find((item) => item.id === normalized)?.label ?? normalized;
+}
+
+export function trainingFocusDescription(unitId, focusId) {
+  const normalized = normalizeTrainingFocus(unitId, focusId);
+  return trainingFocusOptions(unitId).find((item) => item.id === normalized)?.description ?? '';
+}
+
+function trainingFocusDefinition(unitId, focusId) {
+  const normalized = normalizeTrainingFocus(unitId, focusId);
+  return trainingFocusOptions(unitId).find((item) => item.id === normalized);
+}
+
+export function defaultTrainingUnits(legacyFocus = 'balanced', intensity = 'normal') {
+  const safeIntensity = TRAINING_INTENSITIES.some((item) => item.id === intensity) ? intensity : 'normal';
+  return Object.fromEntries(Object.keys(TRAINING_UNIT_FOCUSES).map((unitId) => [unitId, {
+    focus: normalizeTrainingFocus(unitId, legacyFocus),
+    intensity: safeIntensity,
+  }]));
+}
+
+export function normalizeTrainingUnits(units, legacyFocus = 'balanced', intensity = 'normal') {
+  const defaults = defaultTrainingUnits(legacyFocus, intensity);
+  return Object.fromEntries(Object.keys(TRAINING_UNIT_FOCUSES).map((unitId) => {
+    const unit = units?.[unitId] ?? {};
+    return [unitId, {
+      focus: normalizeTrainingFocus(unitId, unit.focus ?? defaults[unitId].focus),
+      intensity: TRAINING_INTENSITIES.some((item) => item.id === unit.intensity)
+        ? unit.intensity : defaults[unitId].intensity,
+    }];
+  }));
+}
 export const TRAINING_INTENSITIES = [
   { id: 'light', label: 'Leggera', description: 'Poco carico: recupera condizione, crescita lenta.' },
   { id: 'normal', label: 'Normale', description: 'Equilibrio tra crescita, forma e rischio.' },
@@ -450,6 +539,9 @@ export function ensureTeamManagement(team, seed = 'tank-bowl') {
   team.training = { focus: 'balanced', intensity: 'normal', ...(team.training ?? {}) };
   if (!TRAINING_FOCUSES.some((item) => item.id === team.training.focus)) team.training.focus = 'balanced';
   if (!TRAINING_INTENSITIES.some((item) => item.id === team.training.intensity)) team.training.intensity = 'normal';
+  // Migrazione: piani e sintesi con vecchi focus generici vengono
+  // riportati agli argomenti sensati di ogni reparto.
+  normalizeTrainingPlan(team);
   team.staff = STAFF_ROLES.every((role) => team.staff?.[role.id]) ? team.staff : { ...generateStaff(team, seed), ...(team.staff ?? {}) };
   for (const role of STAFF_ROLES) {
     const member = team.staff[role.id];
@@ -489,8 +581,18 @@ export function setTactic(team, group, value) {
 
 export function setTraining(team, patch) {
   ensureTeamManagement(team);
-  if (patch.focus && TRAINING_FOCUSES.some((item) => item.id === patch.focus)) team.training.focus = patch.focus;
-  if (patch.intensity && TRAINING_INTENSITIES.some((item) => item.id === patch.intensity)) team.training.intensity = patch.intensity;
+  if (patch.focus && TRAINING_FOCUSES.some((item) => item.id === patch.focus)) {
+    team.training.focus = patch.focus;
+    team.training.units = defaultTrainingUnits(patch.focus, team.training.intensity);
+  }
+  if (patch.intensity && TRAINING_INTENSITIES.some((item) => item.id === patch.intensity)) {
+    team.training.intensity = patch.intensity;
+    for (const unit of Object.values(team.training.units)) unit.intensity = patch.intensity;
+  }
+  if (patch.units) {
+    team.training.units = normalizeTrainingUnits(
+      { ...team.training.units, ...patch.units }, team.training.focus, team.training.intensity);
+  }
   return team.training;
 }
 
@@ -683,25 +785,17 @@ export function applyMatchConsequences(state, fixture, result) {
   return summaries;
 }
 
-const FOCUS_ROLES = {
-  offense: ['QB', 'RB', 'WR', 'TE', 'OL'],
-  defense: ['DL', 'LB', 'CB', 'S'],
-  special: ['K', 'P', 'LS'],
-  conditioning: [],
-  recovery: [],
-  balanced: [],
-};
 
 function cpuWeeklyChoices(state, team) {
   if (team.isUser) return;
   const random = createRandom(`${state.seed}-cpu-gestione-${state.season}-${state.week}-${team.id}`);
   const injured = injuredPlayers(team).length;
-  if (injured >= 4) team.training = { focus: 'recovery', intensity: 'light' };
+  if (injured >= 4) setTraining(team, { focus: 'recovery', intensity: 'light' });
   else if (random.chance(0.22)) {
-    team.training = {
+    setTraining(team, {
       focus: random.pick(['balanced', 'offense', 'defense', 'conditioning']),
       intensity: random.pick(['light', 'normal', 'normal', 'intense']),
-    };
+    });
   }
   // Le CPU rimettono in campo i migliori disponibili ogni settimana.
   autoDepthChart(team);
@@ -740,21 +834,22 @@ export function applyWeeklyManagement(state, key) {
           player.moraleReason = 'Rientrato dall’infortunio';
         }
       }
-      const focusRoles = FOCUS_ROLES[focus] ?? [];
-      const inFocus = focus === 'balanced' || focusRoles.includes(player.role);
+      const unitId = unitOfRole(player.role);
+      const unitChoice = normalizeTrainingUnits(team.training.units, focus, intensity)[unitId];
+      const focusWeight = trainingFocusDefinition(unitId, unitChoice.focus)?.roles[player.role] ?? 0.25;
       const intensityFactor = intensity === 'intense' ? 1.45 : intensity === 'light' ? 0.55 : 1;
       let conditionDelta = focus === 'recovery' ? 10 : focus === 'conditioning' ? 6 : 2;
       conditionDelta -= intensity === 'intense' ? 7 : intensity === 'light' ? -3 : 0;
       if (player.personality === 'Instancabile') conditionDelta += 3;
       player.condition = clamp(Math.round(player.condition + conditionDelta + (82 - player.condition) * 0.08), 0, 100);
-      const formTarget = 62 + (inFocus ? 7 : 0) + (intensity === 'intense' ? 3 : 0)
+      const formTarget = 62 + focusWeight * 7 + (intensity === 'intense' ? 3 : 0)
         + (focus === 'recovery' ? -2 : 0);
       player.form = clamp(Math.round(player.form + (formTarget - player.form) * 0.16 * intensityFactor), 5, 99);
       // Crescita verso il potenziale: giovani, focus giusto, staff e
       // personalita contano. Mai oltre il potenziale, mai in infermeria.
       if (isAvailable(player) && player.overall < player.potential) {
         let chance = 0.018 * intensityFactor;
-        if (inFocus) chance += 0.02;
+        chance += focusWeight * 0.02;
         if (player.age <= 25) chance += 0.025;
         else if (player.age >= 31) chance *= 0.35;
         chance += (scout - 3) * 0.006;
@@ -780,7 +875,7 @@ export function applyWeeklyManagement(state, key) {
     }
     if (team.isUser) {
       report.user = {
-        focus, intensity, recovered, grown,
+        focus: trainingSummaryLabel(team), intensity, recovered, grown,
         morale: teamMorale(team),
         condition: teamCondition(team),
         injured: injuredPlayers(team).length,
@@ -799,14 +894,113 @@ export function applyWeeklyManagement(state, key) {
 export const SESSION_TYPES = [
   { id: 'rest', label: 'Riposo' },
   { id: 'recovery', label: 'Recupero' },
-  { id: 'training', label: 'Allenamento' },
-  { id: 'walkthrough', label: 'Walkthrough' },
+  { id: 'training', label: 'Seduta' },
+  { id: 'walkthrough', label: 'Rifinitura' },
 ];
 export const TRAINING_UNITS = [
   { id: 'offense', label: 'Attacco', roles: ['QB', 'RB', 'WR', 'TE', 'OL'] },
   { id: 'defense', label: 'Difesa', roles: ['DL', 'LB', 'CB', 'S'] },
   { id: 'special', label: 'Speciali', roles: ['K', 'P', 'LS'] },
 ];
+
+function mainTrainingSession(team) {
+  const sessions = team.trainingPlan?.sessions ?? [];
+  return sessions.find((session) => session.type === 'training' && !session.applied)
+    ?? sessions.find((session) => session.type === 'training')
+    ?? sessions[0]
+    ?? null;
+}
+
+// La sintesi settimanale (team.training) riflette la seduta
+// principale del piano: argomenti per reparto + intensità. Il focus
+// legacy resta solo come enfasi di reparto per compatibilità.
+export function syncTrainingSummary(team) {
+  team.training = { focus: 'balanced', intensity: 'normal', ...(team.training ?? {}) };
+  if (!TRAINING_FOCUSES.some((item) => item.id === team.training.focus)) team.training.focus = 'balanced';
+  if (!TRAINING_INTENSITIES.some((item) => item.id === team.training.intensity)) team.training.intensity = 'normal';
+  const main = mainTrainingSession(team);
+  team.training.units = normalizeTrainingUnits(
+    main?.units ?? team.training.units, team.training.focus, team.training.intensity);
+  if (main?.type === 'training') team.training.intensity = main.units.offense.intensity;
+  return team.training;
+}
+
+// Migrazione piani esistenti: ogni seduta/reparto viene riportato
+// agli argomenti sensati del suo reparto, senza perdere tipo,
+// intensità, note o sedute già svolte.
+export function normalizeTrainingPlan(team) {
+  const plan = team.trainingPlan;
+  if (plan?.sessions?.length) {
+    for (const session of plan.sessions) {
+      session.units = normalizeTrainingUnits(
+        session.units, team.training?.focus ?? 'balanced', team.training?.intensity ?? 'normal');
+      if (session.type !== 'training') {
+        for (const unit of Object.values(session.units)) unit.intensity = 'light';
+      }
+    }
+  }
+  syncTrainingSummary(team);
+  return plan ?? null;
+}
+
+export function trainingSummaryLabel(team) {
+  const units = normalizeTrainingUnits(
+    mainTrainingSession(team)?.units ?? team.training?.units,
+    team.training?.focus ?? 'balanced', team.training?.intensity ?? 'normal');
+  const labels = TRAINING_UNITS.map((unit) => trainingFocusLabel(unit.id, units[unit.id].focus));
+  const intensity = TRAINING_INTENSITIES.find((item) => item.id === units.offense.intensity)?.label
+    ?? units.offense.intensity;
+  return `${labels.join(' · ')} · intensità ${intensity.toLowerCase()}`;
+}
+
+// Piccolo effetto in partita delle sedute della settimana: ogni
+// argomento spinge il suo rating, ripetere lo stesso rende meno e
+// il totale resta sotto il vecchio bonus di focus generico.
+export function trainingRatingBonuses(team) {
+  const bonuses = { passOffense: 0, runOffense: 0, passDefense: 0, runDefense: 0, kicking: 0 };
+  const sessions = team.trainingPlan?.sessions?.length
+    ? team.trainingPlan.sessions
+    : [{ type: 'training', units: normalizeTrainingUnits(
+      team.training?.units, team.training?.focus ?? 'balanced', team.training?.intensity ?? 'normal') }];
+  const repeats = {};
+  let intensityWeight = 0;
+  let intensityTotal = 0;
+  // Normalizzazione: una settimana con più sedute (es. la prima)
+  // non deve dare un bonus totale più grande di una normale.
+  const sessionLoad = sessions.reduce((sum, session) => sum
+    + (session.type === 'training' ? 1 : session.type === 'walkthrough' ? 0.3 : 0), 0);
+  const sessionScale = 3 / Math.max(3, sessionLoad);
+  for (const session of sessions) {
+    if (session.type !== 'training' && session.type !== 'walkthrough') continue;
+    const units = normalizeTrainingUnits(session.units, team.training?.focus ?? 'balanced');
+    for (const unit of TRAINING_UNITS) {
+      const choice = units[unit.id];
+      const definition = trainingFocusDefinition(unit.id, choice.focus);
+      if (!definition) continue;
+      const intensityFactor = session.type === 'walkthrough' ? 0.3
+        : choice.intensity === 'intense' ? 1.35 : choice.intensity === 'light' ? 0.55 : 1;
+      const key = `${unit.id}:${choice.focus}`;
+      const repeat = repeats[key] ?? 0;
+      repeats[key] = repeat + 1;
+      const diminishing = [1, 0.65, 0.45, 0.3][Math.min(repeat, 3)];
+      const weight = 0.28 * sessionScale * intensityFactor * diminishing;
+      for (const [rating, value] of Object.entries(definition.ratings)) {
+        bonuses[rating] = (bonuses[rating] ?? 0) + value * weight;
+      }
+      if (session.type === 'training' && unit.id !== 'special') {
+        intensityWeight += choice.intensity === 'intense' ? 1 : choice.intensity === 'light' ? -0.65 : 0;
+        intensityTotal += 1;
+      }
+    }
+  }
+  const prep = intensityTotal
+    ? clamp((intensityWeight / intensityTotal) * 0.3, -0.2, 0.3) : 0;
+  for (const rating of ['passOffense', 'runOffense', 'passDefense', 'runDefense']) {
+    bonuses[rating] = clamp(bonuses[rating] + prep, -0.25, 0.85);
+  }
+  bonuses.kicking = clamp(bonuses.kicking, -0.1, 0.85);
+  return bonuses;
+}
 export const TRAINING_TEMPLATES = [
   { id: 'staff', label: 'Piano dello staff' },
   { id: 'balanced', label: 'Equilibrata' },
@@ -826,16 +1020,88 @@ function staffQuality(team) {
     + (staff.defensiveCoordinator?.level ?? 3) + (staff.doctor?.level ?? 3)) / 4;
 }
 
-function sessionUnits(type, { focus = 'balanced', intensity = 'normal', weakStaff = false } = {}) {
-  if (type === 'rest') return Object.fromEntries(TRAINING_UNITS.map((u) => [u.id, { focus: 'recovery', intensity: 'light' }]));
-  if (type === 'recovery') return Object.fromEntries(TRAINING_UNITS.map((u) => [u.id, { focus: 'recovery', intensity: 'light' }]));
-  if (type === 'walkthrough') return Object.fromEntries(TRAINING_UNITS.map((u) => [u.id, { focus: 'balanced', intensity: 'light' }]));
-  if (weakStaff) return Object.fromEntries(TRAINING_UNITS.map((u) => [u.id, { focus: 'balanced', intensity: 'intense' }]));
-  return {
-    offense: { focus: focus === 'defense' ? 'balanced' : 'offense', intensity },
-    defense: { focus: focus === 'offense' ? 'balanced' : 'defense', intensity },
-    special: { focus: 'special', intensity: intensity === 'intense' ? 'normal' : intensity },
-  };
+const INTENSITY_STEPS = ['light', 'normal', 'intense'];
+
+function shiftIntensity(intensity, steps) {
+  const index = Math.max(0, INTENSITY_STEPS.indexOf(intensity));
+  return INTENSITY_STEPS[clamp(index + steps, 0, INTENSITY_STEPS.length - 1)];
+}
+
+// Priorità argomenti per reparto secondo identità, tattiche e
+// avversaria: lo staff ruota le sedute principali su argomenti
+// diversi, così la settimana non è monotona e gli effetti si
+// distribuiscono. Staff debole = piano generico sempre uguale.
+function staffFocusPriorities(team, opponent, protect) {
+  if (protect) {
+    return {
+      offense: ['protection', 'passing', 'rushing', 'redZone'],
+      defense: ['coverage', 'tackling', 'runDefense', 'blitz'],
+      special: ['kicking', 'punting', 'returns'],
+    };
+  }
+  let offense = ['passing', 'rushing', 'protection', 'redZone'];
+  if (opponent?.tactics?.defense === 'blitz') offense = ['protection', 'passing', 'redZone', 'rushing'];
+  else if (opponent?.tactics?.defense === 'runStop') offense = ['passing', 'redZone', 'protection', 'rushing'];
+  else if (opponent?.tactics?.defense === 'coverage') offense = ['rushing', 'redZone', 'passing', 'protection'];
+  else if (['pass', 'vertical'].includes(team.tactics?.offense)
+    || ['passaggio', 'verticale', 'spendacciona'].includes(team.personality)) {
+    offense = ['passing', 'redZone', 'protection', 'rushing'];
+  } else if (['run', 'control'].includes(team.tactics?.offense)
+    || ['corsa', 'fisica'].includes(team.personality)) {
+    offense = ['rushing', 'protection', 'redZone', 'passing'];
+  }
+  let defense = ['coverage', 'runDefense', 'tackling', 'blitz'];
+  if (['pass', 'vertical'].includes(opponent?.tactics?.offense)) {
+    defense = ['coverage', 'blitz', 'tackling', 'runDefense'];
+  } else if (opponent?.tactics?.offense === 'run') {
+    defense = ['runDefense', 'tackling', 'coverage', 'blitz'];
+  } else if (team.tactics?.defense === 'blitz' || team.personality === 'aggressiva') {
+    defense = ['blitz', 'coverage', 'tackling', 'runDefense'];
+  } else if (team.tactics?.defense === 'runStop' || team.personality === 'difensiva') {
+    defense = ['runDefense', 'tackling', 'coverage', 'blitz'];
+  } else if (team.tactics?.defense === 'coverage') {
+    defense = ['coverage', 'tackling', 'blitz', 'runDefense'];
+  }
+  return { offense, defense, special: ['kicking', 'punting', 'returns'] };
+}
+
+function sessionUnits(type, {
+  focuses = null, intensity = 'normal', weakStaff = false, emphasis = 'balanced',
+} = {}) {
+  const defaults = defaultTrainingUnits(emphasis, intensity);
+  const chosen = normalizeTrainingUnits(focuses ?? defaults, emphasis, intensity);
+  if (type !== 'training') {
+    return Object.fromEntries(TRAINING_UNITS.map((unit) => [unit.id, {
+      focus: chosen[unit.id].focus, intensity: 'light',
+    }]));
+  }
+  if (weakStaff) {
+    return {
+      offense: { focus: 'passing', intensity: 'intense' },
+      defense: { focus: 'coverage', intensity: 'intense' },
+      special: { focus: 'kicking', intensity: 'intense' },
+    };
+  }
+  return Object.fromEntries(TRAINING_UNITS.map((unit) => {
+    let unitIntensity = intensity;
+    // Enfasi su un reparto: quel reparto tiene il carico pieno,
+    // gli altri scalano di un gradino. Speciali mai al massimo
+    // quando la seduta principale è intensa.
+    if (['offense', 'defense', 'special'].includes(emphasis) && emphasis !== unit.id) {
+      unitIntensity = shiftIntensity(unitIntensity, -1);
+    }
+    if (unit.id === 'special' && unitIntensity === 'intense' && emphasis !== 'special') {
+      unitIntensity = 'normal';
+    }
+    return [unit.id, { focus: chosen[unit.id].focus, intensity: unitIntensity }];
+  }));
+}
+
+function rotatedFocuses(priorities, sessionIndex) {
+  return Object.fromEntries(TRAINING_UNITS.map((unit) => {
+    const list = priorities[unit.id];
+    return [unit.id, { focus: list[sessionIndex % list.length] }];
+  }));
 }
 
 export function generateTrainingPlan(state, team, { fromDate, nextFixture = null, previousFixture = null } = {}) {
@@ -850,16 +1116,17 @@ export function generateTrainingPlan(state, team, { fromDate, nextFixture = null
   const opponentId = nextFixture
     ? (nextFixture.homeId === team.id ? nextFixture.awayId : nextFixture.homeId) : null;
   const opponent = state?.teams?.find((candidate) => candidate.id === opponentId);
-  let focus = team.training?.focus ?? 'balanced';
+  let emphasis = team.training?.focus ?? 'balanced';
   if (!weakStaff && opponent) {
-    if (['pass', 'vertical'].includes(opponent.tactics?.offense)) focus = 'defense';
-    else if (opponent.tactics?.offense === 'run') focus = 'defense';
-    else if (opponent.tactics?.defense === 'blitz') focus = 'offense';
+    if (['pass', 'vertical', 'run'].includes(opponent.tactics?.offense)) emphasis = 'defense';
+    else if (opponent.tactics?.defense === 'blitz') emphasis = 'offense';
   }
-  if (team.personality === 'difensiva') focus = 'defense';
-  if (['passaggio', 'verticale', 'spendacciona'].includes(team.personality)) focus = 'offense';
+  if (team.personality === 'difensiva') emphasis = 'defense';
+  if (['passaggio', 'verticale', 'spendacciona'].includes(team.personality)) emphasis = 'offense';
   const protect = !weakStaff && (condition < 72 || injured >= 4);
+  const priorities = staffFocusPriorities(team, opponent, protect);
   const sessions = [];
+  let trainingIndex = 0;
   for (let date = start; diffDays(date, matchDate) > 0; date = addDays(date, 1)) {
     const toMatch = diffDays(date, matchDate);
     const sincePrevious = previousFixture?.date ? diffDays(previousFixture.date, date) : null;
@@ -873,11 +1140,17 @@ export function generateTrainingPlan(state, team, { fromDate, nextFixture = null
     else if (toMatch >= 5) { intensity = protect ? 'normal' : 'intense'; note = 'Seduta principale della settimana.'; }
     else note = 'Seduta di preparazione per reparto.';
     if (weakStaff && type === 'training') note = 'Piano generico dello staff: controlla i carichi.';
+    const focuses = rotatedFocuses(priorities, trainingIndex);
+    if (type === 'training') trainingIndex++;
     sessions.push({
       date, type, note, applied: false,
-      units: sessionUnits(type, { focus, intensity, weakStaff }),
+      units: sessionUnits(type, { focuses, intensity, weakStaff, emphasis }),
     });
   }
+  const main = sessions.find((session) => session.type === 'training') ?? sessions[0];
+  const mainLabels = main
+    ? TRAINING_UNITS.map((unit) => `${unit.label} ${trainingFocusLabel(unit.id, main.units[unit.id].focus)}`).join(', ')
+    : '';
   const plan = {
     id: `piano-${team.id}-${start}-${nextFixture?.id ?? 'libero'}`,
     fromDate: start,
@@ -888,16 +1161,15 @@ export function generateTrainingPlan(state, team, { fromDate, nextFixture = null
     reviewDate: previousFixture?.date ? addDays(previousFixture.date, 1) : start,
     reviewed: !team.isUser,
     summary: protect
-      ? `Settimana protetta: condizione ${condition} e ${injured} infortunati, carichi alleggeriti dal medico.`
+      ? `Settimana protetta: condizione ${condition} e ${injured} infortunati, carichi alleggeriti dal medico. Seduta principale: ${mainLabels}.`
       : weakStaff
-        ? 'Piano generico: lo staff non ha adattato carichi e focus, la tua correzione vale di più.'
-        : `Preparazione verso ${formatDateShort(matchDate)}: focus ${focus === 'defense' ? 'difesa' : focus === 'offense' ? 'attacco' : 'equilibrato'}, sedute principali lontane dalla gara, walkthrough alla vigilia.`,
+        ? 'Piano generico: lo staff non ha adattato carichi e argomenti, la tua correzione vale di più.'
+        : `Preparazione verso ${formatDateShort(matchDate)}: seduta principale ${mainLabels}; argomenti ruotati per reparto, walkthrough alla vigilia.`,
     sessions,
   };
   team.trainingPlan = plan;
-  // Compatibilità: focus/intensità settimanali riflettono la seduta principale.
-  const main = sessions.find((session) => session.type === 'training');
-  if (main) team.training = { focus, intensity: main.units.offense.intensity };
+  team.training.focus = emphasis;
+  syncTrainingSummary(team);
   return plan;
 }
 
@@ -905,47 +1177,85 @@ export function ensureTrainingPlan(state, team, nextFixture = null, previousFixt
   const plan = team.trainingPlan;
   const fixtureId = nextFixture?.id ?? null;
   if (plan?.sessions?.length && plan.fixtureId === fixtureId
-    && diffDays(state.calendar.date, plan.matchDate) > 0) return plan;
+    && diffDays(state.calendar.date, plan.matchDate) > 0) {
+    normalizeTrainingPlan(team);
+    return plan;
+  }
   return generateTrainingPlan(state, team, {
     fromDate: state.calendar.date, nextFixture, previousFixture,
   });
 }
 
 export function approveTrainingPlan(team) {
+  normalizeTrainingPlan(team);
   if (team.trainingPlan) team.trainingPlan.reviewed = true;
   return team.trainingPlan;
 }
 
 export function updateTrainingSession(team, date, unitId, patch, currentDate) {
+  normalizeTrainingPlan(team);
   const plan = team.trainingPlan;
   const session = plan?.sessions?.find((item) => item.date === date);
   if (!session || session.applied) return { ok: false, reason: 'Seduta già svolta o non trovata' };
   if (currentDate && diffDays(currentDate, date) < 0) return { ok: false, reason: 'Seduta passata non modificabile' };
-  if (patch.type && SESSION_TYPES.some((item) => item.id === patch.type)) {
-    if (diffDays(date, plan.matchDate) === 1 && patch.type === 'training') {
-      return { ok: false, reason: 'Il giorno prima della partita solo walkthrough, recupero o riposo' };
-    }
+  const unit = TRAINING_UNITS.find((item) => item.id === unitId);
+  if ((patch.focus || patch.intensity) && !unit) {
+    return { ok: false, reason: 'Reparto non riconosciuto' };
+  }
+  if (patch.type && !SESSION_TYPES.some((item) => item.id === patch.type)) {
+    return { ok: false, reason: 'Tipo di seduta non riconosciuto' };
+  }
+  if (patch.type === 'training' && diffDays(date, plan.matchDate) === 1) {
+    return { ok: false, reason: 'Il giorno prima della partita solo walkthrough, recupero o riposo' };
+  }
+  if (patch.focus && !isTrainingFocus(unitId, patch.focus)) {
+    const options = trainingFocusOptions(unitId).map((item) => item.label).join(', ');
+    return { ok: false, reason: `Per ${unit.label} puoi scegliere solo: ${options}` };
+  }
+  if (patch.intensity && !TRAINING_INTENSITIES.some((item) => item.id === patch.intensity)) {
+    return { ok: false, reason: 'Intensità non riconosciuta' };
+  }
+  if (patch.intensity === 'intense' && diffDays(date, plan.matchDate) === 1) {
+    return { ok: false, reason: 'Niente seduta intensa il giorno prima della partita' };
+  }
+  if (patch.type) {
+    const previousFocuses = session.units;
     session.type = patch.type;
     session.units = sessionUnits(patch.type, {
-      focus: team.training?.focus ?? 'balanced',
+      focuses: previousFocuses,
       intensity: team.training?.intensity ?? 'normal',
+      emphasis: team.training?.focus ?? 'balanced',
     });
   }
-  const unit = session.units[unitId];
-  if (unit) {
-    if (patch.focus && TRAINING_FOCUSES.some((item) => item.id === patch.focus)) unit.focus = patch.focus;
-    if (patch.intensity && TRAINING_INTENSITIES.some((item) => item.id === patch.intensity)) {
-      if (diffDays(date, plan.matchDate) === 1 && patch.intensity === 'intense') {
-        return { ok: false, reason: 'Niente seduta intensa il giorno prima della partita' };
-      }
-      unit.intensity = patch.intensity;
-    }
+  if (unit && patch.focus) session.units[unitId].focus = patch.focus;
+  if (unit && patch.intensity) {
+    session.units[unitId].intensity = session.type === 'training' ? patch.intensity : 'light';
   }
   plan.reviewed = true;
+  syncTrainingSummary(team);
   return { ok: true, session };
 }
 
+const TEMPLATE_PRIORITIES = {
+  balanced: {
+    offense: ['passing', 'rushing', 'protection', 'redZone'],
+    defense: ['coverage', 'runDefense', 'tackling', 'blitz'],
+    special: ['kicking', 'punting', 'returns'],
+  },
+  offense: {
+    offense: ['passing', 'redZone', 'rushing', 'protection'],
+    defense: ['coverage', 'tackling', 'runDefense', 'blitz'],
+    special: ['kicking', 'returns', 'punting'],
+  },
+  defense: {
+    offense: ['protection', 'rushing', 'passing', 'redZone'],
+    defense: ['coverage', 'blitz', 'runDefense', 'tackling'],
+    special: ['punting', 'kicking', 'returns'],
+  },
+};
+
 export function applyTrainingTemplate(state, team, templateId, nextFixture = null, previousFixture = null) {
+  normalizeTrainingPlan(team);
   const previous = team.trainingPlan;
   if (templateId === 'staff' || templateId === 'previous' && !previous?.sessions?.length) {
     return generateTrainingPlan(state, team, {
@@ -953,40 +1263,48 @@ export function applyTrainingTemplate(state, team, templateId, nextFixture = nul
     });
   }
   if (templateId === 'previous' && previous?.sessions?.length) {
+    const previousSessions = JSON.parse(JSON.stringify(previous.sessions));
     const plan = generateTrainingPlan(state, team, {
       fromDate: state.calendar.date, nextFixture, previousFixture,
     });
     plan.sessions.forEach((session, index) => {
-      const old = previous.sessions[Math.min(index, previous.sessions.length - 1)];
+      const old = previousSessions[Math.min(index, previousSessions.length - 1)];
       if (old && diffDays(session.date, plan.matchDate) > 1) {
         session.type = old.type;
-        session.units = JSON.parse(JSON.stringify(old.units));
+        session.units = normalizeTrainingUnits(old.units, team.training?.focus ?? 'balanced');
+        if (session.type !== 'training') {
+          for (const unit of Object.values(session.units)) unit.intensity = 'light';
+        }
       }
     });
     plan.summary = 'Copia della settimana precedente, adattata allo slot della prossima partita.';
     plan.reviewed = true;
+    syncTrainingSummary(team);
     return plan;
   }
   const plan = generateTrainingPlan(state, team, {
     fromDate: state.calendar.date, nextFixture, previousFixture,
   });
+  const priorities = TEMPLATE_PRIORITIES[templateId] ?? TEMPLATE_PRIORITIES.balanced;
+  let trainingIndex = 0;
   for (const session of plan.sessions) {
     if (session.type !== 'training') continue;
     if (templateId === 'recovery') {
       session.type = 'recovery';
-      session.units = sessionUnits('recovery');
-    } else if (templateId === 'offense' || templateId === 'defense') {
-      session.units = sessionUnits('training', { focus: templateId, intensity: 'normal' });
-    } else if (templateId === 'short') {
-      session.units = sessionUnits('training', { focus: 'balanced', intensity: 'light' });
-    } else if (templateId === 'long') {
-      session.units = sessionUnits('training', { focus: 'balanced', intensity: 'intense' });
+      session.units = sessionUnits('recovery', { focuses: session.units });
     } else {
-      session.units = sessionUnits('training', { focus: 'balanced', intensity: 'normal' });
+      const intensity = templateId === 'short' ? 'light'
+        : templateId === 'long' ? 'intense' : 'normal';
+      const emphasis = templateId === 'offense' || templateId === 'defense' ? templateId : 'balanced';
+      session.units = sessionUnits('training', {
+        focuses: rotatedFocuses(priorities, trainingIndex), intensity, emphasis,
+      });
     }
+    trainingIndex++;
   }
-  plan.summary = `Modello ${TRAINING_TEMPLATES.find((item) => item.id === templateId)?.label ?? templateId} applicato.`;
+  plan.summary = `Modello ${TRAINING_TEMPLATES.find((item) => item.id === templateId)?.label ?? templateId} applicato: argomenti ruotati per reparto.`;
   plan.reviewed = true;
+  syncTrainingSummary(team);
   return plan;
 }
 
@@ -1019,30 +1337,30 @@ export function applyTrainingDay(state, date) {
     const plan = team.trainingPlan;
     const session = plan?.sessions?.find((item) => item.date === date && !item.applied);
     if (!session) continue;
+    session.units = normalizeTrainingUnits(session.units, team.training?.focus ?? 'balanced');
     session.applied = true;
     const random = createRandom(`${state.seed}-seduta-${date}-${team.id}`);
     let grown = 0;
     let load = 0;
     for (const player of team.roster) {
-      const unit = session.units[unitOfRole(player.role)] ?? { focus: 'balanced', intensity: 'normal' };
+      const unitId = unitOfRole(player.role);
+      const unit = session.units[unitId];
+      const definition = trainingFocusDefinition(unitId, unit.focus);
+      const focusWeight = definition?.roles[player.role] ?? 0.25;
       const intensityFactor = unit.intensity === 'intense' ? 1.45 : unit.intensity === 'light' ? 0.55 : 1;
       if (session.type === 'training') load += intensityFactor;
       let conditionDelta = session.type === 'rest' ? 5
         : session.type === 'recovery' ? 5
           : session.type === 'walkthrough' ? 2
-            : unit.focus === 'recovery' ? 4
-              : unit.focus === 'conditioning' ? 2
-                : unit.intensity === 'intense' ? -4 : unit.intensity === 'light' ? 2 : 0;
+            : unit.intensity === 'intense' ? -4 : unit.intensity === 'light' ? 2 : 0;
       if (player.personality === 'Instancabile') conditionDelta += 1;
       player.condition = clamp(Math.round(player.condition + conditionDelta + (84 - player.condition) * 0.03), 0, 100);
-      const inFocus = unit.focus === 'balanced' || unit.focus === unitOfRole(player.role)
-        || (unit.focus === 'special' && unitOfRole(player.role) === 'special');
-      const formTarget = session.type === 'training' ? 64 + (inFocus ? 7 : 0) + (unit.intensity === 'intense' ? 3 : 0)
+      const formTarget = session.type === 'training' ? 64 + focusWeight * 7 + (unit.intensity === 'intense' ? 3 : 0)
         : session.type === 'walkthrough' ? 68 : 60;
       const formRate = session.type === 'training' ? 0.07 * intensityFactor : 0.03;
       player.form = clamp(Math.round(player.form + (formTarget - player.form) * formRate), 5, 99);
       if (session.type === 'training' && isAvailable(player) && player.overall < player.potential) {
-        let chance = 0.008 * intensityFactor + (inFocus ? 0.01 : 0);
+        let chance = 0.008 * intensityFactor + focusWeight * 0.01;
         if (player.age <= 25) chance += 0.012;
         else if (player.age >= 31) chance *= 0.35;
         const coordinator = unitOfRole(player.role) === 'offense'
@@ -1061,7 +1379,7 @@ export function applyTrainingDay(state, date) {
       player.morale = clamp(Math.round(player.morale + moraleDelta), 5, 99);
       // Infortunio in allenamento: raro, legato a carico e condizione.
       if (session.type === 'training' && isAvailable(player)) {
-        let risk = unit.intensity === 'intense' ? 0.0011 : unit.intensity === 'normal' ? 0.00045 : 0.00015;
+        let risk = (unit.intensity === 'intense' ? 0.0011 : unit.intensity === 'normal' ? 0.00045 : 0.00015) * (definition?.risk ?? 1);
         if (player.condition < 65) risk *= 1.8;
         if (player.personality === 'Fragile') risk *= 2;
         if (player.personality === 'Instancabile') risk *= 0.5;
@@ -1095,13 +1413,19 @@ export function preparationRating(team) {
   const sessions = team.trainingPlan?.sessions ?? [];
   if (!sessions.length) return 50;
   let score = 50;
+  const distinctFocuses = new Set();
   for (const session of sessions) {
+    if (session.type === 'training') {
+      const units = normalizeTrainingUnits(session.units, team.training?.focus ?? 'balanced');
+      for (const unit of TRAINING_UNITS) distinctFocuses.add(`${unit.id}:${units[unit.id].focus}`);
+    }
     if (session.type === 'training') score += 5;
     else if (session.type === 'walkthrough') score += 3;
     else if (session.type === 'recovery') score += 2;
     const intense = Object.values(session.units ?? {}).filter((unit) => unit.intensity === 'intense').length;
     score -= intense * 1.5;
   }
+  score += Math.min(3.5, Math.max(0, distinctFocuses.size - 3) * 0.35);
   return clamp(Math.round(score + (staffQuality(team) - 3) * 3), 20, 95);
 }
 

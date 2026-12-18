@@ -5,8 +5,9 @@ import { el } from '../components/team-badge.js';
 import { renderTabs } from '../components/tabs.js';
 import { userTeam } from '../../state/game-state.js';
 import {
-  PERSONALITY_EFFECTS, SESSION_TYPES, STAFF_ROLES, TRAINING_FOCUSES,
+  PERSONALITY_EFFECTS, SESSION_TYPES, STAFF_ROLES,
   TRAINING_INTENSITIES, TRAINING_TEMPLATES, TRAINING_UNITS,
+  trainingFocusDescription, trainingFocusLabel, trainingFocusOptions,
   applyTrainingTemplate, approveTrainingPlan, ensureManagement, hireStaff,
   injuredPlayers, injuryLabel, managementSummary, staffCandidates,
   updateTrainingSession,
@@ -59,7 +60,7 @@ function summaryCard(ctx, team) {
   card.append(grid);
   const report = ctx.state.management?.lastWeeklyReport?.user;
   card.append(el('p', 'muted', report
-    ? `Ultima settimana: focus ${report.focus}, intensità ${report.intensity}, ${report.recovered} rientri, ${report.grown} crescite overall.`
+    ? `Ultima settimana: ${report.focus}, ${report.recovered} rientri, ${report.grown} crescite overall.`
     : 'Il rapporto gestione arriva in inbox alla chiusura del martedì.'));
   if (summary.injured.length) {
     card.append(el('p', 'management-warning',
@@ -73,7 +74,9 @@ function trainingPanel(ctx, team, locked, status) {
   const plan = team.trainingPlan;
   wrap.append(el('p', 'muted',
     'Lo staff prepara il piano della settimana di gara; il giorno dopo la partita puoi rivederlo. '
-    + 'Ogni giorno ha tipo, focus e intensità per reparto. Se non tocchi nulla, vale il piano dello staff.'));
+    + 'Ogni reparto ha solo i suoi argomenti: Attacco Passaggio, Corsa, Protezione QB o Red zone; '
+    + 'Difesa Copertura, Anti-corsa, Blitz o Placcaggi; Speciali Calci, Punt o Ritorni. '
+    + 'L’intensità si sceglie a parte. Se non tocchi nulla, vale il piano dello staff.'));
   if (!plan?.sessions?.length) {
     wrap.append(el('p', null, 'Nessun piano attivo: avanza di un giorno e lo staff lo prepara.'));
     return wrap;
@@ -153,19 +156,29 @@ function trainingPanel(ctx, team, locked, status) {
     for (const unit of TRAINING_UNITS) {
       const cell = el('td');
       const focusSelect = document.createElement('select');
-      focusSelect.setAttribute('aria-label', `Focus ${unit.label} ${formatDateShort(session.date)}`);
-      for (const focus of TRAINING_FOCUSES) {
+      focusSelect.setAttribute('aria-label', `Argomento ${unit.label} ${formatDateShort(session.date)}`);
+      for (const focus of trainingFocusOptions(unit.id)) {
         const option = el('option', null, focus.label);
         option.value = focus.id;
         focusSelect.append(option);
       }
       focusSelect.value = session.units[unit.id].focus;
       focusSelect.disabled = locked || session.applied || session.type !== 'training';
+      const focusEffect = el('small', 'training-focus-effect',
+        trainingFocusDescription(unit.id, session.units[unit.id].focus));
+      focusSelect.title = focusEffect.textContent;
       focusSelect.addEventListener('change', () => {
         const result = updateTrainingSession(team, session.date, unit.id,
           { focus: focusSelect.value }, today);
-        status.textContent = result.ok ? `${unit.label}: focus aggiornato.` : result.reason;
-        if (result.ok) ctx.save();
+        if (result.ok) {
+          focusEffect.textContent = trainingFocusDescription(unit.id, focusSelect.value);
+          focusSelect.title = focusEffect.textContent;
+          status.textContent = `${unit.label}: ${trainingFocusLabel(unit.id, focusSelect.value)}. ${focusEffect.textContent}`;
+          ctx.save();
+        } else {
+          status.textContent = result.reason;
+          ctx.refresh?.();
+        }
       });
       const intensitySelect = document.createElement('select');
       intensitySelect.setAttribute('aria-label', `Intensità ${unit.label} ${formatDateShort(session.date)}`);
@@ -184,7 +197,7 @@ function trainingPanel(ctx, team, locked, status) {
         else ctx.refresh?.();
       });
       const stack = el('div', 'training-unit-stack');
-      stack.append(focusSelect, intensitySelect);
+      stack.append(focusSelect, focusEffect, intensitySelect);
       cell.append(stack);
       row.append(cell);
     }

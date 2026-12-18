@@ -17,3 +17,5 @@ Test automatici con Node, senza dipendenze: `node tests/match-engine-test.js` si
 - `scouting-compare-test.js`: scouting storico avversarie (tendenze dai box score, snapshot archivio, trend, stagioni senza dati segnalate) e confronto giocatori affiancato (voci, vincitori, integrazione scambi/rinnovi).
 
 - `calendar-test.js`: Bozza C, slot domenica/lunedì, avanzamento giornaliero/salto, piano staff, infortuni in giorni, offerte/deadline, playoff con riposo, offseason datata e migrazione.
+
+- `training-focus-test.js`: argomenti allenamento per reparto, piano staff, modelli, migrazione vecchi focus, effetti rating bilanciati e UI colonne.
