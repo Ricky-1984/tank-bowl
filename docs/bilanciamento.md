@@ -208,3 +208,46 @@ sicuro -0,48 (50,5%), matchup +0,01 (51,8%): nessuna scelta e
 gratis, il matchup paga soprattutto contro un WR elite (test
 dedicato: yard di quel WR ridotte oltre il 15%, passaggio totale
 non crolla perche gli altri ricevitori trovano spazio).
+
+## Verifica motore post-playbook (2026-12-18)
+
+Su richiesta di Riccardo, massa completa dopo playbook, tooltip,
+ricerca globale e cronologia: 24 carriere x 6 stagioni = 144
+stagioni, 13.680 partite con offseason complete, stessi seed
+prima/dopo la correzione.
+
+Prima: 48,5 punti/partita, margine 10,9, 49,5% entro 8 punti,
+casa 52,9%. Titoli squilibrati (5-25 su 144): i primi tre erano
+le identita con pacchetti "aria" (spendacciona, passaggio,
+aggressiva). A rose pari il pacchetto aria completo valeva circa
++0,95 punti/partita contro auto: i costi in intercetti erano
+troppo bassi e ricreavano una gerarchia tra identita.
+
+Correzione: costi dei pacchetti aria alzati (intercetti ed edge
+su terzo down lungo, red zone passaggio, hurry-up, chiudi la
+partita), sicuro leggermente meno penalizzato sulle yard. A rose
+pari aria ora circa -0,4 punti/partita (baseline auto -0,56 nello
+stesso test), intercetti 0,71 -> 0,88 per la squadra aria.
+
+Dopo, stessi seed: 48,0 punti/partita (24,0/squadra contro 22,9
+NFL 2024), margine 11,0, 48,5% entro 8 punti, blowout 14,1%,
+casa 51,6%. Per squadra-partita: giocate 63,4 (NFL 62,2),
+tentativi passaggio 33,9 (32,7), completi 64,9% (65,3%), yard
+passate 230 (233,5), TD passaggio 1,55 (1,5), INT 0,81 (0,71),
+corse 27,0/123,8 yard (27,0/119,8), TD totali 2,73 (circa 2,45),
+FG 1,93 tentati / 86,5% (2,05 / 84,0%), palle perse 1,40 (1,2),
+sack subiti 2,50 (2,42), primi down 20,7 (19,7), TD difensivi
+0,070 (circa 0,05), punt 2,25 (3,8, scostamento gia accettato).
+Intercetti CB 49,4% + S 29,4% = 78,8% (NFL DB 78%); placcaggi
+S 21,6% contro CB 15,9%; sack DL 60,0%, LB 29,0%, S 6,7%,
+CB 4,3%.
+
+Residui da sapere: in carriera vera il punteggio resta circa
++5% sulla NFL perche identita e pacchetti CPU alzano il ritmo
+rispetto alla calibrazione neutra, e l'overall medio sale da
+70,3 a 77,6 in 6 stagioni (punti/partita da 46,7 a 48,8):
+crescita e draft rendono le rose piu forti nel tempo. Vittorie
+per identita 8,0-10,2 a stagione (fisica la piu forte,
+ricostruzione la piu debole): carattere presente, nessuna
+squadra condannata. Rose sempre a 53, zero NaN, salvataggio
+max 1,73 MB, cassa mediana 104,5 M€ dopo 6 stagioni.

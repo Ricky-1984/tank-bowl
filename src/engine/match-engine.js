@@ -281,20 +281,20 @@ export function simulateMatch(home, away, options = {}) {
         let pkgPass = 0; let pkgEdge = 0; let pkgRunEdge = 0;
         let pkgClock = 0; let pkgInt = 0; let pkgGain = 0;
         if (down === 3 && toGo >= 7) {
-          if (packages.thirdLong === 'air') { pkgPass += 0.18; pkgEdge -= 0.008; pkgInt += 0.011; pkgGain += 1.5; }
-          if (packages.thirdLong === 'safe') { pkgPass -= 0.10; pkgEdge += 0.014; pkgInt -= 0.004; pkgGain -= 2; }
+          if (packages.thirdLong === 'air') { pkgPass += 0.18; pkgEdge -= 0.02; pkgInt += 0.024; pkgGain += 0.8; }
+          if (packages.thirdLong === 'safe') { pkgPass -= 0.10; pkgEdge += 0.014; pkgInt -= 0.004; pkgGain -= 1.4; }
         }
         if (yardLine >= 80) {
           if (packages.redZone === 'run') { pkgPass -= 0.15; pkgRunEdge += 0.012; }
-          if (packages.redZone === 'pass') { pkgPass += 0.15; pkgInt += 0.008; }
+          if (packages.redZone === 'pass') { pkgPass += 0.15; pkgInt += 0.02; }
         }
         if (quarter === 4 && clock < 120 && score[offense] < score[defense]) {
-          if (packages.twoMinuteBehind === 'hurry') { pkgClock -= 8; pkgPass += 0.12; pkgInt += 0.009; pkgEdge -= 0.006; }
+          if (packages.twoMinuteBehind === 'hurry') { pkgClock -= 8; pkgPass += 0.12; pkgInt += 0.02; pkgEdge -= 0.014; }
           if (packages.twoMinuteBehind === 'calm') { pkgClock += 4; pkgInt -= 0.005; pkgEdge += 0.004; }
         }
         if (quarter === 4 && clock < 120 && score[offense] > score[defense]) {
           if (packages.twoMinuteAhead === 'clock') { pkgClock += 10; pkgPass -= 0.20; pkgRunEdge += 0.002; }
-          if (packages.twoMinuteAhead === 'attack') { pkgPass += 0.10; pkgInt += 0.006; }
+          if (packages.twoMinuteAhead === 'attack') { pkgPass += 0.10; pkgInt += 0.016; }
         }
         const matchup = matchups[defense];
         const identityPass = { balanced: 0, pass: 0.12, run: -0.12, vertical: 0.08, control: 0.04 }[offenseIdentity] ?? 0;
