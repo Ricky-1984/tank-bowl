@@ -75,7 +75,7 @@ const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf
   assert.match(css, /\.global-search \{ display: none; \}/, 'ricerca nascosta fuori desktop');
   assert.match(css, /@media \(min-width: 860px\) \{[\s\S]*?\.global-search \{/, 'ricerca desktop');
   assert.match(css, /\.info-tooltip:hover \.info-tooltip-text/, 'tooltip hover/focus');
-  assert.match(read('service-worker.js'), /tank-bowl-v5/, 'cache PWA aggiornata');
+  assert.match(read('service-worker.js'), /tank-bowl-v6/, 'cache PWA aggiornata');
 }
 
 console.log('desktop-features-test: PASS');

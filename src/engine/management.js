@@ -50,6 +50,188 @@ export const TACTIC_OPTIONS = {
   ],
 };
 
+// Playbook profondo: formazioni nominate salvate dall'utente,
+// pacchetti per situazione e matchup uomo a uomo (CB sul miglior WR
+// avversario). Le scelte di default sono neutre ('auto'): il
+// bilanciamento di base non cambia finche non si sceglie altro.
+// Le CPU hanno pacchetti coerenti con la loro identita.
+export const SITUATION_PACKAGES = {
+  thirdLong: {
+    label: 'Terzo down lungo',
+    description: 'Terzo down con 7+ yard da guadagnare.',
+    options: [
+      { id: 'auto', label: 'Automatico', description: 'Nessuna forzatura: decide il piano gara.' },
+      { id: 'air', label: 'Aria', description: 'Lancio profondo per convertire: più conversioni, più intercetti.' },
+      { id: 'safe', label: 'Sicuro', description: 'Passaggio corto o corsa: pochi rischi, conversione più difficile.' },
+    ],
+  },
+  redZone: {
+    label: 'Red zone',
+    description: 'Ultime 20 yard prima della end zone avversaria.',
+    options: [
+      { id: 'auto', label: 'Automatico', description: 'Nessuna forzatura: decide il piano gara.' },
+      { id: 'run', label: 'Corsa', description: 'Spingi con la corsa: meno intercetti in area affollata, guadagni corti.' },
+      { id: 'pass', label: 'Passaggio', description: 'Cerca il touchdown in aria: più premi, più rischi.' },
+    ],
+  },
+  twoMinuteBehind: {
+    label: 'Ultimi 2 minuti in svantaggio',
+    description: 'Quarto quarto, sotto nel punteggio e palla a te.',
+    options: [
+      { id: 'auto', label: 'Automatico', description: 'Ritmo già più rapido, senza forzare.' },
+      { id: 'hurry', label: 'Hurry-up', description: 'No-huddle: molte più giocate, ma più errori e intercetti.' },
+      { id: 'calm', label: 'Calmo', description: 'Niente panico: drive ordinato, rischi minimi, tempo che scorre.' },
+    ],
+  },
+  twoMinuteAhead: {
+    label: 'Ultimi 2 minuti in vantaggio',
+    description: 'Quarto quarto, avanti nel punteggio e palla a te.',
+    options: [
+      { id: 'auto', label: 'Automatico', description: 'Gestione standard del cronometro.' },
+      { id: 'clock', label: 'Mangia il clock', description: 'Corse e snap tardi: l’avversaria resta senza tempo, ma guadagni poco.' },
+      { id: 'attack', label: 'Chiudi la partita', description: 'Continua ad attaccare per il touchdown che la chiude: più rischio.' },
+    ],
+  },
+};
+export const MAX_SAVED_FORMATIONS = 6;
+
+function defaultPlaybook(team) {
+  const byPersonality = {
+    aggressiva: { thirdLong: 'air', redZone: 'pass', twoMinuteBehind: 'hurry', twoMinuteAhead: 'attack' },
+    spendacciona: { thirdLong: 'air', redZone: 'pass', twoMinuteBehind: 'hurry', twoMinuteAhead: 'auto' },
+    verticale: { thirdLong: 'air', redZone: 'auto', twoMinuteBehind: 'hurry', twoMinuteAhead: 'auto' },
+    passaggio: { thirdLong: 'auto', redZone: 'pass', twoMinuteBehind: 'hurry', twoMinuteAhead: 'auto' },
+    difensiva: { thirdLong: 'safe', redZone: 'run', twoMinuteBehind: 'calm', twoMinuteAhead: 'clock' },
+    corsa: { thirdLong: 'safe', redZone: 'run', twoMinuteBehind: 'auto', twoMinuteAhead: 'clock' },
+    fisica: { thirdLong: 'safe', redZone: 'run', twoMinuteBehind: 'auto', twoMinuteAhead: 'clock' },
+    ricostruzione: { thirdLong: 'auto', redZone: 'auto', twoMinuteBehind: 'auto', twoMinuteAhead: 'auto' },
+  };
+  return {
+    packages: {
+      thirdLong: 'auto', redZone: 'auto',
+      twoMinuteBehind: 'auto', twoMinuteAhead: 'auto',
+      ...(team.isUser ? {} : byPersonality[team.personality] ?? {}),
+    },
+    matchup: { mode: 'off', cbId: null },
+    saved: [],
+  };
+}
+
+export function ensurePlaybook(team) {
+  const defaults = defaultPlaybook(team);
+  const current = (team.playbook && typeof team.playbook === 'object') ? team.playbook : {};
+  team.playbook = {
+    packages: { ...defaults.packages, ...(current.packages ?? {}) },
+    matchup: { ...defaults.matchup, ...(current.matchup ?? {}) },
+    saved: Array.isArray(current.saved) ? current.saved.slice(0, MAX_SAVED_FORMATIONS) : [],
+  };
+  for (const [group, definition] of Object.entries(SITUATION_PACKAGES)) {
+    if (!definition.options.some((option) => option.id === team.playbook.packages[group])) {
+      team.playbook.packages[group] = 'auto';
+    }
+  }
+  if (!['off', 'auto', 'player'].includes(team.playbook.matchup.mode)) {
+    team.playbook.matchup = { mode: 'off', cbId: null };
+  }
+  if (team.playbook.matchup.mode === 'player'
+    && !team.roster?.some((player) => player.id === team.playbook.matchup.cbId && player.role === 'CB')) {
+    team.playbook.matchup = { mode: 'off', cbId: null };
+  }
+  team.playbook.saved = team.playbook.saved.filter((formation) => formation
+    && typeof formation.name === 'string' && formation.name.trim()
+    && formation.tactics && formation.packages);
+  return team.playbook;
+}
+
+export function setSituationPackage(team, group, value) {
+  ensurePlaybook(team);
+  if (!SITUATION_PACKAGES[group]?.options.some((option) => option.id === value)) return false;
+  team.playbook.packages[group] = value;
+  return true;
+}
+
+// Matchup uomo a uomo: il CB scelto (o il migliore disponibile con
+// 'auto') segue il miglior WR avversario. Vedi match-engine per gli
+// effetti: quel WR riceve meno e peggio, gli altri trovano spazio.
+export function setMatchup(team, mode, cbId = null) {
+  ensurePlaybook(team);
+  if (mode === 'off' || mode === 'auto') {
+    team.playbook.matchup = { mode, cbId: null };
+    return true;
+  }
+  if (mode === 'player'
+    && team.roster.some((player) => player.id === cbId && player.role === 'CB')) {
+    team.playbook.matchup = { mode, cbId };
+    return true;
+  }
+  return false;
+}
+
+export function matchupCorner(team) {
+  ensurePlaybook(team);
+  const { mode, cbId } = team.playbook.matchup;
+  if (mode === 'off') return null;
+  const field = fieldStarters(team).filter((player) => player.role === 'CB' && isAvailable(player));
+  if (mode === 'player') {
+    return field.find((player) => player.id === cbId)
+      ?? team.roster.find((player) => player.id === cbId && isAvailable(player))
+      ?? null;
+  }
+  return field.sort((a, b) => effectiveOverall(b) - effectiveOverall(a))[0] ?? null;
+}
+
+export function matchupTarget(team) {
+  const receivers = fieldStarters(team)
+    .filter((player) => player.role === 'WR' && isAvailable(player));
+  return receivers.sort((a, b) => effectiveOverall(b) - effectiveOverall(a))[0] ?? null;
+}
+
+// Formazioni nominate: fotografia di piano gara + pacchetti +
+// matchup, richiamabile con un click. Massimo MAX_SAVED_FORMATIONS.
+export function saveFormation(team, name) {
+  ensureTeamManagement(team);
+  const clean = String(name ?? '').trim().slice(0, 32);
+  if (clean.length < 2) return { ok: false, reason: 'Nome troppo corto: servono almeno 2 caratteri.' };
+  if (team.playbook.saved.some((formation) => formation.name.toLowerCase() === clean.toLowerCase())) {
+    return { ok: false, reason: `Esiste già una formazione “${clean}”.` };
+  }
+  if (team.playbook.saved.length >= MAX_SAVED_FORMATIONS) {
+    return { ok: false, reason: `Massimo ${MAX_SAVED_FORMATIONS} formazioni salvate: eliminane una.` };
+  }
+  const formation = {
+    id: `formazione-${Date.now().toString(36)}-${team.playbook.saved.length}`,
+    name: clean,
+    tactics: { ...team.tactics },
+    packages: { ...team.playbook.packages },
+    matchup: { ...team.playbook.matchup },
+  };
+  team.playbook.saved.push(formation);
+  return { ok: true, formation };
+}
+
+export function applyFormation(team, formationId) {
+  ensureTeamManagement(team);
+  const formation = team.playbook.saved.find((item) => item.id === formationId);
+  if (!formation) return false;
+  for (const group of Object.keys(TACTIC_OPTIONS)) {
+    if (TACTIC_OPTIONS[group].some((option) => option.id === formation.tactics[group])) {
+      team.tactics[group] = formation.tactics[group];
+    }
+  }
+  for (const group of Object.keys(SITUATION_PACKAGES)) {
+    setSituationPackage(team, group, formation.packages[group] ?? 'auto');
+  }
+  setMatchup(team, formation.matchup?.mode ?? 'off', formation.matchup?.cbId ?? null);
+  return true;
+}
+
+export function deleteFormation(team, formationId) {
+  ensurePlaybook(team);
+  const before = team.playbook.saved.length;
+  team.playbook.saved = team.playbook.saved.filter((item) => item.id !== formationId);
+  return team.playbook.saved.length < before;
+}
+
 export const TRAINING_FOCUSES = [
   { id: 'balanced', label: 'Equilibrato', description: 'Forma e crescita distribuite su tutta la rosa.' },
   { id: 'offense', label: 'Attacco', description: 'Preparazione e crescita extra per QB, RB, WR, TE e OL.' },
@@ -254,6 +436,7 @@ export function ensureTeamManagement(team, seed = 'tank-bowl') {
     if (!player.injuredWeeks) delete player.injuryLabel;
   }
   autoDepthChart(team, { onlyMissing: true });
+  ensurePlaybook(team);
   return team;
 }
 

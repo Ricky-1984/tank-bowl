@@ -187,3 +187,24 @@ forzarlo romperebbe punti e yard, ora allineati) e safety circa
 meta del valore NFL, per tenerla rara e speciale. Margine medio
 11,2, partite entro 8 punti 48,1%, blowout 21+ 14,8%, overtime
 6,2%: in linea coi riferimenti storici.
+
+## Playbook profondo (2026-12-18)
+
+Formazioni nominate salvate, pacchetti situazionali (terzo down
+lungo, red zone, ultimi 2 minuti in svantaggio/vantaggio) e matchup
+uomo a uomo CB sul miglior WR avversario. Default utente neutro
+('auto', nessun effetto); le CPU hanno pacchetti coerenti con la
+loro identita.
+
+Massa: 2.000 partite per configurazione, stessi seed. Default
+43,9 punti/partita, margine 11,0, 47,1% entro 8 punti. Tutti i
+pacchetti "aria" per entrambe: 45,8 punti, INT 1,47/partita (da
+1,12). Tutti "sicuro": 43,6 punti, INT 0,96. Matchup automatico
+per entrambe: 43,0 punti, INT 1,21.
+
+Vantaggio contro default a rose pari (1.000 partite, casa/trasferta
+alternate): pacchetti aria +0,65 punti/partita (53,1% vittorie),
+sicuro -0,48 (50,5%), matchup +0,01 (51,8%): nessuna scelta e
+gratis, il matchup paga soprattutto contro un WR elite (test
+dedicato: yard di quel WR ridotte oltre il 15%, passaggio totale
+non crolla perche gli altri ricevitori trovano spazio).

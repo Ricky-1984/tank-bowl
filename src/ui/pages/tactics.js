@@ -7,9 +7,11 @@ import { userTeam } from '../../state/game-state.js';
 import { nextAction, teamById } from '../../engine/season.js';
 import { teamRatings } from '../../engine/team-generator.js';
 import {
-  SLOT_UNITS, STARTER_SLOTS, TACTIC_OPTIONS, autoDepthChart,
+  MAX_SAVED_FORMATIONS, SITUATION_PACKAGES, SLOT_UNITS, STARTER_SLOTS,
+  TACTIC_OPTIONS, applyFormation, autoDepthChart, deleteFormation,
   effectiveOverall, ensureManagement, injuredPlayers, isAvailable,
-  managementSummary, setStarter, setTactic, sortedByRole,
+  managementSummary, matchupCorner, matchupTarget, saveFormation,
+  setMatchup, setSituationPackage, setStarter, setTactic, sortedByRole,
 } from '../../engine/management.js';
 import { ROLE_LABELS } from './roster.js';
 
@@ -337,6 +339,160 @@ function planPanel(ctx, team, locked, status) {
   return wrap;
 }
 
+
+function packageGroup(ctx, team, group, locked, status) {
+  const definition = SITUATION_PACKAGES[group];
+  const fieldset = el('fieldset', 'card tactic-card');
+  fieldset.append(el('legend', null, definition.label));
+  fieldset.append(el('p', 'muted', definition.description));
+  const options = el('div', 'tactic-options');
+  for (const option of definition.options) {
+    const label = el('label', 'tactic-option');
+    const input = el('input');
+    input.type = 'radio';
+    input.name = `package-${group}`;
+    input.value = option.id;
+    input.checked = team.playbook.packages[group] === option.id;
+    input.disabled = locked;
+    input.addEventListener('change', () => {
+      if (!input.checked || !setSituationPackage(team, group, option.id)) return;
+      ctx.save();
+      status.textContent = `${definition.label}: ${option.label}. Pacchetto salvato e attivo dalla prossima partita.`;
+    });
+    const text = el('span');
+    text.append(el('strong', null, option.label), el('small', null, option.description));
+    label.append(input, text);
+    options.append(label);
+  }
+  fieldset.append(options);
+  return fieldset;
+}
+
+function savedFormationsCard(ctx, team, locked, status) {
+  const card = el('section', 'card tactic-card playbook-saved');
+  card.append(el('h3', null, 'Formazioni salvate'));
+  card.append(el('p', 'muted',
+    `Fotografia di piano gara, pacchetti e matchup, richiamabile con un click. Massimo ${MAX_SAVED_FORMATIONS}.`));
+  const list = el('div', 'playbook-saved-list');
+  const renderList = () => {
+    list.replaceChildren();
+    if (!team.playbook.saved.length) {
+      list.append(el('p', 'muted', 'Nessuna formazione salvata: imposta piano gara e pacchetti, poi salvala con un nome.'));
+      return;
+    }
+    for (const formation of team.playbook.saved) {
+      const row = el('div', 'playbook-saved-row');
+      const apply = el('button', 'button', formation.name);
+      apply.type = 'button';
+      apply.disabled = locked;
+      apply.setAttribute('aria-label', `Applica la formazione ${formation.name}`);
+      apply.addEventListener('click', () => {
+        if (!applyFormation(team, formation.id)) return;
+        ctx.save();
+        status.textContent = `Formazione “${formation.name}” applicata: piano gara, pacchetti e matchup aggiornati.`;
+        ctx.refresh?.();
+      });
+      const remove = el('button', 'button', 'Elimina');
+      remove.type = 'button';
+      remove.disabled = locked;
+      remove.setAttribute('aria-label', `Elimina la formazione ${formation.name}`);
+      remove.addEventListener('click', () => {
+        if (!deleteFormation(team, formation.id)) return;
+        ctx.save();
+        status.textContent = `Formazione “${formation.name}” eliminata.`;
+        renderList();
+      });
+      row.append(apply, remove);
+      list.append(row);
+    }
+  };
+  renderList();
+  const form = el('div', 'playbook-save-row');
+  const input = el('input');
+  input.type = 'text';
+  input.maxLength = 32;
+  input.placeholder = 'Nome formazione, es. Attacco aereo';
+  input.setAttribute('aria-label', 'Nome della nuova formazione');
+  input.disabled = locked;
+  const save = el('button', 'button primary', 'Salva attuale');
+  save.type = 'button';
+  save.disabled = locked;
+  save.addEventListener('click', () => {
+    const result = saveFormation(team, input.value);
+    if (!result.ok) {
+      status.textContent = result.reason;
+      input.focus();
+      return;
+    }
+    ctx.save();
+    status.textContent = `Formazione “${result.formation.name}” salvata.`;
+    input.value = '';
+    renderList();
+  });
+  input.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') { event.preventDefault(); save.click(); }
+  });
+  form.append(input, save);
+  card.append(list, form);
+  return card;
+}
+
+function matchupCard(ctx, team, opponent, locked, status) {
+  const card = el('section', 'card tactic-card playbook-matchup');
+  card.append(el('h3', null, 'Matchup uomo a uomo'));
+  const target = opponent ? matchupTarget(opponent) : null;
+  card.append(el('p', 'muted', target
+    ? `Il CB assegnato segue ${target.name} (WR, ${effectiveOverall(target).toFixed(0)} eff.), il miglior ricevitore avversario: viene cercato meno e coperto meglio, ma gli altri ricevitori trovano più spazio.`
+    : 'Il CB assegnato segue il miglior WR avversario: viene cercato meno e coperto meglio, ma gli altri ricevitori trovano più spazio.'));
+  const options = el('div', 'tactic-options');
+  const choices = [
+    { mode: 'off', cbId: null, label: 'Nessuno', description: 'Copertura a zona standard.' },
+    { mode: 'auto', cbId: null, label: 'Automatico', description: 'Il tuo miglior CB disponibile sul loro miglior WR.' },
+    ...sortedByRole(team, 'CB').map((player) => ({
+      mode: 'player', cbId: player.id,
+      label: player.name,
+      description: `CB · ${effectiveOverall(player).toFixed(0)} eff.${isAvailable(player) ? '' : ` · 🤕 inf. ${player.injuredWeeks} sett.`}`,
+    })),
+  ];
+  for (const choice of choices) {
+    const label = el('label', 'tactic-option');
+    const input = el('input');
+    input.type = 'radio';
+    input.name = 'playbook-matchup';
+    input.checked = team.playbook.matchup.mode === choice.mode
+      && (choice.mode !== 'player' || team.playbook.matchup.cbId === choice.cbId);
+    input.disabled = locked;
+    input.addEventListener('change', () => {
+      if (!input.checked || !setMatchup(team, choice.mode, choice.cbId)) return;
+      ctx.save();
+      const corner = matchupCorner(team);
+      status.textContent = corner
+        ? `Matchup attivo: ${corner.name} sul miglior WR avversario.`
+        : 'Matchup disattivato: copertura a zona standard.';
+    });
+    const text = el('span');
+    text.append(el('strong', null, choice.label), el('small', null, choice.description));
+    label.append(input, text);
+    options.append(label);
+  }
+  card.append(options);
+  return card;
+}
+
+function playbookPanel(ctx, team, opponent, locked, status) {
+  const wrap = el('div', 'management-panel');
+  wrap.append(el('p', 'muted',
+    'Formazioni nominate, pacchetti per situazione e matchup: ogni scelta ha un vantaggio e un costo, nessuna è sempre migliore.'));
+  const top = el('div', 'tactic-grid playbook-grid');
+  top.append(savedFormationsCard(ctx, team, locked, status), matchupCard(ctx, team, opponent, locked, status));
+  const packages = el('div', 'tactic-grid playbook-grid');
+  for (const group of Object.keys(SITUATION_PACKAGES)) {
+    packages.append(packageGroup(ctx, team, group, locked, status));
+  }
+  wrap.append(top, packages);
+  return wrap;
+}
+
 function opponentPanel(ctx, opponent) {
   const wrap = el('div', 'management-panel');
   if (!opponent) {
@@ -433,6 +589,7 @@ export function renderTactics(root, ctx) {
   root.append(renderTabs('Tattiche', [
     { label: 'Formazione', content: formationPanel(ctx, team, locked, status, refreshSummary) },
     { label: 'Piano gara', content: planPanel(ctx, team, locked, status) },
+    { label: 'Playbook', content: playbookPanel(ctx, team, opponent, locked, status) },
     { label: 'Avversaria', content: opponentPanel(ctx, opponent) },
   ], 'management-tabs'));
 }
