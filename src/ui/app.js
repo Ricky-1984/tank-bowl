@@ -20,6 +20,8 @@ import { COLOR_THEMES, applyColorTheme, applyTheme, colorThemeLabel, normalizeCo
 import { applySidebar, loadSidebar, saveSidebar, toggledSidebar } from './sidebar.js';
 import { captureTabSelections, clearPreservedTabSelections } from './components/tabs.js';
 import { openNewCareerDialog } from './components/new-career-dialog.js';
+import { renderCareerHistory } from './pages/career-history.js';
+import { searchGlobal } from '../engine/global-search.js';
 
 const PAGES = [
   ['home', 'Home', '🏠', renderHome],
@@ -33,6 +35,7 @@ const PAGES = [
   ['partita', 'Partita', '🏈', renderMatch],
   ['statistiche', 'Statistiche', '📊', renderStatistics],
   ['albo', 'Albo d’oro', '🏅', renderHallOfFame],
+  ['cronologia', 'Cronologia', '🕘', renderCareerHistory],
   ['impostazioni', 'Impostazioni', '⚙️', renderSettings],
 ];
 const MOBILE_MAIN = ['home', 'rosa', 'partita', 'lega'];
@@ -368,6 +371,83 @@ if (!savedGame) {
     },
   });
 }
+
+// Ricerca globale in header (desktop): giocatore, squadra o notizia
+// da ovunque, scorciatoia Ctrl/Cmd+K. Frecce + Invio da tastiera,
+// Esc chiude; i risultati sono link veri (listbox/option).
+const searchForm = document.querySelector('#global-search');
+const searchInput = document.querySelector('#global-search-input');
+const searchResults = document.querySelector('#global-search-results');
+let searchItems = [];
+let searchActive = -1;
+function closeSearch() {
+  if (!searchResults) return;
+  searchResults.hidden = true;
+  searchInput?.setAttribute('aria-expanded', 'false');
+  searchInput?.removeAttribute('aria-activedescendant');
+  searchActive = -1;
+}
+function renderSearch() {
+  if (!searchInput || !searchResults) return;
+  searchItems = searchGlobal(state, searchInput.value);
+  searchActive = searchItems.length ? 0 : -1;
+  searchResults.replaceChildren();
+  if (searchInput.value.trim().length < 2) { closeSearch(); return; }
+  if (!searchItems.length) {
+    const empty = document.createElement('p');
+    empty.className = 'global-search-empty';
+    empty.textContent = 'Nessun risultato.';
+    searchResults.append(empty);
+  }
+  searchItems.forEach((item, index) => {
+    const link = document.createElement('a');
+    link.id = `global-search-option-${index}`;
+    link.className = 'global-search-option';
+    link.href = item.href;
+    link.setAttribute('role', 'option');
+    link.setAttribute('aria-selected', String(index === searchActive));
+    link.innerHTML = `<span aria-hidden="true"></span><span class="global-search-text"><strong></strong><small></small></span>`;
+    link.children[0].textContent = item.icon;
+    link.querySelector('strong').textContent = item.title;
+    link.querySelector('small').textContent = item.detail;
+    link.addEventListener('click', () => { closeSearch(); searchInput.value = ''; });
+    searchResults.append(link);
+  });
+  searchResults.hidden = false;
+  searchInput.setAttribute('aria-expanded', 'true');
+  if (searchActive >= 0) searchInput.setAttribute('aria-activedescendant', `global-search-option-${searchActive}`);
+}
+function moveSearch(delta) {
+  if (!searchItems.length) return;
+  searchActive = (searchActive + delta + searchItems.length) % searchItems.length;
+  searchResults.querySelectorAll('.global-search-option').forEach((option, index) => {
+    option.setAttribute('aria-selected', String(index === searchActive));
+    option.classList.toggle('is-active', index === searchActive);
+  });
+  searchInput.setAttribute('aria-activedescendant', `global-search-option-${searchActive}`);
+}
+searchForm?.addEventListener('submit', (event) => {
+  event.preventDefault();
+  const item = searchItems[searchActive] ?? searchItems[0];
+  if (item) { location.hash = item.href; closeSearch(); searchInput.value = ''; }
+});
+searchInput?.addEventListener('input', renderSearch);
+searchInput?.addEventListener('focus', renderSearch);
+searchInput?.addEventListener('keydown', (event) => {
+  if (event.key === 'ArrowDown') { event.preventDefault(); moveSearch(1); }
+  else if (event.key === 'ArrowUp') { event.preventDefault(); moveSearch(-1); }
+  else if (event.key === 'Escape') { closeSearch(); searchInput.blur(); }
+});
+document.addEventListener('click', (event) => {
+  if (searchForm && !searchForm.contains(event.target)) closeSearch();
+});
+document.addEventListener('keydown', (event) => {
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+    event.preventDefault();
+    searchInput?.focus();
+    searchInput?.select();
+  }
+});
 
 // PWA (fase 6): installabile e offline. Registrazione service worker
 // e cattura prompt di installazione per il pulsante in Impostazioni.

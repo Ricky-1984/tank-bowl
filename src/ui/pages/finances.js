@@ -4,6 +4,7 @@
 import { el } from '../components/team-badge.js';
 import { renderTabs } from '../components/tabs.js';
 import { renewalControl } from '../components/renewal-dialog.js';
+import { infoTooltip, labelWithInfo } from '../components/info-tooltip.js';
 import { userTeam } from '../../state/game-state.js';
 import { STAFF_ROLES } from '../../engine/management.js';
 import {
@@ -124,7 +125,8 @@ function sponsorPanel(ctx, team, summary, refresh, status) {
     `${formatMoney(attendance * summary.ticketPrice / 1e6)} di biglietti a partita in casa. ` +
     'Prezzo alto = più incasso per spettatore, meno pubblico e meno merch/servizi.');
   const sliderLabel = el('label', 'market-slider');
-  sliderLabel.append(el('span', null, 'Prezzo biglietto (€)'));
+  sliderLabel.append(labelWithInfo('Prezzo biglietto (€)',
+    'Lo imposti tu: prezzo basso = stadio più pieno, prezzo alto = più incasso a spettatore ma meno pubblico e meno merch/servizi. Vincere porta più gente a parità di prezzo.'));
   const slider = el('input');
   slider.type = 'range';
   slider.min = '20';
@@ -153,7 +155,11 @@ function sponsorPanel(ctx, team, summary, refresh, status) {
     });
     merchWrap.append(button);
   }
-  prices.append(el('p', 'muted', 'Livello merchandising allo stadio:'), merchWrap);
+  const merchLabel = el('p', 'muted label-with-info');
+  merchLabel.append(el('span', null, 'Livello merchandising allo stadio:'),
+    infoTooltip('Merchandising',
+      'Investimento nel negozio: livello alto costa di più ma vende di più a ogni partita in casa, soprattutto se vinci. L\'incasso arriva con biglietti e servizi.'));
+  prices.append(merchLabel, merchWrap);
 
   const sponsors = el('section', 'card');
   sponsors.append(el('h4', null, 'Sponsor'));

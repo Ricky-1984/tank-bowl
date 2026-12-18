@@ -3,6 +3,7 @@
 // interno o modale: niente pagine infinite, scelte facili da toccare.
 import { el } from '../components/team-badge.js';
 import { renderTabs } from '../components/tabs.js';
+import { infoTooltip } from '../components/info-tooltip.js';
 import { userTeam } from '../../state/game-state.js';
 import { startRegularSeason } from '../../engine/season.js';
 import { financeSummary, formatMoney } from '../../engine/finances.js';
@@ -387,9 +388,11 @@ function tradesPanel(ctx, team, refresh, status) {
 
   const builder = el('section', 'card');
   builder.append(el('h4', null, 'Proponi'));
-  builder.append(el('p', 'muted',
-    'Scegli squadra, un giocatore per parte (facoltativo) e scelte future. ' +
-    'Protezione top-3 solo su una 1ª scelta futura: se cade nelle prime 3 resta a chi l’ha ceduta e l’altra riceve la 1ª dell’anno dopo senza protezione.'));
+  const builderIntro = el('p', 'muted label-with-info');
+  builderIntro.append(el('span', null, 'Scegli squadra, un giocatore per parte (facoltativo) e scelte future.'),
+    infoTooltip('Protezione scelte',
+      'Protezione top-3 solo su una 1ª scelta futura: se cade nelle prime 3 resta a chi l’ha ceduta e l’altra riceve la 1ª dell’anno dopo senza protezione.'));
+  builder.append(builderIntro);
   const cpuTeams = state.teams.filter((candidate) => !candidate.isUser);
   let cpu = cpuTeams[0];
   let givePlayerId = null;
@@ -472,7 +475,9 @@ function tradesPanel(ctx, team, refresh, status) {
       input.type = 'checkbox';
       input.checked = protect;
       input.addEventListener('change', () => { setProtect(input.checked); updateVerdict(); });
-      label.append(input, el('span', null, 'Protezione top-3 sulla 1ª scelta'));
+      label.append(input, el('span', null, 'Protezione top-3 sulla 1ª scelta'),
+        infoTooltip('Protezione top-3',
+          'Se questa 1ª scelta cade nelle prime 3, resta a chi l’ha ceduta: l’altra squadra riceve la 1ª dell’anno dopo senza protezione.'));
       card.append(label);
     }
     return card;

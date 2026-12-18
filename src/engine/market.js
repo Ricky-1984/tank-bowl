@@ -3,6 +3,7 @@
 // top-3, tagli preseason 60 -> 53 e practice squad.
 // Nessuna grafica: la UI mostra tab/modali, qui restano le regole.
 import { createRandom } from '../utils/random.js';
+import { recordCareerEvent } from './career-history.js';
 import { FIRST_NAMES, HAIR_COLORS, HAIR_STYLES, LAST_NAMES, PERSONALITIES, SKIN_TONES } from '../data/names.js';
 import { STARTER_SLOTS, autoDepthChart, effectiveOverall, ensureManagement } from './management.js';
 import { ROSTER_TEMPLATE } from './team-generator.js';
@@ -425,6 +426,14 @@ export function makeDraftPick(state, prospectId) {
   };
   player.draftInfo = { year: state.draft.year, round: pick.round, overallPick: pick.overallPick, college };
   team.roster.push(player);
+  if (team.id === state.userTeamId) {
+    recordCareerEvent(state, {
+      id: `draft-${state.draft.year}-${player.id}`, kind: 'draft', season: state.draft.year, week: 0,
+      title: `Draft ${state.draft.year}: ${player.name} (round ${pick.round}, scelta n. ${pick.overallPick})`,
+      body: `${player.role} · overall ${player.overall}${college ? ` · ${college}` : ''}.`,
+      href: `#/giocatore/${encodeURIComponent(player.id)}`,
+    });
+  }
   prospect.draftedBy = team.id;
   pick.prospectId = prospect.id;
   pick.prospectName = prospect.name;
@@ -605,6 +614,14 @@ export function proposeRenewal(state, teamId, playerId, { salary, years } = {}) 
   player.morale = clamp((player.morale ?? 65) + 5, 5, 99);
   player.moraleReason = 'Rinnovo firmato a stagione in corso';
   addLedger(state, team, `Bonus rinnovo ${player.name}`, -signingBonus, 'mercato');
+  if (teamId === state.userTeamId) {
+    recordCareerEvent(state, {
+      id: `rinnovo-${player.id}-${weekKey}-${player.renewalAttempts}`, kind: 'rinnovo',
+      title: `Rinnovo firmato: ${player.name}`,
+      body: `${formatMoney(offer)}/anno per ${term} ${term === 1 ? 'anno' : 'anni'} oltre questa stagione.`,
+      href: `#/giocatore/${encodeURIComponent(player.id)}`,
+    });
+  }
   addInbox(state, {
     id: `rinnovo-firmato-${player.id}-${weekKey}-${player.renewalAttempts}`,
     title: `Rinnovo firmato: ${player.name}`,
@@ -999,6 +1016,13 @@ export function executeTrade(state, proposal, { force = false } = {}) {
   }
   autoDepthChart(from, { onlyMissing: true });
   autoDepthChart(to, { onlyMissing: true });
+  if (from.id === state.userTeamId || to.id === state.userTeamId) {
+    recordCareerEvent(state, {
+      id: `scambio-${state.season}-${state.week}-${state.careerEvents?.length ?? 0}`, kind: 'scambio',
+      title: `Scambio con ${teamLabel(state, (from.id === state.userTeamId ? to : from).id)} concluso`,
+      body: evaluation.reason, href: '#/mercato',
+    });
+  }
   addInbox(state, {
     id: `scambio-${state.season}-${state.week}-${Date.now() % 100000}`,
     kind: 'market',

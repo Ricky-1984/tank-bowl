@@ -2,6 +2,7 @@
 // scheda giocatore e Finanze -> Contratti. Anni e stipendio a
 // chip, richiesta e probabilità in chiaro prima di proporre.
 import { el } from './team-badge.js';
+import { infoTooltip } from './info-tooltip.js';
 import { formatMoney } from '../../engine/finances.js';
 import {
   proposeRenewal, renewalAcceptanceChance, renewalDemand, renewalEligible,
@@ -34,6 +35,8 @@ export function renewalControl(ctx, team, player, onDone) {
   title.id = `renewal-title-${player.id}`;
   const close = el('button', 'button', 'Chiudi');
   close.type = 'button';
+  title.append(' ', infoTooltip('Rinnovi',
+    'Chi è nell\'ultimo anno si rinnova a stagione in corso, senza aspettare la free agency. Accettazione da offerta, morale, età e overall: sopra la richiesta è quasi certa. Bonus firma immediato 15%. Se rifiuta, riprovi la settimana dopo.'));
   header.append(title, close);
   const body = el('div', 'management-dialog-body');
   const demand = renewalDemand(player);

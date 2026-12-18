@@ -11,3 +11,5 @@ Regole e simulazione: motore partita, generazione squadre/rose. Qui non entra gr
 
 - `stadium.js`: settori/servizi/strutture, capienza, atmosfera, cantieri, naming.
 - `news.js`: notizie lega da dati veri.
+- `global-search.js`: ricerca giocatore/squadra/notizia dai dati veri dello stato.
+- `career-history.js`: eventi carriera registrati e linea del tempo ricostruita da archivio/inbox/draftInfo/record.

@@ -492,3 +492,87 @@ p + .button, ul + .button, ol + .button { margin-top: .7rem; }
   .new-career-color-pairs { grid-template-columns: minmax(0, 1fr); }
   .new-career-actions .button { flex: 1 1 150px; }
 }
+
+/* Info tooltip: icona accanto al controllo, spiegazione al passaggio. */
+.label-with-info { display: inline-flex; align-items: center; gap: .45rem; flex-wrap: wrap; }
+.info-tooltip { position: relative; display: inline-flex; }
+.info-tooltip-button {
+  width: 28px; height: 28px; min-height: 28px; padding: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  border: 0; border-radius: 999px; background: transparent;
+  color: var(--accent); font-size: 1.05rem; line-height: 1; cursor: help;
+}
+.info-tooltip-button:hover { background: var(--bg); }
+.info-tooltip-text {
+  position: absolute; left: 50%; bottom: calc(100% + .45rem); z-index: 40;
+  width: max-content; max-width: min(300px, 80vw);
+  transform: translateX(-50%) translateY(2px);
+  padding: .6rem .75rem; border-radius: 10px;
+  background: var(--text); color: var(--bg);
+  font-size: .88rem; font-weight: 500; line-height: 1.4; text-align: left;
+  box-shadow: 0 10px 28px rgb(0 0 0 / .3);
+  opacity: 0; visibility: hidden; pointer-events: none;
+  transition: opacity .15s ease, transform .15s ease, visibility .15s;
+}
+.info-tooltip:hover .info-tooltip-text,
+.info-tooltip:focus-within .info-tooltip-text,
+.info-tooltip.is-open .info-tooltip-text {
+  opacity: 1; visibility: visible; transform: translateX(-50%) translateY(0);
+}
+
+/* Ricerca globale in header: solo desktop, tra titolo e icone. */
+.global-search { display: none; }
+@media (min-width: 860px) {
+  .header-text { flex: 0 1 auto; }
+  .global-search {
+    display: block; position: relative; flex: 1 1 auto;
+    max-width: 520px; margin: 0 auto;
+  }
+  .global-search input {
+    width: 100%; min-height: 46px; border-radius: 999px;
+    border: 2px solid var(--header-muted);
+    background: rgb(255 255 255 / .14); color: var(--header-text);
+    padding: .55rem 1.1rem;
+  }
+  .global-search input::placeholder { color: var(--header-muted); }
+  .global-search-results {
+    position: absolute; top: calc(100% + .5rem); left: 0; right: 0; z-index: 50;
+    background: var(--surface); color: var(--text);
+    border: 1px solid var(--border); border-radius: 14px;
+    box-shadow: 0 16px 40px rgb(0 0 0 / .3); padding: .4rem;
+    max-height: min(60vh, 480px); overflow-y: auto;
+  }
+  .global-search-results[hidden] { display: none; }
+  .global-search-option {
+    display: flex; gap: .7rem; align-items: center;
+    min-height: 48px; padding: .45rem .7rem; border-radius: 10px;
+    color: var(--text); text-decoration: none;
+  }
+  .global-search-option:hover,
+  .global-search-option.is-active,
+  .global-search-option[aria-selected="true"] { background: var(--bg); }
+  .global-search-text { display: grid; min-width: 0; }
+  .global-search-text strong, .global-search-text small {
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .global-search-text small { color: var(--muted); }
+  .global-search-empty { margin: 0; padding: .7rem; color: var(--muted); }
+}
+
+/* Cronologia carriera: riepilogo, filtri e linea del tempo. */
+.career-summary { margin-bottom: 1rem; }
+.career-summary-card { display: grid; gap: .15rem; margin: 0; }
+.career-summary-card strong { font-size: 1.5rem; }
+.career-filters { margin-bottom: 1rem; }
+.career-timeline { list-style: none; margin: 0; padding: 0; display: grid; gap: .75rem; }
+.career-season-heading { margin-top: .5rem; }
+.career-season-heading h3 { margin: 0; }
+.career-event { margin: 0; border-left: 6px solid var(--border); }
+.career-event-titolo { border-left-color: var(--header-accent, var(--accent)); }
+.career-event-head { display: flex; gap: .6rem; align-items: baseline; margin: 0; font-weight: 700; }
+.career-event-icon { flex: 0 0 auto; }
+.career-event p { margin: .25rem 0 0; }
+@media (min-width: 860px) {
+  .career-timeline { grid-template-columns: 1fr 1fr; align-items: start; }
+  .career-season-heading { grid-column: 1 / -1; }
+}

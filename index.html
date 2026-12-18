@@ -45,6 +45,13 @@
       <p class="brand"><span aria-hidden="true">🏆</span> Tank Bowl</p>
       <p class="muted">Manageriale testuale di football americano</p>
     </div>
+    <form id="global-search" class="global-search" role="search">
+      <label class="visually-hidden" for="global-search-input">Cerca giocatore, squadra o notizia</label>
+      <input id="global-search-input" type="search" autocomplete="off" spellcheck="false"
+        placeholder="Cerca giocatore, squadra, notizia…  (Ctrl+K)"
+        role="combobox" aria-expanded="false" aria-controls="global-search-results" aria-autocomplete="list">
+      <div id="global-search-results" class="global-search-results" role="listbox" aria-label="Risultati ricerca" hidden></div>
+    </form>
     <div class="header-actions">
     <button id="palette-toggle" class="palette-toggle" type="button" aria-label="Scegli la palette colori" aria-haspopup="dialog" title="Scegli la palette colori">
       <span aria-hidden="true">🎨</span>

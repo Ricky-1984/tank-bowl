@@ -4,6 +4,7 @@
 import { simulateMatch, applyPlayerMatchStats, PLAYER_STAT_FIELDS } from './match-engine.js';
 import { createRandom } from '../utils/random.js';
 import { buildSeasonArchive } from './hall-of-fame.js';
+import { recordCareerEvent } from './career-history.js';
 import {
   STARTER_SLOTS, applyMatchConsequences, applyWeeklyManagement, autoDepthChart, ensureManagement,
 } from './management.js';
@@ -405,6 +406,14 @@ function finishSeason(state) {
   const final = state.schedule.find((fixture) => fixture.stage === 'final');
   state.playoffs.championId = final.winnerId;
   state.phase = 'season-end';
+  if (final.winnerId === state.userTeamId) {
+    recordCareerEvent(state, {
+      id: `titolo-${state.season}`, kind: 'titolo', week: 21,
+      title: `Campione Tank Bowl ${state.season}`,
+      body: 'Trofeo in bacheca: guarda la finale nel box score.',
+      href: `#/partita/${encodeURIComponent(final.id)}`,
+    });
+  }
   applySeasonPrizes(state, standings(state));
   addInbox(state, {
     id: `campione-${state.season}`,

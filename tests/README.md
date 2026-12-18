@@ -13,3 +13,4 @@ Test automatici con Node, senza dipendenze: `node tests/match-engine-test.js` si
 - `news-pwa-test.js`: notizie da dati veri, manifest/service worker, statistiche squadre/carriera.
 - `parity-test.js`: parità identità CPU, free agency a turno in ordine inverso, tagli con practice piena, quarto down ribilanciato.
 - `roles-test.js`: separazione CB/S, migrazione salvataggi DB, formazione/draft/mercato/statistiche e specializzazione.
+- `desktop-features-test.js`: tooltip info, ricerca globale header (Ctrl+K), cronologia carriera e ricostruzione eventi.

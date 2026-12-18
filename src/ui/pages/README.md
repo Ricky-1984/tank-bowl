@@ -9,3 +9,5 @@ Fase 3: Tattiche (Formazione/Piano gara/Avversaria) e Allenamento (Settimana/Sta
 Fase 4: Mercato (Draft/Free agency/Scambi/Rosa e practice/Scelte) e Finanze (Panoramica/Bilancio/Prezzi e sponsor/Contratti) in tab, azioni in alto, liste con scroll interno e modali dettaglio.
 
 Fasi 5+6: Stadio (Panoramica/Editor/Servizi/Nome) con pianta interattiva e modale settore; Home con card Stadio e Notizie lega; Statistiche Giocatori/Squadre/Record carriera; Impostazioni con installazione PWA. Nessuna pagina segnaposto.
+
+Desktop: ricerca globale in header tra titolo e icone (Ctrl/Cmd+K); pagina Cronologia carriera con filtri a chip; icona info con tooltip accanto a biglietti/merch/rinnovi/protezione scelte.
