@@ -4,7 +4,7 @@
   "description": "Tank Bowl: manageriale testuale di football americano.",
   "lang": "it",
   "dir": "ltr",
-  "start_url": ".",
+  "start_url": "gioco.html",
   "scope": ".",
   "display": "standalone",
   "orientation": "any",

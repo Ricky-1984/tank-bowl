@@ -56,7 +56,7 @@ const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf
 // UI: header con ricerca tra titolo e icone, menu Cronologia,
 // tooltip info sui quattro controlli, scorciatoia Ctrl+K.
 {
-  const index = read('index.html');
+  const index = read('gioco.html');
   const headerText = index.indexOf('header-text');
   const search = index.indexOf('id="global-search"');
   const actions = index.indexOf('header-actions');
@@ -78,7 +78,7 @@ const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf
   // QA visiva 2026-12-18: in intestazione modale il tooltip si apre
   // sotto l'icona, altrimenti esce dal dialog e viene tagliato.
   assert.match(css, /\.management-dialog-header \.info-tooltip-text \{[\s\S]*?top: calc\(100%/, 'tooltip modale verso il basso');
-  assert.match(read('service-worker.js'), /tank-bowl-v13/, 'cache PWA aggiornata');
+  assert.match(read('service-worker.js'), /tank-bowl-v14/, 'cache PWA aggiornata');
 }
 
 console.log('desktop-features-test: PASS');

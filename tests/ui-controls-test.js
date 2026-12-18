@@ -4,7 +4,7 @@ const roster = await readFile(new URL('../src/ui/pages/roster.js', import.meta.u
 const match = await readFile(new URL('../src/ui/pages/match.js', import.meta.url), 'utf8');
 const css = await readFile(new URL('../assets/css/style.css', import.meta.url), 'utf8');
 const app = await readFile(new URL('../src/ui/app.js', import.meta.url), 'utf8');
-const index = await readFile(new URL('../index.html', import.meta.url), 'utf8');
+const index = await readFile(new URL('../gioco.html', import.meta.url), 'utf8');
 const { loadSidebar, normalizeSidebar, saveSidebar, toggledSidebar } = await import('../src/ui/sidebar.js');
 assert.match(roster, /addChip\('all'/);
 assert.match(roster, /Object\.keys\(ROLE_LABELS\)/);

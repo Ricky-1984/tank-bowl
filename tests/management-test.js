@@ -174,7 +174,7 @@ const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf
   const training = read('src/ui/pages/training.js');
   const css = read('assets/css/management.css');
   const app = read('src/ui/app.js');
-  const index = read('index.html');
+  const index = read('gioco.html');
   assert.match(tactics, /renderTabs\('Tattiche'/);
   assert.match(tactics, /label: 'Formazione'/);
   assert.match(tactics, /label: 'Piano gara'/);

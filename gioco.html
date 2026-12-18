@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Tank Bowl</title>
+  <meta name="description" content="Tank Bowl: manageriale testuale di football americano.">
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="theme-color" content="#008e97">
+  <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="assets/icon.svg">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <script>
+    // Applica il tema salvato prima del primo disegno, per evitare lampeggi.
+    try {
+      const saved = JSON.parse(localStorage.getItem('tank-bowl-save-v1') || 'null');
+      const theme = saved?.settings?.theme;
+      document.documentElement.dataset.theme = ['light', 'dark'].includes(theme) ? theme : 'auto';
+      const palettes = ['brezza-oceanica','vino-e-oro','faro-atlantico','fiamma-dorata','cielo-dacciaio','foresta-dorata','acciaio-e-oro','notte-dargento','laguna-di-mezzanotte','baia-scarlatta','ghiaccio-e-brace','aurora-viola','canyon-al-tramonto','velluto-antico','deserto-scarlatto','brace-di-mezzanotte','ametista-notturna','cascata-azzurra','lago-profondo','strisce-di-brace','terra-bruciata','argento-reale','stella-del-sud','ferro-di-cavallo','giungla-dorata','fulmine-pastello','tramonto-reale','grattacielo-blu','verde-metropoli','pioggia-neon','vela-rossa','fiume-dacciaio'];
+      const legacy = {waves:'brezza-oceanica',commanders:'vino-e-oro',patriots:'faro-atlantico',chiefs:'fiamma-dorata',cowboys:'cielo-dacciaio',packers:'foresta-dorata',steelers:'acciaio-e-oro',raiders:'notte-dargento',eagles:'laguna-di-mezzanotte',niners:'baia-scarlatta',bills:'ghiaccio-e-brace',vikings:'aurora-viola',broncos:'canyon-al-tramonto',saints:'velluto-antico'};
+      const savedPalette = legacy[saved?.settings?.colorTheme] ?? saved?.settings?.colorTheme;
+      document.documentElement.dataset.palette = palettes.includes(savedPalette) ? savedPalette : 'brezza-oceanica';
+      document.documentElement.dataset.sidebar = localStorage.getItem('tank-bowl-sidebar') === 'closed' ? 'closed' : 'open';
+    } catch {
+      document.documentElement.dataset.theme = 'auto';
+      document.documentElement.dataset.palette = 'brezza-oceanica';
+      document.documentElement.dataset.sidebar = 'open';
+    }
+  </script>
+  <link rel="stylesheet" href="assets/css/style.css">
+  <link rel="stylesheet" href="assets/css/match.css">
+  <link rel="stylesheet" href="assets/css/season.css">
+  <link rel="stylesheet" href="assets/css/management.css">
+  <link rel="stylesheet" href="assets/css/market.css">
+  <link rel="stylesheet" href="assets/css/stadium.css">
+</head>
+<body>
+  <a class="skip-link" href="#page">Salta al contenuto</a>
+  <header class="app-header">
+    <button id="menu-toggle" class="menu-toggle" type="button" aria-label="Chiudi il menu" aria-expanded="true" aria-controls="main-nav" title="Chiudi il menu">
+      <span aria-hidden="true">☰</span>
+    </button>
+    <div class="header-text">
+      <p class="brand"><span aria-hidden="true">🏆</span> Tank Bowl</p>
+      <p class="muted" id="header-date">Manageriale testuale di football americano</p>
+    </div>
+    <form id="global-search" class="global-search" role="search">
+      <label class="visually-hidden" for="global-search-input">Cerca giocatore, squadra o notizia</label>
+      <input id="global-search-input" type="search" autocomplete="off" spellcheck="false"
+        placeholder="Cerca giocatore, squadra, notizia…  (Ctrl+K)"
+        role="combobox" aria-expanded="false" aria-controls="global-search-results" aria-autocomplete="list">
+      <div id="global-search-results" class="global-search-results" role="listbox" aria-label="Risultati ricerca" hidden></div>
+    </form>
+    <div class="header-actions">
+    <button id="palette-toggle" class="palette-toggle" type="button" aria-label="Scegli la palette colori" aria-haspopup="dialog" title="Scegli la palette colori">
+      <span aria-hidden="true">🎨</span>
+    </button>
+    <button id="theme-toggle" class="theme-toggle" type="button" aria-label="Passa al tema scuro" aria-pressed="false" title="Passa al tema scuro">
+      <span class="theme-toggle-icon" aria-hidden="true">🌙</span>
+    </button>
+    </div>
+  </header>
+  <div class="layout">
+    <nav id="main-nav" class="main-nav" aria-label="Menu principale"></nav>
+    <main id="page" class="page" tabindex="-1"></main>
+  </div>
+  <div id="more-menu" class="more-menu" hidden aria-label="Altre pagine"></div>
+  <button id="more-button" class="more-button" type="button" aria-expanded="false" aria-controls="more-menu">
+    <span aria-hidden="true">☰</span><span>Altro</span>
+  </button>
+  <script type="module" src="src/ui/app.js"></script>
+</body>
+</html>

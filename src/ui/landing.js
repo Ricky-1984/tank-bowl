@@ -1,4 +1,4 @@
-// Pagina iniziale riepilogativa (benvenuto.html): installazione PWA,
+// Pagina iniziale riepilogativa (index.html, root del sito): installazione PWA,
 // gioco online e recupero salvataggi. Stessa origine del gioco, così
 // il salvataggio locale è lo stesso che il gioco ritrova all'apertura.
 import { loadGame, importSave, saveGame } from '../state/save-load.js';
@@ -12,6 +12,14 @@ const importStatus = document.querySelector('#import-status');
 
 const standalone = window.matchMedia('(display-mode: standalone)').matches
   || window.navigator.standalone === true;
+
+// App installata: si entra dritti nel gioco (lo start_url del manifest
+// è già gioco.html; questo copre le installazioni precedenti, che
+// puntavano alla root). Dalle Impostazioni si può comunque rivedere la
+// vetrina con ?vetrina=1.
+if (standalone && !new URLSearchParams(location.search).has('vetrina')) {
+  location.replace('gioco.html');
+}
 
 // Service worker: serve per installazione e offline, come nel gioco.
 if ('serviceWorker' in navigator) {
@@ -85,7 +93,7 @@ importInput.addEventListener('change', async () => {
     const state = importSave(await file.text());
     saveGame(state);
     importStatus.textContent = 'Salvataggio recuperato: apro il gioco…';
-    location.href = 'index.html';
+    location.href = 'gioco.html';
   } catch {
     importStatus.textContent = 'File non valido: salvataggio non importato. '
       + 'Serve il file di backup esportato da Tank Bowl.';

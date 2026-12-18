@@ -27,7 +27,7 @@ assert.match(style, /--header-bg:/);
 assert.match(style, /\.app-header \{[^}]*background: var\(--header-bg\)/s);
 
 // Icona sole/luna in header, sincronizzata con Automatico/Chiaro/Scuro.
-const index = read('index.html');
+const index = read('gioco.html');
 const app = read('src/ui/app.js');
 assert.match(index, /id="theme-toggle"/);
 assert.match(index, /aria-label="Passa al tema scuro"/);

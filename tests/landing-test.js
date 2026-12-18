@@ -4,7 +4,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
-const page = read('benvenuto.html');
+const page = read('index.html');
+const gamePage = read('gioco.html');
+const legacy = read('benvenuto.html');
+const manifest = JSON.parse(read('manifest.webmanifest'));
 const css = read('assets/css/landing.css');
 const js = read('src/ui/landing.js');
 const sw = read('service-worker.js');
@@ -13,7 +16,7 @@ const sw = read('service-worker.js');
 assert.match(page, /<html lang="it">/);
 assert.match(page, /Scarica e installa/);
 assert.match(page, /Gioca online/);
-assert.match(page, /href="index\.html"/, 'gioca online apre il gioco');
+assert.match(page, /href="gioco\.html"/, 'gioca online apre il gioco');
 assert.match(page, /id="install-button"/);
 assert.match(page, /id="import-input"[^>]*type="file"/, 'recupero salvataggio da file');
 assert.match(page, /Recupera un salvataggio/);
@@ -43,9 +46,10 @@ assert.match(js, /saveGame\(state\)/);
 assert.match(js, /display-mode: standalone/, 'riconosce app installata');
 
 // Offline: pagina e CSS in precache
-assert.ok(sw.includes("'./benvenuto.html'"), 'precache pagina iniziale');
+assert.ok(sw.includes("'./index.html'"), 'precache pagina iniziale (root)');
+assert.ok(sw.includes("'./gioco.html'"), 'precache gioco');
 assert.ok(sw.includes("'./assets/css/landing.css'"), 'precache css landing');
-assert.match(sw, /tank-bowl-v13/);
+assert.match(sw, /tank-bowl-v14/);
 
 // Immagini reali del gioco e grafica neutra palla/pali
 for (const shot of ['screenshot-home', 'screenshot-lega', 'screenshot-stadio']) {
@@ -61,5 +65,14 @@ assert.match(css, /\.decor-ball::after/, 'palla sullo sfondo card');
 assert.match(css, /\.decor-posts::after/, 'pali sullo sfondo card');
 assert.match(css, /\.shot-grid/, 'griglia screenshot');
 assert.doesNotMatch(css, /#008e97|#f26a21/i, 'grafica resta neutra');
+
+
+// Root = landing, gioco separato, app installata dritta nel gioco
+assert.match(page, /Scarica e installa/, 'la root è la vetrina');
+assert.match(gamePage, /id="global-search"/, 'gioco.html è il gioco');
+assert.equal(manifest.start_url, 'gioco.html', 'PWA installata apre il gioco');
+assert.match(js, /location\.replace\('gioco\.html'\)/, 'standalone entra nel gioco');
+assert.match(js, /vetrina/, 'vetrina rivedibile da Impostazioni');
+assert.match(legacy, /url=\.\//, 'vecchio benvenuto.html rimanda alla root');
 
 console.log('landing-test: PASS');

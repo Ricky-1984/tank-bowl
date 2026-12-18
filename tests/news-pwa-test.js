@@ -192,7 +192,7 @@ assert.deepEqual(generateLeagueNews({ teams: [] }), []);
   const manifest = JSON.parse(read('manifest.webmanifest'));
   assert.equal(manifest.name, 'Tank Bowl');
   assert.equal(manifest.short_name, 'Tank Bowl');
-  assert.equal(manifest.start_url, '.');
+  assert.equal(manifest.start_url, 'gioco.html', 'app installata apre il gioco');
   assert.equal(manifest.scope, '.');
   assert.equal(manifest.display, 'standalone');
   assert.ok(manifest.theme_color && manifest.background_color);
@@ -207,9 +207,9 @@ assert.deepEqual(generateLeagueNews({ teams: [] }), []);
   assert.match(icon, /#f26a21/i, 'arancio');
 
   const sw = read('service-worker.js');
-  assert.match(sw, /tank-bowl-v13/);
+  assert.match(sw, /tank-bowl-v14/);
   for (const url of [
-    './index.html', './manifest.webmanifest', './assets/icon.svg',
+    './index.html', './gioco.html', './manifest.webmanifest', './assets/icon.svg',
     './assets/css/style.css', './assets/css/match.css', './assets/css/season.css',
     './assets/css/management.css', './assets/css/market.css', './assets/css/stadium.css',
   ]) {

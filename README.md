@@ -13,7 +13,8 @@ Metodo usato da Riccardo su Mac, con Node:
 ```bash
 cd tank-bowl
 npx serve .
-# apri l'indirizzo mostrato nel terminale (di solito http://localhost:3000)
+# apri l'indirizzo mostrato nel terminale (di solito http://localhost:3000):
+# si apre la pagina iniziale, da lì Scarica/installa o Gioca online
 ```
 
 Alternativa con Python:

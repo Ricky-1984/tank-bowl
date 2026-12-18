@@ -224,7 +224,7 @@ export function renderSettings(root, ctx) {
     installButton.disabled = true;
   });
   const landingLink = el('a', 'button', 'Pagina iniziale: scarica o gioca online');
-  landingLink.href = 'benvenuto.html';
+  landingLink.href = 'index.html?vetrina=1';
   pwaCard.append(installButton, installStatus, landingLink);
   root.append(renderTabs('Sezioni impostazioni', [
     { label: 'Squadra', content: form },

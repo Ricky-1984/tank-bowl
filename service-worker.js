@@ -3,11 +3,12 @@
 // La registrazione avviene in src/ui/app.js; qui solo cache.
 // A ogni deploy con JS/CSS cambiati va alzata la versione cache,
 // perché gli asset sono cache-first (la navigazione è network-first).
-const CACHE_NAME = 'tank-bowl-v13';
+const CACHE_NAME = 'tank-bowl-v14';
 
 const PRECACHE_URLS = [
   './',
   './index.html',
+  './gioco.html',
   './benvenuto.html',
   './assets/css/landing.css',
   './assets/img/screenshot-home.svg',
@@ -50,7 +51,7 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
 
-  // Navigazione: network-first per avere sempre l'index aggiornato,
+  // Navigazione: network-first per avere sempre le pagine aggiornate,
   // fallback alla copia in cache quando si è offline.
   if (request.mode === 'navigate') {
     event.respondWith((async () => {
@@ -63,8 +64,13 @@ self.addEventListener('fetch', (event) => {
         return response;
       } catch {
         const cache = await caches.open(CACHE_NAME);
+        // Offline: la root e la vetrina tornano alla landing (index),
+        // il gioco alla sua pagina; i vecchi link benvenuto alla root.
+        const fallback = url.pathname.endsWith('/gioco.html')
+          ? './gioco.html'
+          : './index.html';
         return (await cache.match(request, { ignoreSearch: true }))
-          ?? (await cache.match('./index.html'))
+          ?? (await cache.match(fallback))
           ?? (await cache.match('./'))
           ?? Response.error();
       }
