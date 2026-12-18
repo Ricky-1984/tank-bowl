@@ -44,6 +44,13 @@ export function validateSave(state) {
   return ids.has(state.userTeamId);
 }
 
+// Una carriera esiste solo dopo la maschera iniziale (nome, logo,
+// colori, cap). I salvataggi vecchi non hanno il campo: sono carriere
+// vere già create, quindi setupComplete assente vale come completo.
+export function isCareerSetupComplete(state) {
+  return Boolean(state) && state.setupComplete !== false;
+}
+
 export function saveGame(state, storage = globalThis.localStorage) {
   if (!storage) return false;
   try {

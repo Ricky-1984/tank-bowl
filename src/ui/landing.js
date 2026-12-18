@@ -1,7 +1,7 @@
 // Pagina iniziale riepilogativa (index.html, root del sito): installazione PWA,
 // gioco online e recupero salvataggi. Stessa origine del gioco, così
 // il salvataggio locale è lo stesso che il gioco ritrova all'apertura.
-import { loadGame, importSave, saveGame, backupCurrentSave, hasCorruptSave } from '../state/save-load.js';
+import { loadGame, importSave, saveGame, backupCurrentSave, hasCorruptSave, isCareerSetupComplete } from '../state/save-load.js';
 
 const installButton = document.querySelector('#install-button');
 const installStatus = document.querySelector('#install-status');
@@ -76,17 +76,22 @@ function describeSave(state) {
   return `Carriera trovata su questo dispositivo: ${name}, stagione ${state.season}, ${phase}${record ? `, record ${record}` : ''}.`;
 }
 
-const existing = loadGame();
+const loaded = loadGame();
+const existing = isCareerSetupComplete(loaded) ? loaded : null;
 if (existing) {
   saveStatus.textContent = describeSave(existing);
   playLink.textContent = 'Continua la carriera';
+  playLink.href = 'gioco.html';
 } else if (hasCorruptSave()) {
+  playLink.href = 'gioco.html?nuova-carriera=1';
   saveStatus.textContent = 'Attenzione: su questo dispositivo c’è un salvataggio '
     + 'illeggibile, conservato a parte e non sovrascritto. Recupera un file di '
     + 'backup qui sotto, oppure entra nel gioco per iniziare una nuova carriera.';
 } else {
-  saveStatus.textContent = 'Nessuna carriera su questo dispositivo: la prima apertura '
-    + 'ti farà creare la tua squadra. Hai un file di backup? Recuperalo qui sotto.';
+  playLink.href = 'gioco.html?nuova-carriera=1';
+  saveStatus.textContent = 'Nessuna carriera su questo dispositivo: Gioca online '
+    + 'apre la maschera per scegliere nome, logo, colori e salary cap. '
+    + 'Hai un file di backup? Recuperalo qui sotto.';
 }
 
 // Recupero da file di backup: validato come nel gioco, poi si entra.

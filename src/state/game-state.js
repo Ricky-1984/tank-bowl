@@ -7,7 +7,7 @@ import { startSeason } from '../engine/season.js';
 
 export const SAVE_VERSION = 4;
 
-export function createCareer({ teamName = 'Tank Bowl FC', color = '#008e97', accent = '#f26a21', logo = '🏈', seed = 'carriera-1', salaryCapMode = 'free' } = {}) {
+export function createCareer({ teamName = 'Tank Bowl FC', color = '#008e97', accent = '#f26a21', logo = '🏈', seed = 'carriera-1', salaryCapMode = 'free', setupComplete = true } = {}) {
   const random = createRandom(seed);
   const userTeam = {
     id: 'user', city: '', name: teamName, color, accent, logo,
@@ -24,6 +24,9 @@ export function createCareer({ teamName = 'Tank Bowl FC', color = '#008e97', acc
   }));
   const state = {
     version: SAVE_VERSION,
+    // false solo per lo stato provvisorio dietro la maschera iniziale:
+    // non è una carriera e non deve mai essere salvato come tale.
+    setupComplete: setupComplete !== false,
     seed,
     season: 2026,
     week: 1,

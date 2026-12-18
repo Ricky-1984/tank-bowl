@@ -1,7 +1,7 @@
 // Avvio e routing multipagina (hash). Mobile: barra inferiore + Altro.
 // Desktop: sidebar sinistra sempre visibile sotto l'header.
 import { createCareer } from '../state/game-state.js';
-import { loadGame, saveGame } from '../state/save-load.js';
+import { loadGame, saveGame, isCareerSetupComplete } from '../state/save-load.js';
 import { renderHome } from './pages/home.js';
 import { renderRoster } from './pages/roster.js';
 import { renderPlayer } from './pages/player.js';
@@ -40,11 +40,17 @@ const PAGES = [
 ];
 const MOBILE_MAIN = ['home', 'rosa', 'partita', 'lega'];
 
-const savedGame = loadGame();
+const loadedGame = loadGame();
+const savedGame = isCareerSetupComplete(loadedGame) ? loadedGame : null;
+let careerSetupComplete = Boolean(savedGame);
 // Senza salvataggio lo stato provvisorio serve solo dietro la maschera:
-// nome, logo e colori non vengono preimpostati né salvati finché
-// l'utente non li sceglie e conferma.
-let state = ensureSeason(savedGame ?? createCareer());
+// nome, logo, colori e cap non vengono preimpostati né salvati finché
+// l'utente non li sceglie e conferma. setupComplete=false lo marca
+// come non-carriera, così non può essere scambiato per un salvataggio.
+let state = ensureSeason(savedGame ?? createCareer({ setupComplete: false }));
+function persistState() {
+  if (careerSetupComplete) saveGame(state);
+}
 // Salvataggi vecchi o importati possono non avere tutte le impostazioni.
 state.settings = { animations: true, theme: 'auto', colorTheme: 'brezza-oceanica', ...(state.settings ?? {}) };
 state.settings.theme = normalizeTheme(state.settings.theme);
@@ -86,7 +92,7 @@ function syncPaletteToggle() {
 }
 function setColorTheme(palette) {
   state.settings.colorTheme = applyColorTheme(palette);
-  saveGame(state);
+  persistState();
   syncPaletteToggle();
 }
 // Pannellino palette dall'header: scelta diretta con anteprima dei colori,
@@ -141,7 +147,7 @@ function openPalettePanel() {
 paletteToggle?.addEventListener('click', openPalettePanel);
 function setTheme(theme) {
   state.settings.theme = applyTheme(theme);
-  saveGame(state);
+  persistState();
   syncThemeToggle();
 }
 themeToggle?.addEventListener('click', () => {
@@ -153,7 +159,7 @@ syncThemeToggle();
 
 const ctx = {
   get state() { return state; },
-  save: () => saveGame(state),
+  save: () => persistState(),
   applyTheme: (theme) => setTheme(theme),
   applyColorTheme: (palette) => setColorTheme(palette),
   // Ridisegno dopo un'azione sulla stessa pagina: l'utente resta
@@ -161,13 +167,14 @@ const ctx = {
   // riportato alla prima tab né in cima alla pagina.
   refresh: () => render({ preserveUi: true }),
   replaceState(next) {
+    careerSetupComplete = isCareerSetupComplete(next);
     state = ensureSeason(next);
     state.settings = { animations: true, theme: 'auto', colorTheme: 'brezza-oceanica', ...(state.settings ?? {}) };
     state.settings.theme = normalizeTheme(state.settings.theme);
     state.settings.colorTheme = normalizeColorTheme(state.settings.colorTheme);
     applyTheme(state.settings.theme);
     applyColorTheme(state.settings.colorTheme);
-    saveGame(state);
+    persistState();
     syncThemeToggle();
     render();
   },
@@ -309,6 +316,23 @@ function restoreUiState(saved) {
   main.focus({ preventScroll: true });
 }
 
+let setupDialogOpen = false;
+function openSetupDialog() {
+  if (careerSetupComplete || setupDialogOpen) return;
+  setupDialogOpen = true;
+  const dialog = openNewCareerDialog({
+    allowCancel: false,
+    onConfirm: (choice) => {
+      setupDialogOpen = false;
+      ctx.replaceState(createCareer({ ...choice, seed: `carriera-${Date.now()}`, setupComplete: true }));
+      // Via il parametro della landing: da ora è una carriera vera.
+      history.replaceState(null, '', `${location.pathname}#/home`);
+      location.hash = '#/home';
+    },
+  });
+  dialog.addEventListener('close', () => { setupDialogOpen = false; });
+}
+
 function render({ preserveUi = false } = {}) {
   // Cambiare pagina mette la cronaca in pausa e salva il punto esatto:
   // tornando in Partita si riprende dalla stessa azione, senza perdere nulla.
@@ -336,6 +360,27 @@ function render({ preserveUi = false } = {}) {
   }
   moreMenu.hidden = true;
   moreButton.setAttribute('aria-expanded', 'false');
+  if (!careerSetupComplete) {
+    // Niente gioco diretto senza scelta: dietro la maschera c'è solo
+    // questo invito, mai una squadra preimpostata già giocabile.
+    document.title = 'Crea la tua squadra · Tank Bowl';
+    main.replaceChildren();
+    const card = document.createElement('section');
+    card.className = 'card';
+    const heading = document.createElement('h2');
+    heading.textContent = 'Crea la tua squadra';
+    const text = document.createElement('p');
+    text.textContent = 'Prima di giocare scegli nome, logo, colori e modalità salary cap.';
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'button primary';
+    button.textContent = 'Scegli nome, logo, colori e cap';
+    button.addEventListener('click', openSetupDialog);
+    card.append(heading, text, button);
+    main.append(card);
+    main.focus({ preventScroll: true });
+    return;
+  }
   const savedUi = preserveUi ? captureUiState() : null;
   main.replaceChildren();
   route.renderPage(main, ctx);
@@ -350,15 +395,7 @@ function render({ preserveUi = false } = {}) {
 
 window.addEventListener('hashchange', () => render());
 render();
-if (!savedGame) {
-  openNewCareerDialog({
-    allowCancel: false,
-    onConfirm: (choice) => {
-      ctx.replaceState(createCareer({ ...choice, seed: `carriera-${Date.now()}` }));
-      location.hash = '#/home';
-    },
-  });
-}
+if (!careerSetupComplete) openSetupDialog();
 
 // Ricerca globale in header (desktop): giocatore, squadra o notizia
 // da ovunque, scorciatoia Ctrl/Cmd+K. Frecce + Invio da tastiera,

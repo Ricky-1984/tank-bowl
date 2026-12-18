@@ -49,7 +49,7 @@ assert.match(js, /display-mode: standalone/, 'riconosce app installata');
 assert.ok(sw.includes("'./index.html'"), 'precache pagina iniziale (root)');
 assert.ok(sw.includes("'./gioco.html'"), 'precache gioco');
 assert.ok(sw.includes("'./assets/css/landing.css'"), 'precache css landing');
-assert.match(sw, /tank-bowl-v19/);
+assert.match(sw, /tank-bowl-v20/);
 
 // Immagini reali del gioco e grafica neutra palla/pali
 for (const shot of ['screenshot-home', 'screenshot-lega', 'screenshot-stadio']) {
@@ -74,5 +74,13 @@ assert.equal(manifest.start_url, 'gioco.html', 'PWA installata apre il gioco');
 assert.match(js, /location\.replace\('gioco\.html'\)/, 'standalone entra nel gioco');
 assert.match(js, /vetrina/, 'vetrina rivedibile da Impostazioni');
 assert.match(legacy, /url=\.\//, 'vecchio benvenuto.html rimanda alla root');
+
+
+// Senza salvataggio completo Gioca online apre la maschera nuova
+// carriera, non una squadra preimpostata già nel gioco.
+assert.match(js, /isCareerSetupComplete\(loaded\) \? loaded : null/);
+assert.match(js, /playLink\.href = 'gioco\.html\?nuova-carriera=1'/);
+assert.match(js, /scegliere nome, logo, colori e salary cap/);
+assert.match(js, /playLink\.textContent = 'Continua la carriera'/);
 
 console.log('landing-test: PASS');

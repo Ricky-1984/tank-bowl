@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { TEAM_COLOR_PAIRS, validateNewCareerChoice } from '../src/ui/components/new-career-dialog.js';
 import { createCareer, userTeam } from '../src/state/game-state.js';
+import { isCareerSetupComplete } from '../src/state/save-load.js';
 
 const read = (path) => readFile(new URL(path, import.meta.url), 'utf8');
 const [dialog, app, settings, css] = await Promise.all([
@@ -35,9 +36,21 @@ assert.deepEqual(
 );
 
 // Primo avvio: maschera obbligatoria e nessun salvataggio preimpostato.
-assert.match(app, /const savedGame = loadGame\(\)/);
-assert.match(app, /if \(savedGame\) ctx\.save\(\)/);
-assert.match(app, /if \(!savedGame\) \{\s*openNewCareerDialog\(\{\s*allowCancel: false,/);
+// Regressione landing: senza carriera Gioca online non deve lanciare
+// direttamente una squadra provvisoria già giocabile/salvata.
+assert.equal(createCareer({ seed: 'setup-ok' }).setupComplete, true);
+assert.equal(createCareer({ seed: 'setup-no', setupComplete: false }).setupComplete, false);
+assert.equal(isCareerSetupComplete(null), false);
+assert.equal(isCareerSetupComplete({ setupComplete: false }), false);
+assert.equal(isCareerSetupComplete({}), true, 'salvataggi vecchi senza campo restano carriere vere');
+assert.match(app, /const savedGame = isCareerSetupComplete\(loadedGame\) \? loadedGame : null/);
+assert.match(app, /createCareer\(\{ setupComplete: false \}\)/);
+assert.match(app, /function persistState\(\) \{\s*if \(careerSetupComplete\) saveGame\(state\);/);
+assert.match(app, /save: \(\) => persistState\(\),/);
+assert.doesNotMatch(app, /save: \(\) => saveGame\(state\)/);
+assert.match(app, /if \(!careerSetupComplete\) \{[\s\S]*Crea la tua squadra[\s\S]*Scegli nome, logo, colori e cap/);
+assert.match(app, /if \(!careerSetupComplete\) openSetupDialog\(\);/);
+assert.match(app, /allowCancel: false,/);
 assert.doesNotMatch(app, /loadGame\(\) \?\? createCareer\(\{ teamName/);
 
 // Nuova carriera da Impostazioni: annullabile e cancellazione solo
