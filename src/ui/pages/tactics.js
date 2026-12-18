@@ -14,6 +14,7 @@ import {
   setMatchup, setSituationPackage, setStarter, setTactic, sortedByRole,
 } from '../../engine/management.js';
 import { ROLE_LABELS } from './roster.js';
+import { opponentScoutingHistory, tendencyIdentity } from '../../engine/scouting.js';
 
 const UNIT_LABELS = { attacco: 'Attacco', difesa: 'Difesa', speciali: 'Speciali' };
 // Schema immersivo sul campo (richiesta Riccardo): linea di
@@ -493,59 +494,147 @@ function playbookPanel(ctx, team, opponent, locked, status) {
   return wrap;
 }
 
+function scoutingHistoryCard(ctx, team) {
+  const history = opponentScoutingHistory(ctx.state, team.id);
+  const card = el('section', 'card scouting-history');
+  card.append(el('h4', null, `Scouting storico — ${team.city} ${team.name}`.replace(/\s+/g, ' ').trim()));
+  if (!history.rows.length) {
+    card.append(el('p', 'muted',
+      'Nessuna partita con box score registrata finora: le tendenze compaiono dopo le prime partite e restano in archivio stagione dopo stagione.'));
+    return card;
+  }
+  const { summary } = history;
+  const trend = (value, suffix) => value == null || value === 0
+    ? '' : ` (${value > 0 ? '+' : ''}${value}${suffix} vs stagione precedente)`;
+  card.append(el('p', null,
+    `Identità recente: ${summary.identity} · ${summary.passShare}% passaggi di media su ${summary.seasons} ${summary.seasons === 1 ? 'stagione' : 'stagioni'} (${summary.games} partite) · ` +
+    `${summary.pointsForPerGame} punti fatti e ${summary.pointsAgainstPerGame} subiti a partita · ` +
+    `${summary.takeawaysPerGame} palle recuperate e ${summary.sacksMadePerGame} sack a partita.`));
+  if (summary.passShareTrend != null) {
+    card.append(el('p', 'muted',
+      `Trend ultima stagione: passaggi${trend(summary.passShareTrend, ' punti %') || ' stabili'}, ` +
+      `punti fatti${trend(summary.pointsTrend, '') || ' stabili'}, ` +
+      `difesa${summary.defenseTrend > 0 ? ` in miglioramento di ${summary.defenseTrend} punti subiti` : summary.defenseTrend < 0 ? ` in peggioramento di ${Math.abs(summary.defenseTrend)} punti subiti` : ' stabile'}.`));
+  }
+  const scroll = el('div', 'scouting-scroll');
+  scroll.tabIndex = 0;
+  scroll.setAttribute('aria-label', `Tendenze stagionali di ${team.city} ${team.name}, tabella scorrevole`);
+  const table = el('table', 'scouting-table');
+  const thead = el('thead');
+  const headRow = el('tr');
+  for (const label of ['Stagione', 'Record', '% passaggi', 'Yard pass./partita', 'Yard corsa/partita',
+    'Punti fatti', 'Punti subiti', 'Palle rec./partita', 'Sack/partita', 'Giocate/partita', 'Tattiche']) {
+    headRow.append(el('th', null, label));
+  }
+  thead.append(headRow);
+  const tbody = el('tbody');
+  for (const row of history.rows) {
+    const tacticText = row.tactics
+      ? [TACTIC_OPTIONS.offense.find((o) => o.id === row.tactics.offense)?.label,
+        TACTIC_OPTIONS.defense.find((o) => o.id === row.tactics.defense)?.label,
+        TACTIC_OPTIONS.tempo.find((o) => o.id === row.tactics.tempo)?.label]
+        .filter(Boolean).join(' · ')
+      : '—';
+    const tr = el('tr');
+    for (const value of [
+      `${row.season}${row.inProgress ? ' (in corso)' : ''} · ${tendencyIdentity(row)}`,
+      `${row.wins}-${row.losses} (${row.games} partite)`,
+      `${row.passShare}%`, row.passYardsPerGame, row.runYardsPerGame,
+      row.pointsForPerGame, row.pointsAgainstPerGame,
+      row.takeawaysPerGame, row.sacksMadePerGame, row.playsPerGame, tacticText,
+    ]) tr.append(el('td', null, String(value)));
+    tbody.append(tr);
+  }
+  table.append(thead, tbody);
+  scroll.append(table);
+  card.append(scroll);
+  if (history.missingSeasons.length) {
+    card.append(el('p', 'muted',
+      `Stagioni ${history.missingSeasons.join(', ')}: tendenze non registrate (archiviate prima dello scouting storico); da ora in poi ogni stagione viene salvata.`));
+  }
+  return card;
+}
+
 function opponentPanel(ctx, opponent) {
   const wrap = el('div', 'management-panel');
-  if (!opponent) {
-    wrap.append(el('p', 'muted', 'Nessuna prossima avversaria in questo turno: bye, stagione finita o partita già registrata.'));
-    return wrap;
-  }
-  const ratings = teamRatings(opponent);
-  const summary = managementSummary(opponent);
-  const grid = el('div', 'management-grid');
-  const card = el('section', 'card');
-  card.append(el('h4', null, 'Avversaria'), teamBadge(opponent));
-  const metrics = el('div', 'management-metrics opponent-metrics');
-  metrics.append(
-    ratingLine('Passaggio', ratings.passOffense),
-    ratingLine('Corsa', ratings.runOffense),
-    ratingLine('Difesa passaggio', ratings.passDefense),
-    ratingLine('Difesa corsa', ratings.runDefense),
-    ratingLine('Morale medio', summary.morale),
-    ratingLine('Condizione titolari', summary.condition),
-  );
-  card.append(metrics);
-  const tacticLabels = Object.entries(GROUP_LABELS).map(([group, label]) => {
-    const option = TACTIC_OPTIONS[group].find((item) => item.id === opponent.tactics[group]);
-    return `${label}: ${option?.label ?? opponent.tactics[group]}`;
-  });
-  card.append(el('p', null, tacticLabels.join(' · ')));
-  const rosterLink = el('a', 'button', 'Vedi rosa avversaria');
-  rosterLink.href = `#/squadra/${encodeURIComponent(opponent.id)}`;
-  card.append(rosterLink);
-  grid.append(card);
+  const cpuTeams = ctx.state.teams.filter((team) => !team.isUser);
+  let selected = opponent ?? cpuTeams[0] ?? null;
+  const selectorCard = el('section', 'card');
+  selectorCard.append(el('h4', null, 'Squadra da scoutare'));
+  selectorCard.append(el('p', 'muted', opponent
+    ? 'Parte dalla prossima avversaria: scegli un\'altra CPU per vedere le sue tendenze nelle stagioni passate.'
+    : 'Nessuna prossima avversaria in questo turno: scegli comunque una CPU per il suo scouting storico.'));
+  const chips = el('div', 'chip-group');
+  chips.setAttribute('role', 'group');
+  chips.setAttribute('aria-label', 'Squadra avversaria da scoutare');
+  const detail = el('div', 'opponent-detail');
+  function renderDetail() {
+    detail.replaceChildren();
+    if (!selected) return;
+    const ratings = teamRatings(selected);
+    const summary = managementSummary(selected);
+    const grid = el('div', 'management-grid');
+    const card = el('section', 'card');
+    card.append(el('h4', null, selected.id === opponent?.id ? 'Prossima avversaria' : 'Avversaria'), teamBadge(selected));
+    const metrics = el('div', 'management-metrics opponent-metrics');
+    metrics.append(
+      ratingLine('Passaggio', ratings.passOffense),
+      ratingLine('Corsa', ratings.runOffense),
+      ratingLine('Difesa passaggio', ratings.passDefense),
+      ratingLine('Difesa corsa', ratings.runDefense),
+      ratingLine('Morale medio', summary.morale),
+      ratingLine('Condizione titolari', summary.condition),
+    );
+    card.append(metrics);
+    const tacticLabels = Object.entries(GROUP_LABELS).map(([group, label]) => {
+      const option = TACTIC_OPTIONS[group].find((item) => item.id === selected.tactics[group]);
+      return `${label}: ${option?.label ?? selected.tactics[group]}`;
+    });
+    card.append(el('p', null, tacticLabels.join(' · ')));
+    const rosterLink = el('a', 'button', 'Vedi rosa avversaria');
+    rosterLink.href = `#/squadra/${encodeURIComponent(selected.id)}`;
+    card.append(rosterLink);
+    grid.append(card);
 
-  const key = el('section', 'card');
-  key.append(el('h4', null, 'Chiave e assenze'));
-  const keyPlayers = [...opponent.roster]
-    .filter(isAvailable)
-    .sort((a, b) => effectiveOverall(b) - effectiveOverall(a))
-    .slice(0, 5);
-  const list = el('ul', 'compact-list');
-  for (const player of keyPlayers) {
-    const item = el('li');
-    const link = el('a', null, `${player.name} · ${player.role} · ${effectiveOverall(player).toFixed(0)} eff.`);
-    link.href = `#/giocatore/${encodeURIComponent(player.id)}`;
-    item.append(link);
-    list.append(item);
+    const key = el('section', 'card');
+    key.append(el('h4', null, 'Chiave e assenze'));
+    const keyPlayers = [...selected.roster]
+      .filter(isAvailable)
+      .sort((a, b) => effectiveOverall(b) - effectiveOverall(a))
+      .slice(0, 5);
+    const list = el('ul', 'compact-list');
+    for (const player of keyPlayers) {
+      const item = el('li');
+      const link = el('a', null, `${player.name} · ${player.role} · ${effectiveOverall(player).toFixed(0)} eff.`);
+      link.href = `#/giocatore/${encodeURIComponent(player.id)}`;
+      item.append(link);
+      list.append(item);
+    }
+    key.append(list);
+    const injured = injuredPlayers(selected);
+    key.append(el('p', injured.length ? 'management-warning' : 'muted',
+      injured.length
+        ? `Assenti: ${injured.map((p) => `${p.name} (${p.role}, ${p.injuredWeeks} sett.)`).join(', ')}.`
+        : 'Nessuna assenza per infortunio.'));
+    grid.append(key);
+    detail.append(grid, scoutingHistoryCard(ctx, selected));
   }
-  key.append(list);
-  const injured = injuredPlayers(opponent);
-  key.append(el('p', injured.length ? 'management-warning' : 'muted',
-    injured.length
-      ? `Assenti: ${injured.map((p) => `${p.name} (${p.role}, ${p.injuredWeeks} sett.)`).join(', ')}.`
-      : 'Nessuna assenza per infortunio.'));
-  grid.append(key);
-  wrap.append(grid);
+  for (const team of cpuTeams) {
+    const chip = el('button', 'chip', `${team.city} ${team.name}`.replace(/\s+/g, ' ').trim());
+    chip.type = 'button';
+    chip.setAttribute('aria-pressed', String(team.id === selected?.id));
+    chip.addEventListener('click', () => {
+      selected = team;
+      chips.querySelectorAll('.chip').forEach((other) => {
+        other.setAttribute('aria-pressed', String(other === chip));
+      });
+      renderDetail();
+    });
+    chips.append(chip);
+  }
+  selectorCard.append(chips);
+  wrap.append(selectorCard, detail);
+  renderDetail();
   return wrap;
 }
 

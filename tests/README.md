@@ -14,3 +14,4 @@ Test automatici con Node, senza dipendenze: `node tests/match-engine-test.js` si
 - `parity-test.js`: parità identità CPU, free agency a turno in ordine inverso, tagli con practice piena, quarto down ribilanciato.
 - `roles-test.js`: separazione CB/S, migrazione salvataggi DB, formazione/draft/mercato/statistiche e specializzazione.
 - `desktop-features-test.js`: tooltip info, ricerca globale header (Ctrl+K), cronologia carriera e ricostruzione eventi.
+- `scouting-compare-test.js`: scouting storico avversarie (tendenze dai box score, snapshot archivio, trend, stagioni senza dati segnalate) e confronto giocatori affiancato (voci, vincitori, integrazione scambi/rinnovi).

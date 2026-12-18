@@ -2,6 +2,7 @@ import { el } from '../components/team-badge.js';
 import { playerAvatar, playerNumber } from '../components/player-avatar.js';
 import { userTeam } from '../../state/game-state.js';
 import { managementSummary, starterIds } from '../../engine/management.js';
+import { compareButton } from '../components/player-compare.js';
 
 export const ROLE_LABELS = {
   QB: 'Quarterback', RB: 'Running back', WR: 'Wide receiver', TE: 'Tight end',
@@ -67,15 +68,17 @@ export function renderRoster(root, ctx, teamId = null) {
   summaryCard.append(el('p', null,
     `Morale medio ${summary.morale} · condizione titolari ${summary.condition} · valore titolari ${summary.starterRating.toFixed(1)} · ` +
     `${summary.injured.length ? `${summary.injured.length} infortunati` : 'nessun infortunato'} · ★ = titolare scelto.`));
+  const row = el('div', 'action-row');
   if (isUserTeam) {
-    const row = el('div', 'action-row');
     const tactics = el('a', 'button', 'Cambia formazione');
     tactics.href = '#/tattiche';
     const training = el('a', 'button', 'Allenamento');
     training.href = '#/allenamento';
     row.append(tactics, training);
-    summaryCard.append(row);
   }
+  const best = [...team.roster].sort((a, b) => b.overall - a.overall)[0];
+  if (best) row.append(compareButton(ctx, best.id, null, 'Confronta giocatori'));
+  summaryCard.append(row);
   root.append(summaryCard);
 
   const roles = Object.keys(ROLE_LABELS).filter((role) => team.roster.some((player) => player.role === role));

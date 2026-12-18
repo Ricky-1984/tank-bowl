@@ -4,6 +4,7 @@
 import { el } from '../components/team-badge.js';
 import { renderTabs } from '../components/tabs.js';
 import { infoTooltip } from '../components/info-tooltip.js';
+import { compareButton } from '../components/player-compare.js';
 import { userTeam } from '../../state/game-state.js';
 import { startRegularSeason } from '../../engine/season.js';
 import { financeSummary, formatMoney } from '../../engine/finances.js';
@@ -380,6 +381,10 @@ function tradesPanel(ctx, team, refresh, status) {
         refresh('Offerta rifiutata.');
       });
       actions.append(accept, reject);
+      if (offer.givePlayerIds?.length && offer.receivePlayerIds?.length) {
+        actions.append(compareButton(ctx, offer.givePlayerIds[0], offer.receivePlayerIds[0],
+          'Confronta i giocatori'));
+      }
       card.append(actions);
       grid.append(card);
     }
@@ -407,6 +412,7 @@ function tradesPanel(ctx, team, refresh, status) {
   teamChips.setAttribute('aria-label', 'Squadra con cui scambiare');
   const columns = el('div', 'management-grid market-trade-columns');
   const verdict = el('p', 'market-verdict');
+  const compareRow = el('div', 'action-row market-compare-row');
   verdict.setAttribute('aria-live', 'polite');
 
   function proposal() {
@@ -489,6 +495,14 @@ function tradesPanel(ctx, team, refresh, status) {
       pickPicker('Tue scelte', team.id, givePickIds, protectGive, (value) => { protectGive = value; }),
       pickPicker(`Scelte ${teamLabel(state, cpu.id)}`, cpu.id, receivePickIds, protectReceive, (value) => { protectReceive = value; }),
     );
+    compareRow.replaceChildren();
+    if (givePlayerId && receivePlayerId) {
+      compareRow.append(compareButton(ctx, givePlayerId, receivePlayerId,
+        'Confronta i due giocatori affiancati'));
+    } else {
+      compareRow.append(el('p', 'muted',
+        'Scegli un giocatore per parte per confrontarli affiancati prima di proporre.'));
+    }
     updateVerdict();
   }
   for (const candidate of cpuTeams) {
@@ -514,7 +528,7 @@ function tradesPanel(ctx, team, refresh, status) {
     if (!result.ok || !result.accepted) { status.textContent = result.reason; return; }
     refresh(`Scambio concluso con ${teamLabel(state, cpu.id)}.`);
   });
-  builder.append(teamChips, columns, verdict, propose);
+  builder.append(teamChips, columns, compareRow, verdict, propose);
   const noOffers = el('section', 'card');
   noOffers.append(el('h4', null, 'Offerte'),
     el('p', 'muted', 'Nessuna offerta in arrivo questa settimana: proponi tu uno scambio.'));

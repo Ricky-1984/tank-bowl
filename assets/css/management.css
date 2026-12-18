@@ -223,3 +223,54 @@
   border-radius: .65rem; background: var(--surface); color: var(--text);
   font: inherit;
 }
+
+/* Scouting storico avversarie + confronto giocatori (desktop). */
+.opponent-detail { display: grid; gap: 1rem; margin-top: 1rem; }
+.scouting-history { margin: 0; }
+.scouting-scroll, .compare-scroll {
+  overflow-x: auto; max-width: 100%; border-radius: .65rem;
+}
+.scouting-scroll:focus-visible, .compare-scroll:focus-visible {
+  outline: 3px solid var(--accent); outline-offset: 2px;
+}
+.scouting-table, .compare-table {
+  border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums;
+}
+.scouting-table { min-width: 980px; }
+.scouting-table th, .scouting-table td,
+.compare-table th, .compare-table td {
+  padding: .55rem .7rem; border-bottom: 1px solid var(--border);
+  text-align: left; white-space: nowrap;
+}
+.scouting-table thead th { color: var(--muted); font-size: .85rem; }
+.compare-dialog { width: min(920px, calc(100vw - 2rem)); }
+.compare-pickers {
+  display: flex; flex-wrap: wrap; gap: .75rem; align-items: end; margin-bottom: 1rem;
+}
+.compare-select { display: grid; gap: .3rem; flex: 1 1 16rem; min-width: 0; font-weight: 750; }
+.compare-select select {
+  min-height: 44px; min-width: 0; max-width: 100%; padding: .5rem .7rem;
+  border: 1px solid var(--border); border-radius: .65rem;
+  background: var(--surface); color: var(--text); font: inherit;
+}
+.compare-heads {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: 1rem; align-items: center; margin-bottom: .75rem;
+}
+.compare-head { display: flex; gap: .75rem; align-items: center; min-width: 0; }
+.compare-head:last-child { flex-direction: row-reverse; text-align: right; }
+.compare-head h4 { margin: 0; overflow-wrap: anywhere; }
+.compare-head p { margin: .2rem 0; }
+.compare-vs { font-weight: 900; color: var(--muted); }
+.compare-verdict { font-weight: 750; }
+.compare-table td:first-child, .compare-table th:first-child { text-align: right; width: 38%; }
+.compare-table td:last-child, .compare-table th:last-child { text-align: left; width: 38%; }
+.compare-table .compare-row-label {
+  text-align: center; color: var(--muted); white-space: normal;
+}
+.compare-better { font-weight: 900; color: var(--accent); }
+.market-compare-row { margin: .75rem 0; }
+.sr-only {
+  position: absolute; width: 1px; height: 1px; overflow: hidden;
+  clip: rect(0 0 0 0); white-space: nowrap;
+}

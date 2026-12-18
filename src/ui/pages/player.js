@@ -6,6 +6,7 @@ import { STAT_SCOPES, playerStatsForScope } from '../../data/statistics.js';
 import { PERSONALITY_EFFECTS, effectiveOverall, potentialEstimate, starterIds } from '../../engine/management.js';
 import { formatMoney } from '../../engine/finances.js';
 import { renewalControl } from '../components/renewal-dialog.js';
+import { compareButton } from '../components/player-compare.js';
 
 const STAT_LABELS = {
   games: 'Partite',
@@ -109,7 +110,9 @@ export function renderPlayer(root, ctx, playerId) {
     ? '← Torna alla rosa'
     : `← Torna alla rosa ${team.city} ${team.name}`.replace(/\s+/g, ' ').trim());
   back.href = isUserTeam ? '#/rosa' : teamRosterHref(team.id);
-  root.append(back);
+  const topActions = el('div', 'action-row');
+  topActions.append(back, compareButton(ctx, player.id, null, 'Confronta con un altro giocatore'));
+  root.append(topActions);
 
   // Una sola card per tutti i dati del giocatore: descrizione a
   // sinistra, valore allineato a destra su ogni riga.

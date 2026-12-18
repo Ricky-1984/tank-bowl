@@ -2,6 +2,7 @@
 // Nessuna grafica: snapshot salvabile a fine stagione, cosi i leader
 // restano consultabili anche dopo l'azzeramento delle statistiche.
 import { STAT_CATEGORIES, STAT_SCOPES, normalizeStatScope, playerStatsForScope } from '../data/statistics.js';
+import { snapshotSeasonTendencies } from './scouting.js';
 
 export function seasonLeaders(state, field, limit = 5, scope = 'total') {
   const normalized = normalizeStatScope(scope);
@@ -80,6 +81,8 @@ export function buildSeasonArchive(state, { standingsRows = [], computeRecords =
       pointsFor: row.pointsFor, pointsAgainst: row.pointsAgainst,
     })),
     leaders: snapshotSeasonLeaders(state),
+    // Tendenze di squadra per lo scouting storico avversarie.
+    teamTendencies: snapshotSeasonTendencies(state),
   };
 }
 

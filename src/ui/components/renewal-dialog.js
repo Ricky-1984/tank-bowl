@@ -4,6 +4,7 @@
 import { el } from './team-badge.js';
 import { infoTooltip } from './info-tooltip.js';
 import { formatMoney } from '../../engine/finances.js';
+import { compareButton } from './player-compare.js';
 import {
   proposeRenewal, renewalAcceptanceChance, renewalDemand, renewalEligible,
 } from '../../engine/market.js';
@@ -93,6 +94,7 @@ export function renewalControl(ctx, team, player, onDone) {
     chip(salaryGroup, label, factor === salaryFactor, () => { salaryFactor = factor; });
   }
   body.append(
+    compareButton(ctx, player.id, null, 'Confronta con la migliore alternativa del ruolo'),
     el('p', null, 'Durata (stagioni oltre questa):'), yearsGroup,
     el('p', null, 'Stipendio rispetto alla richiesta:'), salaryGroup,
     summary, propose,
