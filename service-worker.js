@@ -3,11 +3,13 @@
 // La registrazione avviene in src/ui/app.js; qui solo cache.
 // A ogni deploy con JS/CSS cambiati va alzata la versione cache,
 // perché gli asset sono cache-first (la navigazione è network-first).
-const CACHE_NAME = 'tank-bowl-v11';
+const CACHE_NAME = 'tank-bowl-v12';
 
 const PRECACHE_URLS = [
   './',
   './index.html',
+  './benvenuto.html',
+  './assets/css/landing.css',
   './manifest.webmanifest',
   './assets/icon.svg',
   './assets/css/style.css',
@@ -53,12 +55,13 @@ self.addEventListener('fetch', (event) => {
         const response = await fetch(request);
         if (response.ok) {
           const cache = await caches.open(CACHE_NAME);
-          await cache.put('./index.html', response.clone());
+          await cache.put(request, response.clone());
         }
         return response;
       } catch {
         const cache = await caches.open(CACHE_NAME);
-        return (await cache.match('./index.html'))
+        return (await cache.match(request, { ignoreSearch: true }))
+          ?? (await cache.match('./index.html'))
           ?? (await cache.match('./'))
           ?? Response.error();
       }

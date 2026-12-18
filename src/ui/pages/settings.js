@@ -223,7 +223,9 @@ export function renderSettings(root, ctx) {
     window.__tankBowlInstallPrompt = null;
     installButton.disabled = true;
   });
-  pwaCard.append(installButton, installStatus);
+  const landingLink = el('a', 'button', 'Pagina iniziale: scarica o gioca online');
+  landingLink.href = 'benvenuto.html';
+  pwaCard.append(installButton, installStatus, landingLink);
   root.append(renderTabs('Sezioni impostazioni', [
     { label: 'Squadra', content: form },
     { label: 'Salvataggio', content: saveCard },
