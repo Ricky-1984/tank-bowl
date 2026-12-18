@@ -82,8 +82,6 @@ a { color: var(--accent); }
 }
 .header-text { flex: 1; min-width: 0; }
 .brand { font-size: 1.6rem; font-weight: 800; margin: 0; letter-spacing: .01em; }
-/* Hamburger: solo desktop, su mobile resta la barra inferiore con Altro. */
-.menu-toggle { display: none; }
 .app-header .muted { margin: .1rem 0 0; color: var(--header-muted); }
 .header-actions{display:flex;gap:.5rem;flex:0 0 auto}.theme-toggle,.palette-toggle {
   flex: 0 0 auto; width: 48px; height: 48px; min-height: 44px;
@@ -137,25 +135,15 @@ input[type="color"]::-moz-color-swatch { border: 0; border-radius: 8px; }
 .more-menu a[aria-current="page"] { background: var(--bg); color: var(--accent); }
 
 /* Desktop: header a tutta larghezza sopra, sidebar sul lato sinistro
-   sotto l'header, a scomparsa con hamburger. Da chiusa il contenuto
-   usa tutta la larghezza sotto l'header. */
+   sotto l'header, sempre visibile. */
 @media (min-width: 860px) {
   :root { --sidebar-width: 240px; --header-height: 6.5rem; }
   .app-header {
     position: sticky; top: 0; z-index: 20;
     height: var(--header-height); margin-left: 0;
   }
-  .layout { margin-left: var(--sidebar-width); margin-right: auto; transition: margin-left .25s ease; }
-  html[data-sidebar="closed"] .layout { margin-left: auto; }
+  .layout { margin-left: var(--sidebar-width); margin-right: auto; }
   .layout { padding-bottom: 2rem; }
-  .menu-toggle {
-    flex: 0 0 auto; width: 48px; height: 48px; min-height: 44px;
-    display: inline-flex; align-items: center; justify-content: center;
-    border: 2px solid var(--header-muted); border-radius: 12px;
-    background: rgb(255 255 255 / .12); color: var(--header-text);
-    font-size: 1.35rem; line-height: 1; cursor: pointer;
-  }
-  .menu-toggle:hover { background: rgb(255 255 255 / .25); }
   .main-nav {
     position: fixed; z-index: 15; left: 0; top: var(--header-height); bottom: 0;
     width: var(--sidebar-width); height: calc(100dvh - var(--header-height));
@@ -163,10 +151,6 @@ input[type="color"]::-moz-color-swatch { border: 0; border-radius: 8px; }
     overflow-y: auto; overscroll-behavior: contain;
     background: var(--surface); border-right: 1px solid var(--border);
     padding: 1rem .6rem calc(1rem + env(safe-area-inset-bottom));
-    transform: translateX(0); transition: transform .25s ease, visibility .25s;
-  }
-  html[data-sidebar="closed"] .main-nav {
-    transform: translateX(-100%); visibility: hidden;
   }
   .main-nav a { display: flex !important; flex-direction: row; justify-content: flex-start; gap: .7rem; min-height: 48px; padding: .6rem .7rem; border-radius: 9px; font-size: 1rem; }
   .main-nav a:hover { background: var(--bg); }

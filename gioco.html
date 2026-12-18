@@ -21,11 +21,9 @@
       const legacy = {waves:'brezza-oceanica',commanders:'vino-e-oro',patriots:'faro-atlantico',chiefs:'fiamma-dorata',cowboys:'cielo-dacciaio',packers:'foresta-dorata',steelers:'acciaio-e-oro',raiders:'notte-dargento',eagles:'laguna-di-mezzanotte',niners:'baia-scarlatta',bills:'ghiaccio-e-brace',vikings:'aurora-viola',broncos:'canyon-al-tramonto',saints:'velluto-antico'};
       const savedPalette = legacy[saved?.settings?.colorTheme] ?? saved?.settings?.colorTheme;
       document.documentElement.dataset.palette = palettes.includes(savedPalette) ? savedPalette : 'brezza-oceanica';
-      document.documentElement.dataset.sidebar = localStorage.getItem('tank-bowl-sidebar') === 'closed' ? 'closed' : 'open';
     } catch {
       document.documentElement.dataset.theme = 'auto';
       document.documentElement.dataset.palette = 'brezza-oceanica';
-      document.documentElement.dataset.sidebar = 'open';
     }
   </script>
   <link rel="stylesheet" href="assets/css/style.css">
@@ -38,9 +36,6 @@
 <body>
   <a class="skip-link" href="#page">Salta al contenuto</a>
   <header class="app-header">
-    <button id="menu-toggle" class="menu-toggle" type="button" aria-label="Chiudi il menu" aria-expanded="true" aria-controls="main-nav" title="Chiudi il menu">
-      <span aria-hidden="true">☰</span>
-    </button>
     <div class="header-text">
       <p class="brand"><span aria-hidden="true">🏆</span> Tank Bowl</p>
       <p class="muted" id="header-date">Manageriale testuale di football americano</p>

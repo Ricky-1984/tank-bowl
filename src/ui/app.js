@@ -1,5 +1,5 @@
 // Avvio e routing multipagina (hash). Mobile: barra inferiore + Altro.
-// Desktop: sidebar sinistra a tutta altezza, a scomparsa con hamburger.
+// Desktop: sidebar sinistra sempre visibile sotto l'header.
 import { createCareer } from '../state/game-state.js';
 import { loadGame, saveGame } from '../state/save-load.js';
 import { renderHome } from './pages/home.js';
@@ -17,7 +17,6 @@ import { ensureSeason } from '../engine/season.js';
 import { renderSettings } from './pages/settings.js';
 import { renderStadium } from './pages/stadium.js';
 import { COLOR_THEMES, applyColorTheme, applyTheme, colorThemeLabel, normalizeColorTheme, normalizeTheme, resolveTheme, toggledTheme } from './theme.js';
-import { applySidebar, loadSidebar, saveSidebar, toggledSidebar } from './sidebar.js';
 import { captureTabSelections, clearPreservedTabSelections } from './components/tabs.js';
 import { openNewCareerDialog } from './components/new-career-dialog.js';
 import { renderCareerHistory } from './pages/career-history.js';
@@ -196,40 +195,6 @@ moreButton.addEventListener('click', () => {
   moreMenu.hidden = !open;
   moreButton.setAttribute('aria-expanded', String(open));
 });
-
-// Desktop: sidebar a tutta altezza a scomparsa con hamburger in header.
-// Stato ricordato sul dispositivo; su mobile il pulsante e nascosto e
-// resta la barra inferiore con Altro. Da chiusa la sidebar e inerte,
-// cosi i link non restano raggiungibili da tastiera.
-const menuToggle = document.querySelector('#menu-toggle');
-const desktopLayout = window.matchMedia('(min-width: 860px)');
-let sidebar = applySidebar(loadSidebar());
-function syncSidebar() {
-  const open = sidebar === 'open';
-  const label = open ? 'Chiudi il menu' : 'Apri il menu';
-  menuToggle?.setAttribute('aria-expanded', String(open));
-  menuToggle?.setAttribute('aria-label', label);
-  if (menuToggle) menuToggle.title = label;
-  // Solo su desktop la sidebar chiusa va resa inerte: su mobile la stessa
-  // nav e la barra inferiore e deve restare sempre usabile.
-  const hiddenOnDesktop = desktopLayout.matches && !open;
-  nav.inert = hiddenOnDesktop;
-  if (hiddenOnDesktop) nav.setAttribute('aria-hidden', 'true');
-  else nav.removeAttribute('aria-hidden');
-}
-desktopLayout.addEventListener?.('change', syncSidebar);
-function setSidebar(value) {
-  sidebar = applySidebar(saveSidebar(value));
-  syncSidebar();
-}
-menuToggle?.addEventListener('click', () => setSidebar(toggledSidebar(sidebar)));
-document.addEventListener('keydown', (event) => {
-  if (event.key !== 'Escape' || sidebar !== 'open') return;
-  if (!desktopLayout.matches) return;
-  setSidebar('closed');
-  menuToggle?.focus();
-});
-syncSidebar();
 
 function currentRoute() {
   const path = location.hash.replace('#/', '') || 'home';
