@@ -15,14 +15,15 @@ const [dialog, app, settings, css] = await Promise.all([
 // Validazione pura: nome, logo e colori devono essere scelti davvero.
 let result = validateNewCareerChoice({});
 assert.equal(result.valid, false);
-assert.ok(result.errors.teamName && result.errors.logo && result.errors.colors);
+assert.ok(result.errors.teamName && result.errors.logo && result.errors.colors && result.errors.salaryCapMode);
 result = validateNewCareerChoice({ teamName: ' A ', logo: '🦁', color: '#112233', accent: '#112233', colorsChosen: true });
 assert.ok(result.errors.teamName && result.errors.colors && !result.errors.logo);
 result = validateNewCareerChoice({ teamName: 'x'.repeat(33), logo: '🦁', color: '#112233', accent: '#445566', colorsChosen: true });
 assert.ok(result.errors.teamName);
-result = validateNewCareerChoice({ teamName: '  Costa   Azzurra  ', logo: '🌊', color: '#008e97', accent: '#f26a21', colorsChosen: true });
+result = validateNewCareerChoice({ teamName: '  Costa   Azzurra  ', logo: '🌊', color: '#008e97', accent: '#f26a21', colorsChosen: true, salaryCapMode: 'cap130' });
 assert.equal(result.valid, true);
 assert.equal(result.value.teamName, 'Costa Azzurra');
+assert.equal(result.value.salaryCapMode, 'cap130');
 assert.ok(TEAM_COLOR_PAIRS.length >= 8);
 assert.ok(TEAM_COLOR_PAIRS.every((pair) => pair.color !== pair.accent));
 

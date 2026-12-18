@@ -3,7 +3,7 @@
 // chip, richiesta e probabilità in chiaro prima di proporre.
 import { el } from './team-badge.js';
 import { infoTooltip } from './info-tooltip.js';
-import { formatMoney } from '../../engine/finances.js';
+import { capSummary, checkSalaryCap, formatMoney } from '../../engine/finances.js';
 import { compareButton } from './player-compare.js';
 import {
   proposeRenewal, renewalAcceptanceChance, renewalDemand, renewalEligible,
@@ -40,7 +40,7 @@ export function renewalControl(ctx, team, player, onDone) {
     'Chi è nell\'ultimo anno si rinnova a stagione in corso, senza aspettare la free agency. Accettazione da offerta, morale, età e overall: sopra la richiesta è quasi certa. Bonus firma immediato 15%. Se rifiuta, riprovi la settimana dopo.'));
   header.append(title, close);
   const body = el('div', 'management-dialog-body');
-  const demand = renewalDemand(player);
+  const demand = renewalDemand(player, ctx.state);
   body.append(el('p', 'muted',
     `${player.role} ${player.overall} · ${player.age} anni · morale ${player.morale}. ` +
     `Ora ${formatMoney(player.contract.salary)}/anno, in scadenza: senza rinnovo va in free agency in offseason. ` +
@@ -66,11 +66,19 @@ export function renewalControl(ctx, team, player, onDone) {
   }
   function renderSummary() {
     const salary = currentOffer();
-    const chance = renewalAcceptanceChance(player, { salary, years });
+    const chance = renewalAcceptanceChance(player, { salary, years, state: ctx.state });
+    const cap = capSummary(ctx.state, team);
+    const capCheck = checkSalaryCap(ctx.state, team,
+      team.roster.map((item) => item.id === player.id ? salary : (item.contract?.salary ?? 0)),
+      { incomingSalary: salary });
     summary.textContent =
       `Offerta: ${formatMoney(salary)}/anno per ${years} ${years === 1 ? 'stagione' : 'stagioni'} oltre questa ` +
       `(fino al ${ctx.state.season + years}), bonus firma ${formatMoney(salary * 0.15)} subito. ` +
-      `Probabilità di accettazione: ${chanceLabel(chance)}.`;
+      `Probabilità di accettazione: ${chanceLabel(chance)}.` +
+      (cap.cap === null ? ' Cap libero.' : capCheck.ok
+        ? ` Spazio cap dopo: ${formatMoney(capCheck.projectedCapSpace)}.`
+        : ` ${capCheck.reason}`);
+    propose.disabled = !capCheck.ok;
     propose.setAttribute('aria-label',
       `Proponi a ${player.name} ${formatMoney(salary)} all'anno per ${years} stagioni oltre questa, probabilità ${chanceLabel(chance)}`);
   }

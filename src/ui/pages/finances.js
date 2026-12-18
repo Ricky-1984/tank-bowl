@@ -1,4 +1,4 @@
-// Pagina Finanze (fase 4): budget libero, freno = cassa.
+// Pagina Finanze: cap libero o salary cap 130 scelto a inizio carriera.
 // Tab Panoramica / Bilancio / Prezzi e sponsor / Contratti, card
 // affiancate e liste con scroll interno: poco scrolling di pagina.
 import { el } from '../components/team-badge.js';
@@ -26,9 +26,12 @@ export function renderFinances(root, ctx) {
   const status = el('p', 'management-status');
   status.setAttribute('role', 'status');
   status.setAttribute('aria-live', 'polite');
+  const capText = summary.cap === null
+    ? 'cap libero'
+    : `salary cap ${formatMoney(summary.cap)} · spazio cap ${formatMoney(summary.capSpace)}${summary.overCap ? ' · sopra il cap: rientra in preseason' : ''}`;
   status.textContent = summary.cash < 0
-    ? `Cassa in rosso: ${formatMoney(summary.cash)}. Gli interessi settimanali pesano: alza entrate o taglia stipendi in offseason.`
-    : `Cassa ${formatMoney(summary.cash)} · bilancio settimanale ${summary.weeklyBalance >= 0 ? '+' : ''}${formatMoney(summary.weeklyBalance)} · budget libero, niente salary cap.`;
+    ? `Cassa in rosso: ${formatMoney(summary.cash)}. Gli interessi settimanali pesano: alza entrate o taglia stipendi in offseason. ${capText}.`
+    : `Cassa ${formatMoney(summary.cash)} · bilancio settimanale ${summary.weeklyBalance >= 0 ? '+' : ''}${formatMoney(summary.weeklyBalance)} · ${capText}.`;
   root.append(status);
   const refresh = (message) => {
     ctx.save();
@@ -58,12 +61,19 @@ function overviewPanel(state, team, summary) {
     metric('Uscite/settimana', formatMoney(summary.weeklyExpenses)),
     metric('Bilancio/settimana', `${summary.weeklyBalance >= 0 ? '+' : ''}${formatMoney(summary.weeklyBalance)}`),
     metric('Monte stipendi', formatMoney(summary.payroll)),
+    metric(summary.cap === null ? 'Modalità cap' : 'Salary cap',
+      summary.cap === null ? 'Cap libero' : formatMoney(summary.cap)),
+    metric(summary.cap === null ? 'Monte cap (top 53)' : 'Spazio cap',
+      summary.cap === null ? formatMoney(summary.capPayroll) : formatMoney(summary.capSpace)),
     metric('Staff/anno', formatMoney(summary.staffPayroll)),
   );
   cash.append(metrics);
   cash.append(el('p', 'muted',
     'Entrate settimanali: diritti TV e rata sponsor. Uscite: stipendi giocatori e staff a rate, manutenzione, interessi se sei in rosso. ' +
-    'Biglietti, merch e servizi arrivano a ogni partita in casa.'));
+    'Biglietti, merch e servizi arrivano a ogni partita in casa. ' +
+    (summary.cap === null
+      ? 'Modalità cap libero scelta a inizio carriera: nessun tetto, freno cassa.'
+      : `Il cap conta i 53 contratti di rosa più cari (ora ${formatMoney(summary.capPayroll)}); practice squad e staff sono fuori.`)));
   grid.append(cash);
 
   const season = el('section', 'card');
@@ -79,7 +89,7 @@ function overviewPanel(state, team, summary) {
   );
   season.append(seasonMetrics);
   season.append(el('p', 'muted',
-    `Sponsor: ${summary.sponsor.name}, ${formatMoney(summary.sponsor.annual)}/anno + bonus vittoria ${formatMoney(summary.sponsor.winBonus)} e playoff ${formatMoney(summary.sponsor.playoffBonus)}.`));
+    `Sponsor: ${summary.sponsor.name}, ${formatMoney(summary.sponsor.annual * summary.incomeMultiplier)}/anno + bonus vittoria ${formatMoney(summary.sponsor.winBonus * summary.incomeMultiplier)} e playoff ${formatMoney(summary.sponsor.playoffBonus * summary.incomeMultiplier)}.`));
   grid.append(season);
   wrap.append(grid);
   return wrap;
@@ -122,7 +132,7 @@ function sponsorPanel(ctx, team, summary, refresh, status) {
   const attendance = expectedAttendance(state, team);
   const estimate = el('p', null,
     `A ${summary.ticketPrice} €: circa ${attendance.toLocaleString('it-IT')} spettatori, ` +
-    `${formatMoney(attendance * summary.ticketPrice / 1e6)} di biglietti a partita in casa. ` +
+    `${formatMoney(attendance * summary.ticketPrice / 1e6 * summary.incomeMultiplier)} di biglietti a partita in casa. ` +
     'Prezzo alto = più incasso per spettatore, meno pubblico e meno merch/servizi.');
   const sliderLabel = el('label', 'market-slider');
   sliderLabel.append(labelWithInfo('Prezzo biglietto (€)',
@@ -174,7 +184,7 @@ function sponsorPanel(ctx, team, summary, refresh, status) {
     const text = el('div', 'market-row-text');
     text.append(
       el('strong', null, `${offer.name}${current ? ' · attuale' : ''}`),
-      el('small', null, `${formatMoney(offer.annual)}/anno · bonus vittoria ${formatMoney(offer.winBonus)} · bonus playoff ${formatMoney(offer.playoffBonus)}. ${offer.description}`),
+      el('small', null, `${formatMoney(offer.annual * summary.incomeMultiplier)}/anno · bonus vittoria ${formatMoney(offer.winBonus * summary.incomeMultiplier)} · bonus playoff ${formatMoney(offer.playoffBonus * summary.incomeMultiplier)}. ${offer.description}`),
     );
     const choose = el('button', 'button market-row-action', current ? 'Attuale' : 'Firma');
     choose.type = 'button';
@@ -200,7 +210,9 @@ function contractsPanel(ctx, team, summary, refresh) {
   const grid = el('div', 'management-grid');
   const players = el('section', 'card');
   players.append(el('h4', null, `Contratti giocatori · monte ${formatMoney(summary.payroll)}`));
-  players.append(el('p', 'muted', 'Niente salary cap: il limite è la cassa. Chi è in scadenza puoi rinnovarlo ora col pulsante Rinnova, senza aspettare la free agency: altrimenti in offseason diventa free agent.'));
+  players.append(el('p', 'muted', summary.cap === null
+    ? 'Cap libero: il limite è la cassa. Chi è in scadenza puoi rinnovarlo ora col pulsante Rinnova, senza aspettare la free agency.'
+    : `Salary cap ${formatMoney(summary.cap)} · monte cap top 53 ${formatMoney(summary.capPayroll)} · spazio ${formatMoney(summary.capSpace)}. Firme, rinnovi, scambi e promozioni che sfondano il cap sono bloccati; contratti minimi fino a 1,2 M€ sempre ammessi.`));
   const list = el('div', 'market-list market-scroll-list');
   for (const player of [...team.roster].sort((a, b) => (b.contract?.salary ?? 0) - (a.contract?.salary ?? 0))) {
     const row = el('article', 'card market-row');

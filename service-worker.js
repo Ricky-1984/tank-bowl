@@ -3,7 +3,7 @@
 // La registrazione avviene in src/ui/app.js; qui solo cache.
 // A ogni deploy con JS/CSS cambiati va alzata la versione cache,
 // perché gli asset sono cache-first (la navigazione è network-first).
-const CACHE_NAME = 'tank-bowl-v17';
+const CACHE_NAME = 'tank-bowl-v18';
 
 const PRECACHE_URLS = [
   './',

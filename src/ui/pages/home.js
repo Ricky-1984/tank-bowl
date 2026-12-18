@@ -91,6 +91,7 @@ export function renderHome(root, ctx) {
   const finance = financeSummary(state, team);
   marketCard.append(el('p', null,
     `Cassa ${formatMoney(finance.cash)} · monte stipendi ${formatMoney(finance.payroll)} · ` +
+    `${finance.cap === null ? 'cap libero' : `spazio cap ${formatMoney(finance.capSpace)}`} · ` +
     `rosa ${team.roster.length} · sponsor ${finance.sponsor.name}.`));
   const marketActions = el('div', 'action-row');
   const marketLink = el('a', 'button', state.phase.startsWith('offseason') || state.phase === 'preseason'

@@ -7,7 +7,7 @@ import { startSeason } from '../engine/season.js';
 
 export const SAVE_VERSION = 4;
 
-export function createCareer({ teamName = 'Tank Bowl FC', color = '#008e97', accent = '#f26a21', logo = '🏈', seed = 'carriera-1' } = {}) {
+export function createCareer({ teamName = 'Tank Bowl FC', color = '#008e97', accent = '#f26a21', logo = '🏈', seed = 'carriera-1', salaryCapMode = 'free' } = {}) {
   const random = createRandom(seed);
   const userTeam = {
     id: 'user', city: '', name: teamName, color, accent, logo,
@@ -32,6 +32,12 @@ export function createCareer({ teamName = 'Tank Bowl FC', color = '#008e97', acc
     teams: [userTeam, ...cpuTeams],
     // La velocità cronaca non è un'impostazione: ogni partita parte a x1.
     settings: { animations: true, theme: 'auto', colorTheme: 'brezza-oceanica' },
+    // Scelta economica bloccata per tutta la carriera.
+    economy: {
+      salaryCapMode: salaryCapMode === 'cap130' ? 'cap130' : 'free',
+      baseSeason: 2026,
+      announcedStep: 0,
+    },
     inbox: [{ id: 'benvenuto', title: 'Benvenuto in Tank Bowl', body: 'Stagione da 18 giornate e playoff a sei. Gestisci formazione, allenamento, scambi e finanze; in offseason draft, free agency unica e tagli 60 → 53.', read: false }],
     schedule: [],
     playoffs: { seeds: [], championId: null },

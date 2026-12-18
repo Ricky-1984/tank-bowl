@@ -285,3 +285,33 @@ Massa di controllo: 8 carriere × 3 stagioni = 24 stagioni,
 2024: 22,9), margine 10,8, 49,9% entro 8 punti, casa 52,9%.
 Vittorie per identità 7,4–10,8 a stagione, titoli distribuiti
 su 9 identità su 10 in 24 stagioni: nessuna gerarchia nuova.
+
+## Salary cap 130 / cap libero (2026-12-18)
+
+Implementazione della scelta bloccata a inizio carriera: cap
+libero oppure salary cap 130 M€ sui 53 contratti più cari
+(practice/staff fuori, eccezione minimi 1,2 M€, transizione prima
+stagione). Introiti generici +3% ogni 3 stagioni in entrambe le
+modalità; col cap tetto +2,5% ogni 3 stagioni (130 → 133,25 alla
+quarta), gradini annunciati come news a inizio offseason.
+Salvataggi precedenti migrano a cap libero.
+
+Massa post-implementazione, stessi seed nelle due modalità:
+12 carriere × 6 stagioni per modalità = 144 stagioni, 13.680
+partite, offseason complete con utente auto-gestito.
+
+- Cap 130: punti/squadra 23,92; monte cap medio 119,2 M€, spazio
+  medio 12,5 M€; 22 squadre sopra cap solo nella prima stagione
+  di transizione, 0 dalla seconda in poi; rose sempre a 53.
+- Cap libero: punti/squadra 23,95; monte top-53 medio 118,6 M€ ma
+  massimo 235,2 M€ (super-squadre possibili, come da scelta).
+- Cassa in rosso: 0,3% delle squadre-stagione col cap contro
+  3,6% a cap libero (a cap libero sale al 10,0% alla sesta
+  stagione). Cassa media finale simile: 118,4 contro 119,7 M€.
+- Qualità quasi invariata: overall titolari 77,49 col cap contro
+  77,30 libero; stelle 84+ per rosa 6,64 contro 6,81.
+- Utente auto-gestito: 10,53 vittorie e 16,7% titoli col cap
+  contro 11,99 e 23,6% a cap libero. Il cap frena la super-squadra
+  senza rendere la lega più povera; resta il vantaggio noto
+  dell'auto-gestione utente già presente prima del cap.
+- Salvataggio max 1,82 MB, zero errori/NaN nelle 144 stagioni.

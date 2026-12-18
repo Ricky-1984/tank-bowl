@@ -19,3 +19,4 @@ Test automatici con Node, senza dipendenze: `node tests/match-engine-test.js` si
 - `calendar-test.js`: Bozza C, slot domenica/lunedì, avanzamento giornaliero/salto, piano staff, infortuni in giorni, offerte/deadline, playoff con riposo, offseason datata e migrazione.
 
 - `training-focus-test.js`: argomenti allenamento per reparto, piano staff, modelli, migrazione vecchi focus, effetti rating bilanciati e UI colonne.
+- `salary-cap-test.js`: scelta bloccata cap libero/130, gradini introiti/cap e news, migrazione a cap libero, controlli firme/rinnovi/scambi/promozioni, rientro preseason, prezzi adattati e massa breve entrambe le modalità.

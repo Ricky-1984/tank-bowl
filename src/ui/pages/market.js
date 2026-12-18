@@ -116,6 +116,8 @@ export function renderMarket(root, ctx) {
     metric('Practice squad', `${team.practiceSquad.length}/${PRACTICE_SQUAD_LIMIT}`),
     metric('Cassa', formatMoney(finance.cash)),
     metric('Monte stipendi', formatMoney(finance.payroll)),
+    metric(finance.cap === null ? 'Modalità cap' : 'Spazio cap',
+      finance.cap === null ? 'Cap libero' : formatMoney(finance.capSpace)),
     metric('Free agent', state.freeAgents.length),
     metric('Tue scelte future', teamPicks(state, team.id).length),
   );
@@ -169,7 +171,9 @@ export function renderMarket(root, ctx) {
     start.disabled = team.roster.length > ROSTER_LIMIT;
     start.addEventListener('click', () => {
       if (startRegularSeason(state)) refresh(`Stagione ${state.season} iniziata. Buona fortuna!`);
-      else status.textContent = `Prima taglia la rosa a ${ROSTER_LIMIT}.`;
+      else status.textContent = team.roster.length > ROSTER_LIMIT
+        ? `Prima taglia la rosa a ${ROSTER_LIMIT}.`
+        : `Sei sopra il salary cap: spazio ${formatMoney(finance.capSpace)}. Taglia o scambia un contratto pesante, oppure usa i tagli automatici.`;
     });
     topActions.append(autoCut, start);
   }
@@ -329,7 +333,7 @@ function freeAgencyPanel(ctx, team, refresh, status) {
       const text = el('div', 'market-row-text');
       text.append(
         el('strong', null, `${player.name} · ${player.role} · overall ${player.overall} · ${player.age} anni`),
-        el('small', null, `Potenziale ${player.potential} · ${player.personality} · chiede ${formatMoney(freeAgentAskingPrice(player))}/anno`),
+        el('small', null, `Potenziale ${player.potential} · ${player.personality} · chiede ${formatMoney(freeAgentAskingPrice(player, state))}/anno`),
       );
       const sign = el('button', 'button primary market-row-action', 'Firma');
       sign.type = 'button';
@@ -434,8 +438,11 @@ function tradesPanel(ctx, team, refresh, status) {
   }
   function updateVerdict() {
     const evaluation = evaluateTrade(state, proposal());
+    const capNote = evaluation.ok && evaluation.capChecks?.from?.cap !== null
+      ? ` Spazio cap dopo: tu ${formatMoney(evaluation.capChecks.from.projectedCapSpace)}, loro ${formatMoney(evaluation.capChecks.to.projectedCapSpace)}.`
+      : '';
     verdict.textContent = evaluation.ok
-      ? `${evaluation.reason} (valori: offri ${evaluation.giveValue}, chiedi ${evaluation.receiveValue})`
+      ? `${evaluation.reason} (valori: offri ${evaluation.giveValue}, chiedi ${evaluation.receiveValue})${capNote}`
       : evaluation.reason;
     propose.disabled = !evaluation.ok || !evaluation.accepted;
     return evaluation;
@@ -573,7 +580,7 @@ function practiceSigningCard(ctx, team, refresh, status) {
       const text = el('div', 'market-row-text');
       text.append(
         el('strong', null, `${player.name} · ${player.role} · overall ${player.overall} · ${player.age} anni`),
-        el('small', null, `Potenziale ${player.potential} · ${player.personality} · practice ${formatMoney(practiceContractSalary(player))}/anno (richiesta rosa ${formatMoney(freeAgentAskingPrice(player))}/anno)`),
+        el('small', null, `Potenziale ${player.potential} · ${player.personality} · practice ${formatMoney(practiceContractSalary(player, state))}/anno (richiesta rosa ${formatMoney(freeAgentAskingPrice(player, state))}/anno) · practice fuori dal cap`),
       );
       const sign = el('button', 'button primary market-row-action', 'Firma in practice');
       sign.type = 'button';
@@ -598,13 +605,14 @@ function practiceSigningCard(ctx, team, refresh, status) {
 
 function cutsPanel(ctx, team, refresh, status) {
   const state = ctx.state;
+  const finance = financeSummary(state, team);
   const wrap = el('div', 'management-panel');
   const grid = el('div', 'management-grid');
   const rosterCard = el('section', 'card');
   rosterCard.append(el('h4', null, `Rosa (${team.roster.length})`));
   const canManageRoster = state.phase === 'preseason' || IN_SEASON_PHASES.includes(state.phase);
   rosterCard.append(el('p', 'muted', state.phase === 'preseason'
-    ? `Taglia fino a ${ROSTER_LIMIT}. Giovani (max 26 anni) possono andare in practice squad.`
+    ? `Taglia fino a ${ROSTER_LIMIT}${finance.cap === null ? '' : ` e rientra nel salary cap ${formatMoney(finance.cap)} (spazio ${formatMoney(finance.capSpace)})`}. Giovani (max 26 anni) possono andare in practice squad.`
     : canManageRoster
       ? `In stagione puoi tagliare un giocatore per fare spazio a una promozione dalla practice squad. Giovani (max 26 anni) possono andare in practice squad se c'è posto.`
       : 'Rosa e practice si gestiscono in preseason e durante la stagione.'));

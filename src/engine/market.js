@@ -8,7 +8,9 @@ import { FIRST_NAMES, HAIR_COLORS, HAIR_STYLES, LAST_NAMES, PERSONALITIES, SKIN_
 import { STARTER_SLOTS, autoDepthChart, effectiveOverall, ensureManagement } from './management.js';
 import { ROSTER_TEMPLATE } from './team-generator.js';
 import {
-  addLedger, ensureContract, ensureFinances, formatMoney, rookieSalary, salaryFor,
+  addLedger, capPayroll, capSummary, checkSalaryCap, ensureContract,
+  ensureEconomy, ensureFinances, formatMoney, rookieSalary, salaryCapForSeason,
+  salaryFor,
 } from './finances.js';
 import { addDays, diffDays, formatDateShort, tradeDeadlineDate, weekday } from './calendar.js';
 
@@ -495,8 +497,30 @@ export function autoDraftUserPick(state) {
 
 // ---------- Free agency ----------
 
-export function freeAgentAskingPrice(player) {
-  return salaryFor(player);
+// Adattamento prezzi al cap: se in lega lo spazio cap è poco, le
+// richieste calano (soprattutto quelle alte), così non si accumulano
+// stelle senza squadra a prezzi impossibili. A cap libero nessun
+// adattamento: prezzo di mercato pieno.
+export function marketPriceFactor(state) {
+  if (!state || !Array.isArray(state.teams)) return 1;
+  ensureEconomy(state);
+  const cap = salaryCapForSeason(state);
+  if (cap === null) return 1;
+  const ratios = state.teams.map((team) => (cap - capPayroll(team)) / cap);
+  const average = ratios.reduce((sum, value) => sum + value, 0) / Math.max(1, ratios.length);
+  return clamp(0.8 + average * 1.05, 0.74, 1.02);
+}
+
+function askingPriceWithFactor(player, factor) {
+  const base = salaryFor(player);
+  if (base <= 1.2) return base;
+  const weight = clamp(base / 14, 0.25, 1);
+  return Math.round(clamp(base * Math.pow(factor, weight), 0.3, 36) * 100) / 100;
+}
+
+export function freeAgentAskingPrice(player, state = null) {
+  if (!state) return salaryFor(player);
+  return askingPriceWithFactor(player, marketPriceFactor(state));
 }
 
 export function signFreeAgent(state, teamId, playerId, years = 2) {
@@ -507,7 +531,11 @@ export function signFreeAgent(state, teamId, playerId, years = 2) {
   if (!team || index < 0) return { ok: false, reason: 'Giocatore non disponibile' };
   if (team.roster.length >= PRESEASON_LIMIT) return { ok: false, reason: 'Rosa già a 60: taglia qualcuno in preseason' };
   const player = state.freeAgents[index];
-  const salary = freeAgentAskingPrice(player);
+  const salary = freeAgentAskingPrice(player, state);
+  const capCheck = checkSalaryCap(state, team,
+    [...team.roster.map((item) => item.contract?.salary ?? salaryFor(item)), salary],
+    { incomingSalary: salary });
+  if (!capCheck.ok) return { ok: false, reason: capCheck.reason, capCheck };
   const signingBonus = Math.round(salary * 0.18 * 100) / 100;
   // Contratti minimi sempre firmabili: una rosa incompleta è peggio
   // del rosso, il freno cassa vale per le firme care.
@@ -545,8 +573,8 @@ export function renewalEligible(state, team, player) {
 // overall (le stelle chiedono un premio), età (giovane in crescita
 // chiede di più, veterano sconta) e morale (chi sta male chiede
 // di più per restare). Mai troppo sotto lo stipendio attuale.
-export function renewalDemand(player) {
-  const market = salaryFor(player);
+export function renewalDemand(player, state = null) {
+  const market = state ? freeAgentAskingPrice(player, state) : salaryFor(player);
   const starPremium = player.overall >= 88 ? 1.18 : player.overall >= 84 ? 1.08 : 1;
   const ageFactor = player.age <= 25 ? 1.1 : player.age >= 34 ? 0.85 : player.age >= 31 ? 0.93 : 1;
   const morale = Number.isFinite(player.morale) ? player.morale : 65;
@@ -558,8 +586,8 @@ export function renewalDemand(player) {
 
 // Probabilità di accettazione 0..1, mostrata in chiaro in modale
 // come fascia (alta/media/bassa) prima di proporre.
-export function renewalAcceptanceChance(player, { salary, years } = {}) {
-  const demand = renewalDemand(player);
+export function renewalAcceptanceChance(player, { salary, years, state = null } = {}) {
+  const demand = renewalDemand(player, state);
   const ratio = demand > 0 ? (Number(salary) || 0) / demand : 1;
   const term = clamp(Math.round(years) || 2, 1, 4);
   const morale = Number.isFinite(player.morale) ? player.morale : 65;
@@ -593,13 +621,17 @@ export function proposeRenewal(state, teamId, playerId, { salary, years } = {}) 
     return { ok: false, reason: 'Ha appena rifiutato: riprova dalla prossima settimana' };
   }
   const term = clamp(Math.round(years) || 2, 1, 4);
-  const offer = Math.round(clamp(Number(salary) || renewalDemand(player), 0.3, 40) * 100) / 100;
+  const offer = Math.round(clamp(Number(salary) || renewalDemand(player, state), 0.3, 40) * 100) / 100;
   const signingBonus = Math.round(offer * 0.15 * 100) / 100;
   if (offer > 1.2 && team.finance.cash - signingBonus < -25) {
     return { ok: false, reason: `Cassa insufficiente: bonus firma ${formatMoney(signingBonus)}` };
   }
-  const demand = renewalDemand(player);
-  const chance = renewalAcceptanceChance(player, { salary: offer, years: term });
+  const capCheck = checkSalaryCap(state, team,
+    team.roster.map((item) => item.id === player.id ? offer : (item.contract?.salary ?? salaryFor(item))),
+    { incomingSalary: offer });
+  if (!capCheck.ok) return { ok: false, reason: capCheck.reason, capCheck };
+  const demand = renewalDemand(player, state);
+  const chance = renewalAcceptanceChance(player, { salary: offer, years: term, state });
   player.renewalAttempts = (player.renewalAttempts ?? 0) + 1;
   const random = createRandom(`${state.seed}-rinnovo-${player.id}-${state.season}-${player.renewalAttempts}`);
   if (!random.chance(chance)) {
@@ -651,8 +683,8 @@ export function ensureInSeasonFreeAgents(state) {
   return state.freeAgents;
 }
 
-export function practiceContractSalary(player) {
-  return Math.round(clamp(freeAgentAskingPrice(player) * 0.3, 0.35, 2.5) * 100) / 100;
+export function practiceContractSalary(player, state = null) {
+  return Math.round(clamp(freeAgentAskingPrice(player, state) * 0.3, 0.35, 2.5) * 100) / 100;
 }
 
 // Firma un free agent direttamente in practice squad durante la
@@ -671,7 +703,7 @@ export function signFreeAgentToPracticeSquad(state, teamId, playerId) {
     return { ok: false, reason: `Practice squad piena (${PRACTICE_SQUAD_LIMIT}/${PRACTICE_SQUAD_LIMIT}): promuovi o taglia qualcuno prima` };
   }
   const player = state.freeAgents[index];
-  const salary = practiceContractSalary(player);
+  const salary = practiceContractSalary(player, state);
   const signingBonus = Math.round(salary * 0.1 * 100) / 100;
   if (team.finance.cash - signingBonus < -25) {
     return { ok: false, reason: `Cassa insufficiente: bonus firma ${formatMoney(signingBonus)}` };
@@ -691,34 +723,60 @@ function cpuFillRoster(state, team, target, { limit = Infinity } = {}) {
   const minimums = Object.fromEntries(STARTER_SLOTS);
   let guard = 0;
   let signed = 0;
+  let supplements = 0;
   const failed = new Set();
   while (team.roster.length < target && signed < limit && guard++ < 120) {
     const counts = {};
     for (const player of team.roster) counts[player.role] = (counts[player.role] ?? 0) + 1;
     const missingMinimum = Object.keys(minimums).filter((role) => (counts[role] ?? 0) < minimums[role]);
     const needs = rosterNeeds(team);
+    // Prezzi e spazio cap calcolati una volta per giro: col cap il
+    // pool è grande e ricalcolarli per candidato rallentava la
+    // chiusura free agency.
+    const factor = marketPriceFactor(state);
+    const cap = salaryCapForSeason(state);
+    const currentCapPayroll = capPayroll(team);
+    const sortedSalaries = team.roster
+      .map((player) => player.contract?.salary ?? salaryFor(player))
+      .sort((a, b) => b - a);
+    const threshold53 = sortedSalaries[52] ?? 0;
+    const capSpace = cap === null ? null : cap - currentCapPayroll;
     const candidates = [...state.freeAgents]
       .filter((player) => !failed.has(player.id))
-      .filter((player) => {
+      .filter((player) => missingMinimum.length
+        ? missingMinimum.includes(player.role)
+        // Niente accumulo assurdo di specialisti: tetto template+1.
+        : (counts[player.role] ?? 0) < (template[player.role] ?? 3) + 1)
+      .map((player) => ({ player, asking: askingPriceWithFactor(player, factor) }))
+      .filter(({ asking }) => {
         // Cassa bassa: niente firme care oltre i 53, salvo ruoli
         // scoperti; sotto i 53 la rosa va comunque completata.
         if (team.roster.length >= ROSTER_LIMIT && !missingMinimum.length
-          && team.finance.cash < 25 && freeAgentAskingPrice(player) > 3.5) return false;
+          && team.finance.cash < 25 && asking > 3.5) return false;
         if (team.roster.length >= ROSTER_LIMIT && !missingMinimum.length
-          && team.finance.cash < 50 && freeAgentAskingPrice(player) > 7) return false;
-        if (missingMinimum.length) return missingMinimum.includes(player.role);
-        // Niente accumulo assurdo di specialisti: tetto template+1.
-        return (counts[player.role] ?? 0) < (template[player.role] ?? 3) + 1;
+          && team.finance.cash < 50 && asking > 7) return false;
+        if (cap === null || asking <= 1.2) return true;
+        const projected = team.roster.length >= ROSTER_LIMIT
+          ? currentCapPayroll + Math.max(0, asking - threshold53)
+          : currentCapPayroll + asking;
+        return projected <= cap + 0.001
+          || (currentCapPayroll > cap + 0.001 && projected <= currentCapPayroll + 0.001);
       })
       .sort((a, b) => {
-        const score = (player) => effectiveOverall(player)
+        const score = ({ player, asking }) => effectiveOverall(player)
           + (needs[player.role] ? 5 : 0)
-          - Math.max(0, freeAgentAskingPrice(player) - 7) * 0.7
+          - Math.max(0, asking - 7) * (capSpace !== null && capSpace < 12 ? 1.5 : 0.7)
           + random.range(0, 2);
         return score(b) - score(a);
       });
-    const choice = candidates[0];
-    if (!choice) { supplementFreeAgents(state); continue; }
+    const choice = candidates[0]?.player;
+    if (!choice) {
+      // Pool esaurito o tutto fuori cap: supplementa al massimo due
+      // volte, poi fermati invece di gonfiare il pool all'infinito.
+      if (supplements++ >= 2) break;
+      supplementFreeAgents(state);
+      continue;
+    }
     const result = signFreeAgent(state, team.id, choice.id, random.int(1, 3));
     if (result.ok) signed++;
     else failed.add(choice.id);
@@ -836,7 +894,63 @@ export function autoCutRoster(state, teamId) {
     if (!result.ok) break;
     cuts.push(result);
   }
-  return cuts;
+  return [...cuts, ...enforceSalaryCap(state, teamId)];
+}
+
+// Rientro sotto il cap a rose finali: tagli per rapporto
+// qualità/prezzo; a 53, se serve, scambio con un contratto minimo
+// dello stesso ruolo. A cap libero non fa nulla. La prima stagione
+// è di transizione: il rientro scatta in preseason, non a metà anno.
+export function enforceSalaryCap(state, teamId) {
+  ensureMarket(state);
+  const team = state.teams.find((candidate) => candidate.id === teamId);
+  const cap = salaryCapForSeason(state);
+  if (!team || cap === null) return [];
+  const moves = [];
+  let guard = 0;
+  while (capPayroll(team) > cap + 0.001 && guard++ < 40) {
+    const counts = {};
+    for (const player of team.roster) counts[player.role] = (counts[player.role] ?? 0) + 1;
+    const minimums = Object.fromEntries(STARTER_SLOTS);
+    const needs = rosterNeeds(team);
+    const score = (player) => effectiveOverall(player)
+      + (needs[player.role] ? 6 : 0)
+      + Math.max(0, (player.potential ?? player.overall) - player.overall) * 0.35
+      - (player.contract?.salary ?? salaryFor(player)) * 1.25;
+    const cuttable = team.roster
+      .filter((player) => counts[player.role] > (minimums[player.role] ?? 1))
+      .sort((a, b) => score(a) - score(b));
+    if (team.roster.length > ROSTER_LIMIT && cuttable.length) {
+      const candidate = cuttable[0];
+      let result = cutPlayer(state, teamId, candidate.id, { practiceSquad: candidate.age <= 26 });
+      if (!result.ok) result = cutPlayer(state, teamId, candidate.id, { practiceSquad: false });
+      if (!result.ok) break;
+      moves.push(result);
+      continue;
+    }
+    // A 53 (o ruoli al minimo): esce il contratto peggiore per
+    // qualità/prezzo ed entra un minimo dello stesso ruolo.
+    const candidate = [...team.roster]
+      .filter((player) => (player.contract?.salary ?? 0) > 1.2)
+      .sort((a, b) => score(a) - score(b))[0];
+    if (!candidate) break;
+    supplementFreeAgents(state);
+    const replacement = [...state.freeAgents]
+      .filter((player) => player.role === candidate.role)
+      .sort((a, b) => salaryFor(a) - salaryFor(b) || b.overall - a.overall)[0];
+    if (!replacement) break;
+    team.roster = team.roster.filter((player) => player.id !== candidate.id);
+    candidate.contract = { salary: salaryFor(candidate), yearsLeft: 0, type: 'veteran' };
+    candidate.morale = clamp((candidate.morale ?? 65) - 6, 5, 99);
+    candidate.moraleReason = 'Tagliato per rientrare nel salary cap';
+    state.freeAgents.push(candidate);
+    state.freeAgents = state.freeAgents.filter((player) => player.id !== replacement.id);
+    replacement.contract = { salary: 0.55, yearsLeft: 1, type: 'veteran' };
+    team.roster.push(replacement);
+    moves.push({ ok: true, player: candidate, replacement, destination: 'salary-cap' });
+    autoDepthChart(team, { onlyMissing: true });
+  }
+  return moves;
 }
 
 // Taglia un giocatore dalla practice squad: torna free agent e
@@ -863,8 +977,14 @@ export function promotePracticePlayer(state, teamId, playerId) {
   if (!team || index < 0) return { ok: false, reason: 'Giocatore non in practice squad' };
   const limit = state.phase === 'preseason' ? PRESEASON_LIMIT : ROSTER_LIMIT;
   if (team.roster.length >= limit) return { ok: false, reason: `Rosa già a ${limit}: taglia un giocatore per fare spazio` };
-  const [player] = team.practiceSquad.splice(index, 1);
-  player.contract = { salary: Math.max(0.55, salaryFor(player) * 0.55), yearsLeft: 1, type: 'veteran' };
+  const player = team.practiceSquad[index];
+  const salary = Math.round(Math.max(0.55, salaryFor(player) * 0.55) * 100) / 100;
+  const capCheck = checkSalaryCap(state, team,
+    [...team.roster.map((item) => item.contract?.salary ?? salaryFor(item)), salary],
+    { incomingSalary: salary });
+  if (!capCheck.ok) return { ok: false, reason: capCheck.reason, capCheck };
+  team.practiceSquad.splice(index, 1);
+  player.contract = { salary, yearsLeft: 1, type: 'veteran' };
   team.roster.push(player);
   autoDepthChart(team, { onlyMissing: true });
   return { ok: true, player };
@@ -909,17 +1029,25 @@ export function acceptPracticeOffer(state, offer) {
   const cpu = state.teams.find((team) => team.id === offer.fromTeamId);
   const index = user?.practiceSquad.findIndex((player) => player.id === offer.playerId) ?? -1;
   if (!user || !cpu || index < 0) return { ok: false, reason: 'Offerta non più valida' };
+  const player = user.practiceSquad[index];
+  const salary = Math.round(Math.max(0.6, salaryFor(player) * 0.7) * 100) / 100;
+  let worst = null;
   if (cpu.roster.length >= ROSTER_LIMIT) {
     const minimums = Object.fromEntries(STARTER_SLOTS);
     const counts = {};
     for (const candidate of cpu.roster) counts[candidate.role] = (counts[candidate.role] ?? 0) + 1;
-    const worst = [...cpu.roster]
+    worst = [...cpu.roster]
       .filter((candidate) => counts[candidate.role] > (minimums[candidate.role] ?? 1))
-      .sort((a, b) => effectiveOverall(a) - effectiveOverall(b))[0];
-    if (worst) cutPlayer(state, cpu.id, worst.id);
+      .sort((a, b) => effectiveOverall(a) - effectiveOverall(b))[0] ?? null;
   }
-  const [player] = user.practiceSquad.splice(index, 1);
-  player.contract = { salary: Math.max(0.6, salaryFor(player) * 0.7), yearsLeft: 2, type: 'veteran' };
+  const projected = cpu.roster
+    .filter((candidate) => candidate.id !== worst?.id)
+    .map((candidate) => candidate.contract?.salary ?? salaryFor(candidate));
+  const capCheck = checkSalaryCap(state, cpu, [...projected, salary], { incomingSalary: salary });
+  if (!capCheck.ok) return { ok: false, reason: capCheck.reason, capCheck };
+  if (worst) cutPlayer(state, cpu.id, worst.id);
+  user.practiceSquad.splice(index, 1);
+  player.contract = { salary, yearsLeft: 2, type: 'veteran' };
   cpu.roster.push(player);
   addLedger(state, user, `Indennizzo practice squad ${player.name}`, offer.compensation, 'mercato');
   addLedger(state, cpu, `Acquisto practice squad ${player.name}`, -offer.compensation, 'mercato');
@@ -978,6 +1106,17 @@ export function evaluateTrade(state, proposal) {
   if (Object.entries(minimums).some(([role, min]) => (fromCounts[role] ?? 0) < min || (toCounts[role] ?? 0) < min)) {
     return { ok: false, reason: 'Lo scambio lascerebbe una squadra senza un ruolo da titolare' };
   }
+  // Salary cap: entrambe le squadre devono stare sotto il tetto
+  // dopo lo scambio (o non peggiorare se già sopra in transizione).
+  const projectedSalaries = (team, out, incoming) => [
+    ...team.roster.filter((player) => !out.includes(player))
+      .map((player) => player.contract?.salary ?? salaryFor(player)),
+    ...incoming.map((player) => player.contract?.salary ?? salaryFor(player)),
+  ];
+  const fromCap = checkSalaryCap(state, from, projectedSalaries(from, givePlayers, receivePlayers));
+  if (!fromCap.ok) return { ok: false, reason: `${teamLabel(state, from.id)}: ${fromCap.reason}`, capCheck: fromCap };
+  const toCap = checkSalaryCap(state, to, projectedSalaries(to, receivePlayers, givePlayers));
+  if (!toCap.ok) return { ok: false, reason: `${teamLabel(state, to.id)}: ${toCap.reason}`, capCheck: toCap };
   // Freno anti-svendita: max 2 prime scelte cedute in 3 anni.
   const firstsGiven = givePicks.filter((pick) => pick.round === 1).length;
   if (firstsGiven && firstRoundPicksGivenAway(state, from.id) + firstsGiven > 2) {
@@ -999,7 +1138,7 @@ export function evaluateTrade(state, proposal) {
     reason: accepted
       ? `${teamLabel(state, to.id)} accetta: valore offerto ${giveValue} contro ${receiveValue}.`
       : `${teamLabel(state, to.id)} rifiuta: offri ${giveValue}, chiedi ${receiveValue}. Aggiungi una scelta o un giocatore.`,
-    givePlayers, receivePlayers, givePicks, receivePicks,
+    givePlayers, receivePlayers, givePicks, receivePicks, capChecks: { from: fromCap, to: toCap },
   };
 }
 
@@ -1084,6 +1223,12 @@ export function generateTradeOffers(state, { force = false } = {}) {
     const cpuPicks = teamPicks(state, cpu.id).filter((pick) => pick.round <= 3);
     const pick = cpuPicks.length ? random.pick(cpuPicks) : null;
     if (!cpuPlayer && !pick) continue;
+    const capEvaluation = evaluateTrade(state, {
+      fromTeamId: user.id, toTeamId: cpu.id,
+      givePlayerIds: [target.id], receivePlayerIds: cpuPlayer ? [cpuPlayer.id] : [],
+      givePickIds: [], receivePickIds: pick ? [pick.id] : [],
+    });
+    if (!capEvaluation.ok) continue;
     offers.push({
       id: `offerta-${key}-${cpu.id}`,
       fromTeamId: cpu.id,
@@ -1114,6 +1259,7 @@ export function marketStatus(state) {
     picks: teamPicks(state, state.userTeamId).length,
     draftPick: currentDraftPick(state),
     cash: user.finance.cash,
+    ...capSummary(state, user),
   };
 }
 

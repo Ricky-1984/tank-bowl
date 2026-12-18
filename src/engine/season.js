@@ -18,12 +18,13 @@ import {
 import {
   OFFSEASON_PHASES, autoCutRoster, autoDraftUserPick, beginOffseason as beginMarketOffseason,
   closeFreeAgency, ensureMarket, ensurePicks, generateTradeOffers, pruneInbox,
-  practiceSquadOffers, promotePracticePlayer, signRecommendedFreeAgents, simulateDraftUntilUser, supplementFreeAgents,
+  enforceSalaryCap, practiceSquadOffers, promotePracticePlayer, signRecommendedFreeAgents, simulateDraftUntilUser, supplementFreeAgents,
 } from './market.js';
 import { advanceStadiumProjects, ensureStadiums, stadiumEffects } from './stadium.js';
 import {
-  applyMatchFinances, applySeasonPrizes, applyWeeklyFinances, ensureFinances,
-  financeSummary, formatMoney, resetSeasonFinances,
+  applyMatchFinances, applySeasonPrizes, applyWeeklyFinances, capSummary,
+  economyStep, ensureEconomy, ensureFinances, financeSummary, formatMoney,
+  resetSeasonFinances, salaryCapForSeason, salaryFor,
 } from './finances.js';
 
 export const REGULAR_ROUNDS = 18;
@@ -938,6 +939,7 @@ export function ensureSeason(state) {
   pruneInbox(state);
   state.history ??= [];
   ensureManagement(state);
+  ensureEconomy(state); // salvataggi vecchi: cap libero, gradini da ora
   ensureMarket(state);
   ensureFinances(state);
   ensureStadiums(state);
@@ -1014,6 +1016,22 @@ export function beginOffseason(state) {
       offseason: timeline,
       closedWeeks: state.calendar?.closedWeeks ?? [],
     };
+    // Gradino economico ogni 3 stagioni: annunciato come news a
+    // inizio offseason, prima di draft e free agency, senza
+    // spoilerare i gradini futuri.
+    const step = economyStep(state);
+    if (step > (state.economy.announcedStep ?? 0)) {
+      state.economy.announcedStep = step;
+      const cap = salaryCapForSeason(state);
+      addInbox(state, {
+        id: `economia-gradino-${step}-${state.season}`,
+        kind: 'news',
+        title: 'Nuovo accordo TV: introiti in aumento',
+        body: cap === null
+          ? 'La lega annuncia introiti generici in aumento del 3% da questa stagione. Modalità cap libero: nessun tetto agli stipendi.'
+          : `La lega annuncia introiti generici in aumento del 3% e salary cap aggiornato a ${formatMoney(cap)} da questa stagione. Controlla lo spazio cap in Finanze e Mercato prima di firmare.`,
+      });
+    }
     addInbox(state, {
       id: `offseason-date-${state.season}`, kind: 'market',
       title: 'Offseason datata',
@@ -1030,11 +1048,15 @@ export function startRegularSeason(state) {
   if (state.phase !== 'preseason') return false;
   const user = teamById(state, state.userTeamId);
   if (user.roster.length > 53) return false;
+  if (capSummary(state, user).overCap) return false;
   // Due passaggi: prima tutti i tagli CPU (i tagliati tornano nel
   // pool), poi i riempimenti. In un passaggio solo chi era corto e
   // veniva prima in lista restava sotto i 53 a pool esaurito.
   for (const team of state.teams) {
-    if (!team.isUser) autoCutRoster(state, team.id);
+    if (!team.isUser) {
+      autoCutRoster(state, team.id);
+      enforceSalaryCap(state, team.id);
+    }
   }
   // Riempimenti in ordine inverso alla classifica (ordine draft),
   // non in ordine di lista: chi è in fondo alla lista non deve
@@ -1051,7 +1073,7 @@ export function startRegularSeason(state) {
       const practice = team.practiceSquad?.[0];
       if (practice && promotePracticePlayer(state, team.id, practice.id).ok) continue;
       const freeAgent = [...(state.freeAgents ?? [])]
-        .sort((a, b) => b.overall - a.overall)[0];
+        .sort((a, b) => salaryFor(a) - salaryFor(b) || b.overall - a.overall)[0];
       if (!freeAgent) break;
       state.freeAgents = state.freeAgents.filter((player) => player.id !== freeAgent.id);
       freeAgent.contract = { salary: 0.55, yearsLeft: 1, type: 'veteran' };
@@ -1066,7 +1088,7 @@ export function startRegularSeason(state) {
       while (team.roster.filter((player) => player.role === role).length < minimum) {
         supplementFreeAgents(state);
         const candidate = [...state.freeAgents].filter((player) => player.role === role)
-          .sort((a, b) => b.overall - a.overall)[0];
+          .sort((a, b) => salaryFor(a) - salaryFor(b) || b.overall - a.overall)[0];
         if (!candidate) break;
         if (team.roster.length >= 53) {
           const counts = {};
@@ -1085,6 +1107,10 @@ export function startRegularSeason(state) {
     }
     autoDepthChart(team, { onlyMissing: true });
   }
+  for (const team of state.teams) {
+    if (!team.isUser) enforceSalaryCap(state, team.id);
+  }
+  if (capSummary(state, user).overCap) return false;
   if (state.management) {
     delete state.management.lastWeeklyKey;
     delete state.management.lastStaffChangeKey;

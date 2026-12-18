@@ -5,6 +5,7 @@ import { userTeam, createCareer } from '../../state/game-state.js';
 import { exportSave, importSave, clearSave } from '../../state/save-load.js';
 import { COLOR_THEMES, normalizeColorTheme } from '../theme.js';
 import { openNewCareerDialog } from '../components/new-career-dialog.js';
+import { capSummary, formatMoney } from '../../engine/finances.js';
 
 export function renderSettings(root, ctx) {
   const team = userTeam(ctx.state);
@@ -23,6 +24,7 @@ export function renderSettings(root, ctx) {
       </div>
       <input type="hidden" name="logo">
     </div>
+    <p class="muted settings-wide salary-cap-mode"></p>
     <label>Tema
       <select name="theme">
         <option value="auto">Automatico (sistema)</option>
@@ -34,6 +36,10 @@ export function renderSettings(root, ctx) {
     <label class="check"><input type="checkbox" name="animations"> Animazioni punti</label>
     <button type="submit" class="button primary">Salva impostazioni</button>
     <p class="muted" role="status"></p>`;
+  const cap = capSummary(ctx.state, team);
+  form.querySelector('.salary-cap-mode').textContent = cap.cap === null
+    ? 'Modalità economica: cap libero (scelta bloccata per questa carriera).'
+    : `Modalità economica: salary cap ${formatMoney(cap.cap)} · spazio cap ${formatMoney(cap.capSpace)} (scelta bloccata per questa carriera).`;
   form.querySelector('[name=teamName]').value = team.name;
   form.querySelector('[name=color]').value = team.color;
   form.querySelector('[name=accent]').value = team.accent;
