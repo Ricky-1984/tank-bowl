@@ -88,8 +88,8 @@
 }
 .bracket-wrap:focus-visible { outline: 3px solid var(--focus, var(--accent)); outline-offset: 2px; }
 .playoff-bracket {
-  display: grid; grid-template-columns: repeat(4, minmax(250px, 1fr));
-  gap: 1rem; min-width: 1048px; align-items: start;
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: .75rem; min-width: 0; align-items: start;
 }
 .bracket-column { display: grid; gap: .8rem; align-content: start; scroll-snap-align: start; }
 .bracket-column > h4 {
@@ -200,3 +200,7 @@
 }
 .training-today { outline: 2px solid var(--accent); outline-offset: -2px; }
 .training-applied { opacity: .72; }
+
+/* Ritest 2026-12-19: bracket e tabelle dentro la card desktop. */
+.bracket-team { grid-template-columns: 2.2rem minmax(0, 1fr) 1.8rem; gap: .35rem; }
+.bracket-team-link .team-badge { white-space: normal; overflow-wrap: break-word; }

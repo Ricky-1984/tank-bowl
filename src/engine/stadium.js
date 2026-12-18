@@ -389,6 +389,7 @@ function projectLabel(estimate) {
 export function startStadiumProject(state, team, draft) {
   const stadium = ensureStadium(state, team);
   if (!stadium) return { ok: false, error: 'Squadra non trovata.' };
+  if (state.liveMatch) return { ok: false, error: 'Partita in corso: lavori bloccati fino a fine cronaca.' };
   if (stadium.project) {
     return { ok: false, error: 'C’è già un cantiere in corso: aspetta che finisca.' };
   }
@@ -404,7 +405,19 @@ export function startStadiumProject(state, team, draft) {
   if (estimate.cost <= 0) {
     stadium.sectors = pending.sectors;
     stadium.facilities = pending.facilities;
-    return { ok: true, applied: true, cost: estimate.cost, weeks: 0, project: null };
+    // Rimborso demolizione accreditato subito in cassa (il costo
+    // negativo della stima è già il rimborso 15%/10%).
+    const refund = Math.round(-estimate.cost * 100) / 100;
+    if (refund > 0 && team.finance && Number.isFinite(team.finance.cash)) {
+      team.finance.cash = Math.round((team.finance.cash + refund) * 100) / 100;
+      team.finance.seasonIncome = Math.round(((team.finance.seasonIncome ?? 0) + refund) * 100) / 100;
+      team.finance.ledger = [...(team.finance.ledger ?? []), {
+        season: state.season, week: state.week ?? 0, phase: state.phase,
+        label: 'Rimborso demolizione stadio', amount: refund, kind: 'stadio',
+        cashAfter: team.finance.cash,
+      }].slice(-80);
+    }
+    return { ok: true, applied: true, cost: estimate.cost, refund, weeks: 0, project: null };
   }
   stadium.project = {
     label: cleanName(draft?.label, projectLabel(estimate)),

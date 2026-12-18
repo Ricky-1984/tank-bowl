@@ -61,7 +61,11 @@ export function findPlayer(state, playerId) {
   for (const team of state.teams) {
     const player = team.roster.find((candidate) => candidate.id === playerId);
     if (player) return { player, team };
+    const practice = (team.practiceSquad ?? []).find((candidate) => candidate.id === playerId);
+    if (practice) return { player: practice, team, practice: true };
   }
+  const freeAgent = (state.freeAgents ?? []).find((candidate) => candidate.id === playerId);
+  if (freeAgent) return { player: freeAgent, team: null, freeAgent: true };
   return null;
 }
 
@@ -104,12 +108,15 @@ export function renderPlayer(root, ctx, playerId) {
     return;
   }
 
-  const { player, team } = found;
-  const isUserTeam = team.id === ctx.state.userTeamId;
-  const back = el('a', 'button', isUserTeam
-    ? '← Torna alla rosa'
-    : `← Torna alla rosa ${team.city} ${team.name}`.replace(/\s+/g, ' ').trim());
-  back.href = isUserTeam ? '#/rosa' : teamRosterHref(team.id);
+  const { player } = found;
+  const team = found.team ?? ctx.state.teams.find((candidate) => candidate.id === ctx.state.userTeamId);
+  const isUserTeam = Boolean(found.team) && team.id === ctx.state.userTeamId;
+  const back = el('a', 'button', found.freeAgent
+    ? '← Torna al Mercato'
+    : isUserTeam
+      ? '← Torna alla rosa'
+      : `← Torna alla rosa ${team.city} ${team.name}`.replace(/\s+/g, ' ').trim());
+  back.href = found.freeAgent ? '#/mercato' : isUserTeam ? '#/rosa' : teamRosterHref(team.id);
   const topActions = el('div', 'action-row');
   topActions.append(back, compareButton(ctx, player.id, null, 'Confronta con un altro giocatore'));
   root.append(topActions);
@@ -126,7 +133,7 @@ export function renderPlayer(root, ctx, playerId) {
   titleWrap.append(
     title,
     el('p', 'player-profile-role', `#${playerNumber(player)} · ${player.role} — ${ROLE_LABELS[player.role] ?? player.role}`),
-    teamBadge(team),
+    found.freeAgent ? el('p', 'muted', 'Free agent') : found.practice ? el('p', 'muted', `Practice squad · ${team.city} ${team.name}`) : teamBadge(team),
   );
   header.append(titleWrap);
   card.append(header);

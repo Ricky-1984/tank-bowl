@@ -7,6 +7,7 @@ import { managementSummary, trainingSummaryLabel } from '../../engine/management
 import { financeSummary, formatMoney } from '../../engine/finances.js';
 import { generateLeagueNews } from '../../engine/news.js';
 import { stadiumEffects } from '../../engine/stadium.js';
+import { formatDate } from '../../engine/calendar.js';
 
 function phaseLabel(state) {
   if (state.phase === 'regular') return `Giornata ${state.week} di 18`;
@@ -51,13 +52,13 @@ export function renderHome(root, ctx) {
       `Prossima partita: ${fixtureLabel(state, calendar.userFixture)} · ${calendar.userFixtureLabel}.`));
   } else if (calendar.offseasonWindow) {
     card.append(el('p', null,
-      `${calendar.offseasonWindow.label}: finestra fino a ${calendar.offseasonWindow.end}. Alla scadenza si chiude da sola.`));
+      `${calendar.offseasonWindow.label}: finestra fino a ${formatDate(calendar.offseasonWindow.end)}. Alla scadenza si chiude da sola.`));
   } else {
     card.append(el('p', 'muted', 'Nessuna tua partita in programma: avanza giorno per giorno.'));
   }
   const agendaBits = [];
   if (calendar.planReviewPending) agendaBits.push('piano allenamenti da rivedere in Allenamento');
-  if (calendar.offersExpire) agendaBits.push(`offerte in scadenza ${calendar.offersExpire}`);
+  if (calendar.offersExpire && calendar.offersExpire >= state.calendar.date) agendaBits.push(`offerte in scadenza ${formatDate(calendar.offersExpire)}`);
   if (state.phase === 'regular') agendaBits.push(`trade deadline ${calendar.tradeDeadlineLabel}`);
   if (agendaBits.length) card.append(el('p', 'muted agenda-line', `Agenda: ${agendaBits.join(' · ')}.`));
   const actions = el('div', 'action-row');

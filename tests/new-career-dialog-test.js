@@ -44,7 +44,7 @@ assert.doesNotMatch(app, /loadGame\(\) \?\? createCareer\(\{ teamName/);
 // dopo la conferma nella maschera.
 assert.match(settings, /openNewCareerDialog\(\{/);
 assert.match(settings, /warning: 'Confermando, il salvataggio attuale viene cancellato/);
-assert.match(settings, /onConfirm: \(choice\) => \{\s*clearSave\(\);/);
+assert.match(settings, /onConfirm: \(choice\) => \{\s*backupCurrentSave\(\);\s*clearSave\(\);/);
 assert.doesNotMatch(settings, /resetButton\.addEventListener\('click', \(\) => \{\s*clearSave\(\);/);
 
 // Accessibilità e anteprima: dialog etichettata, errori annunciati,

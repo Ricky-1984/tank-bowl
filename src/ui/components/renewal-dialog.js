@@ -37,7 +37,7 @@ export function renewalControl(ctx, team, player, onDone) {
   const close = el('button', 'button', 'Chiudi');
   close.type = 'button';
   title.append(' ', infoTooltip('Rinnovi',
-    'Chi è nell\'ultimo anno si rinnova a stagione in corso, senza aspettare la free agency. Accettazione da offerta, morale, età e overall: sopra la richiesta è quasi certa. Bonus firma immediato 15%. Se rifiuta, riprovi la settimana dopo.'));
+    'Chi è nell\'ultimo anno si rinnova a stagione in corso, senza aspettare la free agency. Accettazione da offerta, morale, età e overall: sopra la richiesta è quasi certa. Bonus firma immediato 15%. Se rifiuta, riprovi dopo 3 giorni.'));
   header.append(title, close);
   const body = el('div', 'management-dialog-body');
   const demand = renewalDemand(player, ctx.state);

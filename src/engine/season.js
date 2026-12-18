@@ -858,6 +858,9 @@ export function advanceOffseasonDay(state) {
   const today = state.calendar.date;
   applyTrainingDay(state, today);
   state.calendar.date = addDays(today, 1);
+  // I cantieri stadio avanzano anche in offseason (ogni martedì):
+  // un progetto "a settimane" non resta fermo per tutto il calendario.
+  if (weekday(state.calendar.date) === 2) advanceStadiumProjects(state);
   applyDailyRecovery(state, state.calendar.date);
   const window = phaseWindow(state.calendar.offseason, state.phase);
   if (window && diffDays(window.end, state.calendar.date) > 0) {

@@ -214,13 +214,14 @@ export function renderStadium(root, ctx) {
   }
 
   function confirmWorks() {
+    if (!window.confirm('Confermare i lavori? Il cantiere non è annullabile e le rate partono dalla prossima chiusura settimanale.')) return;
     const result = startStadiumProject(state, team, draft);
     if (!result.ok) {
       status.textContent = result.error;
       return;
     }
     refresh(result.applied
-      ? 'Modifiche applicate subito: nessun costo da pagare.'
+      ? `Modifiche applicate subito${result.refund ? `: rimborso demolizione ${formatMoney(result.refund)} accreditato` : ': nessun costo da pagare'}.`
       : `Lavori avviati: ${result.weeks} settimane, rata ${formatMoney(result.project.weeklyCost)} a settimana.`);
   }
   function cancelDraft() {

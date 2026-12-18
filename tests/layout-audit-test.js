@@ -97,11 +97,11 @@ assert.match(css['style.css'], /\.button \+ \.button \{ margin-inline-start: \.5
 
 // Rosa mobile: nomi orizzontali, mai lettera per lettera. La colonna
 // nome ha larghezza minima e resta sticky; il resto scorre nel wrap.
-assert.match(css['style.css'], /\.roster-table \{ min-width: 780px; \}/, 'roster scroll interno');
-assert.match(css['style.css'], /\.roster-table th:first-child, \.roster-table td:first-child \{[^}]*min-width: 240px; position: sticky;/, 'colonna nome larga e sticky');
+assert.match(css['style.css'], /\.roster-table \{ min-width: 0; width: 100%; \}/, 'roster scroll interno');
+assert.match(css['style.css'], /\.roster-table th:first-child, \.roster-table td:first-child \{[^}]*min-width: 190px; position: sticky;/, 'colonna nome larga e sticky');
 assert.match(css['style.css'], /\.player-name \{[^}]*overflow-wrap: normal; word-break: normal;/, 'nome non spezzato ovunque');
 assert.doesNotMatch(css['style.css'], /\.player-link[^}]*overflow-wrap: anywhere/, 'player-link senza anywhere');
-assert.match(css['style.css'], /\.season-table th:nth-child\(2\)[\s\S]*?min-width: 180px;/, 'altre tabelle nome minimo');
+assert.match(css['style.css'], /\.season-table th:nth-child\(2\)[\s\S]*?min-width: 150px;/, 'altre tabelle nome minimo');
 
 console.log(`layout-audit-test PASS · ${pages.length} pagine, ${cssFiles.length} css, inbox max ${INBOX_LIMIT}`);
 

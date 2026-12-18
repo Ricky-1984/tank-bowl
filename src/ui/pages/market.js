@@ -8,7 +8,7 @@ import { compareButton } from '../components/player-compare.js';
 import { userTeam } from '../../state/game-state.js';
 import { calendarInfo, startRegularSeason } from '../../engine/season.js';
 import { formatDateShort } from '../../engine/calendar.js';
-import { financeSummary, formatMoney } from '../../engine/finances.js';
+import { capSummary, financeSummary, formatMoney } from '../../engine/finances.js';
 import {
   DRAFT_ROUNDS, IN_SEASON_PHASES, PRACTICE_SQUAD_LIMIT, PRESEASON_LIMIT, ROSTER_LIMIT,
   acceptPracticeOffer, autoCutRoster, closeFreeAgency, currentDraftPick,
@@ -153,6 +153,7 @@ export function renderMarket(root, ctx) {
     const close = el('button', 'button primary', 'Chiudi free agency');
     close.type = 'button';
     close.addEventListener('click', () => {
+      if (!window.confirm('Chiudere la free agency? Le CPU completano le rose e si passa ai tagli preseason. Non si torna indietro.')) return;
       closeFreeAgency(state);
       refresh('Free agency chiusa. Ora tagli preseason da 60 a 53.');
     });
@@ -161,8 +162,11 @@ export function renderMarket(root, ctx) {
   if (state.phase === 'preseason') {
     const autoCut = el('button', 'button', 'Tagli automatici a 53');
     autoCut.type = 'button';
-    autoCut.disabled = team.roster.length <= ROSTER_LIMIT;
+    const overCap = capSummary(state, team).capSpace !== null
+      && capSummary(state, team).capSpace < 0;
+    autoCut.disabled = team.roster.length <= ROSTER_LIMIT && !overCap;
     autoCut.addEventListener('click', () => {
+      if (!window.confirm('Tagli automatici: lo staff taglia chi serve per arrivare a 53 e rientrare nel cap. Continuare?')) return;
       const cuts = autoCutRoster(state, team.id);
       refresh(`Tagliati ${cuts.length} giocatori. Rosa a ${team.roster.length}.`);
     });
@@ -373,6 +377,7 @@ function tradesPanel(ctx, team, refresh, status) {
       accept.type = 'button';
       accept.setAttribute('aria-label', `Accetta offerta: ${offer.summary}`);
       accept.addEventListener('click', () => {
+        if (!window.confirm(`Accettare questa offerta? ${offer.summary}`)) return;
         const result = executeTrade(state, {
           fromTeamId: team.id, toTeamId: offer.fromTeamId,
           givePlayerIds: offer.givePlayerIds, receivePlayerIds: offer.receivePlayerIds,
@@ -761,6 +766,8 @@ function picksPanel(ctx, team) {
   detail.setAttribute('aria-haspopup', 'dialog');
   detail.addEventListener('click', () => { dialog.showModal(); close.focus(); });
   dialog.addEventListener('close', () => detail.focus());
-  wrap.append(detail, dialog);
+  const detailRow = el('div', 'action-row');
+  detailRow.append(detail);
+  wrap.append(detailRow, dialog);
   return wrap;
 }

@@ -332,9 +332,14 @@ export function beginOffseason(state, { standingsRows, archiveSeason }) {
     for (const member of Object.values(team.staff ?? {})) member.age = Math.min(75, (member.age ?? 45) + 1);
     autoDepthChart(team, { onlyMissing: true });
   }
+  // Anche i free agent invecchiano: senza, il pool cresce a dismisura
+  // con giocatori congelati a età/overall di anni prima.
+  const agedFreeAgents = (state.freeAgents ?? [])
+    .map((player) => ({ ...player, age: (player.age ?? 30) + 1 }))
+    .filter((player) => player.age < 38 && !random.chance(player.age >= 37 ? 0.45 : player.age >= 35 ? 0.16 : 0));
   state.freeAgents = [
     ...expired.map(({ player }) => player),
-    ...(state.freeAgents ?? []).filter((player) => player.age < 38),
+    ...agedFreeAgents,
   ];
   supplementFreeAgents(state);
   state.season = draftYear;
@@ -423,7 +428,21 @@ export function makeDraftPick(state, prospectId) {
   if (!prospect) return { ok: false, reason: 'Prospetto non disponibile' };
   const team = state.teams.find((candidate) => candidate.id === pick.ownerTeamId);
   if (!team) return { ok: false, reason: 'Squadra non trovata' };
-  if (team.roster.length >= PRESEASON_LIMIT) return { ok: false, reason: 'Rosa già a 60' };
+  if (team.roster.length >= PRESEASON_LIMIT) {
+    // Rosa piena al draft: senza tagli possibili in questa fase sarebbe
+    // un vicolo cieco. Taglia il giocatore più debole non indispensabile
+    // (mai l'unico di un ruolo da titolare) per fare spazio alla scelta.
+    const minimums = Object.fromEntries(STARTER_SLOTS);
+    const counts = {};
+    for (const candidate of team.roster) counts[candidate.role] = (counts[candidate.role] ?? 0) + 1;
+    const expendable = [...team.roster]
+      .filter((candidate) => counts[candidate.role] > (minimums[candidate.role] ?? 1))
+      .sort((a, b) => a.overall - b.overall)[0];
+    if (!expendable) return { ok: false, reason: 'Rosa già a 60' };
+    team.roster = team.roster.filter((candidate) => candidate.id !== expendable.id);
+    expendable.contract = { salary: salaryFor(expendable), yearsLeft: 0, type: 'veteran' };
+    state.freeAgents.push(expendable);
+  }
   const { scoutNoise, scoutPotentialNoise, college, traitHint, ...player } = prospect;
   player.contract = {
     salary: rookieSalary(pick.round, pick.pickInRound),
@@ -559,7 +578,7 @@ export function signFreeAgent(state, teamId, playerId, years = 2) {
 // rispetto alla sua richiesta, morale, età e overall: una stella
 // giovane con morale basso vuole testare il mercato, un veterano
 // apprezza la sicurezza di più anni. Bonus firma immediato in
-// cassa; se rifiuta, morale giù e si riprova dalla settimana dopo
+// cassa; se rifiuta, morale giù e si riprova dopo 3 giorni
 // (niente tentativi a raffica ricaricando la pagina).
 
 export function renewalEligible(state, team, player) {
@@ -995,7 +1014,7 @@ export function promotePracticePlayer(state, teamId, playerId) {
 export function practiceSquadOffers(state) {
   ensureMarket(state);
   const user = state.teams.find((team) => team.id === state.userTeamId);
-  if (!user?.practiceSquad.length || state.phase === 'season-end') return [];
+  if (!user?.practiceSquad.length || !['regular', 'preseason'].includes(state.phase)) return [];
   const random = createRandom(`${state.seed}-ps-offerte-${state.season}-${state.week}`);
   const dismissed = new Set(state.market.dismissedPracticeOffers ?? []);
   return user.practiceSquad
@@ -1113,14 +1132,20 @@ export function evaluateTrade(state, proposal) {
       .map((player) => player.contract?.salary ?? salaryFor(player)),
     ...incoming.map((player) => player.contract?.salary ?? salaryFor(player)),
   ];
-  const fromCap = checkSalaryCap(state, from, projectedSalaries(from, givePlayers, receivePlayers));
+  const fromCap = checkSalaryCap(state, from, projectedSalaries(from, givePlayers, receivePlayers),
+    { incomingSalary: receivePlayers.length ? Math.max(...receivePlayers.map((p) => p.contract?.salary ?? salaryFor(p))) : null });
   if (!fromCap.ok) return { ok: false, reason: `${teamLabel(state, from.id)}: ${fromCap.reason}`, capCheck: fromCap };
-  const toCap = checkSalaryCap(state, to, projectedSalaries(to, receivePlayers, givePlayers));
+  const toCap = checkSalaryCap(state, to, projectedSalaries(to, receivePlayers, givePlayers),
+    { incomingSalary: givePlayers.length ? Math.max(...givePlayers.map((p) => p.contract?.salary ?? salaryFor(p))) : null });
   if (!toCap.ok) return { ok: false, reason: `${teamLabel(state, to.id)}: ${toCap.reason}`, capCheck: toCap };
   // Freno anti-svendita: max 2 prime scelte cedute in 3 anni.
   const firstsGiven = givePicks.filter((pick) => pick.round === 1).length;
   if (firstsGiven && firstRoundPicksGivenAway(state, from.id) + firstsGiven > 2) {
     return { ok: false, reason: 'Limite raggiunto: massimo 2 prime scelte cedute in 3 anni' };
+  }
+  const firstsReceived = receivePicks.filter((pick) => pick.round === 1).length;
+  if (firstsReceived && firstRoundPicksGivenAway(state, to.id) + firstsReceived > 2) {
+    return { ok: false, reason: `${teamLabel(state, to.id)} ha già ceduto 2 prime scelte in 3 anni: non può cederne altre` };
   }
   const giveValue = round1(givePlayers.reduce((sum, p) => sum + playerTradeValue(p), 0)
     + givePicks.reduce((sum, p) => sum + pickValue(state, { ...p, protection: proposal.protectGivePickId === p.id ? 'top3' : p.protection }), 0));
@@ -1161,11 +1186,14 @@ export function executeTrade(state, proposal, { force = false } = {}) {
   }
   for (const pick of evaluation.givePicks) {
     pick.ownerTeamId = to.id;
+    // Protezione solo sulla scelta ceduta e solo se richiesta ora:
+    // ri-scambiarla senza spunta la rimuove, non resta attaccata.
     if (proposal.protectGivePickId === pick.id && pick.round === 1) pick.protection = 'top3';
+    else delete pick.protection;
   }
   for (const pick of evaluation.receivePicks) {
     pick.ownerTeamId = from.id;
-    if (proposal.protectReceivePickId === pick.id && pick.round === 1) pick.protection = 'top3';
+    delete pick.protection;
   }
   autoDepthChart(from, { onlyMissing: true });
   autoDepthChart(to, { onlyMissing: true });
@@ -1189,14 +1217,19 @@ export function executeTrade(state, proposal, { force = false } = {}) {
 // loro, sta a te decidere se il prezzo ti conviene.
 export function generateTradeOffers(state, { force = false } = {}) {
   ensureMarket(state);
-  if (OFFSEASON_PHASES.includes(state.phase) && state.phase !== 'preseason') return state.market.tradeOffers;
+  // Offerte solo in stagione regolare (martedì, prima della deadline)
+  // e in preseason: in playoff/offseason non devono comparire offerte
+  // poi inaccettabili per deadline passata.
+  if (!['regular', 'preseason'].includes(state.phase)) return state.market.tradeOffers;
   const today = state.calendar?.date;
   // Offerte scadute: via, senza avvisi silenziosi in pagina.
   if (today) {
     state.market.tradeOffers = state.market.tradeOffers.filter(
       (offer) => !offer.expiresDate || diffDays(today, offer.expiresDate) >= 0);
   }
-  const key = `${state.season}-${state.week}`;
+  const key = state.phase === 'preseason'
+    ? `${state.season}-preseason`
+    : `${state.season}-${state.week}`;
   if (state.market.tradeOffersKey === key) return state.market.tradeOffers;
   // In stagione le offerte arrivano il martedì e scadono il venerdì;
   // dopo la trade deadline non ne arrivano più.

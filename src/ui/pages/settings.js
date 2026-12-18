@@ -2,7 +2,7 @@ import { el } from '../components/team-badge.js';
 import { renderTabs } from '../components/tabs.js';
 import { LOGO_CATALOG, LOGO_CATEGORIES, logoLabel } from '../../data/names.js';
 import { userTeam, createCareer } from '../../state/game-state.js';
-import { exportSave, importSave, clearSave } from '../../state/save-load.js';
+import { exportSave, importSave, clearSave, backupCurrentSave } from '../../state/save-load.js';
 import { COLOR_THEMES, normalizeColorTheme } from '../theme.js';
 import { openNewCareerDialog } from '../components/new-career-dialog.js';
 import { capSummary, formatMoney } from '../../engine/finances.js';
@@ -165,14 +165,14 @@ export function renderSettings(root, ctx) {
 
   const saveCard = el('section', 'card controls');
   saveCard.append(el('h3', null, 'Salvataggio'));
-  saveCard.append(el('p', 'muted', 'Salvataggio automatico su questo dispositivo. Esporta il file per backup o cambio telefono.'));
+  saveCard.append(el('p', 'muted', 'Salvataggio automatico su questo dispositivo. Esporta il file per backup o cambio computer.'));
   const exportButton = el('button', 'button', 'Esporta salvataggio');
   exportButton.type = 'button';
   exportButton.addEventListener('click', () => {
     const blob = new Blob([exportSave(ctx.state)], { type: 'application/json' });
     const link = document.createElement('a');
     link.href = URL.createObjectURL(blob);
-    link.download = 'tank-bowl-salvataggio.json';
+    link.download = `tank-bowl-${team.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${ctx.state.season}-${new Date().toISOString().slice(0, 10)}.json`;
     link.click();
     URL.revokeObjectURL(link.href);
   });
@@ -182,7 +182,14 @@ export function renderSettings(root, ctx) {
   importInput.accept = 'application/json';
   importInput.addEventListener('change', async () => {
     try {
-      ctx.replaceState(importSave(await importInput.files[0].text()));
+      const imported = importSave(await importInput.files[0].text());
+      if (!window.confirm('Importare questo salvataggio sostituisce la carriera attuale '
+        + '(ne conservo una copia di sicurezza). Continuare?')) {
+        importInput.value = '';
+        return;
+      }
+      backupCurrentSave();
+      ctx.replaceState(imported);
       location.hash = '#/home';
     } catch {
       saveCard.append(el('p', 'error', 'File non valido: salvataggio non importato.'));
@@ -198,6 +205,7 @@ export function renderSettings(root, ctx) {
       warning: 'Confermando, il salvataggio attuale viene cancellato e sostituito dalla nuova carriera.',
       confirmLabel: 'Cancella e inizia',
       onConfirm: (choice) => {
+        backupCurrentSave();
         clearSave();
         ctx.replaceState(createCareer({ ...choice, seed: `carriera-${Date.now()}` }));
         location.hash = '#/home';
@@ -212,7 +220,7 @@ export function renderSettings(root, ctx) {
   const pwaCard = el('section', 'card controls');
   pwaCard.append(el('h3', null, 'App'));
   pwaCard.append(el('p', 'muted',
-    'Tank Bowl si può installare sul telefono o sul PC e funziona anche offline: salvataggio e partite restano sul dispositivo.'));
+    'Tank Bowl si installa sul desktop in una sua finestra e funziona anche offline: salvataggio e partite restano sul dispositivo.'));
   const installButton = el('button', 'button', 'Installa Tank Bowl');
   installButton.type = 'button';
   const installStatus = el('p', 'muted', window.__tankBowlInstallPrompt

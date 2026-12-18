@@ -196,7 +196,13 @@ moreButton.addEventListener('click', () => {
   moreButton.setAttribute('aria-expanded', String(open));
 });
 
+let lastRouteId = 'home';
 function currentRoute() {
+  // Lo skip-link punta a #page: non è una rotta, resta la pagina corrente.
+  if (location.hash === '#page') {
+    const page = PAGES.find(([pageId]) => pageId === lastRouteId) ?? PAGES[0];
+    return { id: page[0], label: page[1], navId: page[0], renderPage: page[3] };
+  }
   const path = location.hash.replace('#/', '') || 'home';
   const [id, param] = path.split('/');
   if (id === 'squadra' && param) {
@@ -242,6 +248,9 @@ function captureUiState() {
     dialogs,
     focusLabel: active && main.contains(active)
       ? active.getAttribute?.('aria-label')
+      : null,
+    focusText: active && main.contains(active) && active.tagName === 'BUTTON'
+      ? active.textContent.trim()
       : null,
   };
 }
@@ -289,6 +298,14 @@ function restoreUiState(saved) {
       return;
     }
   }
+  if (saved.focusText) {
+    const matches = [...main.querySelectorAll('button:not([disabled])')]
+      .filter((node) => node.textContent.trim() === saved.focusText);
+    if (matches.length === 1) {
+      matches[0].focus({ preventScroll: true });
+      return;
+    }
+  }
   main.focus({ preventScroll: true });
 }
 
@@ -301,6 +318,7 @@ function render({ preserveUi = false } = {}) {
     globalThis.__tankBowlMatchTimer = null;
   }
   const route = currentRoute();
+  if (PAGES.some(([pageId]) => pageId === route.id)) lastRouteId = route.id;
   const unread = state.inbox?.filter((message) => !message.read).length ?? 0;
   for (const link of document.querySelectorAll('[data-page="home"]')) {
     const label = link.querySelector('span:last-child');
@@ -310,7 +328,7 @@ function render({ preserveUi = false } = {}) {
   document.title = `${route.label} · Tank Bowl`;
   const headerDate = document.querySelector('#header-date');
   if (headerDate && state.calendar?.date) {
-    headerDate.textContent = `📅 ${formatDate(state.calendar.date, { year: true })} · Settimana ${state.week}`;
+    headerDate.textContent = `📅 ${formatDate(state.calendar.date, { year: true })}${state.week > 0 ? ` · Settimana ${state.week}` : ' · Offseason'}`;
   }
   for (const link of document.querySelectorAll('[data-page]')) {
     if (link.dataset.page === route.navId) link.setAttribute('aria-current', 'page');

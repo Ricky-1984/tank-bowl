@@ -377,12 +377,14 @@ export function financeSummary(state, team) {
 
 export function setTicketPrice(state, team, price) {
   ensureTeamFinances(state, team);
+  if (state.liveMatch) return team.finance.ticketPrice;
   team.finance.ticketPrice = clamp(Math.round(Number(price) || 55), 20, 120);
   return team.finance.ticketPrice;
 }
 
 export function setMerchLevel(state, team, level) {
   ensureTeamFinances(state, team);
+  if (state.liveMatch) return team.finance.merchLevel;
   team.finance.merchLevel = clamp(Math.round(Number(level) || 2), 1, 3);
   return team.finance.merchLevel;
 }
@@ -390,12 +392,18 @@ export function setMerchLevel(state, team, level) {
 export function chooseSponsor(state, team, sponsorId) {
   ensureTeamFinances(state, team);
   const offer = SPONSOR_OFFERS.find((item) => item.id === sponsorId);
+  if (state.liveMatch) return false;
   if (!offer || team.finance.sponsor.id === sponsorId) return false;
   // Cambio sponsor solo in offseason/preseason: niente giri a stagione
   // in corso per incassare due volte le rate.
   if (!['offseason-draft', 'offseason-free-agency', 'preseason', 'season-end'].includes(state.phase)) return false;
   team.finance.sponsor = { ...offer };
-  addLedger(state, team, `Firma sponsor ${offer.name} (anticipo)`, offer.annual * 0.15, 'sponsor');
+  // Anticipo una sola volta a stagione: alternare sponsor in
+  // offseason non deve diventare una macchina per stampare soldi.
+  if (team.finance.sponsorAdvanceSeason !== state.season) {
+    team.finance.sponsorAdvanceSeason = state.season;
+    addLedger(state, team, `Firma sponsor ${offer.name} (anticipo)`, offer.annual * 0.15, 'sponsor');
+  }
   return true;
 }
 

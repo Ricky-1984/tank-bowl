@@ -129,7 +129,10 @@ export function renderHallOfFame(root, ctx) {
     option.value = String(season.season);
     select.append(option);
   }
-  select.value = String(seasons[0]?.season ?? state.season);
+  // In offseason la stagione nuova non è ancora iniziata: apri
+  // sull'ultima conclusa, non su un "in corso" con record 0-0.
+  const defaultSeason = seasons.find((season) => season.championName) ?? seasons[0];
+  select.value = String(defaultSeason?.season ?? state.season);
   label.append(select);
   selectorCard.append(label);
   root.append(selectorCard);

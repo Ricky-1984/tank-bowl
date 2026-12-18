@@ -1,7 +1,7 @@
 // Pagina iniziale riepilogativa (index.html, root del sito): installazione PWA,
 // gioco online e recupero salvataggi. Stessa origine del gioco, così
 // il salvataggio locale è lo stesso che il gioco ritrova all'apertura.
-import { loadGame, importSave, saveGame } from '../state/save-load.js';
+import { loadGame, importSave, saveGame, backupCurrentSave, hasCorruptSave } from '../state/save-load.js';
 
 const installButton = document.querySelector('#install-button');
 const installStatus = document.querySelector('#install-status');
@@ -80,6 +80,10 @@ const existing = loadGame();
 if (existing) {
   saveStatus.textContent = describeSave(existing);
   playLink.textContent = 'Continua la carriera';
+} else if (hasCorruptSave()) {
+  saveStatus.textContent = 'Attenzione: su questo dispositivo c’è un salvataggio '
+    + 'illeggibile, conservato a parte e non sovrascritto. Recupera un file di '
+    + 'backup qui sotto, oppure entra nel gioco per iniziare una nuova carriera.';
 } else {
   saveStatus.textContent = 'Nessuna carriera su questo dispositivo: la prima apertura '
     + 'ti farà creare la tua squadra. Hai un file di backup? Recuperalo qui sotto.';
@@ -91,6 +95,13 @@ importInput.addEventListener('change', async () => {
   if (!file) return;
   try {
     const state = importSave(await file.text());
+    if (existing && !window.confirm('Importare questo salvataggio sostituisce la carriera '
+      + 'presente su questo dispositivo (ne conservo una copia di sicurezza). Continuare?')) {
+      importStatus.textContent = 'Importazione annullata: carriera attuale intatta.';
+      importInput.value = '';
+      return;
+    }
+    backupCurrentSave();
     saveGame(state);
     importStatus.textContent = 'Salvataggio recuperato: apro il gioco…';
     location.href = 'gioco.html';
