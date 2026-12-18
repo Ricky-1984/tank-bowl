@@ -45,6 +45,21 @@ assert.match(js, /display-mode: standalone/, 'riconosce app installata');
 // Offline: pagina e CSS in precache
 assert.ok(sw.includes("'./benvenuto.html'"), 'precache pagina iniziale');
 assert.ok(sw.includes("'./assets/css/landing.css'"), 'precache css landing');
-assert.match(sw, /tank-bowl-v12/);
+assert.match(sw, /tank-bowl-v13/);
+
+// Immagini reali del gioco e grafica neutra palla/pali
+for (const shot of ['screenshot-home', 'screenshot-lega', 'screenshot-stadio']) {
+  assert.ok(page.includes(`assets/img/${shot}.svg`), `screenshot in pagina: ${shot}`);
+  assert.ok(sw.includes(`'./assets/img/${shot}.svg'`), `precache screenshot: ${shot}`);
+  const img = read(`assets/img/${shot}.svg`);
+  assert.match(img, /data:image\/webp;base64,/, `screenshot reale incorporato: ${shot}`);
+  assert.ok(img.length < 120000, `screenshot leggero: ${shot}`);
+}
+assert.match(page, /Uno sguardo al gioco/);
+assert.match(page, /class="hero-decor"[^>]*aria-hidden="true"/, 'decorazione hero nascosta a screen reader');
+assert.match(css, /\.decor-ball::after/, 'palla sullo sfondo card');
+assert.match(css, /\.decor-posts::after/, 'pali sullo sfondo card');
+assert.match(css, /\.shot-grid/, 'griglia screenshot');
+assert.doesNotMatch(css, /#008e97|#f26a21/i, 'grafica resta neutra');
 
 console.log('landing-test: PASS');
