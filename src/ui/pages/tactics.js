@@ -516,18 +516,44 @@ function scoutingHistoryCard(ctx, team) {
       `punti fatti${trend(summary.pointsTrend, '') || ' stabili'}, ` +
       `difesa${summary.defenseTrend > 0 ? ` in miglioramento di ${summary.defenseTrend} punti subiti` : summary.defenseTrend < 0 ? ` in peggioramento di ${Math.abs(summary.defenseTrend)} punti subiti` : ' stabile'}.`));
   }
-  const scroll = el('div', 'scouting-scroll');
-  scroll.tabIndex = 0;
-  scroll.setAttribute('aria-label', `Tendenze stagionali di ${team.city} ${team.name}, tabella scorrevole`);
+  // Tabella ridisegnata per stare tutta a schermo desktop (1280 e
+  // 1024 con sidebar aperta): le 11 colonne originali sono raggruppate
+  // in 6, con valori accoppiati e dettaglio muted sotto il valore
+  // principale. Nessuno scroll orizzontale.
   const table = el('table', 'scouting-table');
+  const caption = el('caption', 'sr-only',
+    `Tendenze stagionali di ${team.city} ${team.name}: attacco con percentuale di passaggi e yard passate e corse a partita, punti fatti e subiti a partita, difesa con palle recuperate e sack a partita.`);
+  table.append(caption);
+  const colgroup = el('colgroup');
+  for (const width of ['15%', '11%', '24%', '15%', '17%', '18%']) {
+    const col = el('col');
+    col.style.width = width;
+    colgroup.append(col);
+  }
+  table.append(colgroup);
   const thead = el('thead');
   const headRow = el('tr');
-  for (const label of ['Stagione', 'Record', '% passaggi', 'Yard pass./partita', 'Yard corsa/partita',
-    'Punti fatti', 'Punti subiti', 'Palle rec./partita', 'Sack/partita', 'Giocate/partita', 'Tattiche']) {
-    headRow.append(el('th', null, label));
+  for (const [label, detail] of [
+    ['Stagione', 'identità'],
+    ['Record', 'partite'],
+    ['Attacco', '% pass · yard pass/corsa'],
+    ['Punti', 'fatti–subiti / partita'],
+    ['Difesa', 'recuperi · sack / partita'],
+    ['Tattiche', 'chiusura stagione'],
+  ]) {
+    const th = el('th');
+    th.scope = 'col';
+    th.append(el('span', 'scouting-head-label', label), el('span', 'scouting-head-detail', detail));
+    headRow.append(th);
   }
   thead.append(headRow);
   const tbody = el('tbody');
+  const cell = (main, detail) => {
+    const td = el('td');
+    td.append(el('span', 'scouting-cell-main', String(main)));
+    if (detail) td.append(el('span', 'scouting-cell-detail', String(detail)));
+    return td;
+  };
   for (const row of history.rows) {
     const tacticText = row.tactics
       ? [TACTIC_OPTIONS.offense.find((o) => o.id === row.tactics.offense)?.label,
@@ -536,18 +562,18 @@ function scoutingHistoryCard(ctx, team) {
         .filter(Boolean).join(' · ')
       : '—';
     const tr = el('tr');
-    for (const value of [
-      `${row.season}${row.inProgress ? ' (in corso)' : ''} · ${tendencyIdentity(row)}`,
-      `${row.wins}-${row.losses} (${row.games} partite)`,
-      `${row.passShare}%`, row.passYardsPerGame, row.runYardsPerGame,
-      row.pointsForPerGame, row.pointsAgainstPerGame,
-      row.takeawaysPerGame, row.sacksMadePerGame, row.playsPerGame, tacticText,
-    ]) tr.append(el('td', null, String(value)));
+    tr.append(
+      cell(`${row.season}${row.inProgress ? ' (in corso)' : ''}`, tendencyIdentity(row)),
+      cell(`${row.wins}-${row.losses}`, `${row.games} partite`),
+      cell(`${row.passShare}% passaggi`, `${row.passYardsPerGame} / ${row.runYardsPerGame} yard · ${row.playsPerGame} giocate`),
+      cell(`${row.pointsForPerGame}–${row.pointsAgainstPerGame}`, null),
+      cell(`${row.takeawaysPerGame} recuperi`, `${row.sacksMadePerGame} sack`),
+      cell(tacticText, null),
+    );
     tbody.append(tr);
   }
   table.append(thead, tbody);
-  scroll.append(table);
-  card.append(scroll);
+  card.append(table);
   if (history.missingSeasons.length) {
     card.append(el('p', 'muted',
       `Stagioni ${history.missingSeasons.join(', ')}: tendenze non registrate (archiviate prima dello scouting storico); da ora in poi ogni stagione viene salvata.`));

@@ -89,8 +89,19 @@ assert.match(read('src/ui/components/renewal-dialog.js'), /migliore alternativa 
 const compareUi = read('src/ui/components/player-compare.js');
 assert.match(compareUi, /compare-table/, 'tabella affiancata');
 assert.match(compareUi, /aria-haspopup/, 'pulsante dichiara la modale');
+// QA visiva 2026-12-18: il nome in testa alla modale è un link vero;
+// passarlo come testo a el() stampava l'URL intero al posto del nome.
+assert.doesNotMatch(compareUi, /el\('h4', null, link\)/, 'nome confronto non stampato come URL');
+assert.match(compareUi, /heading\.append\(link\)/, 'link nome confronto appeso al titolo');
 const css = read('assets/css/management.css');
 assert.match(css, /\.compare-heads/, 'teste affiancate');
 assert.match(css, /\.scouting-table/, 'tabella scouting');
+// Ridisegno 2026-12-18: 6 colonne raggruppate, niente scroll
+// orizzontale a 1280/1024 (via min-width e contenitore scorrevole).
+assert.match(tactics, /'Attacco', '% pass/, 'colonna attacco raggruppata');
+assert.match(tactics, /'Difesa', 'recuperi/, 'colonna difesa raggruppata');
+assert.doesNotMatch(tactics, /scouting-scroll/, 'niente contenitore scorrevole scouting');
+assert.match(css, /\.scouting-table \{ table-layout: fixed; \}/, 'larghezze fisse scouting');
+assert.doesNotMatch(css, /\.scouting-table \{ min-width/, 'niente min-width scouting');
 
 console.log('scouting-compare-test: PASS');

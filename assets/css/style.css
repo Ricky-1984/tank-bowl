@@ -519,6 +519,17 @@ p + .button, ul + .button, ol + .button { margin-top: .7rem; }
 .info-tooltip.is-open .info-tooltip-text {
   opacity: 1; visibility: visible; transform: translateX(-50%) translateY(0);
 }
+/* Nell'intestazione di una modale il tooltip verso l'alto uscirebbe
+   dal dialog e verrebbe tagliato: lì si apre sotto l'icona. */
+.management-dialog-header .info-tooltip-text {
+  left: 0; bottom: auto; top: calc(100% + .45rem);
+  transform: translateY(-2px);
+}
+.management-dialog-header .info-tooltip:hover .info-tooltip-text,
+.management-dialog-header .info-tooltip:focus-within .info-tooltip-text,
+.management-dialog-header .info-tooltip.is-open .info-tooltip-text {
+  transform: translateY(0);
+}
 
 /* Ricerca globale in header: solo desktop, tra titolo e icone. */
 .global-search { display: none; }

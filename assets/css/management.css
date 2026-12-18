@@ -227,22 +227,32 @@
 /* Scouting storico avversarie + confronto giocatori (desktop). */
 .opponent-detail { display: grid; gap: 1rem; margin-top: 1rem; }
 .scouting-history { margin: 0; }
-.scouting-scroll, .compare-scroll {
+.compare-scroll {
   overflow-x: auto; max-width: 100%; border-radius: .65rem;
 }
-.scouting-scroll:focus-visible, .compare-scroll:focus-visible {
+.compare-scroll:focus-visible {
   outline: 3px solid var(--accent); outline-offset: 2px;
 }
 .scouting-table, .compare-table {
   border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums;
 }
-.scouting-table { min-width: 980px; }
-.scouting-table th, .scouting-table td,
+/* Scouting: 6 colonne raggruppate, larghezze fisse da colgroup e
+   testo a capo controllato: tutta la tabella sta nella card a 1280 e
+   a 1024 (sidebar aperta), senza scroll orizzontale. */
+.scouting-table { table-layout: fixed; }
+.scouting-table th, .scouting-table td {
+  padding: .55rem .6rem; border-bottom: 1px solid var(--border);
+  text-align: left; vertical-align: top; overflow-wrap: break-word;
+}
+.scouting-table thead th { color: var(--muted); font-size: .85rem; }
+.scouting-head-label, .scouting-cell-main { display: block; font-weight: 750; }
+.scouting-head-detail, .scouting-cell-detail {
+  display: block; color: var(--muted); font-size: .82rem; font-weight: 400;
+}
 .compare-table th, .compare-table td {
   padding: .55rem .7rem; border-bottom: 1px solid var(--border);
   text-align: left; white-space: nowrap;
 }
-.scouting-table thead th { color: var(--muted); font-size: .85rem; }
 .compare-dialog { width: min(920px, calc(100vw - 2rem)); }
 .compare-pickers {
   display: flex; flex-wrap: wrap; gap: .75rem; align-items: end; margin-bottom: 1rem;

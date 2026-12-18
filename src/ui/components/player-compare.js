@@ -42,7 +42,9 @@ function headerCard(info) {
   const title = el('div', 'compare-head-text');
   const link = el('a', null, info.player.name);
   link.href = `#/giocatore/${encodeURIComponent(info.player.id)}`;
-  title.append(el('h4', null, link),
+  const heading = el('h4');
+  heading.append(link);
+  title.append(heading,
     el('p', 'muted', `${info.player.role} · ${info.player.overall} overall · ${info.player.age} anni`));
   if (info.team) title.append(teamBadge(info.team));
   else title.append(el('p', 'muted', info.teamLabel));
