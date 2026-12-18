@@ -155,3 +155,30 @@
   min-width: 0; overflow-wrap: anywhere;
 }
 .inbox-dialog-header .button, .leader-dialog-header .button { flex: 0 0 auto; }
+
+/* Calendario giornaliero Bozza C: agenda, Continua/Salto, giorni. */
+.calendar-date-line { font-weight: 800; }
+.agenda-line { margin-top: .35rem; }
+.continue-actions {
+  display: inline-flex; flex-wrap: wrap; gap: .65rem; align-items: center;
+  min-width: 0;
+}
+.continue-actions .button { min-height: 44px; }
+.fixture-day-heading {
+  list-style: none; font-weight: 850; padding: .65rem 0 .25rem;
+  border-bottom: 1px solid var(--border);
+}
+.training-plan-header .action-row { margin-top: .75rem; }
+.training-plan-wrap { margin-top: 1rem; }
+.training-plan-table { min-width: 980px; }
+.training-plan-table th, .training-plan-table td {
+  padding: .55rem .6rem; vertical-align: top; text-align: left;
+}
+.training-plan-table select {
+  min-height: 44px; max-width: 100%; padding: .45rem .55rem;
+  border: 1px solid var(--border); border-radius: .6rem;
+  background: var(--surface); color: var(--text); font: inherit;
+}
+.training-unit-stack { display: grid; gap: .4rem; min-width: 9.5rem; }
+.training-today { outline: 2px solid var(--accent); outline-offset: -2px; }
+.training-applied { opacity: .72; }

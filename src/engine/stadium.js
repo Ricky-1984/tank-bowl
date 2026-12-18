@@ -134,11 +134,13 @@ export function defaultStadium(team, seed) {
 
 export function ensureStadium(state, team) {
   if (!team) return null;
-  const fallback = defaultStadium(team, state?.seed);
   if (!team.stadium || typeof team.stadium !== 'object') {
-    team.stadium = fallback;
+    team.stadium = defaultStadium(team, state?.seed);
     return team.stadium;
   }
+  const fallback = (team.stadium.customName && team.stadium.sectors && team.stadium.facilities)
+    ? { customName: team.stadium.customName, sectors: team.stadium.sectors, facilities: team.stadium.facilities }
+    : defaultStadium(team, state?.seed);
   const stadium = team.stadium;
   stadium.customName = cleanName(stadium.customName, fallback.customName);
   const offer = NAMING_OFFERS.find((item) => item.id === stadium.naming?.offerId);

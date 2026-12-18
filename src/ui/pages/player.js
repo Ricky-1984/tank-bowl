@@ -136,7 +136,7 @@ export function renderPlayer(root, ctx, playerId) {
   const badges = el('div', 'player-status-badges');
   badges.append(
     el('span', 'player-status-badge', isStarter ? '★ Titolare scelto' : 'Riserva'),
-    el('span', 'player-status-badge', player.injuredWeeks > 0 ? `🤕 Fuori ${player.injuredWeeks} settimane` : '✅ Disponibile'),
+    el('span', 'player-status-badge', player.injuryDays > 0 ? `🤕 Fuori ${player.injuryDays} giorni` : '✅ Disponibile'),
     el('span', 'player-status-badge', `Valore effettivo ${effectiveOverall(player).toFixed(1)}`),
   );
   card.append(badges);
@@ -153,7 +153,7 @@ export function renderPlayer(root, ctx, playerId) {
     ['Contratto', player.contract
       ? `${formatMoney(player.contract.salary)}/anno · ${player.contract.yearsLeft} ${player.contract.yearsLeft === 1 ? 'anno rimasto' : 'anni rimasti'} · ${player.contract.type === 'rookie' ? 'rookie' : 'veterano'}`
       : '—'],
-    ['Infortunio', player.injuredWeeks > 0 ? `${player.injuryLabel ?? 'Infortunio'}: fuori circa ${player.injuredWeeks} settimane` : 'Disponibile'],
+    ['Infortunio', player.injuryDays > 0 ? `${player.injuryLabel ?? 'Infortunio'}: fuori circa ${player.injuryDays} giorni${player.injuryReturnDate ? `, rientro ${player.injuryReturnDate}` : ''}` : 'Disponibile'],
   ], 'player-facts description-value-list'));
   if (isUserTeam) {
     const status = el('p', 'management-status');

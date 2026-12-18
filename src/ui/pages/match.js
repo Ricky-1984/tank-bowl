@@ -2,12 +2,13 @@ import { el, teamBadge } from '../components/team-badge.js';
 import { continueButton, fixtureLabel } from '../components/continue-button.js';
 import { scoringByQuarter, simulateMatch } from '../../engine/match-engine.js';
 import {
-  STAGE_LABELS, computeRecords, fixtureBoxScore, nextAction, recordFixtureResult, teamById,
+  STAGE_LABELS, computeRecords, fixtureBoxScore, fixturePreparation, nextAction, nextUserFixture, recordFixtureResult, teamById,
 } from '../../engine/season.js';
 import { renderBoxScore } from '../components/box-score.js';
 import { showChampionsModal } from '../components/champions-modal.js';
 import { TACTIC_OPTIONS, injuredPlayers } from '../../engine/management.js';
 import { stadiumEffects } from '../../engine/stadium.js';
+import { formatDate } from '../../engine/calendar.js';
 
 const SCORING_LABEL = {
   touchdown: 'TOUCHDOWN!', 'pick-six': 'PICK-SIX!', 'fumble-return': 'FUMBLE RETURN TD!',
@@ -25,9 +26,10 @@ export function scoreQuarterLabels(shownEvents = []) {
 }
 
 function fixtureTitle(state, fixture) {
+  const when = fixture.date ? ` · ${formatDate(fixture.date)} ${fixture.time}${fixture.primeTime ? ' · 📺 Prima TV' : ''}` : '';
   return fixture.stage === 'regular'
-    ? `Giornata ${fixture.round} · ${fixtureLabel(state, fixture)}`
-    : `${STAGE_LABELS[fixture.stage]} · ${fixtureLabel(state, fixture)}`;
+    ? `Giornata ${fixture.round}${when} · ${fixtureLabel(state, fixture)}`
+    : `${STAGE_LABELS[fixture.stage]}${when} · ${fixtureLabel(state, fixture)}`;
 }
 
 function renderSavedBoxScore(root, ctx, fixtureId) {
@@ -45,7 +47,7 @@ function renderSavedBoxScore(root, ctx, fixtureId) {
   const away = teamById(ctx.state, fixture.awayId);
   if (fixture.injuries?.length) {
     root.append(el('p', 'card management-warning',
-      `🤕 Infortuni in partita: ${fixture.injuries.map((injury) => `${injury.name} (${injury.role}, ${injury.label}, circa ${injury.weeks} settimane)`).join('; ')}.`));
+      `🤕 Infortuni in partita: ${fixture.injuries.map((injury) => `${injury.name} (${injury.role}, ${injury.label}, circa ${injury.days ?? injury.weeks * 7} giorni)`).join('; ')}.`));
   }
   root.append(renderBoxScore(home, away, fixtureBoxScore(fixture)));
 }
@@ -60,10 +62,13 @@ export function renderMatch(root, ctx, fixtureId = null) {
   root.append(el('h2', null, 'Partita'));
   if (action.type !== 'user-match') {
     const card = el('section', 'card');
-    card.append(el('h3', null, state.phase === 'season-end' ? 'Stagione conclusa' : 'Nessuna tua partita in questo turno'));
+    const next = nextUserFixture(state);
+    card.append(el('h3', null, state.phase === 'season-end' ? 'Stagione conclusa' : 'Oggi non giochi'));
     card.append(el('p', 'muted', state.phase === 'season-end'
       ? 'Controlla campione, classifica e box score in Lega. Quando sei pronto inizia la nuova stagione.'
-      : 'Le altre squadre giocano in questo turno, oppure la tua partita è già stata registrata. Continua simula il resto e avanza.'));
+      : next
+        ? `Prossima partita: ${fixtureTitle(state, next)}. Avanza giorno per giorno o salta al prossimo evento.`
+        : 'Nessuna tua partita in programma: avanza giorno per giorno.'));
     const row = el('div', 'action-row match-actions');
     const continueBtn = continueButton(ctx);
     continueBtn.classList.add('match-continue-button');
@@ -254,7 +259,7 @@ export function renderMatch(root, ctx, fixtureId = null) {
   globalThis.__tankBowlMatchPause = () => pauseLive({ announce: false });
   pauseButton.addEventListener('click', () => pauseLive());
   if (savedLive) {
-    liveResult = simulateMatch(home, away, { seed: fixture.seed, homeAdvantage: stadiumEffects(state, home).homeAdvantage });
+    liveResult = simulateMatch(home, away, { seed: fixture.seed, homeAdvantage: stadiumEffects(state, home).homeAdvantage, preparation: fixturePreparation(state, fixture) });
     liveIndex = Math.min(liveIndex, liveResult.events.length);
     for (const item of liveResult.events.slice(0, liveIndex)) log.prepend(eventRow(item));
     const last = liveResult.events[liveIndex - 1];
@@ -304,7 +309,7 @@ export function renderMatch(root, ctx, fixtureId = null) {
       currentSpeed = 1;
       setSpeed(1);
       liveIndex = 0;
-      liveResult = simulateMatch(home, away, { seed: fixture.seed, homeAdvantage: stadiumEffects(state, home).homeAdvantage });
+      liveResult = simulateMatch(home, away, { seed: fixture.seed, homeAdvantage: stadiumEffects(state, home).homeAdvantage, preparation: fixturePreparation(state, fixture) });
       boxScoreSlot.replaceChildren();
       afterSlot.replaceChildren();
       log.replaceChildren();
@@ -336,7 +341,7 @@ export function renderMatch(root, ctx, fixtureId = null) {
         const boxScore = renderBoxScore(home, away, result);
         if (result.injuries?.length) {
           const notice = el('p', 'card management-warning',
-            `🤕 Infortuni in partita: ${result.injuries.map((injury) => `${injury.name} (${injury.role}, ${injury.label}, circa ${injury.weeks} settimane)`).join('; ')}. Dettagli in Allenamento → Squadra.`);
+            `🤕 Infortuni in partita: ${result.injuries.map((injury) => `${injury.name} (${injury.role}, ${injury.label}, circa ${injury.days ?? injury.weeks * 7} giorni)`).join('; ')}. Dettagli in Allenamento → Squadra.`);
           boxScoreSlot.replaceChildren(notice, boxScore);
         } else {
           boxScoreSlot.replaceChildren(boxScore);

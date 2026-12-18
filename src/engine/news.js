@@ -255,22 +255,22 @@ function leadersNews(state, played) {
   };
 }
 
-// Infortuni rilevanti: fuori almeno due settimane, ordinati per
+// Infortuni rilevanti: fuori almeno dodici giorni, ordinati per
 // durata poi overall. Gli stop di una settimana restano in rosa/inbox.
 function injuriesNews(state) {
   const injured = (state.teams ?? []).flatMap((team) =>
     (team.roster ?? [])
-      .filter((player) => (player.injuredWeeks ?? 0) >= 2)
+      .filter((player) => (player.injuryDays ?? 0) >= 12)
       .map((player) => ({ player, team })))
     .sort((a, b) =>
-      b.player.injuredWeeks - a.player.injuredWeeks
+      (b.player.injuryDays ?? 0) - (a.player.injuryDays ?? 0)
       || (b.player.overall ?? 0) - (a.player.overall ?? 0)
       || a.player.name.localeCompare(b.player.name));
   if (!injured.length) return null;
   const shown = injured.slice(0, 4).map(({ player, team }) =>
-    `${player.name} (${player.role}, ${teamLabel(state, team.id)})${player.injuryLabel ? `: ${player.injuryLabel}` : ''}, fuori circa ${player.injuredWeeks} settimane`);
+    `${player.name} (${player.role}, ${teamLabel(state, team.id)})${player.injuryLabel ? `: ${player.injuryLabel}` : ''}, fuori circa ${player.injuryDays} giorni`);
   return {
-    id: `news-${state.season}-infortuni-${injured[0].player.id}-${injured[0].player.injuredWeeks}-${injured.length}`,
+    id: `news-${state.season}-infortuni-${injured[0].player.id}-${injured[0].player.injuryDays}-${injured.length}`,
     kind: 'injuries',
     title: injured.length === 1
       ? 'Un infortunio rilevante in lega'

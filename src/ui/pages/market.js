@@ -6,7 +6,8 @@ import { renderTabs } from '../components/tabs.js';
 import { infoTooltip } from '../components/info-tooltip.js';
 import { compareButton } from '../components/player-compare.js';
 import { userTeam } from '../../state/game-state.js';
-import { startRegularSeason } from '../../engine/season.js';
+import { calendarInfo, startRegularSeason } from '../../engine/season.js';
+import { formatDateShort } from '../../engine/calendar.js';
 import { financeSummary, formatMoney } from '../../engine/finances.js';
 import {
   DRAFT_ROUNDS, IN_SEASON_PHASES, PRACTICE_SQUAD_LIMIT, PRESEASON_LIMIT, ROSTER_LIMIT,
@@ -30,10 +31,10 @@ function metric(label, value) {
 
 function phaseText(state) {
   return {
-    regular: 'Stagione regolare: scambi aperti e free agent firmabili in practice squad (Rosa e practice)',
-    wildcard: 'Playoff: scambi aperti e practice squad gestibile fino a fine stagione',
-    semifinal: 'Playoff: scambi aperti e practice squad gestibile fino a fine stagione',
-    final: 'Finale: scambi aperti e practice squad gestibile fino a fine stagione',
+    regular: 'Stagione regolare: offerte martedì con scadenza venerdì, trade deadline dopo la 10ª giornata',
+    wildcard: 'Playoff: trade deadline passata, practice squad gestibile fino a fine stagione',
+    semifinal: 'Playoff: trade deadline passata, practice squad gestibile fino a fine stagione',
+    final: 'Settimana di riposo e finale: trade deadline passata',
     'season-end': 'Stagione finita: Continua in Home apre l’offseason',
     'offseason-draft': `Draft ${state.season}: 5 round, ordine inverso alla classifica`,
     'offseason-free-agency': 'Free agency unica: firma fino a 60, poi chiudi la finestra',
@@ -100,7 +101,11 @@ export function renderMarket(root, ctx) {
   const status = el('p', 'management-status');
   status.setAttribute('role', 'status');
   status.setAttribute('aria-live', 'polite');
-  status.textContent = phaseText(state);
+  const calendar = calendarInfo(state);
+  status.textContent = `${calendar.dateLabel} · ${phaseText(state)}`
+    + (calendar.offseasonWindow
+      ? ` · finestra ${formatDateShort(calendar.offseasonWindow.start)}–${formatDateShort(calendar.offseasonWindow.end)}`
+      : state.phase === 'regular' ? ` · deadline ${calendar.tradeDeadlineLabel}` : '');
   root.append(status);
 
   const summary = el('section', 'card management-summary');
@@ -358,7 +363,7 @@ function tradesPanel(ctx, team, refresh, status) {
     const grid = el('div', 'management-grid');
     for (const offer of offers) {
       const card = el('section', 'card market-offer');
-      card.append(el('p', null, offer.summary));
+      card.append(el('p', null, offer.summary), el('p', 'muted', offer.expiresDate ? `Scade venerdì ${formatDateShort(offer.expiresDate)}` : 'Offerta senza scadenza registrata'));
       const actions = el('div', 'action-row');
       const accept = el('button', 'button primary', 'Accetta');
       accept.type = 'button';

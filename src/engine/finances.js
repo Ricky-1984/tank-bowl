@@ -75,7 +75,7 @@ export function ensureTeamFinances(state, team) {
   if (!Number.isFinite(finance.cash)) finance.cash = roundMoney(random.range(45, 85));
   finance.ticketPrice = clamp(Number(finance.ticketPrice) || 55, 20, 120);
   finance.merchLevel = clamp(Math.round(Number(finance.merchLevel) || 2), 1, 3);
-  finance.sponsor = { ...defaultSponsor(team, state.seed ?? 'tank-bowl'), ...(finance.sponsor ?? {}) };
+  finance.sponsor = finance.sponsor?.id ? finance.sponsor : { ...defaultSponsor(team, state.seed ?? 'tank-bowl'), ...(finance.sponsor ?? {}) };
   finance.ledger = Array.isArray(finance.ledger) ? finance.ledger.slice(-80) : [];
   finance.seasonIncome = Number.isFinite(finance.seasonIncome) ? finance.seasonIncome : 0;
   finance.seasonExpenses = Number.isFinite(finance.seasonExpenses) ? finance.seasonExpenses : 0;
@@ -109,7 +109,7 @@ export function addLedger(state, team, label, amount, kind = 'varie') {
 
 // Presenze: prezzo biglietto, record, morale tifosi implicito e
 // importanza partita, capienza e domanda dallo stadio (fase 5).
-export function expectedAttendance(state, team, { playoff = false } = {}) {
+export function expectedAttendance(state, team, { playoff = false, primeTime = false } = {}) {
   ensureTeamFinances(state, team);
   const played = (team.wins ?? 0) + (team.losses ?? 0);
   const winPct = played ? team.wins / played : 0.5;
@@ -117,7 +117,7 @@ export function expectedAttendance(state, team, { playoff = false } = {}) {
   const formFactor = 0.82 + winPct * 0.34;
   const effects = stadiumEffects(state, team);
   const capacity = effects.capacity;
-  return Math.round(clamp(capacity * priceFactor * formFactor * effects.demandFactor * (playoff ? 1.12 : 1), Math.min(9000, capacity), capacity));
+  return Math.round(clamp(capacity * priceFactor * formFactor * effects.demandFactor * (playoff ? 1.12 : 1) * (primeTime ? 1.16 : 1), Math.min(9000, capacity), capacity));
 }
 
 export function applyMatchFinances(state, fixture) {
@@ -128,7 +128,7 @@ export function applyMatchFinances(state, fixture) {
   if (!home) return null;
   ensureFinances(state);
   const playoff = fixture.stage !== 'regular';
-  const attendance = expectedAttendance(state, home, { playoff });
+  const attendance = expectedAttendance(state, home, { playoff, primeTime: Boolean(fixture.primeTime) });
   const tickets = attendance * home.finance.ticketPrice / 1e6;
   const effects = stadiumEffects(state, home);
   const merch = attendance * (4 + home.finance.merchLevel * 2.4) * effects.merchMultiplier / 1e6;
@@ -140,10 +140,16 @@ export function applyMatchFinances(state, fixture) {
   addLedger(state, home, 'Merchandising partita', merch, 'merch');
   addLedger(state, home, 'Ristoranti e bar stadio', food, 'servizi');
   addLedger(state, home, 'Costi organizzazione partita', -matchCosts, 'stadio');
+  // Prima TV (livello 2): bonus televisivo a entrambe, domanda
+  // biglietti già maggiorata in expectedAttendance.
+  if (fixture.primeTime) {
+    addLedger(state, home, 'Bonus prima TV', 1.2, 'tv');
+    if (away) addLedger(state, away, 'Bonus prima TV', 1.2, 'tv');
+  }
   // Bonus vittoria sponsor per chi ha vinto.
   const winner = fixture.winnerId === home.id ? home : away;
   if (winner) {
-    const bonus = winner.finance.sponsor.winBonus ?? 0;
+    const bonus = (winner.finance.sponsor.winBonus ?? 0) * (fixture.primeTime ? 1.5 : 1);
     if (bonus) addLedger(state, winner, `Bonus vittoria ${winner.finance.sponsor.name}`, bonus, 'sponsor');
   }
   return { attendance, tickets: roundMoney(tickets), merch: roundMoney(merch), food: roundMoney(food) };
@@ -157,7 +163,7 @@ export function applyWeeklyFinances(state, key) {
   state.financeState ??= {};
   if (state.financeState.lastWeeklyKey === key) return null;
   state.financeState.lastWeeklyKey = key;
-  const weeks = 21;
+  const weeks = 22; // 18 giornate + Wild Card, semifinali, riposo finale, finale
   const report = {};
   for (const team of state.teams) {
     // Diritti TV ritoccati dopo le masse lunghe: a 68 metà lega
@@ -216,8 +222,8 @@ export function financeSummary(state, team) {
   const salaries = payroll(team);
   const staff = staffPayroll(team);
   const effects = stadiumEffects(state, team);
-  const weeklyIncome = roundMoney((84 + (team.finance.sponsor.annual ?? 29)) / 21 + effects.namingWeekly);
-  const weeklyExpenses = roundMoney((salaries + staff) / 21 + effects.weeklyMaintenance + effects.constructionWeekly);
+  const weeklyIncome = roundMoney((84 + (team.finance.sponsor.annual ?? 29)) / 22 + effects.namingWeekly);
+  const weeklyExpenses = roundMoney((salaries + staff) / 22 + effects.weeklyMaintenance + effects.constructionWeekly);
   return {
     cash: team.finance.cash,
     payroll: salaries,

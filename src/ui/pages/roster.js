@@ -181,7 +181,7 @@ export function renderRoster(root, ctx, teamId = null) {
       link.href = `#/giocatore/${encodeURIComponent(player.id)}`;
       link.setAttribute('aria-label', `Pagina personale di ${player.name}, ${player.role}, numero ${playerNumber(player)}`);
       link.append(playerAvatar(player, team),
-        el('span', 'player-name', `${starters.has(player.id) ? '★ ' : ''}${player.name}${player.injuredWeeks ? ` 🤕 ${player.injuredWeeks} sett.` : ''}`),
+        el('span', 'player-name', `${starters.has(player.id) ? '★ ' : ''}${player.name}${player.injuryDays ? ` 🤕 ${player.injuryDays} gg` : ''}`),
         el('span', 'player-number', `#${playerNumber(player)}`));
       nameCell.append(link);
       row.append(nameCell);

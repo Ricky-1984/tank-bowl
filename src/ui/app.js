@@ -22,6 +22,7 @@ import { captureTabSelections, clearPreservedTabSelections } from './components/
 import { openNewCareerDialog } from './components/new-career-dialog.js';
 import { renderCareerHistory } from './pages/career-history.js';
 import { searchGlobal } from '../engine/global-search.js';
+import { formatDate } from '../engine/calendar.js';
 
 const PAGES = [
   ['home', 'Home', '🏠', renderHome],
@@ -342,6 +343,10 @@ function render({ preserveUi = false } = {}) {
     link.setAttribute('aria-label', unread ? `Home, ${unread} messaggi da leggere` : 'Home');
   }
   document.title = `${route.label} · Tank Bowl`;
+  const headerDate = document.querySelector('#header-date');
+  if (headerDate && state.calendar?.date) {
+    headerDate.textContent = `📅 ${formatDate(state.calendar.date, { year: true })} · Settimana ${state.week}`;
+  }
   for (const link of document.querySelectorAll('[data-page]')) {
     if (link.dataset.page === route.navId) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');

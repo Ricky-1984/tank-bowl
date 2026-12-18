@@ -100,6 +100,14 @@ export function simulateMatch(home, away, options = {}) {
   // Piccolo vantaggio campo per la squadra di casa.
   const homeAdvantage = Number.isFinite(options.homeAdvantage) ? options.homeAdvantage : 1.9;
   ratings[0] = { ...ratings[0], passOffense: ratings[0].passOffense + homeAdvantage, runOffense: ratings[0].runOffense + homeAdvantage };
+  // Preparazione settimanale (piano staff, riposo, prima TV): effetto
+  // pieno ma contenuto, circa +-0,7 rating.
+  if (Array.isArray(options.preparation)) {
+    ratings.forEach((rating, index) => {
+      const bonus = clamp(((options.preparation[index] ?? 60) - 60) * 0.02, -0.8, 0.8);
+      ratings[index] = Object.fromEntries(Object.entries(rating).map(([key, value]) => [key, value + bonus]));
+    });
+  }
 
   // Matchup uomo a uomo per difesa: CB assegnato al miglior WR
   // avversario. Effetto netto contenuto e con trade-off: quel WR

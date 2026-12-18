@@ -2,7 +2,7 @@ import { el, teamBadge } from '../components/team-badge.js';
 import { continueButton, fixtureLabel } from '../components/continue-button.js';
 import { renderTabs } from '../components/tabs.js';
 import { userTeam } from '../../state/game-state.js';
-import { STAGE_LABELS, nextAction, standings } from '../../engine/season.js';
+import { STAGE_LABELS, calendarInfo, nextAction, standings } from '../../engine/season.js';
 import { TRAINING_FOCUSES, TRAINING_INTENSITIES, managementSummary } from '../../engine/management.js';
 import { financeSummary, formatMoney } from '../../engine/finances.js';
 import { generateLeagueNews } from '../../engine/news.js';
@@ -23,6 +23,7 @@ export function renderHome(root, ctx) {
   const table = standings(state);
   const userRow = table.find((row) => row.teamId === state.userTeamId);
   const action = nextAction(state);
+  const calendar = calendarInfo(state);
   root.append(el('h2', null, 'Home'));
   // Una cosa alla volta anche in Home: tab Panoramica / Gestione /
   // Lega, card affiancate dentro ogni tab su desktop.
@@ -34,6 +35,8 @@ export function renderHome(root, ctx) {
   const title = el('h3', null, 'Squadra');
   title.id = 'home-team';
   card.append(title, teamBadge(team));
+  card.append(el('p', 'calendar-date-line',
+    `📅 ${calendar.dateLabel} · ${calendar.theme.title} — ${calendar.theme.body}`));
   card.append(el('p', null,
     `Stagione ${state.season} · ${phaseLabel(state)} · ${userRow.wins} vittorie, ${userRow.losses} sconfitte · ` +
     `${userRow.position}° posto${userRow.seed ? ` (testa di serie n. ${userRow.seed})` : ''}.`));
@@ -43,11 +46,20 @@ export function renderHome(root, ctx) {
       champion?.id === state.userTeamId
         ? '🏆 Hai vinto il Tank Bowl!'
         : `🏆 Campione: ${champion ? `${champion.city} ${champion.name}`.trim() : '—'}`));
-  } else if (action.fixture) {
-    card.append(el('p', null, `Prossima partita: ${fixtureLabel(state, action.fixture)}`));
+  } else if (calendar.userFixture) {
+    card.append(el('p', null,
+      `Prossima partita: ${fixtureLabel(state, calendar.userFixture)} · ${calendar.userFixtureLabel}.`));
+  } else if (calendar.offseasonWindow) {
+    card.append(el('p', null,
+      `${calendar.offseasonWindow.label}: finestra fino a ${calendar.offseasonWindow.end}. Alla scadenza si chiude da sola.`));
   } else {
-    card.append(el('p', 'muted', 'Nessuna tua partita in questo turno: Continua simula le altre e avanza.'));
+    card.append(el('p', 'muted', 'Nessuna tua partita in programma: avanza giorno per giorno.'));
   }
+  const agendaBits = [];
+  if (calendar.planReviewPending) agendaBits.push('piano allenamenti da rivedere in Allenamento');
+  if (calendar.offersExpire) agendaBits.push(`offerte in scadenza ${calendar.offersExpire}`);
+  if (state.phase === 'regular') agendaBits.push(`trade deadline ${calendar.tradeDeadlineLabel}`);
+  if (agendaBits.length) card.append(el('p', 'muted agenda-line', `Agenda: ${agendaBits.join(' · ')}.`));
   const actions = el('div', 'action-row');
   actions.append(continueButton(ctx));
   const leagueLink = el('a', 'button', 'Lega');

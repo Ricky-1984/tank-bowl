@@ -15,3 +15,5 @@ Test automatici con Node, senza dipendenze: `node tests/match-engine-test.js` si
 - `roles-test.js`: separazione CB/S, migrazione salvataggi DB, formazione/draft/mercato/statistiche e specializzazione.
 - `desktop-features-test.js`: tooltip info, ricerca globale header (Ctrl+K), cronologia carriera e ricostruzione eventi.
 - `scouting-compare-test.js`: scouting storico avversarie (tendenze dai box score, snapshot archivio, trend, stagioni senza dati segnalate) e confronto giocatori affiancato (voci, vincitori, integrazione scambi/rinnovi).
+
+- `calendar-test.js`: Bozza C, slot domenica/lunedì, avanzamento giornaliero/salto, piano staff, infortuni in giorni, offerte/deadline, playoff con riposo, offseason datata e migrazione.

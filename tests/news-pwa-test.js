@@ -34,16 +34,18 @@ assert.deepEqual(generateLeagueNews({ teams: [] }), []);
 // Dopo la prima giornata: risultati, classifica e leader dai dati veri.
 {
   const state = createCareer({ seed: 'news-giornata-1' });
-  const action = continueSeason(state);
+  const action = continueSeason(state, { jump: true });
   assert.equal(action.type, 'user-match');
-  simulateFixture(state, action.fixture);
-  // Turno incompleto: la notizia dichiara "finora" e le partite restanti.
+  // Domenica giocata, posticipo utente lunedì ancora da giocare:
+  // la notizia dichiara "finora" e la partita restante.
   const partial = generateLeagueNews(state).find((item) => item.kind === 'results');
   assert.match(partial.title, /finora/);
-  assert.match(partial.body, /Restano 4 partite/);
-  assert.equal(partial.fixtureId, action.fixture.id);
+  assert.match(partial.body, /Restano 1 partite/);
+  simulateFixture(state, action.fixture);
 
-  continueSeason(state);
+  for (let i = 0; i < 10 && state.schedule.filter((fixture) => fixture.round === 1 && fixture.played).length < 5; i++) {
+    continueSeason(state);
+  }
   assert.equal(state.schedule.filter((fixture) => fixture.round === 1 && fixture.played).length, 5);
   const news = generateLeagueNews(state, { limit: Number.POSITIVE_INFINITY });
   const kinds = news.map((item) => item.kind);
@@ -78,13 +80,14 @@ assert.deepEqual(generateLeagueNews({ teams: [] }), []);
   // Infortunio rilevante forzato: deve comparire, in testa per durata.
   const cpuTeam = state.teams.find((team) => !team.isUser);
   const hurt = cpuTeam.roster[0];
+  hurt.injuryDays = 63;
   hurt.injuredWeeks = 9;
   hurt.injuryLabel = 'ginocchio contuso';
   const injuries = generateLeagueNews(state, { limit: Number.POSITIVE_INFINITY })
     .find((item) => item.kind === 'injuries');
   assert.ok(injuries, 'notizia infortuni presente');
   assert.ok(injuries.body.startsWith(hurt.name), 'infortunio più lungo per primo');
-  assert.match(injuries.body, /fuori circa 9 settimane/);
+  assert.match(injuries.body, /fuori circa 63 giorni/);
 
   // Aggregati squadra: coerenti con punteggi e box score salvati.
   const rows = teamStatistics(state);
@@ -204,7 +207,7 @@ assert.deepEqual(generateLeagueNews({ teams: [] }), []);
   assert.match(icon, /#f26a21/i, 'arancio');
 
   const sw = read('service-worker.js');
-  assert.match(sw, /tank-bowl-v9/);
+  assert.match(sw, /tank-bowl-v10/);
   for (const url of [
     './index.html', './manifest.webmanifest', './assets/icon.svg',
     './assets/css/style.css', './assets/css/match.css', './assets/css/season.css',

@@ -3,6 +3,7 @@ import { fixtureLabel } from '../components/continue-button.js';
 import { renderTabs } from '../components/tabs.js';
 import { renderPlayoffBracket } from '../components/playoff-bracket.js';
 import { standings } from '../../engine/season.js';
+import { formatDate } from '../../engine/calendar.js';
 import { teamRosterHref } from './roster.js';
 
 function teamRosterLink(team) {
@@ -72,7 +73,8 @@ function fixtureItem(state, fixture) {
     item.append(el('span', null, label));
   }
   const seeds = fixture.homeSeed ? ` · n. ${fixture.homeSeed} contro n. ${fixture.awaySeed}` : '';
-  item.append(el('span', 'muted', fixture.played ? ` · finale${seeds}` : ` · da giocare${seeds}`));
+  const when = fixture.date ? ` · ${formatDate(fixture.date)} ${fixture.time}${fixture.primeTime ? ' · 📺 Prima TV' : ''}` : '';
+  item.append(el('span', 'muted', `${when}${fixture.played ? ' · finale' : ' · da giocare'}${seeds}`));
   return item;
 }
 
@@ -80,7 +82,7 @@ export function renderLeague(root, ctx) {
   const state = ctx.state;
   root.append(el('h2', null, `Lega — stagione ${state.season}`));
   root.append(el('p', 'muted',
-    '18 giornate andata/ritorno. Prime sei ai playoff, bye per le prime due. ' +
+    '18 giornate senza bye: 4 partite la domenica, posticipo lunedì in prima TV, ultima tutta domenica. Prime sei ai playoff, bye per le prime due, finale dopo una settimana di riposo. ' +
     'A pari vittorie decidono scontri diretti, differenza punti e punti segnati. ' +
     'Tocca una squadra in classifica per vedere la sua rosa e le schede dei giocatori.'));
   const rows = standings(state).map((row) => ({
@@ -124,9 +126,20 @@ export function renderLeague(root, ctx) {
   const list = el('ul', 'fixture-list');
   list.setAttribute('aria-live', 'polite');
   const renderRound = () => {
-    list.replaceChildren(...state.schedule
+    const fixtures = state.schedule
       .filter((fixture) => fixture.stage === 'regular' && fixture.round === Number(select.value))
-      .map((fixture) => fixtureItem(state, fixture)));
+      .sort((a, b) => String(a.date).localeCompare(String(b.date)) || String(a.time).localeCompare(String(b.time)));
+    const nodes = [];
+    let currentDate = null;
+    for (const fixture of fixtures) {
+      if (fixture.date !== currentDate) {
+        currentDate = fixture.date;
+        nodes.push(el('li', 'fixture-day-heading',
+          `${formatDate(fixture.date)}${fixture.slot === 'monday' ? ' · posticipo in prima TV' : ''}`));
+      }
+      nodes.push(fixtureItem(state, fixture));
+    }
+    list.replaceChildren(...nodes);
   };
   select.addEventListener('change', renderRound);
   renderRound();

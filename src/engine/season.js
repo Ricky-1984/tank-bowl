@@ -6,8 +6,15 @@ import { createRandom } from '../utils/random.js';
 import { buildSeasonArchive } from './hall-of-fame.js';
 import { recordCareerEvent } from './career-history.js';
 import {
-  STARTER_SLOTS, applyMatchConsequences, applyWeeklyManagement, autoDepthChart, ensureManagement,
+  STARTER_SLOTS, applyDailyRecovery, applyMatchConsequences, applyTrainingDay,
+  autoDepthChart, ensureManagement, ensureTrainingPlan, generateTrainingPlan,
+  injuredPlayers, injuryLabel, preparationRating,
 } from './management.js';
+import {
+  addDays, assignPlayoffSlot, assignRegularSlots, dayTheme, diffDays, finalDate,
+  formatDate, formatDateShort, offseasonTimeline, phaseWindow, playoffDate,
+  roundSunday, seasonStartSunday, tradeDeadlineDate, weekday,
+} from './calendar.js';
 import {
   OFFSEASON_PHASES, autoCutRoster, autoDraftUserPick, beginOffseason as beginMarketOffseason,
   closeFreeAgency, ensureMarket, ensurePicks, generateTradeOffers, pruneInbox,
@@ -84,7 +91,7 @@ export function createSchedule(teamIds, season = 2026) {
     fixture.awayId,
     fixture.homeId,
   ));
-  return [...firstLeg, ...secondLeg];
+  return assignRegularSlots([...firstLeg, ...secondLeg], season);
 }
 
 export function teamById(state, teamId) {
@@ -210,7 +217,7 @@ export function fixtureBoxScore(fixture) {
 function addInbox(state, message) {
   state.inbox ??= [];
   if (state.inbox.some((item) => item.id === message.id)) return;
-  state.inbox.unshift({ read: false, season: state.season, ...message });
+  state.inbox.unshift({ read: false, season: state.season, date: state.calendar?.date ?? null, ...message });
   pruneInbox(state);
 }
 
@@ -234,6 +241,17 @@ export function recordFixtureResult(state, fixture, result) {
   applyPlayerMatchStats(state.teams, result, { stage: fixture.stage });
   applyMatchConsequences(state, fixture, result);
   applyMatchFinances(state, fixture);
+  for (const teamId of [fixture.homeId, fixture.awayId]) {
+    const team = teamById(state, teamId);
+    if (team) {
+      team.lastMatchDate = fixture.date ?? state.calendar?.date ?? null;
+      generateTrainingPlan(state, team, {
+        fromDate: fixture.date ? addDays(fixture.date, 1) : state.calendar?.date,
+        nextFixture: nextFixtureForTeam(state, teamId, fixture),
+        previousFixture: fixture,
+      });
+    }
+  }
   syncTeamRecords(state);
   state.lastMatch = {
     fixtureId: fixture.id,
@@ -249,7 +267,7 @@ export function recordFixtureResult(state, fixture, result) {
       kind: 'injuries',
       fixtureId: fixture.id,
       title: userInjuries.length === 1 ? 'Un infortunio nella tua squadra' : `${userInjuries.length} infortuni nella tua squadra`,
-      body: userInjuries.map((injury) => `${injury.name} (${injury.role}): ${injury.label}, fuori circa ${injury.weeks} ${injury.weeks === 1 ? 'settimana' : 'settimane'}. La formazione userà la migliore riserva disponibile.`).join(' '),
+      body: userInjuries.map((injury) => `${injury.name} (${injury.role}): ${injury.label}, fuori circa ${injury.days ?? injury.weeks * 7} giorni. La formazione userà la migliore riserva disponibile.`).join(' '),
     });
   }
   if (fixture.homeId === state.userTeamId || fixture.awayId === state.userTeamId) {
@@ -265,11 +283,29 @@ export function recordFixtureResult(state, fixture, result) {
   return true;
 }
 
+export function nextFixtureForTeam(state, teamId, afterFixture = null) {
+  return [...(state.schedule ?? [])]
+    .filter((fixture) => !fixture.played && fixture.id !== afterFixture?.id
+      && (fixture.homeId === teamId || fixture.awayId === teamId))
+    .sort((a, b) => String(a.date ?? '').localeCompare(String(b.date ?? '')))[0] ?? null;
+}
+
+export function fixturePreparation(state, fixture) {
+  return [fixture.homeId, fixture.awayId].map((teamId) => {
+    const team = teamById(state, teamId);
+    if (!team) return 50;
+    const rest = team.lastMatchDate && fixture.date
+      ? diffDays(team.lastMatchDate, fixture.date) : 7;
+    return Math.max(20, Math.min(95,
+      preparationRating(team) + (rest - 7) * 2 + (fixture.primeTime ? 2 : 0)));
+  });
+}
+
 export function simulateFixture(state, fixture) {
   if (!fixture || fixture.played) return null;
   const home = teamById(state, fixture.homeId);
   const away = teamById(state, fixture.awayId);
-  const result = simulateMatch(home, away, { seed: fixture.seed, homeAdvantage: stadiumEffects(state, home).homeAdvantage });
+  const result = simulateMatch(home, away, { seed: fixture.seed, homeAdvantage: stadiumEffects(state, home).homeAdvantage, preparation: fixturePreparation(state, fixture) });
   recordFixtureResult(state, fixture, result);
   return result;
 }
@@ -288,9 +324,36 @@ export function currentFixtures(state) {
 }
 
 export function nextUserFixture(state) {
-  return currentFixtures(state).find((fixture) =>
-    !fixture.played
-    && (fixture.homeId === state.userTeamId || fixture.awayId === state.userTeamId)) ?? null;
+  return [...(state.schedule ?? [])]
+    .filter((fixture) => !fixture.played
+      && (fixture.homeId === state.userTeamId || fixture.awayId === state.userTeamId))
+    .sort((a, b) => String(a.date ?? '').localeCompare(String(b.date ?? '')))[0] ?? null;
+}
+
+export function calendarInfo(state) {
+  ensureSeason(state);
+  const date = state.calendar?.date;
+  const userFixture = nextUserFixture(state);
+  const theme = dayTheme(date, { phase: state.phase });
+  const offers = state.market?.tradeOffers ?? [];
+  const user = teamById(state, state.userTeamId);
+  return {
+    date,
+    dateLabel: formatDate(date, { year: true }),
+    theme,
+    week: state.week,
+    phase: state.phase,
+    userFixture,
+    userFixtureLabel: userFixture
+      ? `${formatDate(userFixture.date)} ${userFixture.time}${userFixture.primeTime ? ' · Prima TV' : ''}`
+      : null,
+    tradeDeadline: tradeDeadlineDate(state.season),
+    tradeDeadlineLabel: formatDate(tradeDeadlineDate(state.season)),
+    offersExpire: offers[0]?.expiresDate ?? null,
+    planReviewPending: Boolean(user?.trainingPlan && !user.trainingPlan.reviewed
+      && diffDays(user.trainingPlan.reviewDate, date) >= 0),
+    offseasonWindow: phaseWindow(state.calendar?.offseason, state.phase),
+  };
 }
 
 export function nextAction(state) {
@@ -299,32 +362,32 @@ export function nextAction(state) {
     return { type: 'new-season', label: 'Apri offseason: draft e mercato' };
   }
   if (OFFSEASON_PHASES.includes(state.phase)) {
+    const window = phaseWindow(state.calendar?.offseason, state.phase);
     const labels = {
       'offseason-draft': 'Vai al draft',
       'offseason-free-agency': 'Vai alla free agency',
       preseason: 'Vai ai tagli preseason',
     };
-    return { type: 'offseason', label: labels[state.phase] };
+    return {
+      type: 'offseason', label: labels[state.phase], window,
+      advanceLabel: `Continua a domani (${formatDateShort(addDays(state.calendar.date, 1))})`,
+    };
   }
   const userFixture = nextUserFixture(state);
-  if (userFixture) {
+  if (userFixture && diffDays(userFixture.date, state.calendar.date) >= 0) {
     return {
       type: 'user-match',
       fixture: userFixture,
       label: `Gioca: ${teamLabel(state, userFixture.homeId)} – ${teamLabel(state, userFixture.awayId)}`,
     };
   }
-  const pending = currentFixtures(state).filter((fixture) => !fixture.played);
-  if (pending.length) {
-    return {
-      type: 'simulate-round',
-      fixtures: pending,
-      label: state.phase === 'regular'
-        ? `Continua: simula la giornata ${state.week} e avanza`
-        : `Continua: simula ${STAGE_LABELS[state.phase]}`,
-    };
-  }
-  return { type: 'advance', label: 'Continua' };
+  const tomorrow = addDays(state.calendar.date, 1);
+  return {
+    type: 'advance-day',
+    fixture: userFixture,
+    label: `Continua a domani — ${formatDateShort(tomorrow)}`,
+    jumpLabel: 'Vai al prossimo evento',
+  };
 }
 
 function setupPlayoffs(state) {
@@ -333,21 +396,24 @@ function setupPlayoffs(state) {
   state.playoffs = { seeds, championId: null };
   state.phase = 'wildcard';
   state.week = 19;
-  state.schedule.push(
+  const fixtures = [
     makeFixture(state.season, 'wildcard', 19, 0, seeds[2], seeds[5], { homeSeed: 3, awaySeed: 6 }),
     makeFixture(state.season, 'wildcard', 19, 1, seeds[3], seeds[4], { homeSeed: 4, awaySeed: 5 }),
-  );
+  ];
+  fixtures.forEach((fixture, index) => assignPlayoffSlot(fixture, state.season, index));
+  state.schedule.push(...fixtures);
   const userSeed = seeds.indexOf(state.userTeamId) + 1;
   addInbox(state, {
     id: `playoff-${state.season}`,
     kind: 'playoffs',
     title: userSeed ? `Playoff: sei testa di serie n. ${userSeed}` : 'Playoff: sei fuori dalle prime sei',
     body: userSeed && userSeed <= 2
-      ? 'Hai il bye al primo turno: Continua simula le Wild Card e poi giochi la semifinale in casa.'
+      ? 'Hai il bye al primo turno: Wild Card sabato e domenica, poi semifinale in casa.'
       : userSeed
-        ? 'Si parte dalle Wild Card: partita secca, chi perde va a casa.'
-        : 'La tua stagione è finita: Continua simula i playoff fino al Tank Bowl.',
+        ? 'Si parte dalle Wild Card sabato/domenica: partita secca, chi perde va a casa.'
+        : 'La tua stagione è finita: avanza giorno per giorno fino al Tank Bowl.',
   });
+  refreshTrainingPlans(state);
 }
 
 function setupSemifinals(state) {
@@ -358,7 +424,6 @@ function setupSemifinals(state) {
   const winnerSeeds = winners
     .map((teamId) => ({ teamId, seed: seeds.indexOf(teamId) + 1 }))
     .sort((a, b) => a.seed - b.seed);
-  // Reseeding: n.1 contro la peggiore testa di serie rimasta.
   const pairings = [
     { homeId: seeds[0], homeSeed: 1, away: winnerSeeds.at(-1) },
     { homeId: seeds[1], homeSeed: 2, away: winnerSeeds[0] },
@@ -366,11 +431,13 @@ function setupSemifinals(state) {
   state.phase = 'semifinal';
   state.week = 20;
   pairings.forEach((pairing, index) => {
-    state.schedule.push(makeFixture(
+    const fixture = makeFixture(
       state.season, 'semifinal', 20, index,
       pairing.homeId, pairing.away.teamId,
       { homeSeed: pairing.homeSeed, awaySeed: pairing.away.seed },
-    ));
+    );
+    assignPlayoffSlot(fixture, state.season, index);
+    state.schedule.push(fixture);
   });
   addInbox(state, {
     id: `semifinali-${state.season}`,
@@ -379,6 +446,7 @@ function setupSemifinals(state) {
     body: pairings.map((pairing) =>
       `${teamLabel(state, pairing.homeId)} – ${teamLabel(state, pairing.away.teamId)}`).join(' · '),
   });
+  refreshTrainingPlans(state);
 }
 
 function setupFinal(state) {
@@ -388,27 +456,31 @@ function setupFinal(state) {
     .map((fixture) => ({ teamId: fixture.winnerId, seed: seeds.indexOf(fixture.winnerId) + 1 }))
     .sort((a, b) => a.seed - b.seed);
   state.phase = 'final';
-  state.week = 21;
-  state.schedule.push(makeFixture(
-    state.season, 'final', 21, 0,
+  state.week = 21; // settimana di riposo prima della finale
+  const fixture = makeFixture(
+    state.season, 'final', 22, 0,
     finalists[0].teamId, finalists[1].teamId,
     { homeSeed: finalists[0].seed, awaySeed: finalists[1].seed },
-  ));
+  );
+  assignPlayoffSlot(fixture, state.season, 0);
+  state.schedule.push(fixture);
   addInbox(state, {
     id: `finale-${state.season}`,
     kind: 'playoffs',
     title: `Tank Bowl: ${teamLabel(state, finalists[0].teamId)} – ${teamLabel(state, finalists[1].teamId)}`,
-    body: 'Finale secca: chi vince alza il trofeo.',
+    body: `Settimana di riposo, poi finale domenica sera in prima TV (${formatDate(fixture.date)}).`,
   });
+  refreshTrainingPlans(state);
 }
 
 function finishSeason(state) {
   const final = state.schedule.find((fixture) => fixture.stage === 'final');
   state.playoffs.championId = final.winnerId;
   state.phase = 'season-end';
+  state.week = 22;
   if (final.winnerId === state.userTeamId) {
     recordCareerEvent(state, {
-      id: `titolo-${state.season}`, kind: 'titolo', week: 21,
+      id: `titolo-${state.season}`, kind: 'titolo', week: 22,
       title: `Campione Tank Bowl ${state.season}`,
       body: 'Trofeo in bacheca: guarda la finale nel box score.',
       href: `#/partita/${encodeURIComponent(final.id)}`,
@@ -421,104 +493,279 @@ function finishSeason(state) {
     fixtureId: final.id,
     title: `${teamLabel(state, final.winnerId)} vince il Tank Bowl ${state.season}`,
     body: final.winnerId === state.userTeamId
-      ? 'Campione! Premi e bonus incassati. Quando sei pronto, Continua apre l’offseason: draft, free agency e tagli.'
-      : 'Stagione chiusa, premi incassati. Quando sei pronto, Continua apre l’offseason: draft, free agency e tagli.',
+      ? 'Campione! Premi e bonus incassati. Martedì chiusura, poi offseason datata: draft, free agency e tagli.'
+      : 'Stagione chiusa, premi incassati. Martedì chiusura, poi offseason datata: draft, free agency e tagli.',
   });
 }
 
-function advanceAfterRound(state) {
-  if (state.phase === 'regular') {
-    if (state.week < REGULAR_ROUNDS) {
-      state.week++;
-      addInbox(state, {
-        id: `giornata-${state.season}-${state.week}`,
-        kind: 'week',
-        title: `Giornata ${state.week} pronta`,
-        body: 'Controlla classifica e prossima avversaria, poi gioca quando sei pronto.',
-      });
-    } else {
-      setupPlayoffs(state);
-    }
-  } else if (state.phase === 'wildcard') setupSemifinals(state);
-  else if (state.phase === 'semifinal') setupFinal(state);
-  else if (state.phase === 'final') finishSeason(state);
-}
-
-// Pulsante Continua: non salta mai la partita dell'utente. Se la sua
-// partita è da giocare restituisce l'azione; altrimenti simula le
-// altre partite del turno e avanza di un passo.
-export function continueSeason(state) {
-  ensureSeason(state);
-  if (state.phase === 'season-end') return { type: 'new-season' };
-  if (OFFSEASON_PHASES.includes(state.phase)) return { type: 'offseason', phase: state.phase };
-  const userFixture = nextUserFixture(state);
-  if (userFixture) return { type: 'user-match', fixture: userFixture };
-  const pending = currentFixtures(state).filter((fixture) => !fixture.played);
-  const results = pending.map((fixture) => {
-    simulateFixture(state, fixture);
-    return fixture;
-  });
-  if (results.length) {
-    addInbox(state, {
-      id: `turno-${state.season}-${state.phase}-${state.week}`,
-      kind: 'round',
-      title: state.phase === 'regular'
-        ? `Risultati giornata ${state.week}`
-        : `Risultati ${STAGE_LABELS[state.phase]}`,
-      body: results.map((fixture) =>
-        `${teamLabel(state, fixture.homeId)} ${fixture.score[0]}–${fixture.score[1]} ${teamLabel(state, fixture.awayId)}`).join(' · '),
-    });
+function refreshTrainingPlans(state) {
+  for (const team of state.teams) {
+    const next = nextFixtureForTeam(state, team.id);
+    if (next) ensureTrainingPlan(state, team, next);
   }
-  const weeklyKey = `${state.season}-${state.phase}-${state.week}`;
+}
+
+// Chiusura del martedì: finanze, cantiere, offerte (arrivano martedì,
+// scadono venerdì), practice squad e rapporto gestione. Idempotente.
+function closeWeek(state, key, label) {
+  state.calendar.closedWeeks ??= [];
+  if (state.calendar.closedWeeks.includes(key)) return null;
+  state.calendar.closedWeeks.push(key);
   const completedProjects = advanceStadiumProjects(state);
   for (const done of completedProjects) {
     if (done.teamId === state.userTeamId) addInbox(state, {
-      id: `stadio-completato-${weeklyKey}`, kind: 'stadium',
+      id: `stadio-completato-${key}`, kind: 'stadium',
       title: 'Lavori stadio completati', body: `${done.label}: il nuovo stadio è pronto. Dettagli in Stadio.`,
     });
   }
-  const weekly = applyWeeklyManagement(state, weeklyKey);
-  const financeReport = applyWeeklyFinances(state, weeklyKey);
-  generateTradeOffers(state);
+  const financeReport = applyWeeklyFinances(state, key);
   if (financeReport?.[state.userTeamId]) {
     const userFinance = financeReport[state.userTeamId];
     const summary = financeSummary(state, teamById(state, state.userTeamId));
     addInbox(state, {
-      id: `finanze-${weeklyKey}`,
+      id: `finanze-${key}`,
       kind: 'finance',
       title: 'Rapporto finanziario settimanale',
       body: `Entrate rate ${formatMoney(userFinance.income)}, uscite ${formatMoney(userFinance.expenses)} (stipendi, staff, manutenzione${summary.cash < 0 ? ', interessi sul rosso' : ''}). Cassa: ${formatMoney(summary.cash)}. Dettagli in Finanze.`,
     });
   }
-  if (weekly?.user) {
-    const bits = [
-      `Allenamento ${weekly.user.focus}/${weekly.user.intensity}`,
-      `morale medio ${weekly.user.morale}`,
-      `condizione titolari ${weekly.user.condition}`,
-      weekly.user.injured ? `${weekly.user.injured} infortunati` : 'nessun infortunato',
-    ];
-    if (weekly.recoveries.length) bits.push(`rientri: ${weekly.recoveries.join(', ')}`);
-    if (weekly.growth.length) bits.push(`crescita overall: ${weekly.growth.join(', ')}`);
+  const user = teamById(state, state.userTeamId);
+  if (user) {
+    const injured = injuredPlayers(user);
     addInbox(state, {
-      id: `gestione-${weeklyKey}`,
+      id: `gestione-${key}`,
       kind: 'management',
-      title: 'Rapporto settimanale gestione',
-      body: `${bits.join(' · ')}. Dettagli in Tattiche e Allenamento.`,
+      title: `Rapporto gestione · ${label}`,
+      body: `Morale medio ${Math.round(user.roster.reduce((sum, p) => sum + (p.morale ?? 65), 0) / Math.max(1, user.roster.length))} · `
+        + `${injured.length ? `infortunati: ${injured.slice(0, 4).map((p) => `${p.name} (${injuryLabel(p)})`).join(', ')}` : 'nessun infortunato'} · `
+        + `piano staff: ${user.trainingPlan?.summary ?? 'da preparare'}`,
     });
   }
-  advanceAfterRound(state);
-  // Offerte CPU sulla tua practice squad: avviso in inbox, decisione
-  // in Mercato → Rosa e practice (accetta indennizzo o rifiuta).
-  for (const offer of practiceSquadOffers(state)) {
-    addInbox(state, {
-      id: `inbox-${offer.id}`,
-      kind: 'market',
-      title: `Practice squad: ${teamLabel(state, offer.fromTeamId)} vuole ${offer.playerName}`,
-      body: `${offer.playerName} (${offer.role} ${offer.overall}) è nella tua practice squad: ${teamLabel(state, offer.fromTeamId)} offre un indennizzo di ${formatMoney(offer.compensation)} per prenderlo in rosa. Decidi in Mercato → Rosa e practice: se rifiuti, resta tuo.`,
-    });
+  if (state.phase === 'regular') {
+    const offers = generateTradeOffers(state);
+    if (offers.length) {
+      addInbox(state, {
+        id: `offerte-${key}`,
+        kind: 'market',
+        title: `${offers.length} offerte di scambio in arrivo`,
+        body: `Arrivate martedì, scadono venerdì ${formatDateShort(offers[0].expiresDate)}: decidile in Mercato → Scambi → Offerte. Trade deadline: ${formatDateShort(tradeDeadlineDate(state.season))}.`,
+      });
+    }
+    for (const offer of practiceSquadOffers(state)) {
+      addInbox(state, {
+        id: `inbox-${offer.id}`,
+        kind: 'market',
+        title: `Practice squad: ${teamLabel(state, offer.fromTeamId)} vuole ${offer.playerName}`,
+        body: `${offer.playerName} (${offer.role} ${offer.overall}) è nella tua practice squad: ${teamLabel(state, offer.fromTeamId)} offre un indennizzo di ${formatMoney(offer.compensation)}. Decidi in Mercato → Rosa e practice.`,
+      });
+    }
   }
-  return { type: 'advanced', results, phase: state.phase, week: state.week };
+  return { key };
 }
+
+function stageComplete(state, stage, round = null) {
+  const fixtures = (state.schedule ?? []).filter((fixture) => fixture.stage === stage
+    && (round === null || fixture.round === round));
+  return fixtures.length > 0 && fixtures.every((fixture) => fixture.played);
+}
+
+// Transizioni di fase quando la data supera l'ultimo slot giocato.
+function syncPhaseTransitions(state) {
+  const date = state.calendar.date;
+  if (state.phase === 'regular' && state.week === 18 && stageComplete(state, 'regular', 18)
+    && diffDays(roundSunday(state.season, 18), date) > 0) {
+    setupPlayoffs(state);
+  } else if (state.phase === 'wildcard' && stageComplete(state, 'wildcard')
+    && diffDays(playoffDate(state.season, 'wildcard', 1), date) > 0) {
+    setupSemifinals(state);
+  } else if (state.phase === 'semifinal' && stageComplete(state, 'semifinal')
+    && diffDays(playoffDate(state.season, 'semifinal', 1), date) > 0) {
+    setupFinal(state);
+  } else if (state.phase === 'final' && stageComplete(state, 'final')
+    && diffDays(finalDate(state.season), date) > 0) {
+    finishSeason(state);
+  }
+  // Settimana di riposo finale: week 21, poi 22 la settimana della finale.
+  if (state.phase === 'final') {
+    state.week = diffDays(addDays(finalDate(state.season), -6), date) >= 0 ? 22 : 21;
+  }
+}
+
+function morningReports(state) {
+  const date = state.calendar.date;
+  const day = weekday(date);
+  const user = teamById(state, state.userTeamId);
+  // Revisione piano il giorno dopo la gara.
+  if (user?.trainingPlan && !user.trainingPlan.reviewed
+    && user.trainingPlan.reviewDate === date) {
+    addInbox(state, {
+      id: `piano-${user.trainingPlan.id}`,
+      kind: 'management',
+      title: 'Piano allenamenti pronto',
+      body: `${user.staff.headCoach.name} ha preparato la settimana: ${user.trainingPlan.summary} Rivedilo in Allenamento → Settimana: se non tocchi nulla, vale il piano dello staff.`,
+    });
+  }
+  if (state.phase === 'regular' && day === 3) {
+    const next = nextUserFixture(state);
+    if (next) {
+      const opponent = teamById(state, next.homeId === state.userTeamId ? next.awayId : next.homeId);
+      addInbox(state, {
+        id: `scouting-${state.season}-${state.week}`,
+        kind: 'scouting',
+        title: `Scouting: ${teamLabel(state, opponent.id)}`,
+        body: `Prossima partita ${formatDate(next.date)} ${next.time}${next.primeTime ? ' in prima TV' : ''}. Tendenze e assenze in Tattiche → Avversaria.`,
+      });
+    }
+  }
+  if (day === 5 && state.market?.tradeOffers?.length) {
+    addInbox(state, {
+      id: `scadenza-offerte-${state.season}-${state.week}`,
+      kind: 'market',
+      title: 'Offerte in scadenza oggi',
+      body: 'Le offerte arrivate martedì scadono stasera: decidile in Mercato → Scambi → Offerte.',
+    });
+  }
+  if (date === tradeDeadlineDate(state.season)) {
+    addInbox(state, {
+      id: `trade-deadline-${state.season}`,
+      kind: 'market',
+      title: 'Trade deadline oggi',
+      body: 'Ultimo giorno per gli scambi in stagione: da domani mercato chiuso fino all’offseason.',
+    });
+  }
+  if (day === 6 && user) {
+    const injured = injuredPlayers(user);
+    addInbox(state, {
+      id: `disponibilita-${state.season}-${state.week}-${date}`,
+      kind: 'management',
+      title: 'Rapporto disponibilità',
+      body: injured.length
+        ? injured.map((p) => `${p.name}: ${injuryLabel(p)}`).join(' · ')
+        : 'Tutti disponibili per il programma del weekend.',
+    });
+  }
+}
+
+// Un giorno alla volta: partite CPU di oggi, seduta di oggi, poi
+// domani mattina con recuperi, chiusura martedì e rapporti.
+export function advanceDay(state) {
+  ensureSeason(state);
+  if (state.phase === 'season-end') return { type: 'new-season' };
+  if (OFFSEASON_PHASES.includes(state.phase)) return advanceOffseasonDay(state);
+  const today = state.calendar.date;
+  const userFixture = nextUserFixture(state);
+  if (userFixture && diffDays(userFixture.date, today) >= 0) {
+    return { type: 'user-match', fixture: userFixture };
+  }
+  const results = [];
+  for (const fixture of [...(state.schedule ?? [])]
+    .filter((item) => !item.played && item.date === today)
+    .sort((a, b) => String(a.time).localeCompare(String(b.time)))) {
+    simulateFixture(state, fixture);
+    results.push(fixture);
+  }
+  if (results.length) {
+    addInbox(state, {
+      id: `risultati-${today}`,
+      kind: 'round',
+      title: `Risultati ${formatDateShort(today)}`,
+      body: results.map((fixture) =>
+        `${teamLabel(state, fixture.homeId)} ${fixture.score[0]}–${fixture.score[1]} ${teamLabel(state, fixture.awayId)}${fixture.primeTime ? ' (prima TV)' : ''}`).join(' · '),
+    });
+  }
+  refreshTrainingPlans(state);
+  const training = applyTrainingDay(state, today);
+  for (const injury of training.trainingInjuries.filter((item) => item.teamId === state.userTeamId)) {
+    addInbox(state, {
+      id: `infortunio-allenamento-${today}-${injury.playerId}`,
+      kind: 'injuries',
+      title: `Infortunio in allenamento: ${injury.name}`,
+      body: `${injury.name} (${injury.role}): fuori circa ${injury.days} giorni. Controlla il piano in Allenamento.`,
+    });
+  }
+  state.calendar.date = addDays(today, 1);
+  const recoveries = applyDailyRecovery(state, state.calendar.date);
+  for (const recovery of recoveries.filter((item) => item.teamId === state.userTeamId)) {
+    addInbox(state, {
+      id: `rientro-${state.calendar.date}-${recovery.playerId}`,
+      kind: 'management',
+      title: `Rientro: ${recovery.name}`,
+      body: `${recovery.name} è di nuovo disponibile da oggi.`,
+    });
+  }
+  syncPhaseTransitions(state);
+  // Chiusura martedì della settimana appena finita.
+  if (weekday(state.calendar.date) === 2) {
+    const closedWeek = state.phase === 'regular' ? state.week
+      : state.phase === 'wildcard' ? 18
+        : state.phase === 'semifinal' ? 19
+          : state.phase === 'final' ? (state.week === 22 ? 21 : 20)
+            : state.phase === 'season-end' ? 22 : state.week;
+    closeWeek(state, `${state.season}-settimana-${closedWeek}`, `settimana ${closedWeek}`);
+    if (state.phase === 'regular' && state.week < 18
+      && stageComplete(state, 'regular', state.week)) {
+      state.week++;
+      addInbox(state, {
+        id: `giornata-${state.season}-${state.week}`,
+        kind: 'week',
+        title: `Giornata ${state.week} pronta`,
+        body: 'Domenica 4 partite, lunedì sera posticipo in prima TV. Controlla piano e avversaria.',
+      });
+    }
+  }
+  refreshTrainingPlans(state);
+  morningReports(state);
+  return {
+    type: 'advanced', results, date: state.calendar.date,
+    phase: state.phase, week: state.week,
+  };
+}
+
+function isEventDay(state) {
+  const date = state.calendar.date;
+  const userFixture = nextUserFixture(state);
+  if (userFixture && userFixture.date === date) return true;
+  if (OFFSEASON_PHASES.includes(state.phase)) {
+    const window = phaseWindow(state.calendar.offseason, state.phase);
+    return window && (date === window.start || date === window.end);
+  }
+  if (date === tradeDeadlineDate(state.season)) return true;
+  const user = teamById(state, state.userTeamId);
+  if (user?.trainingPlan && !user.trainingPlan.reviewed
+    && user.trainingPlan.reviewDate === date) return true;
+  if (weekday(date) === 5 && state.market?.tradeOffers?.length) return true;
+  return false;
+}
+
+// Salto intelligente: attraversa i giorni vuoti, si ferma a partita
+// utente, revisione piano, scadenza offerte, deadline e finestre
+// offseason. Mai oltre la partita dell'utente.
+export function jumpToNextEvent(state) {
+  ensureSeason(state);
+  let guard = 0;
+  let last = null;
+  while (guard++ < 220) {
+    const action = nextAction(state);
+    if (action.type === 'user-match' || action.type === 'new-season') return action;
+    last = advanceDay(state);
+    if (last.type === 'user-match') return last;
+    const next = nextAction(state);
+    if (next.type === 'user-match' || next.type === 'new-season') return next;
+    if (isEventDay(state)) break;
+    if (state.phase === 'season-end') break;
+  }
+  return { type: 'advanced', date: state.calendar.date, phase: state.phase, week: state.week, last };
+}
+
+// Pulsante Continua: un giorno alla volta (o salto agli eventi).
+// Non salta mai la partita dell'utente nel suo giorno.
+export function continueSeason(state, { jump = false } = {}) {
+  ensureSeason(state);
+  if (state.phase === 'season-end') return { type: 'new-season' };
+  if (jump) return jumpToNextEvent(state);
+  return advanceDay(state);
+}
+
 
 function resetSeasonStats(state, { archiveCareer = false } = {}) {
   for (const team of state.teams) {
@@ -537,6 +784,116 @@ function resetSeasonStats(state, { archiveCareer = false } = {}) {
   }
 }
 
+// Migrazione calendario datato: assegna slot alle partite esistenti
+// senza cambiare risultati, inferisce la data corrente e prepara
+// piani/infortuni in giorni. Idempotente.
+export function ensureCalendar(state) {
+  if (!state || !Array.isArray(state.teams)) return state;
+  state.calendar ??= {};
+  const fixtures = state.schedule ?? [];
+  if (fixtures.some((fixture) => fixture.stage === 'regular' && !fixture.date)) {
+    assignRegularSlots(fixtures, state.season);
+  }
+  for (const stage of ['wildcard', 'semifinal', 'final']) {
+    fixtures.filter((fixture) => fixture.stage === stage)
+      .forEach((fixture, index) => { if (!fixture.date) assignPlayoffSlot(fixture, state.season, index); });
+  }
+  if (OFFSEASON_PHASES.includes(state.phase)) {
+    state.calendar.offseason ??= offseasonTimeline(state.season - 1);
+  }
+  if (!state.calendar.date) {
+    if (OFFSEASON_PHASES.includes(state.phase)) {
+      const window = phaseWindow(state.calendar.offseason, state.phase);
+      state.calendar.date = window?.start ?? state.calendar.offseason.closureDate;
+    } else if (state.phase === 'season-end') {
+      state.calendar.date = addDays(finalDate(state.season), 1);
+    } else if (state.phase === 'regular') {
+      const roundFixtures = fixtures.filter((fixture) => fixture.stage === 'regular' && fixture.round === state.week);
+      const played = roundFixtures.filter((fixture) => fixture.played);
+      state.calendar.date = played.length
+        ? addDays(played.map((fixture) => fixture.date).sort().at(-1), 1)
+        : addDays(roundSunday(state.season, state.week || 1), -5);
+    } else {
+      const stageFixtures = fixtures.filter((fixture) => fixture.stage === state.phase);
+      const played = stageFixtures.filter((fixture) => fixture.played);
+      const firstDate = stageFixtures.map((fixture) => fixture.date).sort()[0]
+        ?? playoffDate(state.season, state.phase, 0);
+      state.calendar.date = played.length
+        ? addDays(played.map((fixture) => fixture.date).sort().at(-1), 1)
+        : addDays(firstDate, -4);
+    }
+    state.calendar.closedWeeks ??= [];
+    const closedThrough = state.phase === 'regular' ? (state.week || 1) - 1
+      : state.phase === 'wildcard' ? 18
+        : state.phase === 'semifinal' ? 19
+          : state.phase === 'final' ? 20
+            : state.phase === 'season-end' ? 22 : 0;
+    for (let week = 1; week <= closedThrough; week++) {
+      const key = `${state.season}-settimana-${week}`;
+      if (!state.calendar.closedWeeks.includes(key)) state.calendar.closedWeeks.push(key);
+    }
+  }
+  state.calendar.closedWeeks ??= [];
+  state.calendar.version = 1;
+  for (const team of state.teams) {
+    for (const player of team.roster ?? []) {
+      if ((player.injuryDays ?? 0) > 0 && !player.injuryReturnDate) {
+        player.injuryReturnDate = addDays(state.calendar.date, player.injuryDays);
+      }
+    }
+  }
+  if (!OFFSEASON_PHASES.includes(state.phase) && state.phase !== 'season-end') {
+    refreshTrainingPlans(state);
+  }
+  return state;
+}
+
+// Offseason datata: un giorno alla volta, scadenze vere. Alla fine
+// della finestra la fase si chiude da sola (draft automatico per le
+// scelte rimaste, firme consigliate, tagli automatici).
+export function advanceOffseasonDay(state) {
+  ensureSeason(state);
+  if (!OFFSEASON_PHASES.includes(state.phase)) return { type: 'advanced', date: state.calendar?.date };
+  const today = state.calendar.date;
+  applyTrainingDay(state, today);
+  state.calendar.date = addDays(today, 1);
+  applyDailyRecovery(state, state.calendar.date);
+  const window = phaseWindow(state.calendar.offseason, state.phase);
+  if (window && diffDays(window.end, state.calendar.date) > 0) {
+    if (state.phase === 'offseason-draft') {
+      let guard = 0;
+      while (state.phase === 'offseason-draft' && guard++ < 80) {
+        simulateDraftUntilUser(state);
+        if (state.phase === 'offseason-draft') autoDraftUserPick(state);
+      }
+      addInbox(state, {
+        id: `draft-scadenza-${state.season}`, kind: 'market',
+        title: 'Draft chiuso alla scadenza',
+        body: 'Le scelte rimaste sono state completate dallo staff. Free agency unica aperta.',
+      });
+    } else if (state.phase === 'offseason-free-agency') {
+      signRecommendedFreeAgents(state, 58);
+      closeFreeAgency(state);
+      addInbox(state, {
+        id: `fa-scadenza-${state.season}`, kind: 'market',
+        title: 'Free agency chiusa alla scadenza',
+        body: 'Firme consigliate completate dallo staff: ora tagli preseason 60 → 53.',
+      });
+    } else if (state.phase === 'preseason') {
+      autoCutRoster(state, state.userTeamId);
+      addInbox(state, {
+        id: `tagli-scadenza-${state.season}`, kind: 'market',
+        title: 'Tagli preseason chiusi alla scadenza',
+        body: 'Rosa portata a 53 dallo staff. Pausa estiva e preparazione a settembre.',
+      });
+      startRegularSeason(state);
+      return { type: 'advanced', date: state.calendar.date, phase: state.phase, week: state.week };
+    }
+  }
+  return { type: 'advanced', date: state.calendar.date, phase: state.phase, week: state.week };
+}
+
+
 export function startSeason(state, { rotate = false } = {}) {
   const ids = state.teams.map((team) => team.id);
   const order = rotate
@@ -546,18 +903,29 @@ export function startSeason(state, { rotate = false } = {}) {
   state.playoffs = { seeds: [], championId: null };
   state.phase = 'regular';
   state.week = 1;
+  state.calendar = {
+    version: 1,
+    date: addDays(seasonStartSunday(state.season), -5),
+    closedWeeks: [],
+    offseason: null,
+  };
   state.lastMatch = null;
   resetSeasonStats(state);
   ensureManagement(state);
   ensureMarket(state);
   ensurePicks(state, [state.season + 1, state.season + 2]);
   resetSeasonFinances(state);
-  for (const team of state.teams) autoDepthChart(team, { onlyMissing: true });
+  for (const team of state.teams) {
+    autoDepthChart(team, { onlyMissing: true });
+    team.lastMatchDate = null;
+    delete team.trainingPlan;
+  }
+  refreshTrainingPlans(state);
   addInbox(state, {
     id: `inizio-${state.season}`,
     kind: 'season',
     title: `Stagione ${state.season} al via`,
-    body: '18 giornate andata/ritorno, prime sei ai playoff, bye per le prime due. Avanzamento manuale con Continua.',
+    body: `Preparazione da ${formatDate(state.calendar.date)}: 18 giornate senza bye, 4 partite la domenica e posticipo del lunedì in prima TV, ultima giornata tutta domenica. Avanzamento un giorno alla volta o salto al prossimo evento.`,
   });
   return state;
 }
@@ -607,6 +975,7 @@ export function ensureSeason(state) {
     state.statsSplitVersion = 1;
   }
   state.week ??= 1;
+  ensureCalendar(state);
   syncTeamRecords(state);
   return state;
 }
@@ -618,7 +987,8 @@ export function beginOffseason(state) {
   ensureSeason(state);
   if (state.phase !== 'season-end') return false;
   const table = standings(state);
-  return beginMarketOffseason(state, {
+  const timeline = offseasonTimeline(state.season);
+  const opened = beginMarketOffseason(state, {
     standingsRows: table,
     archiveSeason: () => {
       state.history.push(buildSeasonArchive(state, {
@@ -637,6 +1007,20 @@ export function beginOffseason(state) {
       }
     },
   });
+  if (opened) {
+    state.calendar = {
+      ...(state.calendar ?? {}),
+      date: timeline.closureDate,
+      offseason: timeline,
+      closedWeeks: state.calendar?.closedWeeks ?? [],
+    };
+    addInbox(state, {
+      id: `offseason-date-${state.season}`, kind: 'market',
+      title: 'Offseason datata',
+      body: `Chiusura ${formatDateShort(timeline.closureDate)} · draft ${formatDateShort(timeline.draftStart)}–${formatDateShort(timeline.draftEnd)} · free agency ${formatDateShort(timeline.freeAgencyStart)}–${formatDateShort(timeline.freeAgencyEnd)} · tagli ${formatDateShort(timeline.preseasonStart)}–${formatDateShort(timeline.preseasonEnd)}. Alla scadenza ogni fase si chiude da sola.`,
+    });
+  }
+  return opened;
 }
 
 // Dai tagli preseason alla stagione regolare: rose a 53 (promozioni
@@ -743,7 +1127,7 @@ export function startNextSeason(state) {
 export function simulateSeason(state) {
   ensureSeason(state);
   let guard = 0;
-  while (state.phase !== 'season-end' && guard++ < 100) {
+  while (state.phase !== 'season-end' && guard++ < 400) {
     const action = continueSeason(state);
     if (action.type === 'user-match') simulateFixture(state, action.fixture);
   }

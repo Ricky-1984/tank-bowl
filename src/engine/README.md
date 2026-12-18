@@ -1,10 +1,11 @@
 # engine
 Regole e simulazione: motore partita, generazione squadre/rose. Qui non entra grafica ne HTML: la UI legge gli eventi e decide come mostrarli.
 
-- `season.js`: calendario, classifica/tiebreaker, playoff, Continua, nuova stagione.
+- `calendar.js`: date, slot domenica/lunedì prima TV, playoff sabato/domenica con riposo finale, deadline e timeline offseason.
+- `season.js`: calendario datato, avanzamento giornaliero/salto eventi, chiusura martedì, classifica/tiebreaker, playoff, offseason datata, nuova stagione.
 - `hall-of-fame.js`: campioni, snapshot leader per categoria/scope e conteggio titoli.
 
-- `management.js`: formazione, tattiche, allenamento, staff, morale/personalita, condizione e infortuni.
+- `management.js`: formazione, tattiche, piano allenamenti giornaliero per reparto preparato dallo staff, staff, morale/personalità, condizione e infortuni in giorni.
 
 - `market.js`: draft/scouting, free agency unica, scambi/scelte/protezioni, tagli e practice squad (firma free agent in practice anche in stagione, promozione/taglio, offerte CPU con indennizzo).
 - `finances.js`: cassa, contratti/stipendi, biglietti/merch/sponsor/TV/premi, ledger e rapporti settimanali.

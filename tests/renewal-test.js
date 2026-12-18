@@ -65,9 +65,10 @@ const retry = proposeRenewal(state, team.id, unhappy.id,
   { salary: renewalDemand(unhappy) * 1.3, years: 2 });
 assert.equal(retry.ok, false, 'cooldown: niente riprova stessa settimana');
 state.week += 1;
+state.calendar.date = unhappy.renewalRetryDate;
 const nextWeek = proposeRenewal(state, team.id, unhappy.id,
   { salary: renewalDemand(unhappy) * 1.3, years: 2 });
-assert.equal(nextWeek.ok, true, 'settimana dopo si riprova');
+assert.equal(nextWeek.ok, true, 'dopo tre giorni si riprova');
 
 // Blocco a cronaca in corso.
 const third = team.roster.find((p) => p.id !== expiring.id && p.id !== unhappy.id);

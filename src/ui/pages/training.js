@@ -5,10 +5,14 @@ import { el } from '../components/team-badge.js';
 import { renderTabs } from '../components/tabs.js';
 import { userTeam } from '../../state/game-state.js';
 import {
-  PERSONALITY_EFFECTS, STAFF_ROLES, TRAINING_FOCUSES, TRAINING_INTENSITIES,
-  ensureManagement, hireStaff, injuredPlayers, managementSummary,
-  setTraining, staffCandidates,
+  PERSONALITY_EFFECTS, SESSION_TYPES, STAFF_ROLES, TRAINING_FOCUSES,
+  TRAINING_INTENSITIES, TRAINING_TEMPLATES, TRAINING_UNITS,
+  applyTrainingTemplate, approveTrainingPlan, ensureManagement, hireStaff,
+  injuredPlayers, injuryLabel, managementSummary, staffCandidates,
+  updateTrainingSession,
 } from '../../engine/management.js';
+import { formatDate, formatDateShort } from '../../engine/calendar.js';
+import { nextFixtureForTeam } from '../../engine/season.js';
 import { formatMoney, staffSalary } from '../../engine/finances.js';
 
 function metric(label, value) {
@@ -56,50 +60,140 @@ function summaryCard(ctx, team) {
   const report = ctx.state.management?.lastWeeklyReport?.user;
   card.append(el('p', 'muted', report
     ? `Ultima settimana: focus ${report.focus}, intensità ${report.intensity}, ${report.recovered} rientri, ${report.grown} crescite overall.`
-    : 'Il rapporto settimanale arriva in inbox quando completi il turno con Continua.'));
+    : 'Il rapporto gestione arriva in inbox alla chiusura del martedì.'));
   if (summary.injured.length) {
     card.append(el('p', 'management-warning',
-      `🤕 Assenze: ${summary.injured.slice(0, 4).map((p) => `${p.name} (${p.injuredWeeks} sett.)`).join(', ')}${summary.injured.length > 4 ? '…' : ''}`));
+      `🤕 Assenze: ${summary.injured.slice(0, 4).map((p) => `${p.name} (${injuryLabel(p)})`).join(', ')}${summary.injured.length > 4 ? '…' : ''}`));
   }
   return card;
 }
 
 function trainingPanel(ctx, team, locked, status) {
-  const wrap = el('div', 'management-panel');
+  const wrap = el('div', 'management-panel training-plan-panel');
+  const plan = team.trainingPlan;
   wrap.append(el('p', 'muted',
-    'Focus e intensità si applicano quando completi il turno: forma, condizione, crescita e rischio infortuni cambiano di conseguenza. ' +
-    'Puoi cambiarli fino a quel momento.'));
-  const grid = el('div', 'tactic-grid');
-  grid.append(optionGroup({
-    legend: 'Focus settimanale', name: 'training-focus', options: TRAINING_FOCUSES,
-    current: team.training.focus, locked,
-    onChange: (option) => {
-      setTraining(team, { focus: option.id });
+    'Lo staff prepara il piano della settimana di gara; il giorno dopo la partita puoi rivederlo. '
+    + 'Ogni giorno ha tipo, focus e intensità per reparto. Se non tocchi nulla, vale il piano dello staff.'));
+  if (!plan?.sessions?.length) {
+    wrap.append(el('p', null, 'Nessun piano attivo: avanza di un giorno e lo staff lo prepara.'));
+    return wrap;
+  }
+  const header = el('section', 'card training-plan-header');
+  header.append(el('h4', null, `Piano di ${plan.preparedBy} · qualità staff ${plan.staffQuality}/5`));
+  header.append(el('p', null, plan.summary));
+  header.append(el('p', 'muted',
+    `${plan.reviewed ? 'Piano rivisto/approvato.' : 'Da rivedere: approva o correggi i singoli giorni.'} `
+    + `Partita: ${formatDate(plan.matchDate)}.`));
+  const actions = el('div', 'action-row');
+  const approve = el('button', 'button primary', 'Approva piano');
+  approve.type = 'button';
+  approve.disabled = locked || plan.reviewed;
+  approve.addEventListener('click', () => {
+    approveTrainingPlan(team);
+    ctx.save();
+    status.textContent = 'Piano allenamenti approvato.';
+    ctx.refresh?.();
+  });
+  actions.append(approve);
+  for (const template of TRAINING_TEMPLATES.filter((item) => item.id !== 'staff')) {
+    const button = el('button', 'button', template.label);
+    button.type = 'button';
+    button.disabled = locked;
+    button.addEventListener('click', () => {
+      applyTrainingTemplate(ctx.state, team, template.id,
+        nextFixtureForTeam(ctx.state, team.id));
       ctx.save();
-      status.textContent = `Focus allenamento: ${option.label}. Salvato.`;
-    },
-  }));
-  grid.append(optionGroup({
-    legend: 'Intensità', name: 'training-intensity', options: TRAINING_INTENSITIES,
-    current: team.training.intensity, locked,
-    onChange: (option) => {
-      setTraining(team, { intensity: option.id });
-      ctx.save();
-      status.textContent = `Intensità allenamento: ${option.label}. Salvata.`;
-    },
-  }));
-  wrap.append(grid);
-  const advice = el('section', 'card');
-  advice.append(el('h4', null, 'Consigliata'));
-  const injured = injuredPlayers(team).length;
-  const summary = managementSummary(team);
-  advice.append(el('p', null,
-    injured >= 3 || summary.condition < 68
-      ? 'Condizione o infermeria sotto pressione: Recupero + Leggera per una settimana è la scelta prudente.'
-      : summary.morale < 55
-        ? 'Morale basso: una settimana di Recupero aiuta il gruppo, poi torna al focus tecnico.'
-        : 'Squadra in salute: focus sul reparto più debole e intensità Normale; Intensa solo se vuoi spingere la crescita accettando più rischio.'));
-  wrap.append(advice);
+      status.textContent = `Modello applicato: ${template.label}.`;
+      ctx.refresh?.();
+    });
+    actions.append(button);
+  }
+  header.append(actions);
+  wrap.append(header);
+
+  const tableWrap = el('div', 'table-wrap training-plan-wrap');
+  tableWrap.tabIndex = 0;
+  tableWrap.setAttribute('role', 'region');
+  tableWrap.setAttribute('aria-label', 'Piano allenamenti giornaliero per reparto');
+  const table = el('table', 'data-table training-plan-table');
+  table.append(el('caption', null, 'Sedute per giorno e reparto'));
+  const thead = el('thead');
+  const headRow = el('tr');
+  for (const label of ['Giorno', 'Tipo', 'Attacco', 'Difesa', 'Speciali', 'Nota staff']) {
+    const th = el('th', null, label);
+    th.scope = 'col';
+    headRow.append(th);
+  }
+  thead.append(headRow);
+  const tbody = el('tbody');
+  const today = ctx.state.calendar?.date;
+  for (const session of plan.sessions) {
+    const row = el('tr', session.date === today ? 'training-today' : session.applied ? 'training-applied' : null);
+    const dayCell = el('th', null, formatDateShort(session.date));
+    dayCell.scope = 'row';
+    row.append(dayCell);
+    const typeCell = el('td');
+    const typeSelect = document.createElement('select');
+    typeSelect.setAttribute('aria-label', `Tipo seduta ${formatDateShort(session.date)}`);
+    for (const type of SESSION_TYPES) {
+      const option = el('option', null, type.label);
+      option.value = type.id;
+      typeSelect.append(option);
+    }
+    typeSelect.value = session.type;
+    typeSelect.disabled = locked || session.applied;
+    typeSelect.addEventListener('change', () => {
+      const result = updateTrainingSession(team, session.date, 'offense',
+        { type: typeSelect.value }, today);
+      status.textContent = result.ok ? 'Seduta aggiornata.' : result.reason;
+      if (result.ok) { ctx.save(); ctx.refresh?.(); }
+    });
+    typeCell.append(typeSelect);
+    row.append(typeCell);
+    for (const unit of TRAINING_UNITS) {
+      const cell = el('td');
+      const focusSelect = document.createElement('select');
+      focusSelect.setAttribute('aria-label', `Focus ${unit.label} ${formatDateShort(session.date)}`);
+      for (const focus of TRAINING_FOCUSES) {
+        const option = el('option', null, focus.label);
+        option.value = focus.id;
+        focusSelect.append(option);
+      }
+      focusSelect.value = session.units[unit.id].focus;
+      focusSelect.disabled = locked || session.applied || session.type !== 'training';
+      focusSelect.addEventListener('change', () => {
+        const result = updateTrainingSession(team, session.date, unit.id,
+          { focus: focusSelect.value }, today);
+        status.textContent = result.ok ? `${unit.label}: focus aggiornato.` : result.reason;
+        if (result.ok) ctx.save();
+      });
+      const intensitySelect = document.createElement('select');
+      intensitySelect.setAttribute('aria-label', `Intensità ${unit.label} ${formatDateShort(session.date)}`);
+      for (const intensity of TRAINING_INTENSITIES) {
+        const option = el('option', null, intensity.label);
+        option.value = intensity.id;
+        intensitySelect.append(option);
+      }
+      intensitySelect.value = session.units[unit.id].intensity;
+      intensitySelect.disabled = locked || session.applied || session.type !== 'training';
+      intensitySelect.addEventListener('change', () => {
+        const result = updateTrainingSession(team, session.date, unit.id,
+          { intensity: intensitySelect.value }, today);
+        status.textContent = result.ok ? `${unit.label}: intensità aggiornata.` : result.reason;
+        if (result.ok) ctx.save();
+        else ctx.refresh?.();
+      });
+      const stack = el('div', 'training-unit-stack');
+      stack.append(focusSelect, intensitySelect);
+      cell.append(stack);
+      row.append(cell);
+    }
+    row.append(el('td', 'muted', session.applied ? `Svolta · ${session.note}` : session.note));
+    tbody.append(row);
+  }
+  table.append(thead, tbody);
+  tableWrap.append(table);
+  wrap.append(tableWrap);
   return wrap;
 }
 
@@ -155,7 +249,7 @@ function staffPanel(ctx, team, locked, status) {
   const wrap = el('div', 'management-panel');
   wrap.append(el('p', 'muted',
     'Livelli 1–5 con effetti piccoli ma reali su rating, morale, crescita, stima potenziale e recuperi. ' +
-    'I candidati cambiano ogni giornata.'));
+    'I candidati cambiano ogni martedì; un solo cambio a settimana.'));
   const grid = el('div', 'staff-grid');
   for (const role of STAFF_ROLES) {
     const member = team.staff[role.id];
@@ -197,7 +291,7 @@ function playerListDialog(titleText, players, emptyText) {
   for (const player of players) {
     const item = el('li');
     const link = el('a', null,
-      `${player.name} · ${player.role} · overall ${player.overall} · morale ${player.morale} · forma ${player.form} · condizione ${player.condition}${player.injuredWeeks ? ` · 🤕 ${player.injuryLabel ?? 'infortunio'} (${player.injuredWeeks} sett.)` : ''} · ${player.personality}`);
+      `${player.name} · ${player.role} · overall ${player.overall} · morale ${player.morale} · forma ${player.form} · condizione ${player.condition}${player.injuryDays ? ` · 🤕 ${player.injuryLabel ?? 'infortunio'} (${injuryLabel(player)})` : ''} · ${player.personality}`);
     link.href = `#/giocatore/${encodeURIComponent(player.id)}`;
     item.append(link);
     if (player.moraleReason) item.append(el('small', 'muted', ` — ${player.moraleReason}`));
@@ -221,7 +315,7 @@ function squadCard(titleText, players, emptyText, dialogTitle) {
   for (const player of players.slice(0, 5)) {
     const item = el('li');
     const link = el('a', null,
-      `${player.name} · ${player.role}${player.injuredWeeks ? ` · 🤕 ${player.injuredWeeks} sett.` : ` · morale ${player.morale}`}`);
+      `${player.name} · ${player.role}${player.injuryDays ? ` · 🤕 ${injuryLabel(player)}` : ` · morale ${player.morale}`}`);
     link.href = `#/giocatore/${encodeURIComponent(player.id)}`;
     item.append(link);
     list.append(item);
@@ -277,7 +371,7 @@ export function renderTraining(root, ctx) {
   status.setAttribute('aria-live', 'polite');
   status.textContent = locked
     ? 'Partita in pausa: allenamento e staff sono bloccati fino alla fine della cronaca.'
-    : 'Scelte salvate subito; l’effetto settimanale si applica completando il turno.';
+    : 'Piano staff salvato subito; ogni seduta si applica avanzando al giorno dopo.';
   const actions = el('div', 'action-row management-actions');
   const tactics = el('a', 'button primary', 'Tattiche');
   tactics.href = '#/tattiche';

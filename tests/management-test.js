@@ -162,9 +162,10 @@ const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf
     fixture.round === 1 && (fixture.homeId === state.userTeamId || fixture.awayId === state.userTeamId));
   simulateFixture(state, userFixture);
   const before = state.week;
-  continueSeason(state);
+  for (let i = 0; i < 14 && state.week === before; i++) continueSeason(state);
   assert.equal(state.week, before + 1);
-  assert.equal(state.management.lastWeeklyKey, `2026-regular-${before}`);
+  assert.ok(state.calendar.closedWeeks.includes(`2026-settimana-${before}`),
+    'chiusura martedì registrata una volta');
 }
 
 // UI anti-scrolling: tab, azioni in alto, modali, card affiancate.
@@ -200,7 +201,7 @@ const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf
   // griglia focus/intensità (card con margin 0) e restava attaccata
   // alla precedente su mobile e desktop. Le card a tutta larghezza
   // nei pannelli gestione hanno margin-top coerente col gap griglia.
-  assert.match(training, /Consigliata/);
+  assert.match(training, /Piano di/);
   assert.match(css, /\.management-panel > \.card \{ margin-top: 1rem; \}/);
   // Formazione mix chip+modale: slot come pulsante ovale col titolare
   // scelto, click apre la modale elenco ruolo. Niente select in Tattiche.

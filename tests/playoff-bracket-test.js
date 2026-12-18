@@ -34,7 +34,7 @@ import { playoffBracket } from '../src/ui/components/playoff-bracket.js';
 {
   const state = createCareer({ seed: 'bracket-live' });
   let guard = 0;
-  while (state.phase === 'regular' && guard++ < 100) {
+  while (state.phase === 'regular' && guard++ < 300) {
     const action = continueSeason(state);
     if (action.type === 'user-match') simulateFixture(state, action.fixture);
   }
@@ -45,7 +45,7 @@ import { playoffBracket } from '../src/ui/components/playoff-bracket.js';
   assert.ok(bracket.columns[0].matches.every((match) => match.fixtureId && !match.played));
 
   guard = 0;
-  while (state.phase === 'wildcard' && guard++ < 20) {
+  while (state.phase === 'wildcard' && guard++ < 40) {
     const action = continueSeason(state);
     if (action.type === 'user-match') simulateFixture(state, action.fixture);
   }

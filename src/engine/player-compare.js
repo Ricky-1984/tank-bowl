@@ -98,8 +98,8 @@ export function comparePlayers(state, leftId, rightId) {
       case 'morale': return { value: player.morale ?? 0, label: String(player.morale ?? '—') };
       case 'personality': return { value: null, label: player.personality ?? '—' };
       case 'injury': return {
-        value: player.injuredWeeks ?? 0,
-        label: player.injuredWeeks > 0 ? `🤕 fuori ${player.injuredWeeks} sett.` : 'Disponibile',
+        value: player.injuryDays ?? 0,
+        label: player.injuryDays > 0 ? `🤕 fuori ${player.injuryDays} giorni` : 'Disponibile',
       };
       case 'salary': {
         const value = player.contract?.salary ?? 0;

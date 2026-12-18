@@ -5,6 +5,7 @@
 import { createRandom } from '../utils/random.js';
 import { FIRST_NAMES, LAST_NAMES } from '../data/names.js';
 import { migrateStateSecondaryRoles, migrateTeamSecondaryRoles } from './roles.js';
+import { addDays, diffDays, formatDateShort } from './calendar.js';
 
 export const STARTER_SLOTS = [
   ['QB', 1], ['RB', 1], ['WR', 3], ['TE', 1], ['OL', 5],
@@ -260,8 +261,34 @@ export const PERSONALITY_EFFECTS = {
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const round1 = (value) => Math.round(value * 10) / 10;
 
+export function injuryDaysLeft(player) {
+  const days = Math.max(0, Math.round(Number(player?.injuryDays) || 0));
+  if (days > 0) return days;
+  // Vecchi salvataggi/test: settimane senza giorni convertite.
+  return Math.max(0, Math.round(Number(player?.injuredWeeks) || 0) * 7);
+}
+
+export function syncInjuryFields(player) {
+  player.injuryDays = Number.isFinite(player.injuryDays)
+    ? Math.max(0, Math.round(player.injuryDays)) : injuryDaysLeft(player);
+  player.injuredWeeks = player.injuryDays > 0 ? Math.ceil(player.injuryDays / 7) : 0;
+  if (!player.injuryDays) {
+    delete player.injuryLabel;
+    delete player.injuryReturnDate;
+    delete player.injurySetKey;
+  }
+  return player;
+}
+
+export function injuryLabel(player) {
+  const days = injuryDaysLeft(player);
+  if (!days) return 'Disponibile';
+  const when = player.injuryReturnDate ? ` · rientro ${formatDateShort(player.injuryReturnDate)}` : '';
+  return `fuori ${days} ${days === 1 ? 'giorno' : 'giorni'}${when}`;
+}
+
 export function isAvailable(player) {
-  return !(Number(player?.injuredWeeks) > 0);
+  return injuryDaysLeft(player) <= 0;
 }
 
 // Valore effettivo in campo: overall corretto da forma, morale e
@@ -327,15 +354,17 @@ export function sortedByRole(team, role, { availableOnly = false } = {}) {
 export function autoDepthChart(team, { onlyMissing = false } = {}) {
   team.depthChart ??= {};
   const used = new Set();
+  const byId = new Map((team.roster ?? []).map((player) => [player.id, player]));
   for (const [role, count] of STARTER_SLOTS) {
     const current = Array.isArray(team.depthChart[role]) ? team.depthChart[role] : [];
     const kept = onlyMissing
       ? current.filter((id) => {
-        const player = team.roster.find((candidate) => candidate.id === id);
+        const player = byId.get(id);
         return player?.role === role && !used.has(id);
       }).slice(0, count)
       : [];
     kept.forEach((id) => used.add(id));
+    if (kept.length >= count) { team.depthChart[role] = kept; continue; }
     const fillers = sortedByRole(team, role, { availableOnly: true })
       .filter((player) => !used.has(player.id));
     const fallback = sortedByRole(team, role).filter((player) => !used.has(player.id));
@@ -421,7 +450,7 @@ export function ensureTeamManagement(team, seed = 'tank-bowl') {
   team.training = { focus: 'balanced', intensity: 'normal', ...(team.training ?? {}) };
   if (!TRAINING_FOCUSES.some((item) => item.id === team.training.focus)) team.training.focus = 'balanced';
   if (!TRAINING_INTENSITIES.some((item) => item.id === team.training.intensity)) team.training.intensity = 'normal';
-  team.staff = { ...generateStaff(team, seed), ...(team.staff ?? {}) };
+  team.staff = STAFF_ROLES.every((role) => team.staff?.[role.id]) ? team.staff : { ...generateStaff(team, seed), ...(team.staff ?? {}) };
   for (const role of STAFF_ROLES) {
     const member = team.staff[role.id];
     member.level = clamp(Math.round(Number(member.level) || 3), 1, 5);
@@ -432,8 +461,10 @@ export function ensureTeamManagement(team, seed = 'tank-bowl') {
     player.condition = clamp(Math.round(Number.isFinite(player.condition) ? player.condition : 85), 0, 100);
     player.form = clamp(Math.round(Number.isFinite(player.form) ? player.form : 65), 0, 100);
     player.morale = clamp(Math.round(Number.isFinite(player.morale) ? player.morale : 65), 0, 100);
-    player.injuredWeeks = Math.max(0, Math.round(Number(player.injuredWeeks) || 0));
-    if (!player.injuredWeeks) delete player.injuryLabel;
+    if (!player.injuryDays && player.injuredWeeks > 0) {
+      player.injuryDays = player.injuredWeeks * 7;
+    }
+    syncInjuryFields(player);
   }
   autoDepthChart(team, { onlyMissing: true });
   ensurePlaybook(team);
@@ -506,8 +537,8 @@ export function teamCondition(team) {
 
 export function injuredPlayers(team) {
   return [...(team.roster ?? [])]
-    .filter((player) => player.injuredWeeks > 0)
-    .sort((a, b) => b.injuredWeeks - a.injuredWeeks || b.overall - a.overall);
+    .filter((player) => injuryDaysLeft(player) > 0)
+    .sort((a, b) => injuryDaysLeft(b) - injuryDaysLeft(a) || b.overall - a.overall);
 }
 
 // Stima potenziale secondo lo scout: livello alto = forchetta stretta.
@@ -559,17 +590,22 @@ export function generateMatchInjuries(teams, random) {
     for (const player of exposed) {
       if (!random.chance(injuryRisk(team, player))) continue;
       const doctor = team.staff.doctor.level;
-      let weeks = random.chance(0.55) ? 1 : random.chance(0.62) ? random.int(2, 3) : random.int(4, 7);
-      if (doctor >= 4 && weeks > 1 && random.chance(0.35)) weeks -= 1;
-      if (doctor <= 2 && random.chance(0.18)) weeks += 1;
-      if (player.personality === 'Fragile' && random.chance(0.3)) weeks += 1;
+      // Giorni di recupero (livello 2): molti rientri a cavallo della
+      // partita successiva, così domenica/lunedì fa la differenza.
+      let days = random.chance(0.52) ? random.int(4, 8)
+        : random.chance(0.62) ? random.int(9, 18) : random.int(22, 45);
+      if (doctor >= 4 && days > 4 && random.chance(0.4)) days -= random.int(1, 3);
+      if (doctor <= 2 && random.chance(0.2)) days += random.int(1, 4);
+      if (player.personality === 'Fragile' && random.chance(0.3)) days += random.int(2, 6);
+      if (player.personality === 'Instancabile' && days > 3 && random.chance(0.3)) days -= 2;
       const labels = INJURY_LABELS[player.role] ?? ['contusione'];
       injuries.push({
         teamId: team.id,
         playerId: player.id,
         name: player.name,
         role: player.role,
-        weeks: clamp(weeks, 1, 8),
+        days: clamp(days, 2, 56),
+        weeks: Math.ceil(clamp(days, 2, 56) / 7),
         label: random.pick(labels),
       });
     }
@@ -634,9 +670,12 @@ export function applyMatchConsequences(state, fixture, result) {
     const team = state.teams.find((candidate) => candidate.id === injury.teamId);
     const player = team?.roster.find((candidate) => candidate.id === injury.playerId);
     if (!player) continue;
-    player.injuredWeeks = Math.max(player.injuredWeeks ?? 0, injury.weeks);
+    const days = Math.max(injuryDaysLeft(player), injury.days ?? (injury.weeks ?? 1) * 7);
+    player.injuryDays = days;
     player.injuryLabel = injury.label;
     player.injurySetKey = key;
+    if (fixture.date) player.injuryReturnDate = addDays(fixture.date, days);
+    syncInjuryFields(player);
     player.condition = clamp((player.condition ?? 85) - 12, 0, 100);
     player.morale = clamp(player.morale - 4, 5, 99);
     player.moraleReason = `Infortunio: ${injury.label}`;
@@ -688,15 +727,13 @@ export function applyWeeklyManagement(state, key) {
     let grown = 0;
     for (const player of team.roster) {
       // Recupero: gli infortuni di questo turno iniziano a contare
-      // dal prossimo, cosi "1 settimana" = salta la prossima partita.
-      if (player.injuredWeeks > 0 && player.injurySetKey !== key) {
-        player.injuredWeeks -= 1;
-        if (doctor >= 4 && player.injuredWeeks > 0 && random.chance(0.16)) player.injuredWeeks -= 1;
-        if (player.personality === 'Fragile' && player.injuredWeeks > 0 && random.chance(0.12)) player.injuredWeeks += 1;
-        if (player.injuredWeeks <= 0) {
-          player.injuredWeeks = 0;
-          delete player.injuryLabel;
-          delete player.injurySetKey;
+      // dal prossimo, così "1 settimana" = salta la prossima partita.
+      if (injuryDaysLeft(player) > 0 && player.injurySetKey !== key) {
+        player.injuryDays = injuryDaysLeft(player) - 7;
+        if (doctor >= 4 && player.injuryDays > 0 && random.chance(0.16)) player.injuryDays -= 2;
+        if (player.personality === 'Fragile' && player.injuryDays > 0 && random.chance(0.12)) player.injuryDays += 2;
+        syncInjuryFields(player);
+        if (player.injuryDays <= 0) {
           recovered++;
           if (team.isUser) report.recoveries.push(player.name);
           player.morale = clamp(player.morale + 3, 5, 99);
@@ -752,6 +789,320 @@ export function applyWeeklyManagement(state, key) {
   }
   state.management.lastWeeklyReport = report;
   return report;
+}
+
+// ---------- Allenamento giornaliero per reparto (Bozza C) ----------
+// Lo staff prepara il piano della settimana di gara (dal giorno dopo
+// una partita alla successiva); l'utente lo rivede il giorno dopo la
+// gara e può correggere i singoli giorni/reparti. Se non interviene
+// vale il piano dello staff: nessun click obbligatorio.
+export const SESSION_TYPES = [
+  { id: 'rest', label: 'Riposo' },
+  { id: 'recovery', label: 'Recupero' },
+  { id: 'training', label: 'Allenamento' },
+  { id: 'walkthrough', label: 'Walkthrough' },
+];
+export const TRAINING_UNITS = [
+  { id: 'offense', label: 'Attacco', roles: ['QB', 'RB', 'WR', 'TE', 'OL'] },
+  { id: 'defense', label: 'Difesa', roles: ['DL', 'LB', 'CB', 'S'] },
+  { id: 'special', label: 'Speciali', roles: ['K', 'P', 'LS'] },
+];
+export const TRAINING_TEMPLATES = [
+  { id: 'staff', label: 'Piano dello staff' },
+  { id: 'balanced', label: 'Equilibrata' },
+  { id: 'long', label: 'Settimana lunga' },
+  { id: 'short', label: 'Settimana corta' },
+  { id: 'recovery', label: 'Recupero' },
+  { id: 'offense', label: 'Spinta offensiva' },
+  { id: 'defense', label: 'Spinta difensiva' },
+  { id: 'previous', label: 'Copia settimana precedente' },
+];
+
+const unitOfRole = (role) => TRAINING_UNITS.find((unit) => unit.roles.includes(role))?.id ?? 'offense';
+
+function staffQuality(team) {
+  const staff = team.staff ?? {};
+  return ((staff.headCoach?.level ?? 3) + (staff.offensiveCoordinator?.level ?? 3)
+    + (staff.defensiveCoordinator?.level ?? 3) + (staff.doctor?.level ?? 3)) / 4;
+}
+
+function sessionUnits(type, { focus = 'balanced', intensity = 'normal', weakStaff = false } = {}) {
+  if (type === 'rest') return Object.fromEntries(TRAINING_UNITS.map((u) => [u.id, { focus: 'recovery', intensity: 'light' }]));
+  if (type === 'recovery') return Object.fromEntries(TRAINING_UNITS.map((u) => [u.id, { focus: 'recovery', intensity: 'light' }]));
+  if (type === 'walkthrough') return Object.fromEntries(TRAINING_UNITS.map((u) => [u.id, { focus: 'balanced', intensity: 'light' }]));
+  if (weakStaff) return Object.fromEntries(TRAINING_UNITS.map((u) => [u.id, { focus: 'balanced', intensity: 'intense' }]));
+  return {
+    offense: { focus: focus === 'defense' ? 'balanced' : 'offense', intensity },
+    defense: { focus: focus === 'offense' ? 'balanced' : 'defense', intensity },
+    special: { focus: 'special', intensity: intensity === 'intense' ? 'normal' : intensity },
+  };
+}
+
+export function generateTrainingPlan(state, team, { fromDate, nextFixture = null, previousFixture = null } = {}) {
+  ensureTeamManagement(team, state?.seed ?? 'tank-bowl');
+  const start = fromDate ?? state?.calendar?.date;
+  if (!start) return null;
+  const matchDate = nextFixture?.date ?? addDays(start, 7);
+  const quality = staffQuality(team);
+  const weakStaff = quality <= 2.4;
+  const condition = teamCondition(team);
+  const injured = injuredPlayers(team).length;
+  const opponentId = nextFixture
+    ? (nextFixture.homeId === team.id ? nextFixture.awayId : nextFixture.homeId) : null;
+  const opponent = state?.teams?.find((candidate) => candidate.id === opponentId);
+  let focus = team.training?.focus ?? 'balanced';
+  if (!weakStaff && opponent) {
+    if (['pass', 'vertical'].includes(opponent.tactics?.offense)) focus = 'defense';
+    else if (opponent.tactics?.offense === 'run') focus = 'defense';
+    else if (opponent.tactics?.defense === 'blitz') focus = 'offense';
+  }
+  if (team.personality === 'difensiva') focus = 'defense';
+  if (['passaggio', 'verticale', 'spendacciona'].includes(team.personality)) focus = 'offense';
+  const protect = !weakStaff && (condition < 72 || injured >= 4);
+  const sessions = [];
+  for (let date = start; diffDays(date, matchDate) > 0; date = addDays(date, 1)) {
+    const toMatch = diffDays(date, matchDate);
+    const sincePrevious = previousFixture?.date ? diffDays(previousFixture.date, date) : null;
+    let type = 'training';
+    let intensity = protect ? 'light' : (team.training?.intensity ?? 'normal');
+    let note = '';
+    if (sincePrevious === 1) { type = 'recovery'; note = 'Giorno dopo la gara: recupero e revisione piano.'; }
+    else if (sincePrevious === 2 && toMatch >= 5) { type = 'rest'; note = 'Riposo programmato dallo staff.'; }
+    else if (toMatch === 1) { type = 'walkthrough'; note = 'Rifinitura: niente carichi il giorno prima.'; }
+    else if (toMatch === 2) { intensity = protect ? 'light' : 'normal'; note = 'Ultima seduta utile, carico controllato.'; }
+    else if (toMatch >= 5) { intensity = protect ? 'normal' : 'intense'; note = 'Seduta principale della settimana.'; }
+    else note = 'Seduta di preparazione per reparto.';
+    if (weakStaff && type === 'training') note = 'Piano generico dello staff: controlla i carichi.';
+    sessions.push({
+      date, type, note, applied: false,
+      units: sessionUnits(type, { focus, intensity, weakStaff }),
+    });
+  }
+  const plan = {
+    id: `piano-${team.id}-${start}-${nextFixture?.id ?? 'libero'}`,
+    fromDate: start,
+    matchDate,
+    fixtureId: nextFixture?.id ?? null,
+    preparedBy: team.staff.headCoach.name,
+    staffQuality: Math.round(quality * 10) / 10,
+    reviewDate: previousFixture?.date ? addDays(previousFixture.date, 1) : start,
+    reviewed: !team.isUser,
+    summary: protect
+      ? `Settimana protetta: condizione ${condition} e ${injured} infortunati, carichi alleggeriti dal medico.`
+      : weakStaff
+        ? 'Piano generico: lo staff non ha adattato carichi e focus, la tua correzione vale di più.'
+        : `Preparazione verso ${formatDateShort(matchDate)}: focus ${focus === 'defense' ? 'difesa' : focus === 'offense' ? 'attacco' : 'equilibrato'}, sedute principali lontane dalla gara, walkthrough alla vigilia.`,
+    sessions,
+  };
+  team.trainingPlan = plan;
+  // Compatibilità: focus/intensità settimanali riflettono la seduta principale.
+  const main = sessions.find((session) => session.type === 'training');
+  if (main) team.training = { focus, intensity: main.units.offense.intensity };
+  return plan;
+}
+
+export function ensureTrainingPlan(state, team, nextFixture = null, previousFixture = null) {
+  const plan = team.trainingPlan;
+  const fixtureId = nextFixture?.id ?? null;
+  if (plan?.sessions?.length && plan.fixtureId === fixtureId
+    && diffDays(state.calendar.date, plan.matchDate) > 0) return plan;
+  return generateTrainingPlan(state, team, {
+    fromDate: state.calendar.date, nextFixture, previousFixture,
+  });
+}
+
+export function approveTrainingPlan(team) {
+  if (team.trainingPlan) team.trainingPlan.reviewed = true;
+  return team.trainingPlan;
+}
+
+export function updateTrainingSession(team, date, unitId, patch, currentDate) {
+  const plan = team.trainingPlan;
+  const session = plan?.sessions?.find((item) => item.date === date);
+  if (!session || session.applied) return { ok: false, reason: 'Seduta già svolta o non trovata' };
+  if (currentDate && diffDays(currentDate, date) < 0) return { ok: false, reason: 'Seduta passata non modificabile' };
+  if (patch.type && SESSION_TYPES.some((item) => item.id === patch.type)) {
+    if (diffDays(date, plan.matchDate) === 1 && patch.type === 'training') {
+      return { ok: false, reason: 'Il giorno prima della partita solo walkthrough, recupero o riposo' };
+    }
+    session.type = patch.type;
+    session.units = sessionUnits(patch.type, {
+      focus: team.training?.focus ?? 'balanced',
+      intensity: team.training?.intensity ?? 'normal',
+    });
+  }
+  const unit = session.units[unitId];
+  if (unit) {
+    if (patch.focus && TRAINING_FOCUSES.some((item) => item.id === patch.focus)) unit.focus = patch.focus;
+    if (patch.intensity && TRAINING_INTENSITIES.some((item) => item.id === patch.intensity)) {
+      if (diffDays(date, plan.matchDate) === 1 && patch.intensity === 'intense') {
+        return { ok: false, reason: 'Niente seduta intensa il giorno prima della partita' };
+      }
+      unit.intensity = patch.intensity;
+    }
+  }
+  plan.reviewed = true;
+  return { ok: true, session };
+}
+
+export function applyTrainingTemplate(state, team, templateId, nextFixture = null, previousFixture = null) {
+  const previous = team.trainingPlan;
+  if (templateId === 'staff' || templateId === 'previous' && !previous?.sessions?.length) {
+    return generateTrainingPlan(state, team, {
+      fromDate: state.calendar.date, nextFixture, previousFixture,
+    });
+  }
+  if (templateId === 'previous' && previous?.sessions?.length) {
+    const plan = generateTrainingPlan(state, team, {
+      fromDate: state.calendar.date, nextFixture, previousFixture,
+    });
+    plan.sessions.forEach((session, index) => {
+      const old = previous.sessions[Math.min(index, previous.sessions.length - 1)];
+      if (old && diffDays(session.date, plan.matchDate) > 1) {
+        session.type = old.type;
+        session.units = JSON.parse(JSON.stringify(old.units));
+      }
+    });
+    plan.summary = 'Copia della settimana precedente, adattata allo slot della prossima partita.';
+    plan.reviewed = true;
+    return plan;
+  }
+  const plan = generateTrainingPlan(state, team, {
+    fromDate: state.calendar.date, nextFixture, previousFixture,
+  });
+  for (const session of plan.sessions) {
+    if (session.type !== 'training') continue;
+    if (templateId === 'recovery') {
+      session.type = 'recovery';
+      session.units = sessionUnits('recovery');
+    } else if (templateId === 'offense' || templateId === 'defense') {
+      session.units = sessionUnits('training', { focus: templateId, intensity: 'normal' });
+    } else if (templateId === 'short') {
+      session.units = sessionUnits('training', { focus: 'balanced', intensity: 'light' });
+    } else if (templateId === 'long') {
+      session.units = sessionUnits('training', { focus: 'balanced', intensity: 'intense' });
+    } else {
+      session.units = sessionUnits('training', { focus: 'balanced', intensity: 'normal' });
+    }
+  }
+  plan.summary = `Modello ${TRAINING_TEMPLATES.find((item) => item.id === templateId)?.label ?? templateId} applicato.`;
+  plan.reviewed = true;
+  return plan;
+}
+
+// Recupero notturno entrando in una nuova data: gli infortuni contano
+// in giorni, il rientro può cadere proprio per il lunedì sera.
+export function applyDailyRecovery(state, date) {
+  const recoveries = [];
+  for (const team of state.teams) {
+    for (const player of team.roster ?? []) {
+      if (!injuryDaysLeft(player)) continue;
+      if (player.injuryReturnDate) player.injuryDays = Math.max(0, diffDays(date, player.injuryReturnDate));
+      else player.injuryDays = Math.max(0, injuryDaysLeft(player) - 1);
+      const wasInjured = injuryDaysLeft(player) > 0;
+      syncInjuryFields(player);
+      if (wasInjured && !player.injuryDays) {
+        recoveries.push({ teamId: team.id, playerId: player.id, name: player.name });
+        player.morale = clamp(player.morale + 3, 5, 99);
+        player.moraleReason = 'Rientrato dall’infortunio';
+      }
+    }
+  }
+  return recoveries;
+}
+
+// Sedute del giorno per tutte le squadre: forma, condizione,
+// crescita, morale e rischio infortunio in allenamento per reparto.
+export function applyTrainingDay(state, date) {
+  const report = { date, user: null, trainingInjuries: [] };
+  for (const team of state.teams) {
+    const plan = team.trainingPlan;
+    const session = plan?.sessions?.find((item) => item.date === date && !item.applied);
+    if (!session) continue;
+    session.applied = true;
+    const random = createRandom(`${state.seed}-seduta-${date}-${team.id}`);
+    let grown = 0;
+    let load = 0;
+    for (const player of team.roster) {
+      const unit = session.units[unitOfRole(player.role)] ?? { focus: 'balanced', intensity: 'normal' };
+      const intensityFactor = unit.intensity === 'intense' ? 1.45 : unit.intensity === 'light' ? 0.55 : 1;
+      if (session.type === 'training') load += intensityFactor;
+      let conditionDelta = session.type === 'rest' ? 5
+        : session.type === 'recovery' ? 5
+          : session.type === 'walkthrough' ? 2
+            : unit.focus === 'recovery' ? 4
+              : unit.focus === 'conditioning' ? 2
+                : unit.intensity === 'intense' ? -4 : unit.intensity === 'light' ? 2 : 0;
+      if (player.personality === 'Instancabile') conditionDelta += 1;
+      player.condition = clamp(Math.round(player.condition + conditionDelta + (84 - player.condition) * 0.03), 0, 100);
+      const inFocus = unit.focus === 'balanced' || unit.focus === unitOfRole(player.role)
+        || (unit.focus === 'special' && unitOfRole(player.role) === 'special');
+      const formTarget = session.type === 'training' ? 64 + (inFocus ? 7 : 0) + (unit.intensity === 'intense' ? 3 : 0)
+        : session.type === 'walkthrough' ? 68 : 60;
+      const formRate = session.type === 'training' ? 0.07 * intensityFactor : 0.03;
+      player.form = clamp(Math.round(player.form + (formTarget - player.form) * formRate), 5, 99);
+      if (session.type === 'training' && isAvailable(player) && player.overall < player.potential) {
+        let chance = 0.008 * intensityFactor + (inFocus ? 0.01 : 0);
+        if (player.age <= 25) chance += 0.012;
+        else if (player.age >= 31) chance *= 0.35;
+        const coordinator = unitOfRole(player.role) === 'offense'
+          ? team.staff.offensiveCoordinator.level
+          : unitOfRole(player.role) === 'defense' ? team.staff.defensiveCoordinator.level : 3;
+        chance += (coordinator - 3) * 0.003 + ((team.staff.scout.level ?? 3) - 3) * 0.002;
+        if (player.personality === 'Professionista') chance += 0.005;
+        if (random.chance(clamp(chance, 0.001, 0.06))) {
+          player.overall += 1;
+          grown++;
+        }
+      }
+      let moraleDelta = (team.staff.headCoach.level - 3) * 0.08 + (65 - player.morale) * 0.008;
+      if (session.type === 'recovery' || session.type === 'rest') moraleDelta += 0.25;
+      if (session.type === 'training' && unit.intensity === 'intense' && player.condition < 60) moraleDelta -= 0.5;
+      player.morale = clamp(Math.round(player.morale + moraleDelta), 5, 99);
+      // Infortunio in allenamento: raro, legato a carico e condizione.
+      if (session.type === 'training' && isAvailable(player)) {
+        let risk = unit.intensity === 'intense' ? 0.0011 : unit.intensity === 'normal' ? 0.00045 : 0.00015;
+        if (player.condition < 65) risk *= 1.8;
+        if (player.personality === 'Fragile') risk *= 2;
+        if (player.personality === 'Instancabile') risk *= 0.5;
+        risk *= 1 + (3 - team.staff.doctor.level) * 0.18;
+        if (random.chance(risk)) {
+          const days = random.int(3, 16);
+          player.injuryDays = days;
+          player.injuryLabel = 'infortunio in allenamento';
+          player.injuryReturnDate = addDays(date, days);
+          syncInjuryFields(player);
+          report.trainingInjuries.push({
+            teamId: team.id, playerId: player.id, name: player.name,
+            role: player.role, days, label: player.injuryLabel,
+          });
+        }
+      }
+    }
+    team.trainingLoad = Math.round(((team.trainingLoad ?? 0) * 0.55 + load / Math.max(1, team.roster.length)) * 100) / 100;
+    if (team.isUser) {
+      report.user = {
+        type: session.type, grown,
+        morale: teamMorale(team), condition: teamCondition(team),
+        injured: injuredPlayers(team).length,
+      };
+    }
+  }
+  return report;
+}
+
+export function preparationRating(team) {
+  const sessions = team.trainingPlan?.sessions ?? [];
+  if (!sessions.length) return 50;
+  let score = 50;
+  for (const session of sessions) {
+    if (session.type === 'training') score += 5;
+    else if (session.type === 'walkthrough') score += 3;
+    else if (session.type === 'recovery') score += 2;
+    const intense = Object.values(session.units ?? {}).filter((unit) => unit.intensity === 'intense').length;
+    score -= intense * 1.5;
+  }
+  return clamp(Math.round(score + (staffQuality(team) - 3) * 3), 20, 95);
 }
 
 export function managementSummary(team) {

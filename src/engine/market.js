@@ -10,6 +10,7 @@ import { ROSTER_TEMPLATE } from './team-generator.js';
 import {
   addLedger, ensureContract, ensureFinances, formatMoney, rookieSalary, salaryFor,
 } from './finances.js';
+import { addDays, diffDays, formatDateShort, tradeDeadlineDate, weekday } from './calendar.js';
 
 export const DRAFT_ROUNDS = 5;
 export const ROSTER_LIMIT = 53;
@@ -56,11 +57,12 @@ export function ensurePicks(state, years = null) {
   state.market ??= {};
   state.market.picks = Array.isArray(state.market.picks) ? state.market.picks : [];
   const wanted = years ?? [state.season + 1, state.season + 2];
+  const existing = new Set(state.market.picks.map((pick) => pick.id));
   for (const year of wanted) {
     for (let round = 1; round <= DRAFT_ROUNDS; round++) {
       for (const team of state.teams) {
         const id = pickId(year, round, team.id);
-        if (!state.market.picks.some((pick) => pick.id === id)) {
+        if (!existing.has(id)) {
           state.market.picks.push({
             id, year, round, originalTeamId: team.id, ownerTeamId: team.id,
             protection: null, resolved: false,
@@ -171,7 +173,7 @@ function makeProspect(random, index, usedLastNames) {
     overall: trueOverall, potential,
     morale: random.int(60, 85), form: random.int(50, 75), condition: random.int(82, 97),
     personality: random.pick(PERSONALITIES),
-    injuredWeeks: 0,
+    injuredWeeks: 0, injuryDays: 0,
     appearance: appearance(random),
     college: random.pick(['Università del Nord', 'State College', 'Istituto Tecnico', 'Università Costiera', 'College di Valle', 'Accademia Sportiva']),
     // Scouting imperfetto: stima con errore, forchetta secondo scout.
@@ -295,7 +297,9 @@ export function beginOffseason(state, { standingsRows, archiveSeason }) {
       player.age++;
       ensureContract(player).yearsLeft -= 1;
       player.injuredWeeks = 0;
+      player.injuryDays = 0;
       delete player.injuryLabel;
+      delete player.injuryReturnDate;
       delete player.injurySetKey;
       player.condition = clamp(Math.round(86 + random.normal() * 6), 70, 98);
       player.form = clamp(Math.round(58 + random.normal() * 12), 35, 95);
@@ -581,7 +585,11 @@ export function proposeRenewal(state, teamId, playerId, { salary, years } = {}) 
       : 'Rinnovi disponibili a stagione in corso e in preseason, nell\'ultimo anno di contratto' };
   }
   const weekKey = `${state.season}-${state.phase}-${state.week ?? 0}`;
-  if (player.renewalRejectedWeek === weekKey) {
+  const today = state.calendar?.date;
+  if (today && player.renewalRetryDate && diffDays(today, player.renewalRetryDate) > 0) {
+    return { ok: false, reason: `Ha appena rifiutato: riprova dal ${formatDateShort(player.renewalRetryDate)}` };
+  }
+  if (!today && player.renewalRejectedWeek === weekKey) {
     return { ok: false, reason: 'Ha appena rifiutato: riprova dalla prossima settimana' };
   }
   const term = clamp(Math.round(years) || 2, 1, 4);
@@ -596,12 +604,13 @@ export function proposeRenewal(state, teamId, playerId, { salary, years } = {}) 
   const random = createRandom(`${state.seed}-rinnovo-${player.id}-${state.season}-${player.renewalAttempts}`);
   if (!random.chance(chance)) {
     player.renewalRejectedWeek = weekKey;
+    if (today) player.renewalRetryDate = addDays(today, 3);
     player.morale = clamp((player.morale ?? 65) - 3, 5, 99);
     player.moraleReason = 'Rinnovo rifiutato: vuole valutare il mercato';
     addInbox(state, {
       id: `rinnovo-rifiutato-${player.id}-${weekKey}-${player.renewalAttempts}`,
       title: `Rinnovo rifiutato: ${player.name}`,
-      body: `${player.name} ha rifiutato ${formatMoney(offer)}/anno per ${term} ${term === 1 ? 'anno' : 'anni'} (richiesta circa ${formatMoney(demand)}/anno). Morale in calo: riprova dalla prossima settimana o lascialo andare in free agency.`,
+      body: `${player.name} ha rifiutato ${formatMoney(offer)}/anno per ${term} ${term === 1 ? 'anno' : 'anni'} (richiesta circa ${formatMoney(demand)}/anno). Morale in calo: riprova tra tre giorni o lascialo andare in free agency.`,
     });
     return { ok: true, accepted: false, player, salary: offer, years: term, demand, chance };
   }
@@ -611,6 +620,7 @@ export function proposeRenewal(state, teamId, playerId, { salary, years } = {}) 
   // bonus firma immediato in cassa.
   player.contract = { salary: offer, yearsLeft: term + 1, type: 'veteran' };
   delete player.renewalRejectedWeek;
+  delete player.renewalRetryDate;
   player.morale = clamp((player.morale ?? 65) + 5, 5, 99);
   player.moraleReason = 'Rinnovo firmato a stagione in corso';
   addLedger(state, team, `Bonus rinnovo ${player.name}`, -signingBonus, 'mercato');
@@ -933,6 +943,10 @@ export function evaluateTrade(state, proposal) {
   const to = state.teams.find((team) => team.id === toTeamId);
   if (!from || !to || from.id === to.id) return { ok: false, reason: 'Squadre non valide' };
   if (state.liveMatch) return { ok: false, reason: 'Partita in corso: scambi bloccati fino a fine cronaca' };
+  if (IN_SEASON_PHASES.includes(state.phase) && state.calendar?.date
+    && diffDays(tradeDeadlineDate(state.season), state.calendar.date) > 0) {
+    return { ok: false, reason: `Trade deadline passata (${formatDateShort(tradeDeadlineDate(state.season))}): scambi riaperti in offseason` };
+  }
   const givePlayers = givePlayerIds.map((id) => from.roster.find((p) => p.id === id));
   const receivePlayers = receivePlayerIds.map((id) => to.roster.find((p) => p.id === id));
   if (givePlayers.some((p) => !p) || receivePlayers.some((p) => !p)) {
@@ -1034,11 +1048,23 @@ export function executeTrade(state, proposal, { force = false } = {}) {
 
 // Offerte CPU in arrivo: proposte già valutate come accettabili per
 // loro, sta a te decidere se il prezzo ti conviene.
-export function generateTradeOffers(state) {
+export function generateTradeOffers(state, { force = false } = {}) {
   ensureMarket(state);
   if (OFFSEASON_PHASES.includes(state.phase) && state.phase !== 'preseason') return state.market.tradeOffers;
+  const today = state.calendar?.date;
+  // Offerte scadute: via, senza avvisi silenziosi in pagina.
+  if (today) {
+    state.market.tradeOffers = state.market.tradeOffers.filter(
+      (offer) => !offer.expiresDate || diffDays(today, offer.expiresDate) >= 0);
+  }
   const key = `${state.season}-${state.week}`;
   if (state.market.tradeOffersKey === key) return state.market.tradeOffers;
+  // In stagione le offerte arrivano il martedì e scadono il venerdì;
+  // dopo la trade deadline non ne arrivano più.
+  if (!force && today && state.phase === 'regular') {
+    if (weekday(today) !== 2) return state.market.tradeOffers;
+    if (diffDays(tradeDeadlineDate(state.season), today) > 0) return state.market.tradeOffers;
+  }
   state.market.tradeOffersKey = key;
   const user = state.teams.find((team) => team.id === state.userTeamId);
   const random = createRandom(`${state.seed}-offerte-${key}`);
@@ -1065,6 +1091,8 @@ export function generateTradeOffers(state) {
       receivePlayerIds: cpuPlayer ? [cpuPlayer.id] : [],
       givePickIds: [],
       receivePickIds: pick ? [pick.id] : [],
+      createdDate: today ?? null,
+      expiresDate: today ? addDays(today, weekday(today) === 2 ? 3 : 3) : null,
       summary: `${teamLabel(state, cpu.id)} offre ${[
         cpuPlayer ? `${cpuPlayer.name} (${cpuPlayer.role} ${cpuPlayer.overall})` : '',
         pick ? pickLabel(state, pick) : '',

@@ -251,3 +251,21 @@ per identita 8,0-10,2 a stagione (fisica la piu forte,
 ricostruzione la piu debole): carattere presente, nessuna
 squadra condannata. Rose sempre a 53, zero NaN, salvataggio
 max 1,73 MB, cassa mediana 104,5 M€ dopo 6 stagioni.
+
+## Bozza C calendario giornaliero (2026-12-18)
+
+Massa: 8 carriere × 3 stagioni = 24 stagioni, 2.280 partite
+(simulateSeason, avanzamento giorno per giorno).
+
+- Punti/squadra 23,8 (NFL 2024: 22,9, +3,8%); margine 10,7;
+  vittorie casa 54,7%.
+- Passaggio 34,0 tentativi / 230 yard / 0,81 INT (NFL 32,7 / 233,5 / 0,71).
+- Corsa 27,0 / 123 yard (NFL 27,0 / 119,8); FG 86,5% (NFL 84,0%).
+- Infortuni 8,9 per squadra/stagione, 119 giorni-uomo persi.
+- Prime TV regular: 3,0–4,0 per squadra/stagione (rotazione lunedì).
+- Vittorie medie identità CPU 8,1–10,6; squadra utente auto-simulata
+  11,5 e 6 titoli/24: vantaggio residuo dell'auto-gestione utente
+  (mercato/draft automatici) da tenere d'occhio, non introdotto dal
+  calendario (preparazione/riposo valgono per tutte).
+- Overall medio 69,4 → 74,8 in 3 stagioni (deriva già nota).
+- Cassa utente tra -17,8 e 127,1 M€ nelle stagioni simulate.

@@ -71,7 +71,7 @@ function summaryCard(team, opponent) {
   card.append(grid);
   card.append(el('p', summary.injured.length ? 'management-warning' : 'muted',
     summary.injured.length
-      ? `🤕 ${summary.injured.length} infortunati: ${summary.injured.slice(0, 3).map((p) => `${p.name} (${p.injuredWeeks} sett.)`).join(', ')}. In campo entra la migliore riserva disponibile.`
+      ? `🤕 ${summary.injured.length} infortunati: ${summary.injured.slice(0, 3).map((p) => `${p.name} (${p.injuryDays} gg)`).join(', ')}. In campo entra la migliore riserva disponibile.`
       : '✅ Nessun infortunato: formazione al completo.'));
   if (opponent) {
     const opp = teamRatings(opponent);
@@ -88,7 +88,7 @@ function slotLabel(role, slot, count) {
 function playerMetricsLabel(player) {
   return `valore effettivo ${effectiveOverall(player).toFixed(0)}, forma ${player.form}, ` +
     `morale ${player.morale}, condizione ${player.condition}` +
-    (isAvailable(player) ? '' : `, infortunato per ${player.injuredWeeks} settimane`);
+    (isAvailable(player) ? '' : `, infortunato per ${player.injuryDays} giorni`);
 }
 
 function formationPanel(ctx, team, locked, status, onFormationChange) {
@@ -181,7 +181,7 @@ function formationPanel(ctx, team, locked, status, onFormationChange) {
           ? `Titolare ${slotLabel(role, otherSlot, count)} · tocchi e si scambiano`
           : 'Tocca per scegliere';
       identity.append(
-        el('strong', null, `${player.name}${isAvailable(player) ? '' : ` · 🤕 inf. ${player.injuredWeeks} sett.`}`),
+        el('strong', null, `${player.name}${isAvailable(player) ? '' : ` · 🤕 inf. ${player.injuryDays} gg`}`),
         el('small', null, note),
       );
       option.append(
@@ -452,7 +452,7 @@ function matchupCard(ctx, team, opponent, locked, status) {
     ...sortedByRole(team, 'CB').map((player) => ({
       mode: 'player', cbId: player.id,
       label: player.name,
-      description: `CB · ${effectiveOverall(player).toFixed(0)} eff.${isAvailable(player) ? '' : ` · 🤕 inf. ${player.injuredWeeks} sett.`}`,
+      description: `CB · ${effectiveOverall(player).toFixed(0)} eff.${isAvailable(player) ? '' : ` · 🤕 inf. ${player.injuryDays} gg`}`,
     })),
   ];
   for (const choice of choices) {
@@ -640,7 +640,7 @@ function opponentPanel(ctx, opponent) {
     const injured = injuredPlayers(selected);
     key.append(el('p', injured.length ? 'management-warning' : 'muted',
       injured.length
-        ? `Assenti: ${injured.map((p) => `${p.name} (${p.role}, ${p.injuredWeeks} sett.)`).join(', ')}.`
+        ? `Assenti: ${injured.map((p) => `${p.name} (${p.role}, ${p.injuryDays} gg)`).join(', ')}.`
         : 'Nessuna assenza per infortunio.'));
     grid.append(key);
     detail.append(grid, scoutingHistoryCard(ctx, selected));

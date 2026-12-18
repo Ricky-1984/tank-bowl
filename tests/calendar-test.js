@@ -1,0 +1,126 @@
+// Bozza C: calendario domenica/lunedì, avanzamento giornaliero,
+// piano staff, infortuni in giorni, deadline e offseason datata.
+import assert from 'node:assert/strict';
+import { createCareer } from '../src/state/game-state.js';
+import {
+  advanceDay, beginOffseason, calendarInfo, continueSeason, ensureSeason,
+  jumpToNextEvent, nextAction, nextUserFixture, simulateFixture, simulateSeason,
+} from '../src/engine/season.js';
+import {
+  addDays, diffDays, finalDate, offseasonTimeline, playoffDate,
+  roundSunday, tradeDeadlineDate, weekday,
+} from '../src/engine/calendar.js';
+import {
+  applyTrainingTemplate, approveTrainingPlan, injuryDaysLeft,
+  updateTrainingSession,
+} from '../src/engine/management.js';
+import { evaluateTrade, generateTradeOffers } from '../src/engine/market.js';
+
+const state = createCareer({ seed: 'calendario-bozza-c' });
+assert.equal(weekday(state.calendar.date), 2, 'si parte martedì di preparazione');
+assert.equal(state.schedule.length, 90, '18 giornate, nessun bye');
+for (let round = 1; round <= 18; round++) {
+  const fixtures = state.schedule.filter((fixture) => fixture.round === round);
+  assert.equal(fixtures.length, 5);
+  if (round < 18) {
+    assert.equal(fixtures.filter((fixture) => fixture.slot === 'sunday').length, 4, `giornata ${round}: 4 domenica`);
+    assert.equal(fixtures.filter((fixture) => fixture.slot === 'monday' && fixture.primeTime).length, 1, `giornata ${round}: 1 lunedì prima TV`);
+  } else {
+    assert.equal(fixtures.filter((fixture) => fixture.slot === 'sunday').length, 5, 'ultima tutta domenica');
+    assert.equal(fixtures.filter((fixture) => fixture.primeTime).length, 1, 'ultima: una prima TV domenica sera');
+  }
+}
+for (const team of state.teams) {
+  const mondays = state.schedule.filter((fixture) => fixture.slot === 'monday'
+    && (fixture.homeId === team.id || fixture.awayId === team.id)).length;
+  assert.ok(mondays >= 3 && mondays <= 4, `${team.id}: ${mondays} lunedì, rotazione equa`);
+  const games = state.schedule.filter((fixture) => fixture.homeId === team.id || fixture.awayId === team.id);
+  assert.equal(games.length, 18, 'nessun bye: 18 partite');
+}
+
+// Piano staff per giorno/reparto, revisione e correzione singolo giorno.
+const user = state.teams[0];
+assert.ok(user.trainingPlan?.sessions?.length >= 5, 'piano staff generato');
+assert.ok(user.trainingPlan.sessions.every((session) => session.units.offense
+  && session.units.defense && session.units.special), 'dettaglio per reparto');
+const future = user.trainingPlan.sessions.find((session) => session.type === 'training');
+assert.equal(updateTrainingSession(user, future.date, 'defense',
+  { intensity: 'light' }, state.calendar.date).ok, true, 'correzione singolo giorno/reparto');
+approveTrainingPlan(user);
+assert.equal(user.trainingPlan.reviewed, true);
+applyTrainingTemplate(state, user, 'recovery', nextUserFixture(state));
+assert.ok(user.trainingPlan.sessions.some((session) => session.type === 'recovery'));
+
+// Avanzamento giorno e salto: mai oltre la partita utente.
+assert.equal(nextAction(state).type, 'advance-day');
+const firstDate = state.calendar.date;
+advanceDay(state);
+assert.equal(state.calendar.date, addDays(firstDate, 1), 'un giorno alla volta');
+const jump = jumpToNextEvent(state);
+const userFixture = nextUserFixture(state);
+assert.ok(diffDays(state.calendar.date, userFixture.date) >= 0, 'salto non oltre la partita');
+if (jump.type === 'user-match') assert.equal(state.calendar.date, userFixture.date);
+
+// Infortuni in giorni: rientro datato, lunedì può fare la differenza.
+const hurt = user.roster[0];
+hurt.injuryDays = 6;
+hurt.injuredWeeks = 1;
+hurt.injuryLabel = 'test';
+hurt.injuryReturnDate = addDays(state.calendar.date, 6);
+for (let i = 0; i < 5; i++) advanceDay(state);
+assert.ok(injuryDaysLeft(hurt) > 0 || state.calendar.date >= hurt.injuryReturnDate);
+
+// Offerte martedì-venerdì e trade deadline.
+const offerState = createCareer({ seed: 'offerte-calendario' });
+offerState.calendar.date = addDays(roundSunday(offerState.season, 3), -5); // martedì
+offerState.week = 3;
+const offers = generateTradeOffers(offerState);
+for (const offer of offers) {
+  assert.equal(weekday(offer.createdDate), 2, 'offerte il martedì');
+  assert.equal(weekday(offer.expiresDate), 5, 'scadenza venerdì');
+}
+offerState.calendar.date = addDays(tradeDeadlineDate(offerState.season), 1);
+const cpu = offerState.teams[1];
+const blocked = evaluateTrade(offerState, {
+  fromTeamId: offerState.userTeamId, toTeamId: cpu.id,
+  givePlayerIds: [offerState.teams[0].roster[0].id],
+  receivePlayerIds: [cpu.roster[0].id],
+});
+assert.equal(blocked.ok, false, 'scambi bloccati dopo deadline');
+assert.match(blocked.reason, /Trade deadline/);
+
+// Playoff sabato/domenica, riposo, finale domenica.
+assert.equal(weekday(playoffDate(2026, 'wildcard', 0)), 6);
+assert.equal(weekday(playoffDate(2026, 'wildcard', 1)), 0);
+assert.equal(weekday(playoffDate(2026, 'semifinal', 0)), 6);
+assert.equal(weekday(finalDate(2026)), 0);
+assert.equal(diffDays(playoffDate(2026, 'semifinal', 1), finalDate(2026)), 14, 'settimana di riposo prima finale');
+
+// Stagione intera giorno per giorno + offseason datata con scadenze.
+const career = createCareer({ seed: 'calendario-stagione' });
+simulateSeason(career);
+assert.equal(career.phase, 'season-end');
+assert.equal(career.schedule.filter((fixture) => fixture.played).length, 95);
+assert.equal(beginOffseason(career), true);
+const timeline = offseasonTimeline(career.season - 1);
+assert.equal(career.calendar.date, timeline.closureDate);
+assert.equal(calendarInfo(career).offseasonWindow.label, 'Draft');
+let guard = 0;
+while (career.phase !== 'regular' && guard++ < 80) continueSeason(career, { jump: true });
+assert.equal(career.phase, 'regular', 'offseason chiusa dalle scadenze/salto eventi');
+assert.equal(career.week, 1);
+assert.ok(career.teams.every((team) => team.roster.length === 53));
+
+// Migrazione vecchio salvataggio senza date: risultati intatti.
+const legacy = createCareer({ seed: 'legacy-calendario' });
+const fixture = legacy.schedule[0];
+simulateFixture(legacy, fixture);
+const score = [...fixture.score];
+delete legacy.calendar;
+for (const item of legacy.schedule) { delete item.date; delete item.time; delete item.slot; delete item.primeTime; }
+for (const team of legacy.teams) delete team.trainingPlan;
+ensureSeason(legacy);
+assert.deepEqual(fixture.score, score, 'migrazione non cambia risultati');
+assert.ok(legacy.calendar.date && legacy.schedule.every((item) => item.date), 'date assegnate in migrazione');
+
+console.log('calendar-test: PASS');
