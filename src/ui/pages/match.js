@@ -6,7 +6,7 @@ import {
 } from '../../engine/season.js';
 import { renderBoxScore } from '../components/box-score.js';
 import { showChampionsModal } from '../components/champions-modal.js';
-import { TACTIC_OPTIONS, injuredPlayers } from '../../engine/management.js';
+import { TACTIC_OPTIONS, injuredPlayers, trainingSummaryLabel } from '../../engine/management.js';
 import { stadiumEffects } from '../../engine/stadium.js';
 import { formatDate } from '../../engine/calendar.js';
 
@@ -32,6 +32,43 @@ function fixtureTitle(state, fixture) {
     : `${STAGE_LABELS[fixture.stage]}${when} · ${fixtureLabel(state, fixture)}`;
 }
 
+// Infortuni del box score: ogni giocatore è attribuito alla sua
+// squadra con logo e colori (badge) e il nome porta alla scheda.
+// I vecchi salvataggi senza teamId vengono risolti cercando il
+// giocatore nelle rose delle due squadre.
+export function renderMatchInjuries(home, away, injuries = []) {
+  const card = el('section', 'card management-warning match-injuries');
+  card.append(el('h3', null, '🤕 Infortuni in partita'));
+  const list = el('ul', 'match-injury-list');
+  const teams = [home, away].filter(Boolean);
+  const ordered = [...injuries].sort((a, b) =>
+    teams.findIndex((team) => team.id === a.teamId)
+    - teams.findIndex((team) => team.id === b.teamId));
+  for (const injury of ordered) {
+    const team = teams.find((candidate) => candidate.id === injury.teamId)
+      ?? teams.find((candidate) => candidate.roster?.some((player) =>
+        player.id === injury.playerId || player.name === injury.name));
+    const row = el('li', 'match-injury-row');
+    if (team) {
+      const badge = teamBadge(team);
+      badge.classList.add('match-injury-team');
+      row.append(badge);
+    } else {
+      row.append(el('span', 'match-injury-team', 'Squadra non indicata'));
+    }
+    const player = el('a', 'match-injury-player', `${injury.name} (${injury.role})`);
+    player.href = `#/giocatore/${encodeURIComponent(injury.playerId ?? '')}`;
+    player.setAttribute('aria-label',
+      `Scheda di ${injury.name}${team ? `, ${team.city} ${team.name}` : ''}`);
+    const days = injury.days ?? (injury.weeks ? injury.weeks * 7 : null);
+    row.append(player, el('span', 'match-injury-detail',
+      `${injury.label}${days ? `, circa ${days} giorni` : ''}`));
+    list.append(row);
+  }
+  card.append(list);
+  return card;
+}
+
 function renderSavedBoxScore(root, ctx, fixtureId) {
   const fixture = ctx.state.schedule.find((candidate) => candidate.id === fixtureId);
   root.append(el('h2', null, 'Box score'));
@@ -46,8 +83,7 @@ function renderSavedBoxScore(root, ctx, fixtureId) {
   const home = teamById(ctx.state, fixture.homeId);
   const away = teamById(ctx.state, fixture.awayId);
   if (fixture.injuries?.length) {
-    root.append(el('p', 'card management-warning',
-      `🤕 Infortuni in partita: ${fixture.injuries.map((injury) => `${injury.name} (${injury.role}, ${injury.label}, circa ${injury.days ?? injury.weeks * 7} giorni)`).join('; ')}.`));
+    root.append(renderMatchInjuries(home, away, fixture.injuries));
   }
   root.append(renderBoxScore(home, away, fixtureBoxScore(fixture)));
 }
@@ -121,7 +157,7 @@ export function renderMatch(root, ctx, fixtureId = null) {
   const userInjured = injuredPlayers(user);
   const oppInjured = injuredPlayers(rival);
   prepInfo.append(el('p', null,
-    `Piano gara: ${tacticText}. Allenamento: ${user.training.focus}/${user.training.intensity}. ` +
+    `Piano gara: ${tacticText}. Allenamento: ${trainingSummaryLabel(user)}. ` +
     `${userInjured.length ? `Tue assenze: ${userInjured.map((player) => `${player.name} (${player.role})`).join(', ')}.` : 'Nessuna tua assenza.'} ` +
     `${oppInjured.length ? `Assenze avversarie: ${oppInjured.map((player) => `${player.name} (${player.role})`).join(', ')}.` : 'Avversaria al completo.'}`));
   const prepActions = el('div', 'action-row match-actions');
@@ -340,8 +376,8 @@ export function renderMatch(root, ctx, fixtureId = null) {
         ctx.save();
         const boxScore = renderBoxScore(home, away, result);
         if (result.injuries?.length) {
-          const notice = el('p', 'card management-warning',
-            `🤕 Infortuni in partita: ${result.injuries.map((injury) => `${injury.name} (${injury.role}, ${injury.label}, circa ${injury.days ?? injury.weeks * 7} giorni)`).join('; ')}. Dettagli in Allenamento → Squadra.`);
+          const notice = renderMatchInjuries(home, away, result.injuries);
+          notice.append(el('p', 'muted', 'Dettagli in Allenamento → Squadra.'));
           boxScoreSlot.replaceChildren(notice, boxScore);
         } else {
           boxScoreSlot.replaceChildren(boxScore);

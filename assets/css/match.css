@@ -35,6 +35,24 @@
   .confetti { display: none; }
 }
 
+/* Infortuni nel box score: squadra con logo/colori, giocatore
+   linkato alla scheda, dettaglio infortunio. */
+.match-injuries h3 { margin: 0 0 .6rem; }
+.match-injuries > p { margin: .6rem 0 0; }
+.match-injury-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .5rem; }
+.match-injury-row {
+  display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem;
+}
+.match-injury-team {
+  flex: 0 1 16rem; min-width: 12rem;
+  border-bottom: 3px solid var(--team-accent, var(--border));
+  padding-bottom: .15rem;
+}
+.match-injury-player {
+  display: inline-flex; align-items: center; min-height: 44px; font-weight: 750;
+}
+.match-injury-detail { color: var(--muted); font-weight: 600; }
+
 /* Scheda riassuntiva fine partita: tabelle squadre e giocatori. */
 .box-score { margin-top: 1rem; }
 .box-score h3 { margin: 0 0 .35rem; }
