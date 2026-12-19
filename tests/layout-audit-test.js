@@ -177,17 +177,19 @@ assert.match(css['season.css'],
   /\.team-roster-link \{ display: inline-flex; align-items: center; min-height: 44px;/,
   'link squadra fuori classifica resta 44px');
 
-// Rifinitura partita: niente pulsante Allenamento, a fine gara
-// Pausa rimossa dal DOM e Classifica accanto a Tattiche.
+// Rifinitura partita: niente pulsanti Allenamento o Tattiche in
+// nessun stato; a fine gara Pausa rimossa dal DOM e Classifica resta.
 const matchPage = readFileSync(new URL('../src/ui/pages/match.js', import.meta.url), 'utf8');
 assert.doesNotMatch(matchPage, /trainingLink|#\/allenamento';\n  prepActions/,
   'niente pulsante Allenamento in pagina partita');
-assert.match(matchPage, /prepActions\.append\(tacticsLink\);/,
-  'in preparazione solo Tattiche');
+assert.doesNotMatch(matchPage, /tacticsLink|Tattiche \(bloccate\)|#\/tattiche/,
+  'niente pulsante Tattiche in pagina partita, sempre');
 assert.match(matchPage, /pauseButton\.remove\(\);/,
   'a partita finita Pausa rimossa, non solo nascosta');
-assert.match(matchPage, /prepActions\.append\(league\);/,
-  'a fine gara Classifica accanto a Tattiche');
+assert.match(matchPage, /prepActions\.append\(league\);\n        prepInfo\.append\(prepActions\);/,
+  'a fine gara Classifica resta nella card Preparazione');
+assert.equal((matchPage.match(/el\('a', 'button', 'Classifica'\)/g) ?? []).length, 2,
+  'Classifica resta sia senza partita oggi sia a fine gara');
 assert.doesNotMatch(matchPage, /completeRow\.append\(complete, league\)/,
   'Classifica non più affiancata a Continua');
 assert.match(css['style.css'], /\.button\[hidden\] \{ display: none; \}/,

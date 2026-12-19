@@ -56,3 +56,5 @@
 - 2026-12-19: practice squad senza limite di età su richiesta Riccardo: il pulsante Practice è presente per tutta la rosa in Mercato -> Rosa e practice e ogni giocatore tagliato può andare in practice squad (restano max 8, minimi di ruolo e blocco a cronaca in corso); tagli automatici e rientro cap provano la practice a qualsiasi età prima del free agent.
 
 - 2026-12-19: rapporto finanziario settimanale chiarito su richiesta Riccardo: le rate TV/sponsor (e naming rights) e le uscite rate restano separate dalla voce Stadio, che riporta introiti partita in casa (biglietti, merchandising e servizi), costi organizzazione e netto con importi reali del ledger; se non c'è partita in casa la voce è esplicita a zero e gli importi già riportati non vengono contati due volte.
+
+- 2026-12-19: pagina Partita senza pulsante Tattiche in nessun stato su richiesta Riccardo: la gara viene simulata all'avvio e le modifiche in pausa non incidono sul resto della cronaca. A fine gara resta Classifica nella card Preparazione; Classifica resta anche quando oggi non si gioca.

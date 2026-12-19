@@ -82,7 +82,7 @@ assert.equal(findPlayer(foundState, 'fa-find').freeAgent, true);
 
 // Precache PWA: tutti i moduli JS presenti, versione alzata.
 const sw = await read('../service-worker.js');
-assert.match(sw, /tank-bowl-v43/);
+assert.match(sw, /tank-bowl-v44/);
 for (const path of ['src/ui/app.js', 'src/ui/landing.js', 'src/engine/market.js', 'src/state/save-load.js']) {
   assert.ok(sw.includes(`./${path}`), `precache manca ${path}`);
 }

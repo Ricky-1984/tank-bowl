@@ -140,10 +140,10 @@ export function renderMatch(root, ctx, fixtureId = null) {
 
   // Preparazione e velocità nella stessa card (richiesta Riccardo:
   // recuperare spazio, niente due card separate). A sinistra piano
-  // gara e assenze con link diretti, a destra velocità e pulsanti
-  // partita compatti. Animazioni punti sempre visibili: niente
-  // check per spegnerle (rifinitura). A cronaca iniziata le scelte di
-  // gestione si bloccano fino alla fine.
+  // gara e assenze, a destra velocità e pulsanti partita compatti.
+  // Animazioni punti sempre visibili: niente check per spegnerle
+  // (rifinitura). Niente pulsante Tattiche in pagina partita: la
+  // gara è già simulata all'avvio e in pausa non cambierebbe nulla.
   const user = home.id === state.userTeamId ? home : away;
   const rival = user === home ? away : home;
   const prep = el('section', 'card match-prep');
@@ -158,13 +158,9 @@ export function renderMatch(root, ctx, fixtureId = null) {
     `Piano gara: ${tacticText}. Allenamento: ${trainingSummaryLabel(user)}. ` +
     `${userInjured.length ? `Tue assenze: ${userInjured.map((player) => `${player.name} (${player.role})`).join(', ')}.` : 'Nessuna tua assenza.'} ` +
     `${oppInjured.length ? `Assenze avversarie: ${oppInjured.map((player) => `${player.name} (${player.role})`).join(', ')}.` : 'Avversaria al completo.'}`));
+  // La riga azioni compare solo a fine gara, con Classifica: prima
+  // e durante la cronaca non deve lasciare spazio vuoto nella card.
   const prepActions = el('div', 'action-row match-actions');
-  const tacticsLink = el('a', 'button', savedLive ? 'Tattiche (bloccate)' : 'Tattiche');
-  tacticsLink.href = '#/tattiche';
-  // Niente pulsante Allenamento in pagina partita (rifinitura):
-  // resta solo Tattiche, a fine gara affiancato da Classifica.
-  prepActions.append(tacticsLink);
-  prepInfo.append(prepActions);
 
   const controls = el('form', 'controls match-controls');
   controls.innerHTML = `
@@ -370,7 +366,6 @@ export function renderMatch(root, ctx, fixtureId = null) {
         // A partita finita la Pausa sparisce del tutto, non resta
         // nascosta nella pagina.
         pauseButton.remove();
-        tacticsLink.textContent = 'Tattiche';
         const winner = result.winnerId === home.id ? home : away;
         liveScore.textContent = `Partita finita: ${home.name} ${result.score[0]}, ${away.name} ${result.score[1]}. Vincono i ${winner.name}.`;
         recordFixtureResult(state, fixture, result);
@@ -385,12 +380,13 @@ export function renderMatch(root, ctx, fixtureId = null) {
           boxScoreSlot.replaceChildren(boxScore);
         }
         // A fine partita niente Continua in pagina: si avanza con
-        // l'unico Continua in header. Classifica resta accanto a
-        // Tattiche nella card Preparazione.
+        // l'unico Continua in header. Classifica resta nella card
+        // Preparazione, senza pulsante Tattiche.
         const league = el('a', 'button', 'Classifica');
         league.setAttribute('aria-label', 'Lega');
         league.href = '#/lega';
         prepActions.append(league);
+        prepInfo.append(prepActions);
         playButton.remove();
         const headerContinue = document.querySelector('#header-continue');
         if (headerContinue) {
