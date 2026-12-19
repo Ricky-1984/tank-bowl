@@ -85,4 +85,24 @@ assert.ok(dialog.includes('Proponi rinnovo') && dialog.includes('aria-haspopup')
 assert.ok(player.includes('renewalControl'), 'rinnovo da scheda giocatore');
 assert.ok(finances.includes('renewalControl'), 'rinnovo da Finanze Contratti');
 
+
+// Contratti user friendly: scadenze in evidenza, filtro/ricerca/
+// ordinamento, tabella compatta e niente elenco sotto Staff.
+{
+  const marketCss = readFileSync(new URL('../assets/css/market.css', import.meta.url), 'utf8');
+  assert.match(finances, /filter: null/, 'prima apertura: filtro scadenze automatico');
+  assert.match(finances, /\['scadenza', `In scadenza/, 'filtro In scadenza con conteggio');
+  assert.match(finances, /\['due-anni', `Entro 2 anni/, 'filtro entro 2 anni');
+  assert.match(finances, /Cerca giocatore nei contratti/, 'ricerca nome/ruolo');
+  assert.match(finances, /Ordina contratti/, 'ordinamento contratti');
+  assert.match(finances, /contracts-table/, 'tabella contratti compatta');
+  assert.match(finances, /Ultimo anno/, 'scadenza in chiaro');
+  assert.match(finances, /in scadenza\)` : 'Giocatori'/, 'conteggio scadenze nel tab');
+  assert.doesNotMatch(finances, /staff\.append\(el\('h4', null, 'In scadenza'\)\)/,
+    'niente elenco scadenze nascosto sotto Staff');
+  assert.match(marketCss, /\.contracts-table tbody tr \{ height: 42px; \}/,
+    'righe contratti compatte desktop');
+  assert.match(marketCss, /\.contracts-stat\.is-urgent/, 'sintesi scadenze evidenziata');
+}
+
 console.log('renewal-test: PASS');

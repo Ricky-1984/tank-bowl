@@ -173,7 +173,7 @@ assert.ok(teamRatings(passingTeam).passOffense > teamRatings(rushingTeam).passOf
   assert.equal(trainingFocusLabel('offense', 'redZone'), 'Red zone');
   const css = read('assets/css/season.css');
   assert.match(css, /\.training-focus-effect/);
-  assert.match(read('service-worker.js'), /tank-bowl-v39/);
+  assert.match(read('service-worker.js'), /tank-bowl-v40/);
 }
 
 console.log('training-focus-test: PASS');

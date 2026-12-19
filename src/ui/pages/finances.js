@@ -46,7 +46,7 @@ export function renderFinances(root, ctx) {
     { label: 'Bilancio', content: ledgerPanel(state, team, summary) },
     { label: 'Prezzi e sponsor', content: sponsorPanel(ctx, team, summary, refresh, status) },
     { label: 'Contratti', content: contractsPanel(ctx, team, summary, refresh) },
-  ], 'management-tabs market-tabs'));
+  ], 'management-tabs market-tabs', { preserveKey: 'finanze-sezioni' }));
 }
 
 function overviewPanel(state, team, summary) {
@@ -201,31 +201,255 @@ function sponsorPanel(ctx, team, summary, refresh, status) {
   wrap.append(renderTabs('Prezzi e sponsor', [
     { label: 'Prezzi', content: prices },
     { label: 'Sponsor', content: sponsors },
-  ], 'management-subtabs'));
+  ], 'management-subtabs', { preserveKey: 'finanze-prezzi-sponsor' }));
   return wrap;
+}
+
+// Stato locale della pagina Contratti: resta durante la sessione,
+// cosi filtro/ordinamento/ricerca/scroll non si perdono dopo un
+// rinnovo o tornando sulla pagina.
+const contractsView = {
+  filter: null, // null = prima apertura: In scadenza se ce ne sono
+  sort: 'scadenza',
+  query: '',
+  scrollTop: 0,
+};
+
+function contractYears(player) {
+  return player.contract?.yearsLeft ?? 0;
+}
+function contractSalary(player) {
+  return player.contract?.salary ?? 0;
+}
+function expiryLabel(years) {
+  if (years <= 1) return 'Ultimo anno';
+  if (years === 2) return 'Tra 2 anni';
+  return `Tra ${years} anni`;
 }
 
 function contractsPanel(ctx, team, summary, refresh) {
   const wrap = el('div', 'management-panel');
-  const grid = el('div', 'management-grid');
-  const players = el('section', 'card');
-  players.append(el('h4', null, `Contratti giocatori · monte ${formatMoney(summary.payroll)}`));
-  players.append(el('p', 'muted', summary.cap === null
-    ? 'Cap libero: il limite è la cassa. Chi è in scadenza puoi rinnovarlo ora col pulsante Rinnova, senza aspettare la free agency.'
-    : `Salary cap ${formatMoney(summary.cap)} · monte cap top 53 ${formatMoney(summary.capPayroll)} · spazio ${formatMoney(summary.capSpace)}. Firme, rinnovi, scambi e promozioni che sfondano il cap sono bloccati; contratti minimi fino a 1,2 M€ sempre ammessi.`));
-  const list = el('div', 'market-list market-scroll-list');
-  for (const player of [...team.roster].sort((a, b) => (b.contract?.salary ?? 0) - (a.contract?.salary ?? 0))) {
-    const row = el('article', 'card market-row');
-    const text = el('div', 'market-row-text');
-    const link = el('a', null, `${player.name} · ${player.role} ${player.overall} · ${player.age} anni`);
-    link.href = `#/giocatore/${encodeURIComponent(player.id)}`;
-    text.append(link, el('small', null,
-      `${player.contract?.type === 'rookie' ? 'Rookie' : 'Veterano'} · scade tra ${player.contract?.yearsLeft ?? 0} ${player.contract?.yearsLeft === 1 ? 'anno' : 'anni'}`));
-    row.append(text, el('strong', null, `${formatMoney(player.contract?.salary ?? 0)}/anno`),
-      renewalControl(ctx, team, player, (message) => refresh(message)));
-    list.append(row);
+  const roster = [...team.roster];
+  const expiring = roster.filter((player) => contractYears(player) <= 1);
+  const withinTwo = roster.filter((player) => contractYears(player) <= 2);
+  const expiringPayroll = expiring.reduce((sum, player) => sum + contractSalary(player), 0);
+  if (contractsView.filter === null) {
+    contractsView.filter = expiring.length ? 'scadenza' : 'tutti';
   }
-  players.append(list);
+
+  const players = el('section', 'card contracts-card');
+  const heading = el('div', 'contracts-heading');
+  heading.append(
+    el('h4', null, 'Contratti giocatori'),
+    el('p', 'muted contracts-cap-note', summary.cap === null
+      ? 'Cap libero: il limite è la cassa.'
+      : `Salary cap ${formatMoney(summary.cap)} · spazio ${formatMoney(summary.capSpace)}.`),
+  );
+  players.append(heading);
+
+  // Sintesi immediata: la domanda "chi scade?" ha risposta in alto,
+  // senza scorrere la rosa né cercare sotto Staff.
+  const stats = el('div', 'contracts-stats');
+  const stat = (label, value, detail, urgent = false) => {
+    const item = el('div', `contracts-stat${urgent ? ' is-urgent' : ''}`);
+    item.append(el('span', null, label), el('strong', null, value), el('small', null, detail));
+    return item;
+  };
+  stats.append(
+    stat('In scadenza', String(expiring.length),
+      expiring.length ? `${formatMoney(expiringPayroll)}/anno da decidere` : 'nessun rinnovo urgente',
+      expiring.length > 0),
+    stat('Entro 2 anni', String(withinTwo.length),
+      `${formatMoney(withinTwo.reduce((sum, player) => sum + contractSalary(player), 0))}/anno complessivi`),
+    stat('Monte stipendi', formatMoney(summary.payroll), `${roster.length} giocatori in rosa`),
+    stat(summary.cap === null ? 'Cassa' : 'Spazio cap',
+      formatMoney(summary.cap === null ? summary.cash : summary.capSpace),
+      summary.cap === null ? 'margine per i rinnovi' : `monte cap ${formatMoney(summary.capPayroll)}`),
+  );
+  players.append(stats);
+  players.append(el('p', 'muted contracts-help',
+    'Chi è nell’ultimo anno è evidenziato e si può rinnovare subito con Rinnova, senza aspettare la free agency.'));
+
+  const controls = el('div', 'contracts-controls');
+  const filters = el('div', 'chip-group contracts-filters');
+  filters.setAttribute('role', 'group');
+  filters.setAttribute('aria-label', 'Filtro contratti per scadenza');
+  const filterDefs = [
+    ['scadenza', `In scadenza (${expiring.length})`],
+    ['due-anni', `Entro 2 anni (${withinTwo.length})`],
+    ['tutti', `Tutti (${roster.length})`],
+    ['rookie', `Rookie (${roster.filter((player) => player.contract?.type === 'rookie').length})`],
+  ];
+  const filterButtons = new Map();
+  for (const [value, label] of filterDefs) {
+    const button = el('button', 'chip market-chip contracts-filter', label);
+    button.type = 'button';
+    button.dataset.contractFilter = value;
+    button.setAttribute('aria-pressed', String(contractsView.filter === value));
+    button.addEventListener('click', () => {
+      contractsView.filter = value;
+      contractsView.scrollTop = 0;
+      renderRows();
+    });
+    filterButtons.set(value, button);
+    filters.append(button);
+  }
+
+  const searchLabel = el('label', 'contracts-search');
+  searchLabel.append(el('span', null, 'Cerca'));
+  const search = el('input');
+  search.type = 'search';
+  search.value = contractsView.query;
+  search.placeholder = 'Nome o ruolo…';
+  search.setAttribute('aria-label', 'Cerca giocatore nei contratti');
+  search.addEventListener('input', () => {
+    contractsView.query = search.value;
+    contractsView.scrollTop = 0;
+    renderRows();
+  });
+  searchLabel.append(search);
+
+  const sortLabel = el('label', 'contracts-sort');
+  sortLabel.append(el('span', null, 'Ordina per'));
+  const sort = el('select');
+  sort.setAttribute('aria-label', 'Ordina contratti');
+  for (const [value, label] of [
+    ['scadenza', 'Scadenza'],
+    ['stipendio', 'Stipendio'],
+    ['overall', 'Overall'],
+    ['eta', 'Età'],
+    ['nome', 'Nome'],
+  ]) {
+    const option = el('option', null, label);
+    option.value = value;
+    option.selected = contractsView.sort === value;
+    sort.append(option);
+  }
+  sort.addEventListener('change', () => {
+    contractsView.sort = sort.value;
+    contractsView.scrollTop = 0;
+    renderRows();
+  });
+  sortLabel.append(sort);
+  controls.append(filters, searchLabel, sortLabel);
+  players.append(controls);
+
+  const result = el('p', 'muted contracts-result');
+  result.setAttribute('aria-live', 'polite');
+  players.append(result);
+
+  const scroll = el('div', 'contracts-table-scroll');
+  scroll.tabIndex = 0;
+  scroll.setAttribute('aria-label', 'Tabella contratti giocatori');
+  scroll.addEventListener('scroll', () => { contractsView.scrollTop = scroll.scrollTop; });
+  const table = el('table', 'contracts-table');
+  const colgroup = el('colgroup');
+  for (const width of ['27%', '8%', '8%', '7%', '16%', '16%', '18%']) {
+    const col = el('col');
+    col.style.width = width;
+    colgroup.append(col);
+  }
+  const thead = el('thead');
+  const headRow = el('tr');
+  for (const [label, className] of [
+    ['Giocatore', ''], ['Ruolo', 'contracts-center'], ['OVR', 'contracts-center'],
+    ['Età', 'contracts-center'], ['Scadenza', 'contracts-center'],
+    ['Stipendio', 'contracts-right'], ['Azione', 'contracts-right'],
+  ]) {
+    const th = el('th', className || null, label);
+    th.scope = 'col';
+    headRow.append(th);
+  }
+  thead.append(headRow);
+  const tbody = el('tbody');
+  table.append(colgroup, thead, tbody);
+  scroll.append(table);
+  players.append(scroll);
+
+  function visiblePlayers() {
+    const query = contractsView.query.trim().toLocaleLowerCase('it-IT');
+    const filtered = roster.filter((player) => {
+      if (contractsView.filter === 'scadenza' && contractYears(player) > 1) return false;
+      if (contractsView.filter === 'due-anni' && contractYears(player) > 2) return false;
+      if (contractsView.filter === 'rookie' && player.contract?.type !== 'rookie') return false;
+      if (!query) return true;
+      return `${player.name} ${player.role}`.toLocaleLowerCase('it-IT').includes(query);
+    });
+    const byName = (a, b) => a.name.localeCompare(b.name, 'it-IT');
+    const sorters = {
+      scadenza: (a, b) => contractYears(a) - contractYears(b)
+        || contractSalary(b) - contractSalary(a) || byName(a, b),
+      stipendio: (a, b) => contractSalary(b) - contractSalary(a)
+        || contractYears(a) - contractYears(b) || byName(a, b),
+      overall: (a, b) => b.overall - a.overall
+        || contractYears(a) - contractYears(b) || byName(a, b),
+      eta: (a, b) => b.age - a.age || contractYears(a) - contractYears(b) || byName(a, b),
+      nome: byName,
+    };
+    return filtered.sort(sorters[contractsView.sort] || sorters.scadenza);
+  }
+
+  function renderRows() {
+    for (const [value, button] of filterButtons) {
+      button.setAttribute('aria-pressed', String(contractsView.filter === value));
+    }
+    const visible = visiblePlayers();
+    const visiblePayroll = visible.reduce((sum, player) => sum + contractSalary(player), 0);
+    result.textContent = visible.length
+      ? `Mostro ${visible.length} di ${roster.length} giocatori · monte selezionato ${formatMoney(visiblePayroll)}/anno.`
+      : 'Nessun giocatore con questi criteri.';
+    tbody.replaceChildren();
+    if (!visible.length) {
+      const row = el('tr');
+      const cell = el('td', 'contracts-empty',
+        contractsView.query
+          ? 'Nessun nome o ruolo corrisponde alla ricerca.'
+          : 'Nessun contratto in questa fascia.');
+      cell.colSpan = 7;
+      row.append(cell);
+      tbody.append(row);
+    }
+    for (const player of visible) {
+      const years = contractYears(player);
+      const row = el('tr', years <= 1 ? 'is-expiring' : years === 2 ? 'is-soon' : null);
+      row.dataset.contractPlayer = player.id;
+      const nameCell = el('td', 'contracts-player');
+      const link = el('a', null, player.name);
+      link.href = `#/giocatore/${encodeURIComponent(player.id)}`;
+      link.setAttribute('aria-label',
+        `Scheda di ${player.name}, ${player.role} ${player.overall}, contratto ${expiryLabel(years).toLocaleLowerCase('it-IT')}`);
+      nameCell.append(link, el('small', null,
+        player.contract?.type === 'rookie' ? '· Rookie' : '· Veterano'));
+      const expiryCell = el('td', 'contracts-center');
+      expiryCell.append(el('span',
+        `contracts-expiry${years <= 1 ? ' is-urgent' : years === 2 ? ' is-soon' : ''}`,
+        expiryLabel(years)));
+      const actionCell = el('td', 'contracts-right contracts-action');
+      const control = renewalControl(ctx, team, player, (message) => {
+        refresh(message);
+        // Dopo il rerender resta sulla stessa pagina/filtro e il
+        // focus torna sulla riga del giocatore, se ancora presente.
+        const next = document.querySelector(
+          `[data-contract-player="${CSS.escape(player.id)}"] .renewal-control .button, ` +
+          `[data-contract-player="${CSS.escape(player.id)}"] a`);
+        next?.focus();
+      });
+      if (control.childElementCount) actionCell.append(control);
+      else actionCell.append(el('span', 'muted contracts-no-action', '—'));
+      row.append(
+        nameCell,
+        el('td', 'contracts-center contracts-role', player.role),
+        el('td', 'contracts-center contracts-number', String(player.overall)),
+        el('td', 'contracts-center contracts-number', String(player.age)),
+        expiryCell,
+        el('td', 'contracts-right contracts-number', `${formatMoney(contractSalary(player))}/anno`),
+        actionCell,
+      );
+      tbody.append(row);
+    }
+    scroll.scrollTop = contractsView.scrollTop;
+  }
+  renderRows();
 
   const staff = el('section', 'card');
   staff.append(el('h4', null, `Staff · ${formatMoney(summary.staffPayroll)}/anno`));
@@ -237,19 +461,9 @@ function contractsPanel(ctx, team, summary, refresh) {
   }
   staff.append(staffList);
   staff.append(el('p', 'muted', 'Candidati e cambi staff in Allenamento → Staff: livello alto costa di più a rate settimanali.'));
-  const expiring = team.roster.filter((player) => (player.contract?.yearsLeft ?? 0) <= 1);
-  if (expiring.length) {
-    staff.append(el('h4', null, 'In scadenza'));
-    const expiringList = el('ul', 'compact-list');
-    for (const player of expiring.slice(0, 10)) {
-      expiringList.append(el('li', null, `${player.name} (${player.role} ${player.overall}) · ${formatMoney(player.contract.salary)}/anno`));
-    }
-    if (expiring.length > 10) expiringList.append(el('li', null, `…e altri ${expiring.length - 10}`));
-    staff.append(expiringList);
-  }
   wrap.append(renderTabs('Contratti', [
-    { label: 'Giocatori', content: players },
+    { label: expiring.length ? `Giocatori (${expiring.length} in scadenza)` : 'Giocatori', content: players },
     { label: 'Staff', content: staff },
-  ], 'management-subtabs'));
+  ], 'management-subtabs', { preserveKey: 'finanze-contratti' }));
   return wrap;
 }
