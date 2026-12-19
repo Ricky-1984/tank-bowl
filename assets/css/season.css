@@ -1,6 +1,5 @@
-/* Fase 2 stagione: Continua, inbox, classifica, calendario, leader. */
+/* Fase 2 stagione: inbox, classifica, calendario, leader. */
 .action-row { display: flex; flex-wrap: wrap; gap: .7rem; align-items: center; margin-top: 1rem; }
-.continue-button { min-height: 52px; font-size: 1.02rem; }
 .season-hero .team-badge { font-size: 1.15rem; }
 .champion-line { font-size: 1.15rem; font-weight: 850; }
 .result-list, .fixture-list { margin: 0; padding-left: 1.2rem; }
@@ -99,7 +98,6 @@
 .league-panel .card { margin-top: 1rem; }
 .league-tabs .card { margin-bottom: 0; }
 /* Fine partita: completa giornata al posto di Gioca partita. */
-.match-complete-row { margin-top: 0; }
 
 /* Tabellone playoff: colonne Wild Card -> semifinali -> finale ->
    campione. Desktop affiancate, mobile scorrevole con snap. */
@@ -179,14 +177,9 @@
 }
 .leader-dialog-header .button { flex: 0 0 auto; }
 
-/* Calendario giornaliero Bozza C: agenda, Continua/Salto, giorni. */
+/* Calendario giornaliero Bozza C: agenda e giorni. */
 .calendar-date-line { font-weight: 800; }
 .agenda-line { margin-top: .35rem; }
-.continue-actions {
-  display: inline-flex; flex-wrap: wrap; gap: .65rem; align-items: center;
-  min-width: 0;
-}
-.continue-actions .button { min-height: 44px; }
 .fixture-day-heading {
   list-style: none; font-weight: 850; padding: .65rem 0 .25rem;
   border-bottom: 1px solid var(--border);

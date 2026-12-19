@@ -125,8 +125,8 @@ assert.match(css['style.css'], /#page:focus \{ outline: none; \}/,
 // Rifinitura grafica desktop: pulsanti allineati e Rosa compatta.
 assert.match(css['style.css'], /\.button, \.chip \{[^}]*min-height: 44px;[^}]*font-size: \.98rem;/,
   'pulsanti desktop stessa misura leggibile');
-assert.match(css['style.css'], /\.page \.action-row > \.continue-actions \{[^}]*display: contents;/,
-  'pulsanti Continua nella stessa riga azione');
+assert.match(css['style.css'], /\.header-continue\{min-height:44px;/,
+  'unico Continua in header a misura leggibile');
 assert.match(css['style.css'], /\.page \.action-row > \.button \{[^}]*flex: 1 1 10rem;[^}]*max-width: 15rem;/,
   'pulsanti azione colonne uguali non enormi');
 assert.match(css['style.css'], /\.roster-table \{[^}]*table-layout: fixed;[^}]*font-size: \.94rem;/,
@@ -192,3 +192,28 @@ assert.doesNotMatch(matchPage, /completeRow\.append\(complete, league\)/,
   'Classifica non più affiancata a Continua');
 assert.match(css['style.css'], /\.button\[hidden\] \{ display: none; \}/,
   'hidden vince su display inline-flex dei pulsanti');
+
+// Rifinitura: un solo Continua giornaliero in header, etichetta secca,
+// niente copie in Home/Partita e niente salto al prossimo evento in UI.
+{
+  const gamePage = readFileSync(new URL('../gioco.html', import.meta.url), 'utf8');
+  const appPage = readFileSync(new URL('../src/ui/app.js', import.meta.url), 'utf8');
+  const homePage = readFileSync(new URL('../src/ui/pages/home.js', import.meta.url), 'utf8');
+  const continueComponent = readFileSync(new URL('../src/ui/components/continue-button.js', import.meta.url), 'utf8');
+  assert.match(gamePage, /<button id="header-continue"[^>]*>Continua<\/button>/,
+    'header: pulsante con sola etichetta Continua');
+  assert.equal((gamePage.match(/id="header-continue"/g) ?? []).length, 1,
+    'un solo Continua in header');
+  assert.doesNotMatch(homePage, /continueButton|runContinue/,
+    'niente Continua in Home');
+  assert.doesNotMatch(matchPage, /continueButton|runContinue|match-complete/,
+    'niente Continua in Partita');
+  assert.doesNotMatch(continueComponent, /Vai al prossimo evento|jump:\s*true/,
+    'niente salto al prossimo evento dall interfaccia');
+  assert.match(continueComponent, /continueSeason\(ctx\.state\);/,
+    'avanzamento giornaliero');
+  assert.match(appPage, /headerContinue\?\.addEventListener\('click'/,
+    'click Continua collegato in header');
+  assert.match(matchPage, /playButton\.remove\(\);/,
+    'a fine gara Gioca partita rimosso, si avanza dall header');
+}

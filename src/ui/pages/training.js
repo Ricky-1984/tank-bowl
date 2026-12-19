@@ -390,7 +390,7 @@ export function renderTraining(root, ctx) {
   tactics.href = '#/tattiche';
   const roster = el('a', 'button', 'Rosa');
   roster.href = '#/rosa';
-  const home = el('a', 'button', 'Home e Continua');
+  const home = el('a', 'button', 'Home');
   home.href = '#/home';
   actions.append(tactics, roster, home);
   root.append(actions, status, summaryCard(ctx, team));

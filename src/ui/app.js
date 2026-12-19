@@ -23,6 +23,7 @@ import { openNewCareerDialog } from './components/new-career-dialog.js';
 import { renderCareerHistory } from './pages/career-history.js';
 import { searchGlobal } from '../engine/global-search.js';
 import { formatDate } from '../engine/calendar.js';
+import { continueDescription, runContinue } from './components/continue-button.js';
 
 const PAGES = [
   ['home', 'Home', '🏠', renderHome],
@@ -182,6 +183,27 @@ const ctx = {
   },
 };
 if (savedGame) ctx.save();
+
+// Unico Continua giornaliero in header, sempre a portata di mano:
+// etichetta solo "Continua", dettaglio dell'azione in title/aria.
+const headerContinue = document.querySelector('#header-continue');
+function syncHeaderContinue() {
+  if (!headerContinue) return;
+  headerContinue.hidden = !careerSetupComplete;
+  if (!careerSetupComplete) return;
+  const liveMatch = Boolean(globalThis.__tankBowlMatchTimer);
+  headerContinue.disabled = liveMatch;
+  const description = liveMatch
+    ? 'Continua non disponibile durante la cronaca'
+    : continueDescription(state);
+  headerContinue.title = description;
+  headerContinue.setAttribute('aria-label', description);
+}
+headerContinue?.addEventListener('click', () => {
+  if (!careerSetupComplete || headerContinue.disabled) return;
+  runContinue(ctx);
+  syncHeaderContinue();
+});
 
 const nav = document.querySelector('#main-nav');
 const main = document.querySelector('#page');
@@ -362,6 +384,7 @@ function render({ preserveUi = false } = {}) {
   if (headerDate && state.calendar?.date) {
     headerDate.textContent = `📅 ${formatDate(state.calendar.date, { year: true })}${state.week > 0 ? ` · Settimana ${state.week}` : ' · Offseason'}`;
   }
+  syncHeaderContinue();
   for (const link of document.querySelectorAll('[data-page]')) {
     if (link.dataset.page === route.navId) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
@@ -389,6 +412,7 @@ function render({ preserveUi = false } = {}) {
     main.focus({ preventScroll: true });
     return;
   }
+  const headerContinueFocused = document.activeElement === headerContinue;
   const savedUi = preserveUi ? captureUiState() : null;
   main.replaceChildren();
   route.renderPage(main, ctx);
@@ -398,6 +422,12 @@ function render({ preserveUi = false } = {}) {
   else {
     main.focus({ preventScroll: true });
     window.scrollTo(0, 0);
+  }
+  // Avanzando dall'header il focus resta sul Continua, così si può
+  // premere di nuovo senza tornare col mouse o con Tab.
+  if (headerContinueFocused && !headerContinue.hidden && !headerContinue.disabled
+    && !document.querySelector('dialog[open]')) {
+    headerContinue.focus({ preventScroll: true });
   }
 }
 

@@ -121,7 +121,7 @@
 }
 
 /* Preparazione + velocità in una sola card: desktop due colonne,
-   mobile impilate compatte. Pulsanti Continua/Classifica/Pausa
+   mobile impilate compatte. Pulsanti Classifica/Pausa
    affiancati e compatti, target sempre >=44px. */
 .match-prep { padding: .85rem 1rem; }
 .match-prep > h3 { margin: 0 0 .5rem; }
@@ -143,9 +143,6 @@
   min-height: 44px; padding: .45rem .85rem;
   font-size: .95rem; justify-content: center; text-align: center;
 }
-.match-continue-button { min-height: 44px; font-size: .95rem; }
-.match-complete-row { margin-top: 0; flex: 1 1 100%; }
-.match-complete-row .match-continue-button { flex: 1.4 1 auto; }
 @media (min-width: 860px) {
   .match-prep-grid { grid-template-columns: minmax(0, 1.25fr) minmax(0, .95fr); gap: 1.1rem; }
   .match-controls { justify-content: flex-start; }
@@ -154,7 +151,6 @@
   /* Niente pulsanti a tutta larghezza uno sotto l'altro: restano
      affiancati, ognuno prende la sua parte di riga. */
   .match-actions .button, .match-play-row .button { flex: 1 1 0; }
-  .match-complete-row .match-continue-button { flex: 1.4 1 0; }
 }
 
 /* Audit overflow: tabellone, cronaca e banner restano nella pagina

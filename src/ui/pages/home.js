@@ -1,8 +1,8 @@
 import { el, teamBadge } from '../components/team-badge.js';
-import { continueButton, fixtureLabel } from '../components/continue-button.js';
+import { fixtureLabel } from '../components/continue-button.js';
 import { renderTabs } from '../components/tabs.js';
 import { userTeam } from '../../state/game-state.js';
-import { STAGE_LABELS, calendarInfo, nextAction, standings } from '../../engine/season.js';
+import { STAGE_LABELS, calendarInfo, standings } from '../../engine/season.js';
 import { managementSummary, trainingSummaryLabel } from '../../engine/management.js';
 import { financeSummary, formatMoney } from '../../engine/finances.js';
 import { generateLeagueNews } from '../../engine/news.js';
@@ -23,7 +23,6 @@ export function renderHome(root, ctx) {
   const team = userTeam(state);
   const table = standings(state);
   const userRow = table.find((row) => row.teamId === state.userTeamId);
-  const action = nextAction(state);
   const calendar = calendarInfo(state);
   root.append(el('h2', null, 'Home'));
   // Una cosa alla volta anche in Home: tab Panoramica / Gestione /
@@ -62,7 +61,6 @@ export function renderHome(root, ctx) {
   if (state.phase === 'regular') agendaBits.push(`trade deadline ${calendar.tradeDeadlineLabel}`);
   if (agendaBits.length) card.append(el('p', 'muted agenda-line', `Agenda: ${agendaBits.join(' · ')}.`));
   const actions = el('div', 'action-row');
-  actions.append(continueButton(ctx));
   const leagueLink = el('a', 'button', 'Lega');
   leagueLink.href = '#/lega';
   actions.append(leagueLink);

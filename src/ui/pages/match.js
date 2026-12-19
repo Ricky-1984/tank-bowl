@@ -1,5 +1,5 @@
 import { el, teamBadge } from '../components/team-badge.js';
-import { continueButton, fixtureLabel } from '../components/continue-button.js';
+import { fixtureLabel } from '../components/continue-button.js';
 import { scoringByQuarter, simulateMatch } from '../../engine/match-engine.js';
 import {
   STAGE_LABELS, computeRecords, fixtureBoxScore, fixturePreparation, nextAction, nextUserFixture, recordFixtureResult, teamById,
@@ -103,12 +103,9 @@ export function renderMatch(root, ctx, fixtureId = null) {
     card.append(el('p', 'muted', state.phase === 'season-end'
       ? 'Controlla campione, classifica e box score in Lega. Quando sei pronto inizia la nuova stagione.'
       : next
-        ? `Prossima partita: ${fixtureTitle(state, next)}. Avanza giorno per giorno o salta al prossimo evento.`
-        : 'Nessuna tua partita in programma: avanza giorno per giorno.'));
+        ? `Prossima partita: ${fixtureTitle(state, next)}. Avanza giorno per giorno con Continua in alto.`
+        : 'Nessuna tua partita in programma: avanza giorno per giorno con Continua in alto.'));
     const row = el('div', 'action-row match-actions');
-    const continueBtn = continueButton(ctx);
-    continueBtn.classList.add('match-continue-button');
-    row.append(continueBtn);
     const league = el('a', 'button', 'Classifica');
     league.setAttribute('aria-label', 'Lega');
     league.href = '#/lega';
@@ -287,6 +284,8 @@ export function renderMatch(root, ctx, fixtureId = null) {
     persistLive();
     playButton.disabled = false;
     playButton.textContent = 'Riprendi partita';
+    const headerContinue = document.querySelector('#header-continue');
+    if (headerContinue) headerContinue.disabled = false;
     pauseButton.hidden = true;
     pauseNotice.hidden = false;
     pauseNotice.textContent = 'Partita in pausa. Puoi cambiare pagina: quando torni, premi “Riprendi partita” e la cronaca continua dalla stessa azione.';
@@ -354,6 +353,12 @@ export function renderMatch(root, ctx, fixtureId = null) {
     state.settings.animations = controls.querySelector('[name=animations]').checked;
     playButton.disabled = true;
     playButton.textContent = resuming ? 'Partita ripresa' : 'Partita in corso';
+    const headerContinue = document.querySelector('#header-continue');
+    if (headerContinue) {
+      headerContinue.disabled = true;
+      headerContinue.title = 'Continua non disponibile durante la cronaca';
+      headerContinue.setAttribute('aria-label', 'Continua non disponibile durante la cronaca');
+    }
     pauseButton.hidden = false;
     pauseNotice.hidden = true;
     const result = liveResult;
@@ -385,20 +390,20 @@ export function renderMatch(root, ctx, fixtureId = null) {
         } else {
           boxScoreSlot.replaceChildren(boxScore);
         }
-        // A fine partita il pulsante per completare la giornata
-        // sostituisce "Gioca partita" nello stesso posto, in alto:
-        // niente scroll fino in fondo per avanzare.
-        const completeRow = el('div', 'action-row match-actions match-complete-row');
-        const complete = continueButton(ctx);
-        complete.classList.add('match-complete-button', 'match-continue-button');
-        completeRow.append(complete);
-        // Classifica accanto a Tattiche nella card Preparazione,
-        // non più affiancata a Continua.
+        // A fine partita niente Continua in pagina: si avanza con
+        // l'unico Continua in header. Classifica resta accanto a
+        // Tattiche nella card Preparazione.
         const league = el('a', 'button', 'Classifica');
         league.setAttribute('aria-label', 'Lega');
         league.href = '#/lega';
         prepActions.append(league);
-        controls.querySelector('.match-play-button')?.replaceWith(completeRow);
+        playButton.remove();
+        const headerContinue = document.querySelector('#header-continue');
+        if (headerContinue) {
+          headerContinue.disabled = false;
+          headerContinue.title = 'Continua: avanza di un giorno';
+          headerContinue.setAttribute('aria-label', 'Continua: avanza di un giorno');
+        }
         afterSlot.replaceChildren();
         if (fixture.stage === 'final') {
           // Fine finale: modale campioni coi colori della vincente,
@@ -406,10 +411,10 @@ export function renderMatch(root, ctx, fixtureId = null) {
           // per completare la giornata.
           showChampionsModal(winner, {
             animations: state.settings.animations,
-            onClose: () => complete.focus({ preventScroll: false }),
+            onClose: () => headerContinue?.focus({ preventScroll: false }),
           });
         } else {
-          complete.focus({ preventScroll: false });
+          headerContinue?.focus({ preventScroll: false });
         }
         return;
       }

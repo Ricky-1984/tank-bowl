@@ -61,6 +61,8 @@ const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf
   const search = index.indexOf('id="global-search"');
   const actions = index.indexOf('header-actions');
   assert.ok(headerText < search && search < actions, 'ricerca tra titolo e icone header');
+  assert.match(index, /<div class="header-actions">\s*<button id="header-continue"[^>]*>Continua<\/button>/,
+    'unico Continua in header prima delle icone');
   assert.match(index, /role="combobox"[^>]*aria-controls="global-search-results"/);
   const app = read('src/ui/app.js');
   assert.match(app, /\['cronologia', 'Cronologia'/, 'voce menu Cronologia');
@@ -78,7 +80,7 @@ const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf
   // QA visiva 2026-12-18: in intestazione modale il tooltip si apre
   // sotto l'icona, altrimenti esce dal dialog e viene tagliato.
   assert.match(css, /\.management-dialog-header \.info-tooltip-text \{[\s\S]*?top: calc\(100%/, 'tooltip modale verso il basso');
-  assert.match(read('service-worker.js'), /tank-bowl-v26/, 'cache PWA aggiornata');
+  assert.match(read('service-worker.js'), /tank-bowl-v27/, 'cache PWA aggiornata');
 }
 
 console.log('desktop-features-test: PASS');

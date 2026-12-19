@@ -7,11 +7,12 @@ const [match, league, home, css, matchCss] = await Promise.all([
   read('../src/ui/pages/home.js'), read('../assets/css/season.css'),
   read('../assets/css/match.css'),
 ]);
-// Fine partita: completa giornata sostituisce Gioca partita in alto.
+// Fine partita: niente Continua in pagina, Gioca partita rimosso e
+// focus sull'unico Continua in header.
 assert.match(match, /match-play-button/);
-assert.match(match, /replaceWith\(completeRow\)/);
-assert.match(match, /match-complete-button/);
-assert.doesNotMatch(match, /afterSlot\.replaceChildren\(continueButton/);
+assert.match(match, /playButton\.remove\(\);/);
+assert.match(match, /headerContinue\?\.focus/);
+assert.doesNotMatch(match, /continueButton|match-complete/);
 // Tabellone: record vinte-perse in piccolo sotto i nomi squadra.
 assert.match(match, /score-record/);
 assert.match(match, /computeRecords\(state\)/);
@@ -21,7 +22,7 @@ assert.match(league, /renderTabs\('Classifica, calendario e playoff'/);
 assert.match(league, /label: 'Classifica'/);
 assert.match(league, /label: 'Calendario'/);
 assert.match(league, /label: 'Playoff'/);
-assert.doesNotMatch(league, /continueButton/);
+assert.doesNotMatch(league, /continueButton|runContinue/);
 // Home: card in griglia, due colonne desktop.
 assert.match(home, /home-grid/);
 assert.match(css, /@media \(min-width: 860px\) \{\s*\.home-grid \{ grid-template-columns: repeat\(2,/);
@@ -32,7 +33,7 @@ assert.match(css, /\.inbox-title-button \{/);
 // Partita: in cima solo titolo fixture, niente testo esplicativo x1.
 assert.doesNotMatch(match, /La cronaca parte sempre a x1/);
 // Partita: preparazione e velocità nella stessa card, pulsanti
-// Continua/Classifica/Pausa compatti affiancati (target >=44px).
+// Classifica/Pausa compatti affiancati (target >=44px).
 assert.match(match, /match-prep-grid/);
 assert.match(match, /prepGrid\.append\(prepInfo, controls\)/);
 assert.doesNotMatch(match, /'card controls match-controls'/);

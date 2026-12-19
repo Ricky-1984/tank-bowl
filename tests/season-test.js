@@ -138,7 +138,8 @@ const league = read('src/ui/pages/league.js');
 const match = read('src/ui/pages/match.js');
 const app = read('src/ui/app.js');
 const css = read('assets/css/season.css');
-assert.match(home, /continueButton/);
+assert.doesNotMatch(home, /continueButton|runContinue/);
+assert.match(app, /header-continue/);
 assert.doesNotMatch(home, /Segna tutti|Segna come letto/);
 assert.match(app, /\['inbox', 'Inbox'/);
 assert.match(league, /Classifica stagione/);
@@ -154,7 +155,7 @@ assert.match(match, /renderSavedBoxScore/);
 assert.doesNotMatch(match, /Partita di prova|opponent/);
 assert.match(app, /renderStatistics/);
 assert.match(app, /id === 'partita' && param/);
-assert.match(css, /\.continue-button/);
+assert.doesNotMatch(css, /\.continue-button|\.continue-actions/);
 assert.match(css, /@media \(max-width: 640px\)/);
 
 console.log(`OK stagione: ${seasons} stagioni simulate, ${totalGames} partite, media punti ${avgPoints.toFixed(1)}`);

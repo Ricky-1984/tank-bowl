@@ -35,7 +35,7 @@ function phaseText(state) {
     wildcard: 'Playoff: trade deadline passata, practice squad gestibile fino a fine stagione',
     semifinal: 'Playoff: trade deadline passata, practice squad gestibile fino a fine stagione',
     final: 'Settimana di riposo e finale: trade deadline passata',
-    'season-end': 'Stagione finita: Continua in Home apre l’offseason',
+    'season-end': 'Stagione finita: Continua in alto apre l’offseason',
     'offseason-draft': `Draft ${state.season}: 5 round, ordine inverso alla classifica`,
     'offseason-free-agency': 'Free agency unica: firma fino a 60, poi chiudi la finestra',
     preseason: 'Preseason: tagli da 60 a 53, practice squad max 8',

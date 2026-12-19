@@ -83,7 +83,9 @@ a { color: var(--accent); }
 .header-text { flex: 1; min-width: 0; }
 .brand { font-size: 1.6rem; font-weight: 800; margin: 0; letter-spacing: .01em; }
 .app-header .muted { margin: .1rem 0 0; color: var(--header-muted); }
-.header-actions{display:flex;gap:.5rem;flex:0 0 auto}.theme-toggle,.palette-toggle {
+.header-actions{display:flex;gap:.5rem;flex:0 0 auto;align-items:center}
+.header-continue{min-height:44px;padding:.55rem 1.15rem;justify-content:center;white-space:nowrap}
+.header-continue:disabled{opacity:.55;cursor:not-allowed}.theme-toggle,.palette-toggle {
   flex: 0 0 auto; width: 48px; height: 48px; min-height: 44px;
   display: inline-flex; align-items: center; justify-content: center;
   border: 2px solid var(--header-muted); border-radius: 999px;
@@ -676,25 +678,11 @@ p + .button, ul + .button, ol + .button { margin-top: .7rem; }
     grid-template-columns: repeat(2, minmax(0, 15rem));
     justify-content: start;
   }
-  .page .home-grid .action-row > .button,
-  .page .home-grid .action-row > .continue-actions > .button {
+  .page .home-grid .action-row > .button {
     max-width: none;
     padding-inline: .6rem;
     font-size: .94rem;
   }
-  /* I due pulsanti Continua partecipano alla stessa riga degli altri:
-     prima il loro contenitore inline li faceva andare a capo e
-     lasciava l'ultimo pulsante (es. Lega) da solo sotto. */
-  .page .action-row > .continue-actions {
-    display: contents;
-  }
-  .page .action-row > .continue-actions > .button {
-    flex: 1 1 10rem;
-    max-width: 15rem;
-    margin: 0;
-    min-width: 0;
-  }
-  .action-row .continue-button,
   .stadium-actions .button,
   .match-actions .button,
   .match-play-row .button {

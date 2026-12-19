@@ -207,7 +207,7 @@ assert.deepEqual(generateLeagueNews({ teams: [] }), []);
   assert.match(icon, /#f26a21/i, 'arancio');
 
   const sw = read('service-worker.js');
-  assert.match(sw, /tank-bowl-v26/);
+  assert.match(sw, /tank-bowl-v27/);
   for (const url of [
     './index.html', './gioco.html', './manifest.webmanifest', './assets/icon.svg',
     './assets/css/style.css', './assets/css/match.css', './assets/css/season.css',
