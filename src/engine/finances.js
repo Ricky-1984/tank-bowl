@@ -255,7 +255,6 @@ export function applyMatchFinances(state, fixture) {
   ensureFinances(state);
   const playoff = fixture.stage !== 'regular';
   const attendance = expectedAttendance(state, home, { playoff, primeTime: Boolean(fixture.primeTime) });
-  const revenueFactor = incomeMultiplier(state);
   const tickets = attendance * home.finance.ticketPrice / 1e6;
   const effects = stadiumEffects(state, home);
   const merch = attendance * (4 + home.finance.merchLevel * 2.4) * effects.merchMultiplier / 1e6;
@@ -263,23 +262,44 @@ export function applyMatchFinances(state, fixture) {
   const matchCosts = playoff ? 1.5 : 1.1;
   home.finance.attendance += attendance;
   home.finance.homeGames += 1;
-  addLedger(state, home, `Biglietti (${attendance.toLocaleString('it-IT')} spettatori)`, tickets, 'biglietti');
-  addLedger(state, home, 'Merchandising partita', merch, 'merch');
-  addLedger(state, home, 'Ristoranti e bar stadio', food, 'servizi');
-  addLedger(state, home, 'Costi organizzazione partita', -matchCosts, 'stadio');
+  // I valori restituiti sono quelli realmente registrati nel
+  // ledger (già scalati e arrotondati), così il recap in inbox
+  // coincide con la cassa e non è una seconda stima.
+  const ticketIncome = addLedger(state, home, `Biglietti (${attendance.toLocaleString('it-IT')} spettatori)`, tickets, 'biglietti');
+  const merchIncome = addLedger(state, home, 'Merchandising partita', merch, 'merch');
+  const foodIncome = addLedger(state, home, 'Ristoranti e bar stadio', food, 'servizi');
+  const organizationCosts = addLedger(state, home, 'Costi organizzazione partita', -matchCosts, 'stadio');
   // Prima TV (livello 2): bonus televisivo a entrambe, domanda
   // biglietti già maggiorata in expectedAttendance.
+  let primeTimeBonus = 0;
   if (fixture.primeTime) {
-    addLedger(state, home, 'Bonus prima TV', 1.2, 'tv');
+    primeTimeBonus = addLedger(state, home, 'Bonus prima TV', 1.2, 'tv');
     if (away) addLedger(state, away, 'Bonus prima TV', 1.2, 'tv');
   }
   // Bonus vittoria sponsor per chi ha vinto.
   const winner = fixture.winnerId === home.id ? home : away;
+  let winBonus = 0;
   if (winner) {
     const bonus = (winner.finance.sponsor.winBonus ?? 0) * (fixture.primeTime ? 1.5 : 1);
-    if (bonus) addLedger(state, winner, `Bonus vittoria ${winner.finance.sponsor.name}`, bonus, 'sponsor');
+    if (bonus) {
+      const recordedBonus = addLedger(state, winner, `Bonus vittoria ${winner.finance.sponsor.name}`, bonus, 'sponsor');
+      if (winner === home) winBonus = recordedBonus;
+    }
   }
-  return { attendance, tickets: roundMoney(tickets * revenueFactor), merch: roundMoney(merch * revenueFactor), food: roundMoney(food * revenueFactor) };
+  const grossIncome = roundMoney(ticketIncome + merchIncome + foodIncome + primeTimeBonus + winBonus);
+  return {
+    attendance,
+    capacity: effects.capacity,
+    ticketPrice: home.finance.ticketPrice,
+    tickets: ticketIncome,
+    merch: merchIncome,
+    food: foodIncome,
+    primeTimeBonus,
+    winBonus,
+    grossIncome,
+    organizationCosts,
+    netIncome: roundMoney(grossIncome + organizationCosts),
+  };
 }
 
 // Settimana finanziaria a turno completato: rata TV+sponsor,

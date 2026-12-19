@@ -14,4 +14,4 @@ Stadio: editor dall'alto con 4 lati e 4 angoli; ogni settore nessuna/scoperta/co
 
 Rifinitura: notizie lega in Home generate dai dati veri (risultati, classifica, leader, infortuni, mercato); Statistiche con Giocatori (Totale/Regular/Playoff), Squadre e Record carriera; app installabile PWA e utilizzabile offline, salvataggio sul dispositivo.
 
-Inbox: voce di menu sotto Home con badge dei nuovi messaggi; elenco titoli raggruppati per data a sinistra, corpo del messaggio a destra. L'apertura segna automaticamente il messaggio come letto.
+Inbox: voce di menu sotto Home con badge dei nuovi messaggi; elenco titoli raggruppati per data a sinistra, corpo del messaggio a destra. L'apertura segna automaticamente il messaggio come letto. I messaggi di partita contengono recap breve e migliore in campo; in casa anche spettatori e dettaglio degli incassi partita, oltre al pulsante Apri box score.

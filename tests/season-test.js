@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { createCareer } from '../src/state/game-state.js';
 import { exportSave, importSave } from '../src/state/save-load.js';
 import {
-  continueSeason, createSchedule, ensureSeason, fixtureBoxScore,
+  bestMatchPlayer, continueSeason, createSchedule, ensureSeason, fixtureBoxScore,
   nextAction, simulateFixture, simulateSeason, standings, startNextSeason,
 } from '../src/engine/season.js';
 import { formatWinPercentage } from '../src/ui/pages/league.js';
@@ -58,6 +58,39 @@ assert.ok([...pairCounts.values()].every((count) => count === 2));
   const gamesBefore = state.teams[0].roster.reduce((sum, p) => sum + (p.seasonStats.games ?? 0), 0);
   assert.equal(simulateFixture(state, action.fixture), null);
   assert.equal(state.teams[0].roster.reduce((sum, p) => sum + (p.seasonStats.games ?? 0), 0), gamesBefore);
+}
+
+// Messaggi partita: recap e migliore in campo sempre; spettatori
+// e dettaglio incassi solo quando l'utente gioca in casa.
+{
+  const homeState = createCareer({ seed: 'recap-casa' });
+  const homeFixture = homeState.schedule.find((fixture) => fixture.homeId === homeState.userTeamId);
+  const homeResult = simulateFixture(homeState, homeFixture);
+  const homeMessage = homeState.inbox.find((message) => message.kind === 'result');
+  const best = bestMatchPlayer(homeResult, homeFixture.winnerId);
+  assert.ok(homeMessage.fixtureId, 'link box score conservato nel messaggio');
+  assert.match(homeMessage.body, /Recap: (vittoria|sconfitta)/i);
+  assert.match(homeMessage.body, /yard totali \(\d+ passate, \d+ corse\)/);
+  assert.ok(homeMessage.body.includes(`Migliore in campo: ${best.name} (${best.role},`),
+    'migliore in campo dal box score');
+  assert.match(homeMessage.body, /Partita in casa: [\d.]+ spettatori su [\d.]+ posti \(\d+% di capienza\), biglietto a \d+ €/);
+  assert.match(homeMessage.body, /Incassi partita:\n• Biglietti: [\d,]+ M€\n• Merchandising: [\d,]+ M€\n• Ristoranti e bar: [\d,]+ M€/);
+  assert.match(homeMessage.body, /Totale entrate: [\d,]+ M€ · Costi organizzazione: −[\d,]+ M€ · Netto partita: [\d,]+ M€/);
+  const userLedger = homeState.teams.find((team) => team.id === homeState.userTeamId).finance.ledger;
+  const ticketEntry = userLedger.find((entry) => entry.kind === 'biglietti');
+  assert.ok(homeMessage.body.includes(ticketEntry.label.match(/\(([\d.]+) spettatori\)/)[1]),
+    'spettatori messaggio = ledger');
+  assert.ok(homeMessage.body.includes(`Biglietti: ${ticketEntry.amount.toLocaleString('it-IT', {
+    minimumFractionDigits: 2, maximumFractionDigits: 2,
+  })} M€`), 'incasso biglietti messaggio = ledger');
+
+  const awayState = createCareer({ seed: 'recap-trasferta' });
+  const awayFixture = awayState.schedule.find((fixture) => fixture.awayId === awayState.userTeamId);
+  simulateFixture(awayState, awayFixture);
+  const awayMessage = awayState.inbox.find((message) => message.kind === 'result');
+  assert.match(awayMessage.body, /Recap:/);
+  assert.match(awayMessage.body, /Migliore in campo:/);
+  assert.doesNotMatch(awayMessage.body, /Partita in casa:|Incassi partita:|spettatori su/);
 }
 
 // Migrazione salvataggio fase 1 senza calendario.

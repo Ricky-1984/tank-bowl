@@ -227,6 +227,142 @@ function teamLabel(state, teamId) {
   return team ? `${team.city} ${team.name}`.trim() : teamId;
 }
 
+function playerPerformanceScore(row, winnerId) {
+  const value = (field) => Number(row?.[field]) || 0;
+  return value('passYards') * 0.04
+    + value('passCompletions') * 0.08
+    + value('passTouchdowns') * 4
+    - value('interceptionsThrown') * 3
+    - value('sacksTaken') * 0.5
+    + value('rushYards') * 0.1
+    + value('rushTouchdowns') * 6
+    + value('receptions') * 0.45
+    + value('receivingYards') * 0.1
+    + value('receivingTouchdowns') * 6
+    + value('tackles') * 0.9
+    + value('sacks') * 4
+    + value('interceptions') * 6
+    + value('forcedFumbles') * 3
+    + value('fumbleRecoveries') * 3
+    + value('defensiveTouchdowns') * 8
+    + value('safeties') * 5
+    + value('fieldGoalsMade') * 3
+    + value('extraPointsMade')
+    + value('twoPointConversions') * 2
+    + value('puntYards') * 0.01
+    - value('fumblesLost') * 3
+    // A parità di prestazione pesa chi ha portato a casa la gara,
+    // senza impedire a un giocatore sconfitto di essere il migliore.
+    + (row?.teamId === winnerId ? 2 : 0);
+}
+
+export function bestMatchPlayer(result, winnerId = result?.winnerId) {
+  const rows = (result?.playerStats ?? []).flat().filter(Boolean);
+  if (!rows.length) return null;
+  return [...rows].sort((a, b) =>
+    playerPerformanceScore(b, winnerId) - playerPerformanceScore(a, winnerId)
+    || String(a.name).localeCompare(String(b.name)))[0];
+}
+
+function playerPerformanceSummary(row) {
+  const value = (field) => Number(row?.[field]) || 0;
+  const parts = [];
+  if (value('passAttempts')) {
+    parts.push(`${value('passCompletions')}/${value('passAttempts')} passaggi per ${value('passYards')} yard`
+      + `${value('passTouchdowns') ? ` e ${value('passTouchdowns')} TD` : ''}`
+      + `${value('interceptionsThrown') ? `, ${value('interceptionsThrown')} intercett${value('interceptionsThrown') === 1 ? 'o' : 'i'}` : ''}`);
+  }
+  if (value('rushAttempts') || value('rushYards') || value('rushTouchdowns')) {
+    parts.push(`${value('rushYards')} yard corse${value('rushTouchdowns') ? ` e ${value('rushTouchdowns')} TD` : ''}`);
+  }
+  if (value('receptions') || value('receivingYards') || value('receivingTouchdowns')) {
+    parts.push(`${value('receptions')} ricezioni per ${value('receivingYards')} yard`
+      + `${value('receivingTouchdowns') ? ` e ${value('receivingTouchdowns')} TD` : ''}`);
+  }
+  const defensive = [];
+  if (value('tackles')) defensive.push(`${value('tackles')} placcaggi`);
+  if (value('sacks')) defensive.push(`${value('sacks')} sack`);
+  if (value('interceptions')) defensive.push(`${value('interceptions')} intercett${value('interceptions') === 1 ? 'o' : 'i'}`);
+  if (value('forcedFumbles')) defensive.push(`${value('forcedFumbles')} fumble forzati`);
+  if (value('fumbleRecoveries')) defensive.push(`${value('fumbleRecoveries')} fumble recuperati`);
+  if (value('defensiveTouchdowns')) defensive.push(`${value('defensiveTouchdowns')} TD difensivi`);
+  if (value('safeties')) defensive.push(`${value('safeties')} safety`);
+  if (defensive.length) parts.push(defensive.join(', '));
+  if (value('fieldGoalsAttempted') || value('extraPointsAttempted')) {
+    const kicking = [];
+    if (value('fieldGoalsAttempted')) kicking.push(`${value('fieldGoalsMade')}/${value('fieldGoalsAttempted')} field goal`);
+    if (value('extraPointsAttempted')) kicking.push(`${value('extraPointsMade')}/${value('extraPointsAttempted')} extra point`);
+    parts.push(kicking.join(', '));
+  }
+  if (value('punts')) {
+    parts.push(`${value('punts')} punt, media ${(value('puntYards') / value('punts')).toLocaleString('it-IT', { maximumFractionDigits: 1 })} yard`);
+  }
+  if (value('twoPointConversions')) parts.push(`${value('twoPointConversions')} conversioni da 2`);
+  return parts.slice(0, 4).join('; ');
+}
+
+function formatMatchMoney(value) {
+  const amount = Number(value) || 0;
+  return `${amount < 0 ? '−' : ''}${Math.abs(amount).toLocaleString('it-IT', {
+    minimumFractionDigits: 2, maximumFractionDigits: 2,
+  })} M€`;
+}
+
+function turnoversLabel(count) {
+  return `${count} ${count === 1 ? 'palla persa' : 'palle perse'}`;
+}
+
+function matchMessageBody(state, fixture, result, matchFinances) {
+  const userIndex = fixture.homeId === state.userTeamId ? 0 : 1;
+  const opponentIndex = 1 - userIndex;
+  const userStats = result.stats?.[userIndex] ?? {};
+  const opponentStats = result.stats?.[opponentIndex] ?? {};
+  const opponentId = userIndex === 0 ? fixture.awayId : fixture.homeId;
+  const margin = Math.abs(result.score[0] - result.score[1]);
+  const outcome = fixture.winnerId === state.userTeamId
+    ? (margin <= 3 ? 'Vittoria di misura' : margin >= 21 ? 'Vittoria netta' : 'Vittoria')
+    : (margin <= 3 ? 'Sconfitta di misura' : margin >= 21 ? 'Sconfitta netta' : 'Sconfitta');
+  const paragraphs = [
+    `${STAGE_LABELS[fixture.stage]}${fixture.stage === 'regular' ? `, giornata ${fixture.round}` : ''}. `
+      + `Recap: ${outcome.toLowerCase()} con ${userStats.totalYards ?? 0} yard totali `
+      + `(${userStats.passYards ?? 0} passate, ${userStats.runYards ?? 0} corse), `
+      + `${userStats.firstDowns ?? 0} primi down e ${turnoversLabel(userStats.turnovers ?? 0)}. `
+      + `${teamLabel(state, opponentId)}: ${opponentStats.totalYards ?? 0} yard totali e `
+      + `${turnoversLabel(opponentStats.turnovers ?? 0)}.`,
+  ];
+
+  const best = bestMatchPlayer(result, fixture.winnerId);
+  if (best) {
+    const summary = playerPerformanceSummary(best);
+    paragraphs.push(`Migliore in campo: ${best.name} (${best.role}, ${teamLabel(state, best.teamId)})`
+      + `${summary ? ` — ${summary}.` : '.'}`);
+  }
+
+  if (fixture.homeId === state.userTeamId && matchFinances) {
+    const occupancy = matchFinances.capacity
+      ? Math.round(matchFinances.attendance / matchFinances.capacity * 100)
+      : null;
+    const incomeLines = [
+      `Biglietti: ${formatMatchMoney(matchFinances.tickets)}`,
+      `Merchandising: ${formatMatchMoney(matchFinances.merch)}`,
+      `Ristoranti e bar: ${formatMatchMoney(matchFinances.food)}`,
+    ];
+    if (matchFinances.primeTimeBonus) incomeLines.push(`Bonus prima TV: ${formatMatchMoney(matchFinances.primeTimeBonus)}`);
+    if (matchFinances.winBonus) incomeLines.push(`Bonus vittoria sponsor: ${formatMatchMoney(matchFinances.winBonus)}`);
+    paragraphs.push(
+      `Partita in casa: ${matchFinances.attendance.toLocaleString('it-IT')} spettatori`
+        + `${matchFinances.capacity ? ` su ${matchFinances.capacity.toLocaleString('it-IT')} posti${occupancy === null ? '' : ` (${occupancy}% di capienza)`}` : ''}, `
+        + `biglietto a ${matchFinances.ticketPrice.toLocaleString('it-IT')} €.\n`
+        + `Incassi partita:\n${incomeLines.map((line) => `• ${line}`).join('\n')}\n`
+        + `Totale entrate: ${formatMatchMoney(matchFinances.grossIncome)} · `
+        + `Costi organizzazione: ${formatMatchMoney(matchFinances.organizationCosts)} · `
+        + `Netto partita: ${formatMatchMoney(matchFinances.netIncome)}.`,
+    );
+  }
+
+  return paragraphs.join('\n\n');
+}
+
 // Registra un risultato una sola volta: box score compatto salvato,
 // statistiche stagionali accumulate, record ricalcolati.
 export function recordFixtureResult(state, fixture, result) {
@@ -241,7 +377,7 @@ export function recordFixtureResult(state, fixture, result) {
   fixture.injuries = result.injuries ?? [];
   applyPlayerMatchStats(state.teams, result, { stage: fixture.stage });
   applyMatchConsequences(state, fixture, result);
-  applyMatchFinances(state, fixture);
+  const matchFinances = applyMatchFinances(state, fixture);
   for (const teamId of [fixture.homeId, fixture.awayId]) {
     const team = teamById(state, teamId);
     if (team) {
@@ -278,7 +414,7 @@ export function recordFixtureResult(state, fixture, result) {
       kind: 'result',
       fixtureId: fixture.id,
       title: `${won ? 'Vittoria' : 'Sconfitta'}: ${teamLabel(state, fixture.homeId)} ${result.score[0]}–${result.score[1]} ${teamLabel(state, fixture.awayId)}`,
-      body: `${STAGE_LABELS[fixture.stage]}${fixture.stage === 'regular' ? `, giornata ${fixture.round}` : ''}. Box score salvato in Lega e Partita.`,
+      body: matchMessageBody(state, fixture, result, matchFinances),
     });
   }
   return true;

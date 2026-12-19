@@ -40,7 +40,7 @@
 .inbox-title-text { min-width: 0; overflow-wrap: anywhere; }
 .inbox-detail-card { min-height: 320px; }
 .inbox-detail-date { margin: 0 0 .45rem; color: var(--muted); font-weight: 750; text-transform: capitalize; }
-.inbox-detail-body { line-height: 1.6; overflow-wrap: anywhere; }
+.inbox-detail-body { line-height: 1.6; overflow-wrap: anywhere; white-space: pre-line; }
 @media (max-width: 1024px) {
   .inbox-layout { grid-template-columns: minmax(250px, 320px) minmax(0, 1fr); }
 }
