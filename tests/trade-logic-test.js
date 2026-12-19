@@ -218,8 +218,9 @@ assert.ok(pickValue(state, { year: state.season + 1, round: 1, originalTeamId: s
     }
   }
   assert.ok(offerCount / 160 > 2, `offerte per tornata: ${offerCount / 160}`);
-  assert.ok(kinds.scelte / offerCount > 0.35,
-    `sole scelte ben presenti: ${JSON.stringify(kinds)}`);
+  const picksShare = kinds.scelte / offerCount;
+  assert.ok(picksShare > 0.58 && picksShare < 0.72,
+    `sole scelte circa 65%: ${(picksShare * 100).toFixed(1)}% ${JSON.stringify(kinds)}`);
   assert.ok(kinds.giocatore > 0 && kinds.misto > 0, 'anche scambi giocatore e misti');
   const below78 = targets.filter((p) => p.overall < 78).length / targets.length;
   assert.ok(below78 > 0.55, `non solo i migliori: sotto 78 il ${(below78 * 100).toFixed(0)}%`);

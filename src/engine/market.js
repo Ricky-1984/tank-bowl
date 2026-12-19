@@ -1492,15 +1492,17 @@ function buildOfferPackage(state, cpu, user, target, random) {
     }
   }
   // Peso dei tipi secondo profilo: rotazione/veterano → scelte;
-  // stella → misto; specialisti → scambio alla pari.
+  // stella → misto; specialisti → scambio alla pari. La piccola
+  // penalità uniforme sulle sole scelte le porta a circa il 65%
+  // delle offerte CPU (taratura su simulazioni in massa).
   const specialist = ['K', 'P', 'LS'].includes(target.role);
   const kindBonus = specialist
-    ? { scelte: 3, giocatore: 0, misto: 2.5 }
+    ? { scelte: 3.1, giocatore: 0, misto: 2.5 }
     : targetValue >= 34
-      ? { scelte: 1.5, giocatore: 2.2, misto: 0 }
+      ? { scelte: 1.6, giocatore: 2.2, misto: 0 }
       : cpu.personality === 'ricostruzione' || target.age >= 29
-        ? { scelte: 0, giocatore: 3.2, misto: 3.8 }
-        : { scelte: 0, giocatore: 2.6, misto: 3.2 };
+        ? { scelte: 0.1, giocatore: 3.2, misto: 3.8 }
+        : { scelte: 0.1, giocatore: 2.6, misto: 3.2 };
   const scored = [...pickOptions, ...playerOptions, ...mixedOptions]
     .map((option) => {
       // Guardrail anti-regalo e anti-svendita: fuori fascia, scartato.
