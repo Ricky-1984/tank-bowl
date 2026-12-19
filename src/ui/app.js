@@ -55,7 +55,7 @@ function persistState() {
   if (careerSetupComplete) saveGame(state);
 }
 // Salvataggi vecchi o importati possono non avere tutte le impostazioni.
-state.settings = { animations: true, theme: 'auto', colorTheme: 'brezza-oceanica', ...(state.settings ?? {}) };
+state.settings = { theme: 'auto', colorTheme: 'brezza-oceanica', ...(state.settings ?? {}), animations: true };
 state.settings.theme = normalizeTheme(state.settings.theme);
 state.settings.colorTheme = normalizeColorTheme(state.settings.colorTheme);
 applyTheme(state.settings.theme);
@@ -172,7 +172,7 @@ const ctx = {
   replaceState(next) {
     careerSetupComplete = isCareerSetupComplete(next);
     state = ensureSeason(next);
-    state.settings = { animations: true, theme: 'auto', colorTheme: 'brezza-oceanica', ...(state.settings ?? {}) };
+    state.settings = { theme: 'auto', colorTheme: 'brezza-oceanica', ...(state.settings ?? {}), animations: true };
     state.settings.theme = normalizeTheme(state.settings.theme);
     state.settings.colorTheme = normalizeColorTheme(state.settings.colorTheme);
     applyTheme(state.settings.theme);

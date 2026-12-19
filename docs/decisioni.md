@@ -2,7 +2,7 @@
 - 2026-12-16: manageriale testuale stile Hattrick, lega 10 squadre, rosa 53 (60 in preseason 2 settimane, poi tagli).
 - Nome, colori e logo scelti all'avvio carriera; avanzamento manuale stile Football Manager; menu multipagina.
 - Draft 5 round, scambi con scelte future, protezione top-3 sulle prime scelte future; free agency: una sola finestra dopo il draft.
-- Cronaca: la partita parte sempre a x1, durante si puo variare x1/x2/x3, niente risultato finale diretto/istantaneo. Animazioni punti (TD, FG, safety, pick-six, fumble return, extra point, two-point), disattivabili.
+- Cronaca: la partita parte sempre a x1, durante si puo variare x1/x2/x3, niente risultato finale diretto/istantaneo. Animazioni punti (TD, FG, safety, pick-six, fumble return, extra point, two-point), sempre visibili (check rimosso dalla pagina partita in rifinitura grafica 2026-12-19).
 - Tema selezionabile automatico/chiaro/scuro; header col titolo di colore diverso e distintivo.
 - Budget libero (decisione poi rivista il 2026-12-18: scelta cap libero/salary cap 130 a inizio carriera). Stadio visuale a tribune (anche solo 2 tribune altissime).
 - Subito: staff, morale, infortuni, personalita, notizie lega. Fuori: giovanili (perderebbe senso il draft), meteo, rivalita, Hall of Fame, conferenze stampa.
@@ -36,3 +36,5 @@
 - 2026-12-19: Inbox con voce di menu dedicata sotto Home e badge nuovi messaggi. Pagina desktop con soli titoli a sinistra raggruppati per data e corpo a destra; aprire un messaggio lo segna automaticamente come letto. Rimossi modale inbox in Home e pulsante segna-tutti-come-letti.
 
 - 2026-12-19: rifinitura grafica, su richiesta Riccardo rimossi i Continua da Home e Partita e il salto al prossimo evento dall'interfaccia: resta un solo pulsante giornaliero in header con etichetta "Continua". Nel giorno della propria partita porta in Partita, durante la cronaca è disabilitato, a stagione conclusa apre l'offseason.
+
+- 2026-12-19: messaggi partita in Inbox arricchiti su richiesta Riccardo: oltre ad Apri box score, recap breve con yard/primi down/palle perse e migliore in campo dal box score; se l'utente gioca in casa anche spettatori/capienza/prezzo biglietto e dettaglio incassi partita (biglietti, merchandising, ristoranti/bar, eventuali bonus prima TV e vittoria sponsor, totale entrate, costi organizzazione e netto), con importi uguali a quelli registrati nel ledger.

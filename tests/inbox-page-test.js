@@ -42,6 +42,8 @@ assert.match(inbox, /message\.read = true/);
 assert.match(inbox, /selected\.read = true/);
 assert.match(css, /\.inbox-layout \{[^}]*grid-template-columns: minmax\(280px, 360px\) minmax\(0, 1fr\)/s);
 assert.match(css, /\.inbox-title-list \{[^}]*gap: \.5rem/s);
+assert.match(inbox, /Apri box score/);
+assert.match(css, /\.inbox-detail-body \{[^}]*white-space: pre-line/s);
 assert.match(styleCss, /\.nav-badge \{/);
 
 // Niente più modale inbox in Home e niente segna-tutti/segna-letto.
@@ -52,7 +54,7 @@ assert.doesNotMatch(css, /inbox-dialog|inbox-read-all/);
 
 // I messaggi mercato portano la data, come quelli stagione.
 assert.match(market, /date: state\.calendar\?\.date \?\? null/);
-assert.match(sw, /tank-bowl-v27/);
+assert.match(sw, /tank-bowl-v28/);
 assert.match(sw, /src\/ui\/pages\/inbox\.js/);
 
 console.log('inbox-page-test: PASS');

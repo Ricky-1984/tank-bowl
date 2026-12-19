@@ -34,7 +34,7 @@ export function runContinue(ctx) {
   ctx.refresh?.();
   if (cpuFinalPending && ctx.state.playoffs?.championId) {
     showChampionsModal(teamById(ctx.state, ctx.state.playoffs.championId), {
-      animations: ctx.state.settings?.animations !== false,
+      animations: true,
     });
   }
 }

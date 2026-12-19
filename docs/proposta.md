@@ -251,7 +251,7 @@ Prima stagione: rosa generata a 53, breve free agency di completamento e preseas
   - **Extra point (+1)** e **two-point conversion (+2)**: micro-animazione sul punteggio, niente coriandoli (o pochissimi per la two-point riuscita): sono la coda del touchdown, non devono rubare la scena.
   - **Punteggio animato**: il numero della squadra che segna sale contando (es. 17 → 23 → 24 con extra point) e fa un piccolo "pop" di scala/colore, così l'occhio va subito lì. Il punteggio resta sempre leggibile, anche a fine animazione.
 - **Non rallentano il gioco**: le animazioni girano in parallelo alla cronaca e **non bloccano** l'avanzamento delle giocate. A **x3** si accorciano e si alleggeriscono (meno coriandoli, durata dimezzata). Se segnano due volte ravvicinate, la seconda animazione sostituisce la prima, senza code.
-- **Accessibilità e controllo**: rispettano **`prefers-reduced-motion`** (niente coriandoli né movimenti: solo cambio punteggio e banner statico) e sono **disattivabili da Impostazioni** ("Animazioni punti: sì/no"), anche in partita. L'informazione non è mai solo animazione: testo di cronaca e punteggio dicono sempre cosa è successo.
+- **Accessibilità e controllo**: rispettano **`prefers-reduced-motion`** (niente coriandoli né movimenti: solo cambio punteggio e banner statico) e sono **sempre visibili** (niente check per spegnerle, decisione rifinitura grafica 2026-12-19). L'informazione non è mai solo animazione: testo di cronaca e punteggio dicono sempre cosa è successo.
 - Box score finale: yard pass/corsa, TD, intercetti, sack, voti singoli.
 - Motore deterministico con seed: stessa partita = stesso esito, testabile e bilanciabile. Niente "il gioco bara": le probabilità si possono mostrare in trasparenza.
 

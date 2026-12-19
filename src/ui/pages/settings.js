@@ -33,7 +33,6 @@ export function renderSettings(root, ctx) {
       </select>
     </label>
     <fieldset class="palette-field settings-wide"><legend>Palette colori (chiara e scura)</legend><div class="palette-grid"></div></fieldset>
-    <label class="check"><input type="checkbox" name="animations"> Animazioni punti</label>
     <button type="submit" class="button primary">Salva impostazioni</button>
     <p class="muted" role="status"></p>`;
   const cap = capSummary(ctx.state, team);
@@ -148,7 +147,6 @@ export function renderSettings(root, ctx) {
   themeSelect.value = ctx.state.settings.theme ?? 'auto';
   // Il tema si applica subito e resta salvato, senza aspettare il pulsante Salva.
   themeSelect.addEventListener('change', () => ctx.applyTheme(themeSelect.value));
-  form.querySelector('[name=animations]').checked = ctx.state.settings.animations;
   form.addEventListener('submit', (event) => {
     event.preventDefault();
     const data = new FormData(form);
@@ -158,7 +156,6 @@ export function renderSettings(root, ctx) {
     team.logo = String(data.get('logo'));
     ctx.applyTheme(String(data.get('theme')));
     ctx.applyColorTheme(String(data.get('colorTheme')));
-    ctx.state.settings.animations = data.get('animations') === 'on';
     ctx.save();
     form.querySelector('[role=status]').textContent = 'Impostazioni salvate.';
   });

@@ -140,8 +140,9 @@ export function renderMatch(root, ctx, fixtureId = null) {
 
   // Preparazione e velocità nella stessa card (richiesta Riccardo:
   // recuperare spazio, niente due card separate). A sinistra piano
-  // gara e assenze con link diretti, a destra velocità, animazioni
-  // e pulsanti partita compatti. A cronaca iniziata le scelte di
+  // gara e assenze con link diretti, a destra velocità e pulsanti
+  // partita compatti. Animazioni punti sempre visibili: niente
+  // check per spegnerle (rifinitura). A cronaca iniziata le scelte di
   // gestione si bloccano fino alla fine.
   const user = home.id === state.userTeamId ? home : away;
   const rival = user === home ? away : home;
@@ -175,7 +176,6 @@ export function renderMatch(root, ctx, fixtureId = null) {
         <label class="chip chip-radio"><input type="radio" name="speed" value="3"><span>x3</span></label>
       </div>
     </fieldset>
-    <label class="check"><input type="checkbox" name="animations"> Animazioni punti</label>
     <div class="match-play-row">
       <button type="submit" class="button primary match-play-button">${savedLive ? 'Riprendi partita' : 'Gioca partita'}</button>
       <button type="button" class="button match-pause-button" aria-label="Metti in pausa la cronaca" hidden>⏸ Pausa</button>
@@ -183,7 +183,6 @@ export function renderMatch(root, ctx, fixtureId = null) {
   const speedInputs = [...controls.querySelectorAll('[name=speed]')];
   const setSpeed = (speed) => { for (const input of speedInputs) input.checked = Number(input.value) === speed; };
   setSpeed([1, 2, 3].includes(savedLive?.speed) ? savedLive.speed : 1);
-  controls.querySelector('[name=animations]').checked = state.settings.animations;
   prepGrid.append(prepInfo, controls);
   prep.append(prepGrid);
   root.append(prep);
@@ -271,7 +270,6 @@ export function renderMatch(root, ctx, fixtureId = null) {
       fixtureId: fixture.id,
       index: liveIndex,
       speed: currentSpeed,
-      animations: controls.querySelector('[name=animations]').checked,
     };
     ctx.save();
   }
@@ -299,9 +297,6 @@ export function renderMatch(root, ctx, fixtureId = null) {
     for (const item of liveResult.events.slice(0, liveIndex)) log.prepend(eventRow(item));
     const last = liveResult.events[liveIndex - 1];
     if (last) showScore(last.score, last.quarter, last.clock, liveResult.events.slice(0, liveIndex));
-    if (typeof savedLive.animations === 'boolean') {
-      controls.querySelector('[name=animations]').checked = savedLive.animations;
-    }
   }
   function restartTimer() {
     clearInterval(timer);
@@ -315,7 +310,7 @@ export function renderMatch(root, ctx, fixtureId = null) {
     if (stepEvent) restartTimer();
   });
   function celebrate(scoring, speed) {
-    if (!scoring || !controls.querySelector('[name=animations]').checked) return;
+    if (!scoring) return;
     banner.hidden = false;
     banner.textContent = `${SCORING_LABEL[scoring.kind] ?? 'PUNTI!'} ${scoring.teamName}`;
     banner.style.setProperty('--team-color', scoring.color);
@@ -350,7 +345,6 @@ export function renderMatch(root, ctx, fixtureId = null) {
       log.replaceChildren();
       showScore([0, 0], 1, '15:00');
     }
-    state.settings.animations = controls.querySelector('[name=animations]').checked;
     playButton.disabled = true;
     playButton.textContent = resuming ? 'Partita ripresa' : 'Partita in corso';
     const headerContinue = document.querySelector('#header-continue');
@@ -410,7 +404,7 @@ export function renderMatch(root, ctx, fixtureId = null) {
           // anche se è una CPU. Alla chiusura focus sul pulsante
           // per completare la giornata.
           showChampionsModal(winner, {
-            animations: state.settings.animations,
+            animations: true,
             onClose: () => headerContinue?.focus({ preventScroll: false }),
           });
         } else {

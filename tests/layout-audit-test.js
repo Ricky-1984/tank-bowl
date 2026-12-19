@@ -217,3 +217,18 @@ assert.match(css['style.css'], /\.button\[hidden\] \{ display: none; \}/,
   assert.match(matchPage, /playButton\.remove\(\);/,
     'a fine gara Gioca partita rimosso, si avanza dall header');
 }
+
+// Rifinitura partita: niente check Animazioni punti, animazioni
+// sempre visibili (anche da Impostazioni non si spengono).
+{
+  const settingsPage = readFileSync(new URL('../src/ui/pages/settings.js', import.meta.url), 'utf8');
+  const appPage = readFileSync(new URL('../src/ui/app.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(matchPage, /name="animations"/,
+    'niente check animazioni in pagina partita');
+  assert.doesNotMatch(settingsPage, /name="animations"/,
+    'niente check animazioni in Impostazioni');
+  assert.match(matchPage, /function celebrate\(scoring, speed\) \{\n    if \(!scoring\) return;/,
+    'celebrazione punti sempre attiva');
+  assert.equal((appPage.match(/animations: true \}/g) ?? []).length, 2,
+    'vecchi salvataggi con animazioni spente tornano attive');
+}
