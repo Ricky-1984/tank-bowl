@@ -227,3 +227,69 @@
 /* Ritest 2026-12-19: bracket e tabelle dentro la card desktop. */
 .bracket-team { grid-template-columns: 2.2rem minmax(0, 1fr) 1.8rem; gap: .35rem; }
 .bracket-team-link .team-badge { white-space: normal; overflow-wrap: break-word; }
+
+/* Rifinitura grafica desktop: classifica compatta come la Rosa.
+   Prima ogni riga era alta circa 63px (link squadra 44px + padding
+   cella .55rem); ora circa 38px, con colonne regolari e numeri
+   centrati. Solo la tabella classifica: Statistiche squadre e
+   bracket playoff restano come sono. */
+@media (min-width: 860px) {
+  .standings-wrap { margin-bottom: .7rem; }
+  .standings-wrap .season-table {
+    min-width: 0;
+    table-layout: fixed;
+    font-size: .94rem;
+    line-height: 1.2;
+  }
+  .standings-wrap .season-table caption {
+    padding: .45rem .6rem;
+    font-size: .95rem;
+  }
+  .standings-wrap .season-table th,
+  .standings-wrap .season-table td {
+    padding: .28rem .55rem;
+    vertical-align: middle;
+  }
+  .standings-wrap .season-table thead th {
+    padding-block: .35rem;
+    font-size: .9rem;
+  }
+  .standings-wrap .season-table th:first-child,
+  .standings-wrap .season-table td:first-child {
+    width: 5%;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+  }
+  .standings-wrap .season-table th:nth-child(2),
+  .standings-wrap .season-table td:nth-child(2) {
+    width: 26%;
+    min-width: 0;
+  }
+  .standings-wrap .season-table th:nth-child(3),
+  .standings-wrap .season-table td:nth-child(3),
+  .standings-wrap .season-table th:nth-child(4),
+  .standings-wrap .season-table td:nth-child(4) { width: 6%; }
+  .standings-wrap .season-table th:nth-child(5),
+  .standings-wrap .season-table td:nth-child(5) { width: 9%; }
+  .standings-wrap .season-table th:nth-child(n+6):nth-child(-n+9),
+  .standings-wrap .season-table td:nth-child(n+6):nth-child(-n+9) { width: 8%; }
+  .standings-wrap .season-table th:nth-child(10),
+  .standings-wrap .season-table td:nth-child(10) {
+    width: 16%;
+    padding-inline: .35rem;
+    font-size: .9rem;
+    white-space: nowrap;
+  }
+  .standings-wrap .season-table td.numeric:nth-child(-n+9),
+  .standings-wrap .season-table th.numeric:nth-child(-n+9) {
+    text-align: center;
+  }
+  .standings-wrap .team-roster-link { min-height: 28px; }
+  .standings-wrap .team-badge {
+    gap: .3rem;
+    font-size: .92rem;
+    border-left-width: 5px;
+    padding-left: .4rem;
+    white-space: nowrap;
+  }
+}

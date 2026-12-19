@@ -160,3 +160,19 @@ assert.match(css['market.css'], /\.page \.market-row-actions > \.button,[\s\S]*?
   'pulsanti coppia uguali e stretti, etichette non spezzate');
 assert.match(css['market.css'], /\.page \.market-row-actions > \.button \+ \.button \{ margin-inline-start: 0; \}/,
   'secondo pulsante coppia senza margine extra');
+
+// Rifinitura grafica: righe classifica visibilmente compatte su
+// desktop (link squadra 28px, padding cella ridotto), senza toccare
+// il target 44px dei link squadra fuori dalla classifica.
+assert.match(css['season.css'],
+  /\.standings-wrap \.season-table \{[^}]*table-layout: fixed;[^}]*font-size: \.94rem;/,
+  'classifica compatta colonne regolari');
+assert.match(css['season.css'],
+  /\.standings-wrap \.season-table th,\s*\.standings-wrap \.season-table td \{[^}]*padding: \.28rem \.55rem;/,
+  'righe classifica basse');
+assert.match(css['season.css'],
+  /\.standings-wrap \.team-roster-link \{ min-height: 28px; \}/,
+  'link squadra in classifica compatto');
+assert.match(css['season.css'],
+  /\.team-roster-link \{ display: inline-flex; align-items: center; min-height: 44px;/,
+  'link squadra fuori classifica resta 44px');
