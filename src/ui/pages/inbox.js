@@ -6,12 +6,16 @@ import { formatDate } from '../../engine/calendar.js';
 
 let selectedMessageId = null;
 
-// Corpo da mostrare: i messaggi risultati vecchi univano le partite
-// con " · " su una sola riga; li ripresentiamo una partita per riga
-// senza riscrivere il salvataggio. I nuovi nascono già con i \n.
+// Corpo da mostrare: i messaggi vecchi con più partite (altri
+// risultati e semifinali) le univano con " · " su una sola riga; li
+// ripresentiamo una partita per riga senza riscrivere il salvataggio.
+// I nuovi nascono già con i \n.
 export function inboxMessageBody(message) {
   const body = String(message?.body ?? '');
-  return message?.kind === 'round' ? body.split(' · ').join('\n') : body;
+  const matchList = message?.kind === 'round'
+    || String(message?.id ?? '').startsWith('semifinali-')
+    || message?.title === 'Semifinali pronte';
+  return matchList ? body.split(' · ').join('\n') : body;
 }
 
 function messageDate(message) {

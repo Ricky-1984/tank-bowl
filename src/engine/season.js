@@ -544,11 +544,12 @@ function setupPlayoffs(state) {
     id: `playoff-${state.season}`,
     kind: 'playoffs',
     title: userSeed ? `Playoff: sei testa di serie n. ${userSeed}` : 'Playoff: sei fuori dalle prime sei',
-    body: userSeed && userSeed <= 2
+    body: `${userSeed && userSeed <= 2
       ? 'Hai il bye al primo turno: Wild Card sabato e domenica, poi semifinale in casa.'
       : userSeed
         ? 'Si parte dalle Wild Card sabato/domenica: partita secca, chi perde va a casa.'
-        : 'La tua stagione è finita: avanza giorno per giorno fino al Tank Bowl.',
+        : 'La tua stagione è finita: avanza giorno per giorno fino al Tank Bowl.'}\n\nWild Card:\n${fixtures.map((fixture) =>
+      `${teamLabel(state, fixture.homeId)} – ${teamLabel(state, fixture.awayId)}`).join('\n')}`,
   });
   refreshTrainingPlans(state);
 }
@@ -581,7 +582,7 @@ function setupSemifinals(state) {
     kind: 'playoffs',
     title: 'Semifinali pronte',
     body: pairings.map((pairing) =>
-      `${teamLabel(state, pairing.homeId)} – ${teamLabel(state, pairing.away.teamId)}`).join(' · '),
+      `${teamLabel(state, pairing.homeId)} – ${teamLabel(state, pairing.away.teamId)}`).join('\n'),
   });
   refreshTrainingPlans(state);
 }

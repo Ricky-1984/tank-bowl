@@ -35,6 +35,13 @@ assert.equal(
 assert.equal(
   inboxMessageBody({ kind: 'result', body: 'Recap: vittoria · 300 yard' }),
   'Recap: vittoria · 300 yard', 'gli altri messaggi restano invariati');
+// Anche il vecchio messaggio semifinali già salvato va una per riga.
+assert.equal(
+  inboxMessageBody({
+    id: 'semifinali-2026', kind: 'playoffs', title: 'Semifinali pronte',
+    body: 'Valle Lunga Coyotes – Tank Bowl FC · Rio Chiaro Flames – Monte Alto Eagles',
+  }),
+  'Valle Lunga Coyotes – Tank Bowl FC\nRio Chiaro Flames – Monte Alto Eagles');
 
 // Menu: Inbox subito sotto Home, badge nuovi messaggi, rotta dedicata
 // anche con id messaggio (ricerca globale).
@@ -66,7 +73,7 @@ assert.doesNotMatch(css, /inbox-dialog|inbox-read-all/);
 
 // I messaggi mercato portano la data, come quelli stagione.
 assert.match(market, /date: state\.calendar\?\.date \?\? null/);
-assert.match(sw, /tank-bowl-v45/);
+assert.match(sw, /tank-bowl-v46/);
 assert.match(sw, /src\/ui\/pages\/inbox\.js/);
 
 console.log('inbox-page-test: PASS');

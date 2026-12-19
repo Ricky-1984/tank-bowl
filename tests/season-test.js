@@ -137,6 +137,17 @@ for (let i = 0; i < seasons; i++) {
   assert.deepEqual(wildcard.map((f) => [f.homeSeed, f.awaySeed]), [[3, 6], [4, 5]]);
   const semifinals = state.schedule.filter((fixture) => fixture.stage === 'semifinal');
   assert.deepEqual(semifinals.map((f) => f.homeSeed), [1, 2], 'bye prime due');
+  // Messaggi playoff con più partite: una partita per riga.
+  const wildcardMessage = state.inbox.find((message) => message.id === `playoff-${state.season}`);
+  assert.ok(wildcardMessage.body.endsWith(wildcard.map((fixture) => {
+    const home = state.teams.find((team) => team.id === fixture.homeId);
+    const away = state.teams.find((team) => team.id === fixture.awayId);
+    return `${`${home.city} ${home.name}`.trim()} – ${`${away.city} ${away.name}`.trim()}`;
+  }).join('\n')), `Wild Card una per riga: ${wildcardMessage.body}`);
+  const semifinalMessage = state.inbox.find((message) => message.title === 'Semifinali pronte');
+  assert.equal(semifinalMessage.body.split('\n').length, 2,
+    `semifinali una per riga: ${semifinalMessage.body}`);
+  assert.doesNotMatch(semifinalMessage.body, / · /);
   const final = state.schedule.find((fixture) => fixture.stage === 'final');
   assert.equal(final.winnerId, state.playoffs.championId);
   champions.set(final.winnerId, (champions.get(final.winnerId) ?? 0) + 1);
