@@ -26,13 +26,13 @@ assert.match(style, /:root:not\(\[data-theme="light"\]\)/);
 assert.match(style, /--header-bg:/);
 assert.match(style, /\.app-header \{[^}]*background: var\(--header-bg\)/s);
 
-// Icona sole/luna in header, sincronizzata con Automatico/Chiaro/Scuro.
+// Unico pulsante colori in header: tema e palette nella stessa modale,
+// sincronizzata con Automatico/Chiaro/Scuro in Impostazioni.
 const index = read('gioco.html');
 const app = read('src/ui/app.js');
-assert.match(index, /id="theme-toggle"/);
-assert.match(index, /aria-label="Passa al tema scuro"/);
-assert.match(index, /aria-pressed="false"/);
-assert.match(style, /\.theme-toggle[^{]*\{[^}]*min-height: 44px/s);
+assert.doesNotMatch(index, /id="theme-toggle"/, 'niente secondo pulsante tema in header');
+assert.match(index, /id="palette-toggle"[^>]*aria-label="Colori e tema"/);
+assert.match(style, /\.palette-toggle[^{]*\{[^}]*min-height: 44px/s);
 assert.equal(resolveTheme('auto', true), 'dark');
 assert.equal(resolveTheme('auto', false), 'light');
 assert.equal(resolveTheme('light', true), 'light');
@@ -41,8 +41,11 @@ assert.equal(toggledTheme('auto', true), 'light');
 assert.equal(toggledTheme('auto', false), 'dark');
 assert.equal(toggledTheme('light', false), 'dark');
 assert.equal(toggledTheme('dark', true), 'light');
-assert.match(app, /themeToggle\?\.addEventListener\('click'/);
-assert.match(app, /aria-pressed/);
+assert.match(app, /class="theme-options"/);
+assert.match(app, /data-theme="auto"/);
+assert.match(app, /data-theme="light"/);
+assert.match(app, /data-theme="dark"/);
+assert.match(app, /setTheme\(option\.dataset\.theme\)/);
 assert.match(app, /select\[name="theme"\]/);
 assert.match(app, /prefers-color-scheme: dark/);
 
@@ -56,7 +59,7 @@ assert.match(match, /900 \/ currentSpeed/);
 assert.equal(createCareer().settings.theme, 'auto');
 assert.equal('speed' in createCareer().settings, false);
 
-console.log('OK tema light/dark/auto, header distintivo, cronaca parte x1 senza istantaneo');
+console.log('OK tema light/dark/auto nella modale colori, header distintivo, cronaca parte x1 senza istantaneo');
 
 // Palette con nomi di stile inventati + loghi + salvataggio nella card.
 import { COLOR_THEMES, applyColorTheme, nextColorTheme, normalizeColorTheme } from '../src/ui/theme.js';
@@ -75,8 +78,7 @@ assert.equal(nextColorTheme(COLOR_THEMES.at(-1).id), COLOR_THEMES[0].id);
 const paletteRoot = { dataset: {} };
 assert.equal(applyColorTheme('faro-atlantico', paletteRoot), 'faro-atlantico');
 assert.equal(paletteRoot.dataset.palette, 'faro-atlantico');
-assert.match(index, /id="palette-toggle"/);
-assert.ok(index.indexOf('id="palette-toggle"') < index.indexOf('id="theme-toggle"'));
+assert.equal((index.match(/id="palette-toggle"/g) ?? []).length, 1, 'un solo pulsante colori');
 assert.match(app, /paletteToggle\?\.addEventListener\('click', openPalettePanel\)/);
 assert.match(index, /aria-haspopup="dialog"/);
 // Pannellino header: scelta diretta con anteprime, non ciclo una a una.
@@ -86,6 +88,10 @@ assert.match(app, /aria-checked/);
 assert.match(app, /showModal/);
 assert.doesNotMatch(app, /nextColorTheme\(state/);
 assert.match(style, /\.palette-panel\{/);
+// Chiudi fisso in alto: intestazione sticky, niente azioni in fondo.
+assert.match(app, /palette-panel-header[\s\S]*?palette-panel-close">Chiudi[\s\S]*?palette-panel-body/);
+assert.doesNotMatch(app, /palette-panel-actions/);
+assert.match(style, /\.palette-panel-header\{position:sticky;top:0/);
 assert.match(settings, /name="colorTheme"/);
 assert.match(settings, /palette-swatches/);
 assert.ok(LOGO_CHOICES.length > 48, 'più di 96 loghi in categorie con ricerca');

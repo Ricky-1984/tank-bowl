@@ -17,7 +17,7 @@ import { renderFinances } from './pages/finances.js';
 import { ensureSeason } from '../engine/season.js';
 import { renderSettings } from './pages/settings.js';
 import { renderStadium } from './pages/stadium.js';
-import { COLOR_THEMES, applyColorTheme, applyTheme, colorThemeLabel, normalizeColorTheme, normalizeTheme, resolveTheme, toggledTheme } from './theme.js';
+import { COLOR_THEMES, applyColorTheme, applyTheme, colorThemeLabel, normalizeColorTheme, normalizeTheme } from './theme.js';
 import { captureTabSelections, clearPreservedTabSelections } from './components/tabs.js';
 import { openNewCareerDialog } from './components/new-career-dialog.js';
 import { renderCareerHistory } from './pages/career-history.js';
@@ -61,46 +61,43 @@ state.settings.colorTheme = normalizeColorTheme(state.settings.colorTheme);
 applyTheme(state.settings.theme);
 applyColorTheme(state.settings.colorTheme);
 
-// Icona sole/luna in header: alterna chiaro/scuro e resta sincronizzata
-// con la scelta Automatico/Chiaro/Scuro in Impostazioni.
-const themeToggle = document.querySelector('#theme-toggle');
+// Unico pulsante colori in header: apre la modale con tema
+// Automatico/Chiaro/Scuro e palette, sincronizzata con Impostazioni.
+const paletteToggle = document.querySelector('#palette-toggle');
 const systemDark = window.matchMedia('(prefers-color-scheme: dark)');
-function syncThemeToggle() {
-  if (!themeToggle) return;
-  const effective = resolveTheme(state.settings.theme, systemDark.matches);
-  const toDark = effective !== 'dark';
-  themeToggle.querySelector('.theme-toggle-icon').textContent = toDark ? '🌙' : '☀️';
-  const label = toDark ? 'Passa al tema scuro' : 'Passa al tema chiaro';
-  themeToggle.setAttribute('aria-label', label);
-  themeToggle.title = label;
-  themeToggle.setAttribute('aria-pressed', String(effective === 'dark'));
-  // Se la pagina Impostazioni è aperta, allinea anche la select.
+const THEME_LABELS = { auto: 'Automatico', light: 'Chiaro', dark: 'Scuro' };
+function syncAppearanceControls() {
   const themeSelect = document.querySelector('select[name="theme"]');
   if (themeSelect) themeSelect.value = state.settings.theme;
-  syncPaletteToggle();
-}
-const paletteToggle = document.querySelector('#palette-toggle');
-function syncPaletteToggle() {
-  if (!paletteToggle) return;
-  const current = colorThemeLabel(state.settings.colorTheme);
-  const label = `Scegli la palette colori. Attuale: ${current}`;
-  paletteToggle.setAttribute('aria-label', label);
-  paletteToggle.title = label;
+  document.querySelectorAll('.theme-option').forEach((option) => {
+    option.setAttribute('aria-checked', String(option.dataset.theme === state.settings.theme));
+  });
   document.querySelectorAll('input[name="colorTheme"]').forEach((input) => {
     input.checked = input.value === state.settings.colorTheme;
   });
   document.querySelectorAll('.palette-option').forEach((option) => {
     option.setAttribute('aria-checked', String(option.dataset.palette === state.settings.colorTheme));
   });
+  if (paletteToggle) {
+    const label = `Colori e tema. Palette: ${colorThemeLabel(state.settings.colorTheme)}; tema: ${THEME_LABELS[state.settings.theme]}`;
+    paletteToggle.setAttribute('aria-label', label);
+    paletteToggle.title = label;
+  }
 }
 function setColorTheme(palette) {
   state.settings.colorTheme = applyColorTheme(palette);
   persistState();
-  syncPaletteToggle();
+  syncAppearanceControls();
 }
-// Pannellino palette dall'header: scelta diretta con anteprima dei colori,
-// senza ciclare una a una. Dialog nativo: focus trap ed Esc; alla chiusura
-// il focus torna al tasto 🎨. Frecce/Home/Fine navigano le opzioni.
+function setTheme(theme) {
+  state.settings.theme = applyTheme(theme);
+  persistState();
+  syncAppearanceControls();
+}
+// Modale colori dall'header: tema e palette con anteprima, applicati
+// subito. Dialog nativo: focus trap ed Esc; alla chiusura il focus torna
+// al tasto 🎨. Il Chiudi sta nell'intestazione fissa in alto, sempre
+// visibile anche scorrendo la lista delle palette.
 let palettePanel = null;
 function openPalettePanel() {
   if (!palettePanel) {
@@ -108,10 +105,26 @@ function openPalettePanel() {
     palettePanel.className = 'palette-panel';
     palettePanel.setAttribute('aria-labelledby', 'palette-panel-title');
     palettePanel.innerHTML = `
-      <h2 id="palette-panel-title">Palette colori</h2>
-      <p class="muted">Scegli uno stile: si applica subito, in chiaro e in scuro.</p>
-      <div class="palette-grid" role="radiogroup" aria-label="Palette colori"></div>
-      <div class="palette-panel-actions"><button type="button" class="button palette-panel-close">Chiudi</button></div>`;
+      <div class="palette-panel-header">
+        <div>
+          <h2 id="palette-panel-title">Colori e tema</h2>
+          <p class="muted">Le scelte si applicano subito.</p>
+        </div>
+        <button type="button" class="button palette-panel-close">Chiudi</button>
+      </div>
+      <div class="palette-panel-body">
+        <h3>Tema</h3>
+        <div class="theme-options" role="radiogroup" aria-label="Tema">
+          <button type="button" class="theme-option" data-theme="auto" role="radio"><span aria-hidden="true">🖥️</span> Automatico</button>
+          <button type="button" class="theme-option" data-theme="light" role="radio"><span aria-hidden="true">☀️</span> Chiaro</button>
+          <button type="button" class="theme-option" data-theme="dark" role="radio"><span aria-hidden="true">🌙</span> Scuro</button>
+        </div>
+        <h3>Palette colori</h3>
+        <div class="palette-grid" role="radiogroup" aria-label="Palette colori"></div>
+      </div>`;
+    palettePanel.querySelectorAll('.theme-option').forEach((option) => {
+      option.addEventListener('click', () => setTheme(option.dataset.theme));
+    });
     const grid = palettePanel.querySelector('.palette-grid');
     for (const palette of COLOR_THEMES) {
       const option = document.createElement('button');
@@ -131,7 +144,8 @@ function openPalettePanel() {
     palettePanel.addEventListener('close', () => paletteToggle?.focus());
     palettePanel.addEventListener('keydown', (event) => {
       if (!['ArrowDown', 'ArrowRight', 'ArrowUp', 'ArrowLeft', 'Home', 'End'].includes(event.key)) return;
-      const options = [...palettePanel.querySelectorAll('.palette-option')];
+      const group = document.activeElement?.classList.contains('theme-option') ? '.theme-option' : '.palette-option';
+      const options = [...palettePanel.querySelectorAll(group)];
       const index = options.indexOf(document.activeElement);
       if (index < 0) return;
       event.preventDefault();
@@ -142,23 +156,16 @@ function openPalettePanel() {
     });
     document.body.append(palettePanel);
   }
-  syncPaletteToggle();
+  syncAppearanceControls();
   if (typeof palettePanel.showModal === 'function') palettePanel.showModal();
   else palettePanel.setAttribute('open', '');
-  palettePanel.querySelector('.palette-option[aria-checked="true"]')?.focus();
+  palettePanel.scrollTop = 0;
+  palettePanel.querySelector('.palette-panel-close')?.focus();
 }
 paletteToggle?.addEventListener('click', openPalettePanel);
-function setTheme(theme) {
-  state.settings.theme = applyTheme(theme);
-  persistState();
-  syncThemeToggle();
-}
-themeToggle?.addEventListener('click', () => {
-  setTheme(toggledTheme(state.settings.theme, systemDark.matches));
-});
-// Con tema automatico, se il sistema cambia l'icona segue.
-systemDark.addEventListener?.('change', syncThemeToggle);
-syncThemeToggle();
+// Con tema automatico, se il sistema cambia la modale resta allineata.
+systemDark.addEventListener?.('change', syncAppearanceControls);
+syncAppearanceControls();
 
 const ctx = {
   get state() { return state; },
@@ -178,7 +185,7 @@ const ctx = {
     applyTheme(state.settings.theme);
     applyColorTheme(state.settings.colorTheme);
     persistState();
-    syncThemeToggle();
+    syncAppearanceControls();
     render();
   },
 };

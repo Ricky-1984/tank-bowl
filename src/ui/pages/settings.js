@@ -75,7 +75,7 @@ export function renderSettings(root, ctx) {
     <div class="logo-categories" role="group" aria-label="Categoria loghi"></div>
     <p class="muted logo-count" role="status" aria-live="polite"></p>
     <div class="logo-grid" role="radiogroup" aria-label="Loghi disponibili"></div>
-    <div class="palette-panel-actions"><button type="button" class="button logo-close">Chiudi</button></div>`;
+    <div class="logo-dialog-actions"><button type="button" class="button logo-close">Chiudi</button></div>`;
   root.append(logoDialog);
   const searchInput = logoDialog.querySelector('.logo-search input');
   const categoriesBox = logoDialog.querySelector('.logo-categories');
