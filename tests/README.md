@@ -21,3 +21,4 @@ Test automatici con Node, senza dipendenze: `node tests/match-engine-test.js` si
 - `training-focus-test.js`: argomenti allenamento per reparto, piano staff, modelli, migrazione vecchi focus, effetti rating bilanciati e UI colonne.
 - `salary-cap-test.js`: scelta bloccata cap libero/130, gradini introiti/cap e news, migrazione a cap libero, controlli firme/rinnovi/scambi/promozioni, rientro preseason, prezzi adattati e massa breve entrambe le modalità.
 - `inbox-page-test.js`: menu Inbox sotto Home con badge, titoli raggruppati per data, corpo a destra, apertura con lettura automatica e niente segna-tutti.
+- `trade-logic-test.js`: valori scambio giocatori/scelte, giocatore per sole scelte con taglio corrispondente, protezione top-3 bilaterale, spendacciona e massa offerte CPU su tutta la rosa senza regali.

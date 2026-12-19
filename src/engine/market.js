@@ -92,23 +92,92 @@ export function pickLabel(state, pick) {
   return `${pick.year} · ${pick.round}ª scelta${original}${protection}`;
 }
 
-// Valore scelta: round, anno (sconto circa un round per anno) e
-// protezione top-3 che toglie valore a chi la riceve.
+// ---------- Valori di scambio ----------
+// Scala comune giocatori/scelte, pensata sugli scambi veri: un
+// giocatore di rotazione vale una scelta tarda, un titolare solido
+// una 2ª/3ª, una stella giovane una 1ª (o più). Prima una 1ª valeva
+// 100 contro una mediana giocatori di circa 15: le scelte erano
+// sproporzionate e le offerte CPU diventavano regali.
+
+function teamStrength(team) {
+  // Media dei titolari per ruolo: serve a proiettare dove cadrà una
+  // scelta (la 1ª della peggiore vale molto più di quella della
+  // campione) e a capire se una CPU è da playoff o da ricostruzione.
+  const starters = [];
+  for (const [role, count] of STARTER_SLOTS) {
+    starters.push(...team.roster.filter((player) => player.role === role)
+      .sort((a, b) => b.overall - a.overall).slice(0, count));
+  }
+  return starters.length
+    ? starters.reduce((sum, player) => sum + player.overall, 0) / starters.length : 70;
+}
+
+const strengthCache = new WeakMap();
+function cachedStrengths(state) {
+  const fingerprint = state.teams.map((team) =>
+    `${team.roster.length}:${team.wins ?? 0}-${team.losses ?? 0}:${
+      team.roster.reduce((sum, player) => sum + player.overall, 0)}`).join('|');
+  const cached = strengthCache.get(state);
+  if (cached?.fingerprint === fingerprint) return cached.strengths;
+  const strengths = new Map(state.teams.map((team) => [team.id, teamStrength(team)]));
+  strengthCache.set(state, { fingerprint, strengths });
+  return strengths;
+}
+
+function projectedPickFactor(state, pick) {
+  const original = state.teams.find((team) => team.id === pick.originalTeamId);
+  if (!original) return 1;
+  // Posizione proiettata 0 = peggiore (scelta altissima), 1 = migliore.
+  const byTeam = cachedStrengths(state);
+  const strengths = [...byTeam.values()].sort((a, b) => a - b);
+  const strengthRank = strengths.indexOf(byTeam.get(original.id)) / Math.max(1, strengths.length - 1);
+  const played = (original.wins ?? 0) + (original.losses ?? 0);
+  const recordRank = played >= 4
+    ? clamp(((original.wins ?? 0) / played - 0.2) / 0.6, 0, 1) : strengthRank;
+  const rank = played >= 4 ? strengthRank * 0.45 + recordRank * 0.55 : strengthRank;
+  // L'effetto posizione conta soprattutto nei primi due round.
+  const spread = pick.round === 1 ? 0.34 : pick.round === 2 ? 0.22 : 0.12;
+  return 1 + spread - rank * spread * 2;
+}
+
+// Valore scelta: round, posizione proiettata della squadra
+// originale, sconto per gli anni di attesa e protezione top-3.
 export function pickValue(state, pick) {
-  const roundBase = [100, 62, 40, 26, 17][clamp(pick.round, 1, 5) - 1];
+  const roundBase = [46, 30, 20, 13, 8][clamp(pick.round, 1, 5) - 1];
   const yearsAway = Math.max(0, pick.year - (state.season + (state.phase === 'offseason-draft' ? 0 : 1)));
-  let value = roundBase * Math.pow(0.68, yearsAway);
-  if (pick.protection === 'top3') value *= 0.82;
+  let value = roundBase * projectedPickFactor(state, pick) * Math.pow(0.78, yearsAway);
+  if (pick.protection === 'top3') value *= 0.84;
   return round1(value);
 }
 
+const ROLE_TRADE_FACTOR = {
+  QB: 1.35, WR: 1.08, CB: 1.08, DL: 1.05, OL: 1, TE: 0.92,
+  RB: 0.88, LB: 0.95, S: 0.95, K: 0.35, P: 0.35, LS: 0.25,
+};
+
 export function playerTradeValue(player) {
   if (!player) return 0;
-  const ageFactor = player.age <= 25 ? 1.18 : player.age <= 29 ? 1 : player.age <= 32 ? 0.72 : 0.45;
-  const upside = Math.max(0, (player.potential ?? player.overall) - player.overall) * 1.6;
-  const salaryDrag = Math.max(0, (player.contract?.salary ?? salaryFor(player)) - 6) * 1.1;
-  const base = Math.pow(Math.max(0, player.overall - 58), 1.55) / 6.2;
-  return round1(clamp((base + upside) * ageFactor - salaryDrag, 2, 190));
+  // Base ancorata all'overall: 65≈5, 70≈10, 75≈18, 80≈28,
+  // 85≈41, 90≈55 prima di ruolo/età/contratto.
+  const base = 0.045 * Math.pow(Math.max(0, player.overall - 55), 2);
+  // Potenziale: conta, ma con tetto e solo finché è sviluppabile.
+  // Prima un 73 con potenziale 87 valeva più di un titolare 85.
+  const youth = player.age <= 24 ? 1 : player.age <= 27 ? 0.6 : 0.25;
+  const upside = Math.min(12, Math.max(0, (player.potential ?? player.overall) - player.overall) * 0.7) * youth;
+  let ageFactor = player.age <= 24 ? 1.12 : player.age <= 27 ? 1.05
+    : player.age <= 29 ? 1 : player.age === 30 ? 0.9 : player.age === 31 ? 0.8
+      : player.age === 32 ? 0.68 : player.age === 33 ? 0.55 : 0.42;
+  if (player.role === 'RB' && player.age >= 30) ageFactor *= 0.85;
+  const salary = player.contract?.salary ?? salaryFor(player);
+  const salaryDrag = Math.min(12, Math.max(0, salary - 8) * 0.7);
+  const cheapBonus = salary <= 2 && player.overall >= 75 ? 3 : 0;
+  // Ultimo anno di contratto: è un affitto, vale meno.
+  const rentalFactor = (player.contract?.yearsLeft ?? 2) <= 1 ? 0.88 : 1;
+  const injuryDays = player.injuryDays ?? (player.injuredWeeks ?? 0) * 7;
+  const injuryFactor = injuryDays > 0 ? clamp(1 - injuryDays / 180, 0.7, 0.95) : 1;
+  const value = ((base + upside) * (ROLE_TRADE_FACTOR[player.role] ?? 1)
+    * ageFactor * rentalFactor * injuryFactor) - salaryDrag + cheapBonus;
+  return round1(clamp(value, 1, 110));
 }
 
 // ---------- Contratti, free agent, practice squad ----------
@@ -1107,16 +1176,54 @@ export function evaluateTrade(state, proposal) {
   if (!givePlayers.length && !givePicks.length) return { ok: false, reason: 'Devi offrire almeno un giocatore o una scelta' };
   if (!receivePlayers.length && !receivePicks.length) return { ok: false, reason: 'Devi chiedere almeno un giocatore o una scelta' };
   const rosterLimit = state.phase === 'preseason' || OFFSEASON_PHASES.includes(state.phase) ? PRESEASON_LIMIT : ROSTER_LIMIT;
-  if (from.roster.length - givePlayers.length + receivePlayers.length > rosterLimit
-    || to.roster.length - receivePlayers.length + givePlayers.length > rosterLimit) {
-    return { ok: false, reason: `Lo scambio supererebbe il limite rosa di ${rosterLimit}` };
+  // Giocatore per sole scelte (o viceversa): chi riceve un giocatore
+  // in più a rosa piena deve fare posto. Le CPU tagliano il loro
+  // esubero di minor valore (dichiarato in chiaro nella valutazione);
+  // per la tua squadra il taglio non è mai silenzioso: lo fai tu in
+  // Mercato → Rosa, oppure includi un giocatore nello scambio.
+  const correspondingReleases = [];
+  const releaseFor = (team, out, incoming) => {
+    const counts = {};
+    for (const player of team.roster) counts[player.role] = (counts[player.role] ?? 0) + 1;
+    for (const player of out) counts[player.role]--;
+    for (const player of incoming) counts[player.role] = (counts[player.role] ?? 0) + 1;
+    const minimums = Object.fromEntries(STARTER_SLOTS);
+    return [...team.roster]
+      .filter((player) => !out.includes(player) && !incoming.includes(player)
+        && counts[player.role] > (minimums[player.role] ?? 1))
+      .sort((a, b) => playerTradeValue(a) - playerTradeValue(b)
+        || effectiveOverall(a) - effectiveOverall(b))[0] ?? null;
+  };
+  for (const [team, out, incoming] of [
+    [from, givePlayers, receivePlayers],
+    [to, receivePlayers, givePlayers],
+  ]) {
+    const excess = team.roster.length - out.length + incoming.length - rosterLimit;
+    if (excess <= 0) continue;
+    if (team.isUser || excess > 1) {
+      return {
+        ok: false,
+        reason: team.isUser
+          ? `La tua rosa è a ${rosterLimit}: taglia prima un giocatore in Mercato → Rosa, oppure includine uno nello scambio`
+          : `Lo scambio supererebbe il limite rosa di ${rosterLimit} per ${teamLabel(state, team.id)}`,
+      };
+    }
+    const release = releaseFor(team, out, incoming);
+    if (!release) {
+      return { ok: false, reason: `${teamLabel(state, team.id)} non ha un esubero da tagliare per fare posto` };
+    }
+    correspondingReleases.push({ teamId: team.id, player: release });
   }
+  const releasedIds = new Set(correspondingReleases.map((item) => item.player.id));
   // Mai lasciare una squadra senza un ruolo da titolare (es. punter).
   const roleCountsAfter = (team, out, incoming) => {
     const counts = {};
     for (const player of team.roster) counts[player.role] = (counts[player.role] ?? 0) + 1;
     for (const player of out) counts[player.role]--;
     for (const player of incoming) counts[player.role] = (counts[player.role] ?? 0) + 1;
+    for (const item of correspondingReleases) {
+      if (item.teamId === team.id) counts[item.player.role]--;
+    }
     return counts;
   };
   const minimums = Object.fromEntries(STARTER_SLOTS);
@@ -1128,7 +1235,7 @@ export function evaluateTrade(state, proposal) {
   // Salary cap: entrambe le squadre devono stare sotto il tetto
   // dopo lo scambio (o non peggiorare se già sopra in transizione).
   const projectedSalaries = (team, out, incoming) => [
-    ...team.roster.filter((player) => !out.includes(player))
+    ...team.roster.filter((player) => !out.includes(player) && !releasedIds.has(player.id))
       .map((player) => player.contract?.salary ?? salaryFor(player)),
     ...incoming.map((player) => player.contract?.salary ?? salaryFor(player)),
   ];
@@ -1147,23 +1254,53 @@ export function evaluateTrade(state, proposal) {
   if (firstsReceived && firstRoundPicksGivenAway(state, to.id) + firstsReceived > 2) {
     return { ok: false, reason: `${teamLabel(state, to.id)} ha già ceduto 2 prime scelte in 3 anni: non può cederne altre` };
   }
+  // Protezione top-3: solo su una 1ª futura della squadra che la
+  // cede (è la sua assicurazione). Chiederla sulla scelta altrui
+  // scontava il valore senza concedere nulla: ora vale per entrambi
+  // i lati e viene davvero registrata in esecuzione.
+  const protectable = (pick, owner) => pick.round === 1
+    && pick.year > state.season && pick.originalTeamId === owner.id;
+  const effectiveProtection = (pick, owner, protectId) => (
+    protectId === pick.id && protectable(pick, owner) ? 'top3' : pick.protection ?? null);
   const giveValue = round1(givePlayers.reduce((sum, p) => sum + playerTradeValue(p), 0)
-    + givePicks.reduce((sum, p) => sum + pickValue(state, { ...p, protection: proposal.protectGivePickId === p.id ? 'top3' : p.protection }), 0));
+    + givePicks.reduce((sum, p) => sum + pickValue(state, {
+      ...p, protection: effectiveProtection(p, from, proposal.protectGivePickId),
+    }), 0));
   const receiveValue = round1(receivePlayers.reduce((sum, p) => sum + playerTradeValue(p), 0)
-    + receivePicks.reduce((sum, p) => sum + pickValue(state, { ...p, protection: proposal.protectReceivePickId === p.id ? 'top3' : p.protection }), 0));
+    + receivePicks.reduce((sum, p) => sum + pickValue(state, {
+      ...p, protection: effectiveProtection(p, to, proposal.protectReceivePickId),
+    }), 0));
   // La CPU accetta se riceve almeno il valore che cede, con soglia
-  // secondo personalità: ricostruzione ama le scelte, spendacciona i nomi.
-  let threshold = 1.02;
-  if (to.personality === 'ricostruzione') threshold = givePicks.length ? 0.94 : 1.08;
-  if (to.personality === 'spendacciona') threshold = receivePlayers.some((p) => p.overall >= 84) ? 0.95 : 1.05;
-  if (to.personality === 'difensiva' && givePlayers.some((p) => ['DL', 'LB', 'CB', 'S'].includes(p.role))) threshold = 0.97;
+  // secondo personalità e momento: ricostruzione ama le scelte,
+  // spendacciona paga un premio per prendersi il nome (prima la
+  // soglia era invertita: scontava quando cedeva lei la stella),
+  // difensiva si scalda per un difensore. Chi vince paga un po' di
+  // più per il giocatore pronto, chi perde preferisce le scelte.
+  let threshold = 1.03;
+  if (to.personality === 'ricostruzione') threshold = givePicks.length ? 0.96 : 1.08;
+  if (to.personality === 'spendacciona') {
+    threshold = givePlayers.some((p) => p.overall >= 84) ? 0.96
+      : receivePlayers.some((p) => p.overall >= 84) ? 1.08 : 1.04;
+  }
+  if (to.personality === 'difensiva'
+    && givePlayers.some((p) => ['DL', 'LB', 'CB', 'S'].includes(p.role))) threshold = 0.98;
+  const played = (to.wins ?? 0) + (to.losses ?? 0);
+  if (played >= 6 && to.wins > to.losses && givePlayers.length) threshold -= 0.02;
+  if (played >= 6 && to.losses > to.wins && givePicks.length) threshold -= 0.02;
+  threshold = round1(threshold * 100) / 100;
   const accepted = giveValue >= receiveValue * threshold;
+  const releaseNote = correspondingReleases.length
+    ? ` ${correspondingReleases.map((item) =>
+      `${teamLabel(state, item.teamId)} taglierebbe ${item.player.name} (${item.player.role} ${item.player.overall}) per fare posto`).join('; ')}.`
+    : '';
   return {
     ok: true, accepted, giveValue, receiveValue, threshold,
-    reason: accepted
+    reason: (accepted
       ? `${teamLabel(state, to.id)} accetta: valore offerto ${giveValue} contro ${receiveValue}.`
-      : `${teamLabel(state, to.id)} rifiuta: offri ${giveValue}, chiedi ${receiveValue}. Aggiungi una scelta o un giocatore.`,
-    givePlayers, receivePlayers, givePicks, receivePicks, capChecks: { from: fromCap, to: toCap },
+      : `${teamLabel(state, to.id)} rifiuta: offri ${giveValue}, chiedi ${receiveValue}. Aggiungi una scelta o un giocatore.`)
+      + releaseNote,
+    givePlayers, receivePlayers, givePicks, receivePicks,
+    correspondingReleases, capChecks: { from: fromCap, to: toCap },
   };
 }
 
@@ -1186,14 +1323,23 @@ export function executeTrade(state, proposal, { force = false } = {}) {
   }
   for (const pick of evaluation.givePicks) {
     pick.ownerTeamId = to.id;
-    // Protezione solo sulla scelta ceduta e solo se richiesta ora:
-    // ri-scambiarla senza spunta la rimuove, non resta attaccata.
-    if (proposal.protectGivePickId === pick.id && pick.round === 1) pick.protection = 'top3';
-    else delete pick.protection;
+    // Protezione nuova solo sulla propria 1ª futura; una protezione
+    // già esistente viaggia con la scelta (è dell'originale).
+    if (proposal.protectGivePickId === pick.id && pick.round === 1
+      && pick.year > state.season && pick.originalTeamId === from.id) {
+      pick.protection = 'top3';
+    }
   }
   for (const pick of evaluation.receivePicks) {
     pick.ownerTeamId = from.id;
-    delete pick.protection;
+    if (proposal.protectReceivePickId === pick.id && pick.round === 1
+      && pick.year > state.season && pick.originalTeamId === to.id) {
+      pick.protection = 'top3';
+    }
+  }
+  // Tagli corrispondenti CPU per fare posto a chi arriva.
+  for (const item of evaluation.correspondingReleases ?? []) {
+    cutPlayer(state, item.teamId, item.player.id);
   }
   autoDepthChart(from, { onlyMissing: true });
   autoDepthChart(to, { onlyMissing: true });
@@ -1214,7 +1360,149 @@ export function executeTrade(state, proposal, { force = false } = {}) {
 }
 
 // Offerte CPU in arrivo: proposte già valutate come accettabili per
-// loro, sta a te decidere se il prezzo ti conviene.
+// loro, sta a te decidere se il prezzo ti conviene. Le CPU guardano
+// tutta la tua rosa (non solo i migliori): chi ha un bisogno vero in
+// un reparto chiama per quel giocatore, e il pacchetto è costruito
+// sul suo valore — sole scelte, giocatore contro giocatore o misto —
+// senza mai diventare un regalo (rapporto valori tenuto in fascia).
+function tradeTargetWeight(state, cpu, target) {
+  const sameRole = cpu.roster.filter((player) => player.role === target.role)
+    .sort((a, b) => b.overall - a.overall);
+  const starterCount = Object.fromEntries(STARTER_SLOTS)[target.role] ?? 1;
+  const weakestStarter = sameRole[starterCount - 1]?.overall ?? 55;
+  const firstBackup = sameRole[starterCount]?.overall ?? 55;
+  let weight = 1; // base: chiunque in rosa può ricevere una chiamata
+  if (target.overall >= weakestStarter + 3) weight += 5;
+  else if (target.overall >= weakestStarter) weight += 3;
+  else if (target.overall >= firstBackup) weight += 1.5;
+  else weight += 0.3;
+  if (cpu.personality === 'ricostruzione') {
+    if (target.age <= 26) weight += 2;
+    if ((target.potential ?? target.overall) - target.overall >= 6) weight += 1.5;
+    if (target.age >= 31) weight *= 0.45;
+  }
+  if (cpu.personality === 'spendacciona' && target.overall >= 84) weight += 4;
+  if (cpu.personality === 'difensiva'
+    && ['DL', 'LB', 'CB', 'S'].includes(target.role)) weight += 2;
+  const played = (cpu.wins ?? 0) + (cpu.losses ?? 0);
+  if (played >= 6 && cpu.wins > cpu.losses && target.overall >= weakestStarter) weight += 1.5;
+  if (played >= 6 && cpu.losses > cpu.wins && target.age >= 30) weight *= 0.6;
+  if ((target.injuryDays ?? 0) > 14) weight *= 0.4;
+  // Le stelle si muovono di rado, la rotazione spesso, ma nessuno è
+  // fuori dal mercato; i profili da fondo rosa attirano poche
+  // chiamate, come nella realtà.
+  weight *= clamp(26 / (playerTradeValue(target) + 12), 0.45, 1.4);
+  weight *= clamp((target.overall - 54) / 18, 0.25, 1.6);
+  return Math.max(0.05, weight);
+}
+
+function pickSubsets(picks, maxSize = 3) {
+  const subsets = [];
+  const walk = (start, chosen) => {
+    if (chosen.length) subsets.push([...chosen]);
+    if (chosen.length >= maxSize) return;
+    for (let i = start; i < picks.length; i++) {
+      chosen.push(picks[i]);
+      walk(i + 1, chosen);
+      chosen.pop();
+    }
+  };
+  walk(0, []);
+  return subsets;
+}
+
+// Costruisce il pacchetto CPU più vicino al valore desiderato.
+// Tipi realistici: sole scelte (il caso classico per rotazione e
+// veterani), giocatore contro giocatore, giocatore + scelte.
+function buildOfferPackage(state, cpu, user, target, random) {
+  const targetValue = playerTradeValue(target);
+  // Prezzo che la CPU è disposta a pagare: equo, con un piccolo
+  // premio se ha un bisogno vero o è spendacciona davanti al nome.
+  let ratio = random.range(0.94, 1.03);
+  if (cpu.personality === 'spendacciona' && target.overall >= 84) ratio += 0.04;
+  if (cpu.personality === 'ricostruzione' && target.age >= 30) ratio -= 0.03;
+  const desired = targetValue * ratio;
+  const cpuPicks = teamPicks(state, cpu.id);
+  const pickValues = new Map(cpuPicks.map((pick) => [pick.id, pickValue(state, pick)]));
+  const playerValues = new Map(cpu.roster.map((player) => [player.id, playerTradeValue(player)]));
+  const pickOptions = pickSubsets(cpuPicks).map((picks) => ({
+    player: null, picks,
+    value: picks.reduce((sum, pick) => sum + pickValues.get(pick.id), 0),
+    kind: 'scelte',
+  }));
+  // Giocatori cedibili dalla CPU: esuberi, veterani, contratti in
+  // scadenza. La sua stella si muove solo per un'altra stella.
+  const surplusScore = (player) => {
+    const sameRole = cpu.roster.filter((item) => item.role === player.role)
+      .sort((a, b) => b.overall - a.overall);
+    const starterCount = Object.fromEntries(STARTER_SLOTS)[player.role] ?? 1;
+    const rank = sameRole.findIndex((item) => item.id === player.id);
+    let score = rank >= starterCount ? 3 : rank === starterCount - 1 ? 1 : 0;
+    if (player.age >= 30) score += 1;
+    if ((player.contract?.yearsLeft ?? 2) <= 1) score += 1;
+    return score;
+  };
+  const surplusScores = new Map(cpu.roster.map((player) => [player.id, surplusScore(player)]));
+  const cpuPlayers = [...cpu.roster]
+    .filter((player) => targetValue >= 34 || playerValues.get(player.id) <= targetValue * 1.35 + 4)
+    .sort((a, b) => surplusScores.get(b.id) - surplusScores.get(a.id));
+  const playerOptions = cpuPlayers.map((player) => ({
+    player, picks: [], value: playerValues.get(player.id), kind: 'giocatore',
+  }));
+  const mixedOptions = [];
+  const affordablePicks = cpuPicks.filter((pick) => pickValues.get(pick.id) <= desired * 1.1);
+  for (const player of cpuPlayers.slice(0, 14)) {
+    if (playerValues.get(player.id) >= desired * 1.1) continue;
+    for (const picks of pickSubsets(affordablePicks, 2)) {
+      mixedOptions.push({
+        player, picks,
+        value: playerValues.get(player.id)
+          + picks.reduce((sum, pick) => sum + pickValues.get(pick.id), 0),
+        kind: 'misto',
+      });
+    }
+  }
+  // Peso dei tipi secondo profilo: rotazione/veterano → scelte;
+  // stella → misto; specialisti → scambio alla pari.
+  const specialist = ['K', 'P', 'LS'].includes(target.role);
+  const kindBonus = specialist
+    ? { scelte: 3, giocatore: 0, misto: 2.5 }
+    : targetValue >= 34
+      ? { scelte: 1.5, giocatore: 2.2, misto: 0 }
+      : cpu.personality === 'ricostruzione' || target.age >= 29
+        ? { scelte: 0, giocatore: 3.2, misto: 3.8 }
+        : { scelte: 0, giocatore: 2.6, misto: 3.2 };
+  const scored = [...pickOptions, ...playerOptions, ...mixedOptions]
+    .map((option) => {
+      // Guardrail anti-regalo e anti-svendita: fuori fascia, scartato.
+      const offerRatio = option.value / targetValue;
+      if (offerRatio < 0.86 || offerRatio > 1.1) return null;
+      // Una 1ª scelta per un giocatore di rotazione non è realistica.
+      if (targetValue < 26 && option.picks.some((pick) => pick.round === 1)) return null;
+      let score = Math.abs(option.value - desired) + kindBonus[option.kind]
+        + option.picks.length * 0.35;
+      if (option.player) score -= surplusScores.get(option.player.id) * 0.5;
+      return { ...option, score };
+    })
+    .filter(Boolean)
+    .sort((a, b) => a.score - b.score);
+  // Tra i pacchetti quasi equivalenti la CPU sceglie con un po' di
+  // varietà, poi si verifica che lo scambio sia davvero eseguibile
+  // (rosa, ruoli, cap, freno prime scelte).
+  for (const option of scored.slice(0, 8)) {
+    const proposal = {
+      fromTeamId: user.id, toTeamId: cpu.id,
+      givePlayerIds: [target.id],
+      receivePlayerIds: option.player ? [option.player.id] : [],
+      givePickIds: [], receivePickIds: option.picks.map((pick) => pick.id),
+    };
+    const evaluation = evaluateTrade(state, proposal);
+    if (!evaluation.ok) continue;
+    return { ...option, proposal, evaluation };
+  }
+  return null;
+}
+
 export function generateTradeOffers(state, { force = false } = {}) {
   ensureMarket(state);
   // Offerte solo in stagione regolare (martedì, prima della deadline)
@@ -1241,40 +1529,52 @@ export function generateTradeOffers(state, { force = false } = {}) {
   const user = state.teams.find((team) => team.id === state.userTeamId);
   const random = createRandom(`${state.seed}-offerte-${key}`);
   const offers = [];
-  const userTargets = [...user.roster]
-    .filter((player) => player.overall >= 78)
-    .sort((a, b) => playerTradeValue(b) - playerTradeValue(a))
-    .slice(0, 6);
-  for (const cpu of state.teams.filter((team) => !team.isUser)) {
-    if (offers.length >= 3 || !random.chance(0.55)) continue;
-    const target = random.pick(userTargets);
-    if (!target) continue;
-    const cpuPlayer = [...cpu.roster]
-      .filter((player) => player.role === target.role || player.overall >= target.overall - 6)
-      .sort((a, b) => Math.abs(playerTradeValue(a) - playerTradeValue(target) * 0.82)
-        - Math.abs(playerTradeValue(b) - playerTradeValue(target) * 0.82))[0];
-    const cpuPicks = teamPicks(state, cpu.id).filter((pick) => pick.round <= 3);
-    const pick = cpuPicks.length ? random.pick(cpuPicks) : null;
-    if (!cpuPlayer && !pick) continue;
-    const capEvaluation = evaluateTrade(state, {
-      fromTeamId: user.id, toTeamId: cpu.id,
-      givePlayerIds: [target.id], receivePlayerIds: cpuPlayer ? [cpuPlayer.id] : [],
-      givePickIds: [], receivePickIds: pick ? [pick.id] : [],
-    });
-    if (!capEvaluation.ok) continue;
+  const targetedIds = new Set();
+  const cpuOrder = [...state.teams.filter((team) => !team.isUser)]
+    .sort(() => random.next() - 0.5);
+  for (const cpu of cpuOrder) {
+    if (offers.length >= 3 || !random.chance(0.5)) continue;
+    // Tutta la rosa è sul mercato: scelta pesata per bisogno CPU,
+    // età/personalità e rarità del profilo. Qualche tentativo per
+    // trovare un pacchetto eseguibile, senza insistere sullo stesso.
+    let built = null;
+    let target = null;
+    for (let attempt = 0; attempt < 6 && !built; attempt++) {
+      const pool = user.roster.filter((player) => !targetedIds.has(player.id));
+      if (!pool.length) break;
+      const weights = pool.map((player) => tradeTargetWeight(state, cpu, player));
+      let roll = random.next() * weights.reduce((sum, weight) => sum + weight, 0);
+      target = pool[pool.length - 1];
+      for (let i = 0; i < pool.length; i++) {
+        roll -= weights[i];
+        if (roll <= 0) { target = pool[i]; break; }
+      }
+      built = buildOfferPackage(state, cpu, user, target, random);
+      if (!built) targetedIds.add(target.id);
+    }
+    if (!built || !target) continue;
+    targetedIds.add(target.id);
+    const { proposal, evaluation } = built;
+    const releaseNote = evaluation.correspondingReleases?.length
+      ? ` (${evaluation.correspondingReleases.map((item) =>
+        `${teamLabel(state, item.teamId)} taglierebbe ${item.player.name} per fare posto`).join('; ')})`
+      : '';
     offers.push({
       id: `offerta-${key}-${cpu.id}`,
       fromTeamId: cpu.id,
-      givePlayerIds: [target.id],
-      receivePlayerIds: cpuPlayer ? [cpuPlayer.id] : [],
-      givePickIds: [],
-      receivePickIds: pick ? [pick.id] : [],
+      givePlayerIds: proposal.givePlayerIds,
+      receivePlayerIds: proposal.receivePlayerIds,
+      givePickIds: proposal.givePickIds,
+      receivePickIds: proposal.receivePickIds,
+      kind: built.kind,
+      offerValue: evaluation.receiveValue,
+      targetValue: evaluation.giveValue,
       createdDate: today ?? null,
-      expiresDate: today ? addDays(today, weekday(today) === 2 ? 3 : 3) : null,
+      expiresDate: today ? addDays(today, 3) : null,
       summary: `${teamLabel(state, cpu.id)} offre ${[
-        cpuPlayer ? `${cpuPlayer.name} (${cpuPlayer.role} ${cpuPlayer.overall})` : '',
-        pick ? pickLabel(state, pick) : '',
-      ].filter(Boolean).join(' + ')} per ${target.name} (${target.role} ${target.overall}).`,
+        built.player ? `${built.player.name} (${built.player.role} ${built.player.overall})` : '',
+        ...built.picks.map((pick) => pickLabel(state, pick)),
+      ].filter(Boolean).join(' + ')} per ${target.name} (${target.role} ${target.overall}).${releaseNote}`,
     });
   }
   state.market.tradeOffers = offers;

@@ -67,6 +67,8 @@ const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf
   const app = read('src/ui/app.js');
   assert.match(app, /\['cronologia', 'Cronologia'/, 'voce menu Cronologia');
   assert.match(app, /ctrlKey \|\| event\.metaKey/, 'scorciatoia Ctrl/Cmd+K');
+  assert.match(index, /placeholder="Cerca giocatore, squadra, notizia…"/, 'placeholder ricerca pulito');
+  assert.doesNotMatch(index, /placeholder="[^"]*Ctrl\+K/, 'niente Ctrl+K nel placeholder');
   assert.match(app, /ArrowDown/, 'navigazione frecce ricerca');
   const finances = read('src/ui/pages/finances.js');
   assert.match(finances, /labelWithInfo\('Prezzo biglietto/, 'tooltip biglietti');
@@ -80,7 +82,7 @@ const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf
   // QA visiva 2026-12-18: in intestazione modale il tooltip si apre
   // sotto l'icona, altrimenti esce dal dialog e viene tagliato.
   assert.match(css, /\.management-dialog-header \.info-tooltip-text \{[\s\S]*?top: calc\(100%/, 'tooltip modale verso il basso');
-  assert.match(read('service-worker.js'), /tank-bowl-v29/, 'cache PWA aggiornata');
+  assert.match(read('service-worker.js'), /tank-bowl-v30/, 'cache PWA aggiornata');
 }
 
 console.log('desktop-features-test: PASS');

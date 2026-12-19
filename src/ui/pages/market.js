@@ -371,7 +371,16 @@ function tradesPanel(ctx, team, refresh, status) {
     const grid = el('div', 'management-grid');
     for (const offer of offers) {
       const card = el('section', 'card market-offer');
-      card.append(el('p', null, offer.summary), el('p', 'muted', offer.expiresDate ? `Scade venerdì ${formatDateShort(offer.expiresDate)}` : 'Offerta senza scadenza registrata'));
+      card.append(el('p', null, offer.summary));
+      if (offer.offerValue != null && offer.targetValue != null) {
+        card.append(el('p', 'muted',
+          `Valore offerto ${offer.offerValue} · tuo giocatore ${offer.targetValue}`));
+      }
+      if (!offer.receivePlayerIds?.length) {
+        card.append(el('p', 'muted',
+          `Sole scelte: resteresti a ${team.roster.length - 1} in rosa, poi firma un free agent o promuovi dalla practice squad.`));
+      }
+      card.append(el('p', 'muted', offer.expiresDate ? `Scade venerdì ${formatDateShort(offer.expiresDate)}` : 'Offerta senza scadenza registrata'));
       const actions = el('div', 'action-row');
       const accept = el('button', 'button primary', 'Accetta');
       accept.type = 'button';
@@ -408,7 +417,7 @@ function tradesPanel(ctx, team, refresh, status) {
   const builder = el('section', 'card');
   builder.append(el('h4', null, 'Proponi'));
   const builderIntro = el('p', 'muted label-with-info');
-  builderIntro.append(el('span', null, 'Scegli squadra, un giocatore per parte (facoltativo) e scelte future.'),
+  builderIntro.append(el('span', null, 'Scegli squadra, un giocatore per parte (facoltativo) e scelte future: anche giocatore per sole scelte, come nella realtà. Chi riceve un giocatore a rosa piena deve fare posto.'),
     infoTooltip('Protezione scelte',
       'Protezione top-3 solo su una 1ª scelta futura: se cade nelle prime 3 resta a chi l’ha ceduta e l’altra riceve la 1ª dell’anno dopo senza protezione.'));
   builder.append(builderIntro);
@@ -430,8 +439,12 @@ function tradesPanel(ctx, team, refresh, status) {
   verdict.setAttribute('aria-live', 'polite');
 
   function proposal() {
-    const giveFirst = [...givePickIds].find((id) => state.market.picks.find((p) => p.id === id)?.round === 1);
-    const receiveFirst = [...receivePickIds].find((id) => state.market.picks.find((p) => p.id === id)?.round === 1);
+    const ownFirst = (ids, ownerId) => [...ids].find((id) => {
+      const pick = state.market.picks.find((p) => p.id === id);
+      return pick?.round === 1 && pick.year > state.season && pick.originalTeamId === ownerId;
+    });
+    const giveFirst = ownFirst(givePickIds, team.id);
+    const receiveFirst = ownFirst(receivePickIds, cpu.id);
     return {
       fromTeamId: team.id, toTeamId: cpu.id,
       givePlayerIds: givePlayerId ? [givePlayerId] : [],
@@ -491,7 +504,10 @@ function tradesPanel(ctx, team, refresh, status) {
       list.append(button);
     }
     card.append(list);
-    const hasFirst = [...selected].some((id) => state.market.picks.find((p) => p.id === id)?.round === 1);
+    const hasFirst = [...selected].some((id) => {
+      const pick = state.market.picks.find((p) => p.id === id);
+      return pick?.round === 1 && pick.year > state.season && pick.originalTeamId === ownerId;
+    });
     if (hasFirst) {
       const label = el('label', 'check market-protect');
       const input = el('input');

@@ -1,7 +1,7 @@
 // Esegui: node tests/inbox-page-test.js
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { groupInboxMessages } from '../src/ui/pages/inbox.js';
+import { groupInboxMessages, inboxMessageBody } from '../src/ui/pages/inbox.js';
 
 const read = (path) => readFile(new URL(path, import.meta.url), 'utf8');
 const [app, home, inbox, css, styleCss, market, search, sw] = await Promise.all([
@@ -23,6 +23,18 @@ assert.deepEqual(groups.map((group) => group.date), ['2026-09-09', '2026-09-08',
 assert.deepEqual(groups[1].messages.map((message) => message.id), ['a', 'c']);
 assert.match(groups[0].label, /9 settembre 2026/);
 assert.equal(groups[2].label, 'Senza data');
+
+// Messaggio altri risultati: una partita per riga, anche per i
+// messaggi vecchi salvati con le partite unite da " · ".
+assert.equal(
+  inboxMessageBody({ kind: 'round', body: 'A 21–17 B · C 10–7 D (prima TV)' }),
+  'A 21–17 B\nC 10–7 D (prima TV)');
+assert.equal(
+  inboxMessageBody({ kind: 'round', body: 'A 21–17 B\nC 10–7 D' }),
+  'A 21–17 B\nC 10–7 D');
+assert.equal(
+  inboxMessageBody({ kind: 'result', body: 'Recap: vittoria · 300 yard' }),
+  'Recap: vittoria · 300 yard', 'gli altri messaggi restano invariati');
 
 // Menu: Inbox subito sotto Home, badge nuovi messaggi, rotta dedicata
 // anche con id messaggio (ricerca globale).
@@ -54,7 +66,7 @@ assert.doesNotMatch(css, /inbox-dialog|inbox-read-all/);
 
 // I messaggi mercato portano la data, come quelli stagione.
 assert.match(market, /date: state\.calendar\?\.date \?\? null/);
-assert.match(sw, /tank-bowl-v29/);
+assert.match(sw, /tank-bowl-v30/);
 assert.match(sw, /src\/ui\/pages\/inbox\.js/);
 
 console.log('inbox-page-test: PASS');
