@@ -1304,6 +1304,34 @@ export function evaluateTrade(state, proposal) {
   };
 }
 
+// Testo post-scambio per inbox e cronologia: distinto dalla
+// valutazione preventiva. Accettando un'offerta CPU lo scambio è
+// forzato anche se, letto come proposta dell'utente, starebbe sotto
+// la soglia CPU: riusare evaluation.reason scriveva "rifiuta" in un
+// messaggio intitolato "concluso".
+function completedTradeBody(state, evaluation, from, to) {
+  const list = (items) => items.length <= 1
+    ? (items[0] ?? 'nulla')
+    : `${items.slice(0, -1).join(', ')} e ${items.at(-1)}`;
+  const packageLabel = (players, picks) => list([
+    ...players.map((player) => `${player.name} (${player.role} ${player.overall})`),
+    ...picks.map((pick) => pickLabel(state, pick)),
+  ]);
+  const given = packageLabel(evaluation.givePlayers, evaluation.givePicks);
+  const received = packageLabel(evaluation.receivePlayers, evaluation.receivePicks);
+  const exchange = from.id === state.userTeamId
+    ? `Hai ceduto ${given} e ricevuto ${received}.`
+    : to.id === state.userTeamId
+      ? `Hai ceduto ${received} e ricevuto ${given}.`
+      : `${teamLabel(state, from.id)} cede ${given}; ${teamLabel(state, to.id)} cede ${received}.`;
+  const values = `Valori dei pacchetti: ${evaluation.giveValue} contro ${evaluation.receiveValue}.`;
+  const releases = evaluation.correspondingReleases?.length
+    ? ` ${evaluation.correspondingReleases.map((item) =>
+      `${teamLabel(state, item.teamId)} ha tagliato ${item.player.name} (${item.player.role} ${item.player.overall}) per fare posto`).join('; ')}.`
+    : '';
+  return `Scambio concluso. ${exchange} ${values}${releases}`;
+}
+
 export function executeTrade(state, proposal, { force = false } = {}) {
   const evaluation = evaluateTrade(state, proposal);
   if (!evaluation.ok || (!evaluation.accepted && !force)) return evaluation;
@@ -1343,18 +1371,19 @@ export function executeTrade(state, proposal, { force = false } = {}) {
   }
   autoDepthChart(from, { onlyMissing: true });
   autoDepthChart(to, { onlyMissing: true });
+  const completedBody = completedTradeBody(state, evaluation, from, to);
   if (from.id === state.userTeamId || to.id === state.userTeamId) {
     recordCareerEvent(state, {
       id: `scambio-${state.season}-${state.week}-${state.careerEvents?.length ?? 0}`, kind: 'scambio',
       title: `Scambio con ${teamLabel(state, (from.id === state.userTeamId ? to : from).id)} concluso`,
-      body: evaluation.reason, href: '#/mercato',
+      body: completedBody, href: '#/mercato',
     });
   }
   addInbox(state, {
     id: `scambio-${state.season}-${state.week}-${Date.now() % 100000}`,
     kind: 'market',
-    title: `Scambio con ${teamLabel(state, to.id)} concluso`,
-    body: evaluation.reason,
+    title: `Scambio con ${teamLabel(state, (from.id === state.userTeamId ? to : from).id)} concluso`,
+    body: completedBody,
   });
   return { ...evaluation, ok: true };
 }

@@ -92,6 +92,17 @@ assert.ok(pickValue(state, { year: state.season + 1, round: 1, originalTeamId: s
   assert.ok(cpu.roster.some((p) => p.id === target.id), 'giocatore arrivato');
   assert.ok(s.freeAgents.some((p) => p.id === released.id), 'esubero tagliato in free agency');
   assert.equal(pick.ownerTeamId, 'user', 'scelta arrivata');
+  // Regressione inbox: accettare un'offerta CPU forza lo scambio
+  // anche sotto soglia preventiva, ma il messaggio concluso non deve
+  // riusare il testo "rifiuta / aggiungi / taglierebbe".
+  const inbox = s.inbox.find((message) => message.title.includes('concluso'));
+  assert.ok(inbox, 'messaggio inbox scambio presente');
+  assert.match(inbox.body, /^Scambio concluso\. Hai ceduto /);
+  assert.match(inbox.body, new RegExp(target.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+  assert.match(inbox.body, /ha tagliato/);
+  assert.doesNotMatch(inbox.body, /rifiuta|Aggiungi una scelta|taglierebbe/);
+  const career = s.careerEvents.find((event) => event.kind === 'scambio');
+  assert.equal(career.body, inbox.body, 'cronologia con lo stesso testo concluso');
 }
 
 // Sole scelte per un giocatore: a rosa piena l'utente deve prima
