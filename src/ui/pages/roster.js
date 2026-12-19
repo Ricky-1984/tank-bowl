@@ -1,5 +1,5 @@
 import { el } from '../components/team-badge.js';
-import { playerAvatar, playerNumber } from '../components/player-avatar.js';
+import { playerNumber } from '../components/player-avatar.js';
 import { userTeam } from '../../state/game-state.js';
 import { managementSummary, starterIds } from '../../engine/management.js';
 import { compareButton } from '../components/player-compare.js';
@@ -180,8 +180,7 @@ export function renderRoster(root, ctx, teamId = null) {
       const link = el('a', 'player-link');
       link.href = `#/giocatore/${encodeURIComponent(player.id)}`;
       link.setAttribute('aria-label', `Pagina personale di ${player.name}, ${player.role}, numero ${playerNumber(player)}`);
-      link.append(playerAvatar(player, team),
-        el('span', 'player-name', `${starters.has(player.id) ? '★ ' : ''}${player.name}${player.injuryDays ? ` 🤕 ${player.injuryDays} gg` : ''}`),
+      link.append(el('span', 'player-name', `${starters.has(player.id) ? '★ ' : ''}${player.name}${player.injuryDays ? ` 🤕 ${player.injuryDays} gg` : ''}`),
         el('span', 'player-number', `#${playerNumber(player)}`));
       nameCell.append(link);
       row.append(nameCell);

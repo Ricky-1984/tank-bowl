@@ -120,3 +120,18 @@ assert.match(css['style.css'], /:focus-visible \{ outline: 3px solid var\(--focu
   'focus tastiera visibile');
 assert.match(css['style.css'], /#page:focus \{ outline: none; \}/,
   'niente bordo attorno alla pagina Home');
+
+
+// Rifinitura grafica desktop: pulsanti allineati e Rosa compatta.
+assert.match(css['style.css'], /\.button, \.chip, \.box-tab \{[^}]*min-height: 44px;[^}]*font-size: \.98rem;/,
+  'pulsanti desktop stessa misura leggibile');
+assert.match(css['style.css'], /\.page \.action-row > \.continue-actions \{[^}]*display: contents;/,
+  'pulsanti Continua nella stessa riga azione');
+assert.match(css['style.css'], /\.page \.action-row > \.button \{[^}]*flex: 1 1 10rem;[^}]*max-width: 15rem;/,
+  'pulsanti azione colonne uguali non enormi');
+assert.match(css['style.css'], /\.roster-table \{[^}]*table-layout: fixed;[^}]*font-size: \.94rem;/,
+  'tabella Rosa compatta');
+assert.match(css['style.css'], /\.roster-table th, \.roster-table td \{[^}]*padding: \.22rem \.5rem;/,
+  'righe Rosa basse');
+assert.match(css['style.css'], /\.roster-table \.player-link \{[^}]*min-height: 28px;/,
+  'link giocatore compatto senza icona');

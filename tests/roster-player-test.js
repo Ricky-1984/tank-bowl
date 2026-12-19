@@ -57,7 +57,7 @@ assert.match(rosterPage, /Filtro per ruolo/);
 assert.match(rosterPage, /button\.addEventListener\('click'/);
 assert.match(rosterPage, /aria-live', 'polite'/);
 assert.match(rosterPage, /#\/giocatore\//);
-assert.match(rosterPage, /playerAvatar\(player, team\)/);
+assert.doesNotMatch(rosterPage, /playerAvatar/, 'niente icone nell elenco Rosa');
 assert.match(app, /id === 'giocatore'/);
 assert.match(app, /renderPlayer/);
 assert.match(style, /\.player-avatar \{ width: 44px/);

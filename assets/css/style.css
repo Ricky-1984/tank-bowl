@@ -612,3 +612,147 @@ p + .button, ul + .button, ol + .button { margin-top: .7rem; }
 .data-table { width: 100%; }
 .team-statistics-table { min-width: 0; }
 .season-table { min-width: 0; }
+
+
+/* Rifinitura grafica desktop: pulsanti coerenti e Rosa compatta.
+   Una sola misura leggibile (44px), righe d'azione con pulsanti
+   della stessa larghezza/altezza e testo centrato; niente pulsanti
+   enormi o scalati in base alla sola lunghezza dell'etichetta. */
+@media (min-width: 860px) {
+  .button, .chip, .box-tab {
+    min-height: 44px;
+    padding: .52rem .95rem;
+    font-size: .98rem;
+    line-height: 1.2;
+    justify-content: center;
+    text-align: center;
+    vertical-align: middle;
+  }
+  .stadium-actions, .match-play-row, .playbook-saved-row,
+  .playbook-save-row, .new-career-actions {
+    align-items: stretch;
+    gap: .6rem;
+  }
+  /* Riga d'azione: larghezze uguali, massimo 15rem a pulsante.
+     Così tre pulsanti in una card stretta restano affiancati e
+     allineati, e in una card larga non diventano barre enormi. */
+  .page .action-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: stretch;
+    gap: .6rem;
+  }
+  .page .action-row > .button {
+    flex: 1 1 10rem;
+    max-width: 15rem;
+    margin: 0;
+  }
+  .stadium-actions > .button,
+  .match-play-row > .button,
+  .playbook-saved-row > .button,
+  .new-career-actions > .button {
+    flex: 1 1 11rem;
+    min-width: 0;
+  }
+  .box-tab { min-width: 8rem; }
+  /* Home: due colonne uguali; il terzo pulsante va sotto con la
+     stessa larghezza dei primi, non a tutta card. */
+  .page .home-grid .action-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 15rem));
+    justify-content: start;
+  }
+  .page .home-grid .action-row > .button,
+  .page .home-grid .action-row > .continue-actions > .button {
+    max-width: none;
+    padding-inline: .6rem;
+    font-size: .94rem;
+  }
+  /* I due pulsanti Continua partecipano alla stessa riga degli altri:
+     prima il loro contenitore inline li faceva andare a capo e
+     lasciava l'ultimo pulsante (es. Lega) da solo sotto. */
+  .page .action-row > .continue-actions {
+    display: contents;
+  }
+  .page .action-row > .continue-actions > .button {
+    flex: 1 1 10rem;
+    max-width: 15rem;
+    margin: 0;
+    min-width: 0;
+  }
+  .action-row .continue-button,
+  .stadium-actions .button,
+  .match-actions .button,
+  .match-play-row .button {
+    min-height: 44px;
+    font-size: .98rem;
+  }
+  /* Un pulsante da solo non deve diventare una barra a tutta card. */
+  .page .action-row > .button:only-child,
+  .stadium-actions > .button:only-of-type {
+    flex: 0 1 15rem;
+  }
+  .save-actions { align-items: stretch; gap: .6rem; }
+  .save-actions > .button { align-self: stretch; }
+
+  /* Rosa: niente icone nell'elenco, righe basse e colonne regolari.
+     L'avatar resta nella scheda personale del giocatore. */
+  .roster-management-summary { padding: .8rem 1rem; }
+  .roster-management-summary > p { margin: .15rem 0 .65rem; }
+  .roster-management-summary .action-row { margin-top: 0; }
+  .roster-filter { margin-bottom: .7rem; }
+  .roster-filter legend { margin-bottom: .35rem; }
+  .roster-filter .chip {
+    min-height: 40px;
+    padding: .38rem .78rem;
+    font-size: .95rem;
+  }
+  .roster-status { margin-top: .45rem; font-size: .95rem; }
+  .roster-table {
+    table-layout: fixed;
+    font-size: .94rem;
+    line-height: 1.25;
+  }
+  .roster-table th, .roster-table td {
+    padding: .22rem .5rem;
+    vertical-align: middle;
+  }
+  .roster-table th:first-child, .roster-table td:first-child {
+    width: 25%;
+    min-width: 0;
+  }
+  .roster-table th:nth-child(2), .roster-table td:nth-child(2) { width: 8%; }
+  .roster-table th:nth-child(3), .roster-table td:nth-child(3) { width: 8%; }
+  .roster-table th:nth-child(4), .roster-table td:nth-child(4) { width: 11%; }
+  .roster-table th:nth-child(5), .roster-table td:nth-child(5) { width: 10%; }
+  .roster-table th:nth-child(6), .roster-table td:nth-child(6) { width: 9%; }
+  .roster-table th:nth-child(7), .roster-table td:nth-child(7) { width: 12%; }
+  .roster-table th:nth-child(8), .roster-table td:nth-child(8) { width: 17%; }
+  .roster-table th:nth-child(n+2):nth-child(-n+7),
+  .roster-table td:nth-child(n+2):nth-child(-n+7) {
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+  }
+  .roster-table .sort-button {
+    min-height: 38px;
+    width: 100%;
+    margin: -.18rem 0;
+    padding: .38rem .25rem;
+    justify-content: center;
+    text-align: center;
+  }
+  .roster-table th:first-child .sort-button {
+    justify-content: flex-start;
+    text-align: left;
+  }
+  .roster-table .player-link {
+    min-height: 28px;
+    gap: .4rem;
+  }
+  .roster-table .player-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .roster-table .player-number { font-size: .92em; }
+}
