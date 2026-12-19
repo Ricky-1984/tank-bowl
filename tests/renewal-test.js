@@ -97,6 +97,9 @@ assert.ok(finances.includes('renewalControl'), 'rinnovo da Finanze Contratti');
   assert.match(finances, /Ordina contratti/, 'ordinamento contratti');
   assert.match(finances, /contracts-table/, 'tabella contratti compatta');
   assert.match(finances, /Ultimo anno/, 'scadenza in chiaro');
+  assert.match(finances, /starterIds\(team\)/, 'titolari contratti come in Rosa');
+  assert.match(finances, /isStarter \? '★ ' : ''/, 'stellina accanto al nome titolare');
+  assert.match(finances, /★ = titolare scelto/, 'legenda stellina contratti');
   assert.match(finances, /in scadenza\)` : 'Giocatori'/, 'conteggio scadenze nel tab');
   assert.doesNotMatch(finances, /staff\.append\(el\('h4', null, 'In scadenza'\)\)/,
     'niente elenco scadenze nascosto sotto Staff');

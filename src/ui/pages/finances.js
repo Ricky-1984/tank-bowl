@@ -6,7 +6,7 @@ import { renderTabs } from '../components/tabs.js';
 import { renewalControl } from '../components/renewal-dialog.js';
 import { infoTooltip, labelWithInfo } from '../components/info-tooltip.js';
 import { userTeam } from '../../state/game-state.js';
-import { STAFF_ROLES } from '../../engine/management.js';
+import { STAFF_ROLES, starterIds } from '../../engine/management.js';
 import {
   SPONSOR_OFFERS, chooseSponsor, expectedAttendance, financeSummary,
   formatMoney, setMerchLevel, setTicketPrice, staffSalary,
@@ -230,6 +230,7 @@ function expiryLabel(years) {
 function contractsPanel(ctx, team, summary, refresh) {
   const wrap = el('div', 'management-panel');
   const roster = [...team.roster];
+  const starters = starterIds(team);
   const expiring = roster.filter((player) => contractYears(player) <= 1);
   const withinTwo = roster.filter((player) => contractYears(player) <= 2);
   const expiringPayroll = expiring.reduce((sum, player) => sum + contractSalary(player), 0);
@@ -268,7 +269,7 @@ function contractsPanel(ctx, team, summary, refresh) {
   );
   players.append(stats);
   players.append(el('p', 'muted contracts-help',
-    'Chi è nell’ultimo anno è evidenziato e si può rinnovare subito con Rinnova, senza aspettare la free agency.'));
+    'Chi è nell’ultimo anno è evidenziato e si può rinnovare subito con Rinnova, senza aspettare la free agency. ★ = titolare scelto.'));
 
   const controls = el('div', 'contracts-controls');
   const filters = el('div', 'chip-group contracts-filters');
@@ -414,10 +415,11 @@ function contractsPanel(ctx, team, summary, refresh) {
       const row = el('tr', years <= 1 ? 'is-expiring' : years === 2 ? 'is-soon' : null);
       row.dataset.contractPlayer = player.id;
       const nameCell = el('td', 'contracts-player');
-      const link = el('a', null, player.name);
+      const isStarter = starters.has(player.id);
+      const link = el('a', null, `${isStarter ? '★ ' : ''}${player.name}`);
       link.href = `#/giocatore/${encodeURIComponent(player.id)}`;
       link.setAttribute('aria-label',
-        `Scheda di ${player.name}, ${player.role} ${player.overall}, contratto ${expiryLabel(years).toLocaleLowerCase('it-IT')}`);
+        `Scheda di ${player.name}, ${player.role} ${player.overall}${isStarter ? ', titolare scelto' : ''}, contratto ${expiryLabel(years).toLocaleLowerCase('it-IT')}`);
       nameCell.append(link, el('small', null,
         player.contract?.type === 'rookie' ? '· Rookie' : '· Veterano'));
       const expiryCell = el('td', 'contracts-center');
