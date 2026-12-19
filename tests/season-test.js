@@ -53,7 +53,14 @@ assert.ok([...pairCounts.values()].every((count) => count === 2));
   assert.equal(state.week, 2);
   assert.equal(state.schedule.filter((fixture) => fixture.round === 1 && fixture.played).length, 5);
   assert.ok(state.inbox.some((message) => message.kind === 'result'));
-  assert.ok(state.inbox.some((message) => message.kind === 'round'));
+  const roundMessage = state.inbox.find((message) => message.kind === 'round');
+  assert.ok(roundMessage, 'messaggio altri risultati presente');
+  // Una partita per riga, niente elenco unito con " · ".
+  assert.doesNotMatch(roundMessage.body, / · /);
+  assert.ok(roundMessage.body.split('\n').length >= 4,
+    `una riga per partita: ${roundMessage.body}`);
+  assert.ok(roundMessage.body.split('\n').every((line) => / \d+–\d+ /.test(line)),
+    'ogni riga è una partita col punteggio');
   // Registrazione idempotente: niente doppie statistiche.
   const gamesBefore = state.teams[0].roster.reduce((sum, p) => sum + (p.seasonStats.games ?? 0), 0);
   assert.equal(simulateFixture(state, action.fixture), null);

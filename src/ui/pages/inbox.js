@@ -6,6 +6,14 @@ import { formatDate } from '../../engine/calendar.js';
 
 let selectedMessageId = null;
 
+// Corpo da mostrare: i messaggi risultati vecchi univano le partite
+// con " · " su una sola riga; li ripresentiamo una partita per riga
+// senza riscrivere il salvataggio. I nuovi nascono già con i \n.
+export function inboxMessageBody(message) {
+  const body = String(message?.body ?? '');
+  return message?.kind === 'round' ? body.split(' · ').join('\n') : body;
+}
+
 function messageDate(message) {
   return typeof message.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(message.date)
     ? message.date
@@ -85,7 +93,7 @@ export function renderInbox(root, ctx, requestedMessageId = null) {
     const title = el('h3', null, selected.title);
     title.id = 'inbox-detail-title';
     detailCard.append(title);
-    for (const paragraph of String(selected.body ?? '').split(/\n{2,}/)) {
+    for (const paragraph of inboxMessageBody(selected).split(/\n{2,}/)) {
       if (paragraph.trim()) detailCard.append(el('p', 'inbox-detail-body', paragraph.trim()));
     }
     if (selected.fixtureId) {

@@ -806,8 +806,9 @@ export function advanceDay(state) {
       id: `risultati-${today}`,
       kind: 'round',
       title: `Risultati ${formatDateShort(today)}`,
+      // Una partita per riga: l'Inbox rende i \n con white-space: pre-line.
       body: results.map((fixture) =>
-        `${teamLabel(state, fixture.homeId)} ${fixture.score[0]}–${fixture.score[1]} ${teamLabel(state, fixture.awayId)}${fixture.primeTime ? ' (prima TV)' : ''}`).join(' · '),
+        `${teamLabel(state, fixture.homeId)} ${fixture.score[0]}–${fixture.score[1]} ${teamLabel(state, fixture.awayId)}${fixture.primeTime ? ' (prima TV)' : ''}`).join('\n'),
     });
   }
   refreshTrainingPlans(state);
