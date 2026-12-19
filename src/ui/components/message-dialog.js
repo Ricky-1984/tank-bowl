@@ -64,8 +64,10 @@ function open(request) {
   cancelButton.textContent = request.cancelLabel;
   cancelButton.hidden = !request.showCancel;
   confirmButton.textContent = request.confirmLabel;
-  confirmButton.classList.toggle('danger', request.danger);
-  confirmButton.classList.toggle('primary', !request.danger);
+  // danger decide solo il focus iniziale: la conferma resta primaria
+  // e non diventa rossa, così i colori non sembrano invertiti.
+  confirmButton.classList.remove('danger');
+  confirmButton.classList.add('primary');
   if (typeof dialog.showModal === 'function') dialog.showModal();
   else dialog.setAttribute('open', '');
   // Nelle azioni irreversibili il focus parte da Annulla: Invio o

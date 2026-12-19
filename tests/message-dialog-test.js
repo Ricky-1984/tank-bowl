@@ -32,6 +32,18 @@ assert.match(component, /showModal\(\)/, 'dialog nativo stilizzato, non alert br
 assert.match(component, /request\.danger && request\.showCancel \? cancelButton/,
   'azioni irreversibili con focus iniziale su Annulla');
 assert.match(component, /queue\.push/, 'modali in coda, mai sovrapposte');
+assert.match(component, /confirmButton\.classList\.remove\('danger'\)/,
+  'conferma mai rossa nelle nuove modali');
+assert.match(component, /confirmButton\.classList\.add\('primary'\)/,
+  'conferma sempre azione primaria');
+
+const dialogCss = readFileSync(
+  new URL('../assets/css/dialogs.css', import.meta.url), 'utf8');
+assert.match(dialogCss,
+  /\.message-dialog-cancel\s*\{[^}]*border-color:\s*var\(--border\);[^}]*background:\s*var\(--surface\);[^}]*color:\s*var\(--text\);/s,
+  'Annulla neutro, senza colore accent della palette');
+assert.doesNotMatch(dialogCss, /\.message-dialog-actions \.button\.danger/,
+  'niente conferma rossa danger nelle nuove modali');
 
 for (const path of [
   'src/ui/landing.js',

@@ -45,15 +45,22 @@
   text-align: center;
 }
 .message-dialog-actions .button[hidden] { display: none; }
+/* Annulla resta neutro: non deve ereditare il colore accent della
+   palette (per esempio verde) e sembrare l'azione principale. */
+.message-dialog-actions .message-dialog-cancel {
+  border-color: var(--border);
+  background: var(--surface);
+  color: var(--text);
+}
+.message-dialog-actions .message-dialog-cancel:hover {
+  background: var(--bg);
+}
+/* La conferma è sempre l'azione primaria, anche quando è
+   irreversibile: il focus iniziale su Annulla resta la protezione. */
 .message-dialog-actions .button.primary {
   border-color: var(--accent);
   background: var(--accent);
   color: var(--accent-text, #fff);
-}
-.message-dialog-actions .button.danger {
-  border-color: var(--danger, #a61c1c);
-  background: var(--danger, #a61c1c);
-  color: var(--surface, #fff);
 }
 @media (max-width: 560px) {
   .message-dialog-card { padding: 1.1rem; }
