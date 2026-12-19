@@ -28,3 +28,4 @@ Test automatici con Node, senza dipendenze: `node tests/match-engine-test.js` si
 - `message-dialog-test.js`: niente alert/confirm/prompt nativi in gioco e landing; conferme in modale Tank Bowl condivisa con precache PWA.
 - `finance-report-test.js`: rapporto finanziario settimanale con voce stadio separata (introiti partita, costi organizzazione, netto), niente doppio conteggio e recupero vecchi salvataggi dal ledger.
 - `neutral-final-test.js`: finale Tank Bowl in campo neutro, vantaggio casa zero, pool incassi e costi organizzazione divisi a metà, quota utente in messaggio/rapporto anche da nominale trasferta.
+- `draft-cut-choice-test.js`: draft a rosa piena (60) con più scelte che posti: l'utente sceglie chi tagliare in modale (niente taglio automatico/silenzioso), candidati mai sotto il minimo titolare salvo prospetto stesso ruolo, CPU con taglio automatico dell'esubero più debole.

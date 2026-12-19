@@ -739,7 +739,20 @@ export function rookieContractSalary(round, pickInRound = 1, teamCount = 32) {
   return Math.round(rookieSalary(clamp(round, 1, 5), scaledPick) * lateRoundFactor * 100) / 100;
 }
 
-export function makeDraftPick(state, prospectId) {
+// Chi può essere tagliato per fare posto a una scelta draft a rosa
+// piena: mai sotto il minimo titolare del ruolo, salvo che il
+// prospetto scelto copra proprio quel ruolo.
+export function draftCutCandidates(state, team, prospect) {
+  const minimums = Object.fromEntries(STARTER_SLOTS);
+  const counts = {};
+  for (const candidate of team.roster) counts[candidate.role] = (counts[candidate.role] ?? 0) + 1;
+  return [...team.roster]
+    .filter((candidate) => counts[candidate.role] - 1 + (prospect?.role === candidate.role ? 1 : 0)
+      >= (minimums[candidate.role] ?? 1))
+    .sort((a, b) => a.overall - b.overall || a.name.localeCompare(b.name));
+}
+
+export function makeDraftPick(state, prospectId, cutPlayerId = null) {
   ensureMarket(state);
   const pick = currentDraftPick(state);
   if (!pick) return { ok: false, reason: 'Draft non attivo' };
@@ -747,20 +760,34 @@ export function makeDraftPick(state, prospectId) {
   if (!prospect) return { ok: false, reason: 'Prospetto non disponibile' };
   const team = state.teams.find((candidate) => candidate.id === pick.ownerTeamId);
   if (!team) return { ok: false, reason: 'Squadra non trovata' };
+  let cutPlayer = null;
   if (team.roster.length >= PRESEASON_LIMIT) {
-    // Rosa piena al draft: senza tagli possibili in questa fase sarebbe
-    // un vicolo cieco. Taglia il giocatore più debole non indispensabile
-    // (mai l'unico di un ruolo da titolare) per fare spazio alla scelta.
-    const minimums = Object.fromEntries(STARTER_SLOTS);
-    const counts = {};
-    for (const candidate of team.roster) counts[candidate.role] = (counts[candidate.role] ?? 0) + 1;
-    const expendable = [...team.roster]
-      .filter((candidate) => counts[candidate.role] > (minimums[candidate.role] ?? 1))
-      .sort((a, b) => a.overall - b.overall)[0];
-    if (!expendable) return { ok: false, reason: 'Rosa già a 60' };
-    team.roster = team.roster.filter((candidate) => candidate.id !== expendable.id);
-    expendable.contract = { salary: salaryFor(expendable), yearsLeft: 0, type: 'veteran' };
-    state.freeAgents.push(expendable);
+    // Rosa piena al draft (più scelte che posti): le CPU tagliano
+    // l'esubero più debole, ma per la squadra dell'utente il taglio
+    // lo sceglie lui: senza cutPlayerId la scelta non parte e la UI
+    // apre la modale con i candidati. Niente tagli silenziosi.
+    const candidates = draftCutCandidates(state, team, prospect);
+    if (!candidates.length) return { ok: false, reason: 'Rosa già a 60' };
+    if (team.id === state.userTeamId && !cutPlayerId) {
+      return {
+        ok: false, needsCut: true,
+        reason: 'Rosa a 60: scegli chi tagliare per fare posto alla scelta',
+        candidates,
+      };
+    }
+    cutPlayer = cutPlayerId
+      ? candidates.find((candidate) => candidate.id === cutPlayerId)
+      : candidates[0];
+    if (!cutPlayer) {
+      return {
+        ok: false, needsCut: true,
+        reason: 'Quel giocatore non può essere tagliato ora: scegli un altro',
+        candidates,
+      };
+    }
+    team.roster = team.roster.filter((candidate) => candidate.id !== cutPlayer.id);
+    cutPlayer.contract = { salary: salaryFor(cutPlayer), yearsLeft: 0, type: 'veteran' };
+    state.freeAgents.push(cutPlayer);
   }
   const { scoutNoise, scoutPotentialNoise, college, traitHint, ...player } = prospect;
   player.contract = {
@@ -788,7 +815,7 @@ export function makeDraftPick(state, prospectId) {
   if (state.draft.currentPickIndex >= state.draft.picks.length) {
     finishDraft(state);
   }
-  return { ok: true, pick, player, team };
+  return { ok: true, pick, player, team, cutPlayer };
 }
 
 function finishDraft(state) {
@@ -830,7 +857,13 @@ export function autoDraftUserPick(state) {
   if (!pick || pick.ownerTeamId !== state.userTeamId) return null;
   const team = state.teams.find((candidate) => candidate.id === state.userTeamId);
   const choice = cpuDraftChoice(state, team);
-  return choice ? makeDraftPick(state, choice.id) : null;
+  if (!choice) return null;
+  // Solo quando la finestra draft scade senza che l'utente abbia
+  // scelto: la scelta automatica taglia l'esubero più debole.
+  const cutPlayerId = team.roster.length >= PRESEASON_LIMIT
+    ? draftCutCandidates(state, team, choice)[0]?.id ?? null
+    : null;
+  return makeDraftPick(state, choice.id, cutPlayerId);
 }
 
 // ---------- Free agency ----------

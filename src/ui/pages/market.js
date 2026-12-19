@@ -278,10 +278,47 @@ function draftPanel(ctx, team, refresh, status) {
       choose.disabled = pick?.ownerTeamId !== team.id;
       choose.setAttribute('aria-label', `Scegli ${prospect.name} al draft`);
       choose.addEventListener('click', () => {
+        const complete = (result) => {
+          simulateDraftUntilUser(state);
+          refresh(`${prospect.name} è tuo: contratto rookie 4 anni a ${formatMoney(result.player.contract.salary)}/anno.`
+            + (result.cutPlayer ? ` Tagliato ${result.cutPlayer.name} (${result.cutPlayer.role}) per fare posto.` : ''));
+        };
         const result = makeDraftPick(state, prospect.id);
-        if (!result.ok) { status.textContent = result.reason; return; }
-        simulateDraftUntilUser(state);
-        refresh(`${prospect.name} è tuo: contratto rookie 4 anni a ${formatMoney(result.player.contract.salary)}/anno.`);
+        if (result.ok) { complete(result); return; }
+        if (!result.needsCut) { status.textContent = result.reason; return; }
+        // Rosa a 60: il taglio lo sceglie l'utente, mai automatico.
+        const { dialog, close } = listDialog(
+          `Rosa a 60: chi tagli per ${prospect.name}?`, (body) => {
+            body.append(el('p', 'muted',
+              'La rosa è piena (60). Scegli chi tagliare per fare posto alla scelta: '
+              + 'diventerà free agent. Chiudi per annullare e non scegliere ora.'));
+            const list = el('div', 'market-list market-scroll-list draft-cut-list');
+            for (const candidate of result.candidates) {
+              const row = el('article', 'card market-row');
+              const text = el('div', 'market-row-text');
+              text.append(
+                el('strong', null, `${candidate.name} · ${candidate.role} · ${candidate.age} anni`),
+                el('small', null, `Overall ${candidate.overall} · ${formatMoney(candidate.contract?.salary ?? 0)}/anno · `
+                  + `${candidate.contract?.yearsLeft ?? 0} anni di contratto`),
+              );
+              const cut = el('button', 'button market-row-action', 'Taglia e scegli');
+              cut.type = 'button';
+              cut.setAttribute('aria-label', `Taglia ${candidate.name} e scegli ${prospect.name}`);
+              cut.addEventListener('click', () => {
+                const picked = makeDraftPick(state, prospect.id, candidate.id);
+                dialog.close();
+                if (!picked.ok) { status.textContent = picked.reason; return; }
+                complete(picked);
+              });
+              row.append(text, cut);
+              list.append(row);
+            }
+            body.append(list);
+          });
+        wrap.append(dialog);
+        dialog.addEventListener('close', () => { dialog.remove(); choose.focus(); });
+        dialog.showModal();
+        close.focus();
       });
       row.append(text, choose);
       listWrap.append(row);

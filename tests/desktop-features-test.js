@@ -79,6 +79,16 @@ const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf
   assert.match(finances, /infoTooltip\('Merchandising'/, 'tooltip merch');
   assert.match(read('src/ui/components/renewal-dialog.js'), /infoTooltip\('Rinnovi'/, 'tooltip rinnovi');
   assert.match(read('src/ui/pages/market.js'), /infoTooltip\('Protezione scelte'/, 'tooltip protezione');
+  // Lega: l'icona tiebreak accanto allo stato playoff è un pulsante
+  // tooltip attivo, non un glifo ⓘ con solo title nativo.
+  const league = read('src/ui/pages/league.js');
+  assert.match(league, /import \{ infoTooltip \} from '\.\.\/components\/info-tooltip\.js'/,
+    'Lega usa il componente info tooltip');
+  assert.match(league, /cell\.append\(infoTooltip\(/, 'icona tiebreak attiva in Lega');
+  assert.doesNotMatch(league, /\$\{label\} ⓘ/, 'niente glifo info inerte in Lega');
+  const seasonCss = read('assets/css/season.css');
+  assert.match(seasonCss, /\.conference-standings-wrap \{ overflow: visible; \}/,
+    'tooltip tiebreak non tagliato dalla tabella conferenza');
   const css = read('assets/css/style.css');
   assert.match(css, /\.global-search \{ display: none; \}/, 'ricerca nascosta fuori desktop');
   assert.match(css, /@media \(min-width: 860px\) \{[\s\S]*?\.global-search \{/, 'ricerca desktop');
@@ -86,7 +96,7 @@ const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf
   // QA visiva 2026-12-18: in intestazione modale il tooltip si apre
   // sotto l'icona, altrimenti esce dal dialog e viene tagliato.
   assert.match(css, /\.management-dialog-header \.info-tooltip-text \{[\s\S]*?top: calc\(100%/, 'tooltip modale verso il basso');
-  assert.match(read('service-worker.js'), /tank-bowl-v49/, 'cache PWA aggiornata');
+  assert.match(read('service-worker.js'), /tank-bowl-v51/, 'cache PWA aggiornata');
 }
 
 console.log('desktop-features-test: PASS');

@@ -233,3 +233,4 @@
   .market-filters { grid-template-columns: minmax(0, 1fr); }
   .market-role-chips { flex-wrap: wrap; }
 }
+.draft-cut-list { max-height: min(55vh, 560px); overflow-y: auto; }
