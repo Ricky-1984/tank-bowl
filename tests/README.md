@@ -23,3 +23,4 @@ Test automatici con Node, senza dipendenze: `node tests/match-engine-test.js` si
 - `inbox-page-test.js`: menu Inbox sotto Home con badge, titoli raggruppati per data, corpo a destra, apertura con lettura automatica e niente segna-tutti.
 - `trade-logic-test.js`: valori scambio giocatori/scelte, giocatore per sole scelte con taglio corrispondente, protezione top-3 bilaterale, spendacciona e massa offerte CPU su tutta la rosa senza regali.
 - `message-dialog-test.js`: niente alert/confirm/prompt nativi in gioco e landing; conferme in modale Tank Bowl condivisa con precache PWA.
+- `finance-report-test.js`: rapporto finanziario settimanale con voce stadio separata (introiti partita, costi organizzazione, netto), niente doppio conteggio e recupero vecchi salvataggi dal ledger.

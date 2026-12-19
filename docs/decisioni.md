@@ -54,3 +54,5 @@
 - 2026-12-19: Finanze -> Contratti resa user friendly su richiesta Riccardo: sintesi in alto con in scadenza/entri 2 anni/monte/spazio, apertura diretta sul filtro In scadenza, filtri Entro 2 anni/Tutti/Rookie, ricerca nome/ruolo, ordinamento scadenza/stipendio/overall/età/nome, tabella desktop compatta con ultimo anno evidenziato e Rinnova in riga; rimosso l'elenco scadenze nascosto sotto Staff.
 
 - 2026-12-19: practice squad senza limite di età su richiesta Riccardo: il pulsante Practice è presente per tutta la rosa in Mercato -> Rosa e practice e ogni giocatore tagliato può andare in practice squad (restano max 8, minimi di ruolo e blocco a cronaca in corso); tagli automatici e rientro cap provano la practice a qualsiasi età prima del free agent.
+
+- 2026-12-19: rapporto finanziario settimanale chiarito su richiesta Riccardo: le rate TV/sponsor (e naming rights) e le uscite rate restano separate dalla voce Stadio, che riporta introiti partita in casa (biglietti, merchandising e servizi), costi organizzazione e netto con importi reali del ledger; se non c'è partita in casa la voce è esplicita a zero e gli importi già riportati non vengono contati due volte.

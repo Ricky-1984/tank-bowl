@@ -659,11 +659,25 @@ function closeWeek(state, key, label) {
   if (financeReport?.[state.userTeamId]) {
     const userFinance = financeReport[state.userTeamId];
     const summary = financeSummary(state, teamById(state, state.userTeamId));
+    const expenseLabels = ['stipendi', 'staff', 'manutenzione'];
+    if (userFinance.constructionExpenses > 0) expenseLabels.push('lavori stadio');
+    if (userFinance.interestExpenses > 0) expenseLabels.push('interessi sul rosso');
+    const stadiumLine = userFinance.stadiumHomeGames > 0
+      ? `Stadio (${userFinance.stadiumHomeGames} ${userFinance.stadiumHomeGames === 1 ? 'partita' : 'partite'} in casa): `
+        + `introiti partita ${formatMoney(userFinance.stadiumIncome)} `
+        + `(biglietti, merchandising e servizi), costi organizzazione ${formatMoney(userFinance.stadiumCosts)}, `
+        + `netto ${formatMoney(userFinance.stadiumNet)}.`
+      : 'Stadio: nessuna partita in casa questa settimana, introiti partita '
+        + `${formatMoney(userFinance.stadiumIncome)}, costi organizzazione ${formatMoney(userFinance.stadiumCosts)}.`;
     addInbox(state, {
       id: `finanze-${key}`,
       kind: 'finance',
       title: 'Rapporto finanziario settimanale',
-      body: `Entrate rate ${formatMoney(userFinance.income)}, uscite ${formatMoney(userFinance.expenses)} (stipendi, staff, manutenzione${summary.cash < 0 ? ', interessi sul rosso' : ''}). Cassa: ${formatMoney(summary.cash)}. Dettagli in Finanze.`,
+      body: `Entrate rate ${formatMoney(userFinance.income)} `
+        + `(TV, sponsor${userFinance.namingIncome > 0 ? ', naming rights' : ''}), `
+        + `uscite rate ${formatMoney(userFinance.expenses)} (${expenseLabels.join(', ')}).\n`
+        + `${stadiumLine}\n`
+        + `Cassa: ${formatMoney(summary.cash)}. Dettagli in Finanze.`,
     });
   }
   const user = teamById(state, state.userTeamId);

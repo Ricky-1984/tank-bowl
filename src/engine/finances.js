@@ -183,6 +183,44 @@ function defaultSponsor(team, seed) {
   return { ...random.pick(SPONSOR_OFFERS) };
 }
 
+function emptyStadiumReport() {
+  return { income: 0, costs: 0, homeGames: 0 };
+}
+
+function initialStadiumReport(finance) {
+  // Migrazione vecchi salvataggi: se una partita in casa è già stata
+  // giocata dopo l'ultima chiusura settimanale ma prima di questa
+  // versione, recuperala dal ledger invece di perderla nel rapporto.
+  const ledger = Array.isArray(finance.ledger) ? finance.ledger : [];
+  let start = 0;
+  ledger.forEach((entry, index) => {
+    if (entry.kind === 'tv' && /Diritti TV \(rata settimanale\)/.test(entry.label ?? '')) {
+      start = index + 1;
+    }
+  });
+  const report = emptyStadiumReport();
+  for (const entry of ledger.slice(start)) {
+    if (['biglietti', 'merch', 'servizi'].includes(entry.kind) && entry.amount > 0) {
+      report.income = roundMoney(report.income + entry.amount);
+      if (entry.kind === 'biglietti') report.homeGames += 1;
+    } else if (entry.kind === 'stadio' && /Costi organizzazione partita/.test(entry.label ?? '')) {
+      report.costs = roundMoney(report.costs + Math.abs(entry.amount));
+    }
+  }
+  return report;
+}
+
+function ensureStadiumReport(finance) {
+  if (!finance.pendingStadiumReport || typeof finance.pendingStadiumReport !== 'object') {
+    finance.pendingStadiumReport = initialStadiumReport(finance);
+  }
+  const report = finance.pendingStadiumReport;
+  report.income = Number.isFinite(report.income) ? roundMoney(Math.max(0, report.income)) : 0;
+  report.costs = Number.isFinite(report.costs) ? roundMoney(Math.max(0, report.costs)) : 0;
+  report.homeGames = Number.isInteger(report.homeGames) ? Math.max(0, report.homeGames) : 0;
+  return report;
+}
+
 export function ensureTeamFinances(state, team) {
   const random = createRandom(`${state.seed ?? 'tank-bowl'}-finanze-${team.id}`);
   team.finance ??= {};
@@ -196,6 +234,7 @@ export function ensureTeamFinances(state, team) {
   finance.seasonExpenses = Number.isFinite(finance.seasonExpenses) ? finance.seasonExpenses : 0;
   finance.attendance = Number.isFinite(finance.attendance) ? finance.attendance : 0;
   finance.homeGames = Number.isFinite(finance.homeGames) ? finance.homeGames : 0;
+  ensureStadiumReport(finance);
   for (const player of team.roster ?? []) ensureContract(player, random);
   for (const player of team.practiceSquad ?? []) ensureContract(player, random);
   return finance;
@@ -269,6 +308,10 @@ export function applyMatchFinances(state, fixture) {
   const merchIncome = addLedger(state, home, 'Merchandising partita', merch, 'merch');
   const foodIncome = addLedger(state, home, 'Ristoranti e bar stadio', food, 'servizi');
   const organizationCosts = addLedger(state, home, 'Costi organizzazione partita', -matchCosts, 'stadio');
+  const stadiumReport = ensureStadiumReport(home.finance);
+  stadiumReport.income = roundMoney(stadiumReport.income + ticketIncome + merchIncome + foodIncome);
+  stadiumReport.costs = roundMoney(stadiumReport.costs + Math.abs(organizationCosts));
+  stadiumReport.homeGames += 1;
   // Prima TV (livello 2): bonus televisivo a entrambe, domanda
   // biglietti già maggiorata in expectedAttendance.
   let primeTimeBonus = 0;
@@ -326,17 +369,38 @@ export function applyWeeklyFinances(state, key) {
     const naming = effects.namingWeekly;
     const construction = effects.constructionWeekly;
     const interest = team.finance.cash < 0 ? Math.abs(team.finance.cash) * 0.004 : 0;
-    addLedger(state, team, 'Diritti TV (rata settimanale)', tv, 'tv');
-    addLedger(state, team, `Sponsor ${team.finance.sponsor.name} (rata)`, sponsor, 'sponsor');
-    addLedger(state, team, 'Stipendi giocatori (rata)', -salaries, 'stipendi');
-    addLedger(state, team, 'Stipendi staff (rata)', -staff, 'staff');
-    addLedger(state, team, 'Manutenzione stadio e strutture', -maintenance, 'stadio');
-    if (naming) addLedger(state, team, 'Naming rights stadio (rata)', naming, 'stadio');
-    if (construction) addLedger(state, team, 'Lavori stadio (rata cantiere)', -construction, 'stadio');
-    if (interest) addLedger(state, team, 'Interessi sul rosso', -interest, 'interessi');
+    const tvIncome = addLedger(state, team, 'Diritti TV (rata settimanale)', tv, 'tv');
+    const sponsorIncome = addLedger(state, team, `Sponsor ${team.finance.sponsor.name} (rata)`, sponsor, 'sponsor');
+    const salaryExpenses = Math.abs(addLedger(state, team, 'Stipendi giocatori (rata)', -salaries, 'stipendi'));
+    const staffExpenses = Math.abs(addLedger(state, team, 'Stipendi staff (rata)', -staff, 'staff'));
+    const maintenanceExpenses = Math.abs(addLedger(state, team, 'Manutenzione stadio e strutture', -maintenance, 'stadio'));
+    const namingIncome = naming
+      ? addLedger(state, team, 'Naming rights stadio (rata)', naming, 'stadio')
+      : 0;
+    const constructionExpenses = construction
+      ? Math.abs(addLedger(state, team, 'Lavori stadio (rata cantiere)', -construction, 'stadio'))
+      : 0;
+    const interestExpenses = interest
+      ? Math.abs(addLedger(state, team, 'Interessi sul rosso', -interest, 'interessi'))
+      : 0;
+    const stadium = { ...ensureStadiumReport(team.finance) };
+    team.finance.pendingStadiumReport = emptyStadiumReport();
     report[team.id] = {
-      income: roundMoney((tv + sponsor + naming) * incomeMultiplier(state)),
-      expenses: roundMoney(salaries + staff + maintenance + construction + interest),
+      income: roundMoney(tvIncome + sponsorIncome + namingIncome),
+      expenses: roundMoney(salaryExpenses + staffExpenses + maintenanceExpenses
+        + constructionExpenses + interestExpenses),
+      tvIncome,
+      sponsorIncome,
+      namingIncome,
+      salaryExpenses,
+      staffExpenses,
+      maintenanceExpenses,
+      constructionExpenses,
+      interestExpenses,
+      stadiumIncome: stadium.income,
+      stadiumCosts: stadium.costs,
+      stadiumNet: roundMoney(stadium.income - stadium.costs),
+      stadiumHomeGames: stadium.homeGames,
       cash: team.finance.cash,
     };
   }
