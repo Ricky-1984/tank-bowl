@@ -390,9 +390,7 @@ export function renderTraining(root, ctx) {
   tactics.href = '#/tattiche';
   const roster = el('a', 'button', 'Rosa');
   roster.href = '#/rosa';
-  const home = el('a', 'button', 'Home');
-  home.href = '#/home';
-  actions.append(tactics, roster, home);
+  actions.append(tactics, roster);
   root.append(actions, status, summaryCard(ctx, team));
   root.append(renderTabs('Allenamento', [
     { label: 'Settimana', content: trainingPanel(ctx, team, locked, status) },

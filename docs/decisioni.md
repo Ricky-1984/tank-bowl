@@ -46,3 +46,5 @@
 - 2026-12-19: temi rifiniti su richiesta Riccardo: rimossa l'opzione Automatico da modale Colori e tema e Impostazioni; restano Scuro (proposto per primo e tema di partenza/default, anche per nuovi salvataggi e migrazione dei vecchi 'auto') e Chiaro come scelta esplicita.
 
 - 2026-12-19: niente alert/confirm nativi del browser su richiesta Riccardo: import salvataggio (gioco e landing), chiusura free agency, tagli automatici, accettazione offerte e conferma lavori stadio usano una modale Tank Bowl condivisa, con titolo, testo e pulsanti coerenti col tema; Esc/click fuori annullano e nelle azioni irreversibili il focus parte da Annulla.
+
+- 2026-12-19: rifinitura header/pagine su richiesta Riccardo: pulsante stili 🎨 spostato subito prima della ricerca in header; Home resta voce di menu, rimossi i pulsanti Home dentro le pagine (Allenamento e Tattiche senza prossima partita).

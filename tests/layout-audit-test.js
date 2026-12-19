@@ -232,3 +232,20 @@ assert.match(css['style.css'], /\.button\[hidden\] \{ display: none; \}/,
   assert.equal((appPage.match(/animations: true \}/g) ?? []).length, 2,
     'vecchi salvataggi con animazioni spente tornano attive');
 }
+
+// Rifinitura header/pagine: pulsante stili subito prima della ricerca;
+// Home resta voce di menu, ma niente pulsanti Home dentro le pagine.
+{
+  const gamePage = readFileSync(new URL('../gioco.html', import.meta.url), 'utf8');
+  const appPage = readFileSync(new URL('../src/ui/app.js', import.meta.url), 'utf8');
+  const trainingPage = readFileSync(new URL('../src/ui/pages/training.js', import.meta.url), 'utf8');
+  const tacticsPage = readFileSync(new URL('../src/ui/pages/tactics.js', import.meta.url), 'utf8');
+  assert.match(gamePage, /id="palette-toggle"[\s\S]*?<\/button>\s*<form id="global-search"/,
+    'pulsante stili immediatamente prima della ricerca');
+  assert.match(appPage, /\['home', 'Home', '🏠', renderHome\]/,
+    'Home resta nel menu');
+  assert.doesNotMatch(trainingPage, /el\('a', 'button', 'Home'\)|#\/home/,
+    'niente pulsante Home in Allenamento');
+  assert.doesNotMatch(tacticsPage, /Vai alla Home|#\/home/,
+    'niente pulsante Home in Tattiche');
+}

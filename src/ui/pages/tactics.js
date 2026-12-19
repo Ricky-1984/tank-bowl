@@ -689,11 +689,15 @@ export function renderTactics(root, ctx) {
     ctx.save();
     ctx.refresh?.();
   });
-  const matchLink = el('a', 'button', fixture ? 'Vai alla partita' : 'Vai alla Home');
-  matchLink.href = fixture ? '#/partita' : '#/home';
   const trainingLink = el('a', 'button', 'Allenamento');
   trainingLink.href = '#/allenamento';
-  actions.append(auto, matchLink, trainingLink);
+  actions.append(auto);
+  if (fixture) {
+    const matchLink = el('a', 'button', 'Vai alla partita');
+    matchLink.href = '#/partita';
+    actions.append(matchLink);
+  }
+  actions.append(trainingLink);
   let summary = summaryCard(team, opponent);
   const refreshSummary = () => {
     const nextSummary = summaryCard(team, opponent);
