@@ -82,7 +82,7 @@ export function renderLeague(root, ctx) {
   const state = ctx.state;
   root.append(el('h2', null, `Lega — stagione ${state.season}`));
   root.append(el('p', 'muted',
-    '18 giornate senza bye: 4 partite la domenica, posticipo lunedì in prima TV, ultima tutta domenica. Prime sei ai playoff, bye per le prime due, finale dopo una settimana di riposo. ' +
+    '18 giornate senza bye: 4 partite la domenica, posticipo lunedì in prima TV, ultima tutta domenica. Prime sei ai playoff, bye per le prime due, finale dopo una settimana di riposo, in campo neutro con incassi e costi divisi a metà. ' +
     'A pari vittorie decidono scontri diretti, differenza punti e punti segnati. ' +
     'Tocca una squadra in classifica per vedere la sua rosa e le schede dei giocatori.'));
   const rows = standings(state).map((row) => ({

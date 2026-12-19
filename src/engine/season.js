@@ -338,25 +338,29 @@ function matchMessageBody(state, fixture, result, matchFinances) {
       + `${summary ? ` — ${summary}.` : '.'}`);
   }
 
-  if (fixture.homeId === state.userTeamId && matchFinances) {
+  const userShare = matchFinances?.shares?.[state.userTeamId];
+  if (userShare && (fixture.homeId === state.userTeamId || matchFinances.neutralVenue)) {
     const occupancy = matchFinances.capacity
       ? Math.round(matchFinances.attendance / matchFinances.capacity * 100)
       : null;
     const incomeLines = [
-      `Biglietti: ${formatMatchMoney(matchFinances.tickets)}`,
-      `Merchandising: ${formatMatchMoney(matchFinances.merch)}`,
-      `Ristoranti e bar: ${formatMatchMoney(matchFinances.food)}`,
+      `Biglietti: ${formatMatchMoney(userShare.tickets)}`,
+      `Merchandising: ${formatMatchMoney(userShare.merch)}`,
+      `Ristoranti e bar: ${formatMatchMoney(userShare.food)}`,
     ];
-    if (matchFinances.primeTimeBonus) incomeLines.push(`Bonus prima TV: ${formatMatchMoney(matchFinances.primeTimeBonus)}`);
-    if (matchFinances.winBonus) incomeLines.push(`Bonus vittoria sponsor: ${formatMatchMoney(matchFinances.winBonus)}`);
+    if (userShare.primeTimeBonus) incomeLines.push(`Bonus prima TV: ${formatMatchMoney(userShare.primeTimeBonus)}`);
+    if (userShare.winBonus) incomeLines.push(`Bonus vittoria sponsor: ${formatMatchMoney(userShare.winBonus)}`);
     paragraphs.push(
-      `Partita in casa: ${matchFinances.attendance.toLocaleString('it-IT')} spettatori`
+      `${matchFinances.neutralVenue ? 'Finale in campo neutro' : 'Partita in casa'}: `
+        + `${matchFinances.attendance.toLocaleString('it-IT')} spettatori`
         + `${matchFinances.capacity ? ` su ${matchFinances.capacity.toLocaleString('it-IT')} posti${occupancy === null ? '' : ` (${occupancy}% di capienza)`}` : ''}, `
-        + `biglietto a ${matchFinances.ticketPrice.toLocaleString('it-IT')} €.\n`
-        + `Incassi partita:\n${incomeLines.map((line) => `• ${line}`).join('\n')}\n`
-        + `Totale entrate: ${formatMatchMoney(matchFinances.grossIncome)} · `
-        + `Costi organizzazione: ${formatMatchMoney(matchFinances.organizationCosts)} · `
-        + `Netto partita: ${formatMatchMoney(matchFinances.netIncome)}.`,
+        + `biglietto ${matchFinances.neutralVenue ? 'medio ' : ''}a ${matchFinances.ticketPrice.toLocaleString('it-IT')} €.\n`
+        + `${matchFinances.neutralVenue
+          ? 'Incassi e costi organizzazione divisi a metà tra le finaliste; tua quota:\n'
+          : 'Incassi partita:\n'}${incomeLines.map((line) => `• ${line}`).join('\n')}\n`
+        + `Totale entrate: ${formatMatchMoney(userShare.grossIncome)} · `
+        + `Costi organizzazione: ${formatMatchMoney(userShare.organizationCosts)} · `
+        + `Netto partita: ${formatMatchMoney(userShare.netIncome)}.`,
     );
   }
 
@@ -438,11 +442,20 @@ export function fixturePreparation(state, fixture) {
   });
 }
 
+// Vantaggio campo della singola gara: la finale Tank Bowl è in
+// campo neutro, quindi zero per entrambe anche se il tabellone
+// conserva un ordine nominale casa/trasferta.
+export function fixtureHomeAdvantage(state, fixture) {
+  if (fixture?.stage === 'final') return 0;
+  const home = teamById(state, fixture?.homeId);
+  return home ? stadiumEffects(state, home).homeAdvantage : 0;
+}
+
 export function simulateFixture(state, fixture) {
   if (!fixture || fixture.played) return null;
   const home = teamById(state, fixture.homeId);
   const away = teamById(state, fixture.awayId);
-  const result = simulateMatch(home, away, { seed: fixture.seed, homeAdvantage: stadiumEffects(state, home).homeAdvantage, preparation: fixturePreparation(state, fixture) });
+  const result = simulateMatch(home, away, { seed: fixture.seed, homeAdvantage: fixtureHomeAdvantage(state, fixture), preparation: fixturePreparation(state, fixture) });
   recordFixtureResult(state, fixture, result);
   return result;
 }
@@ -598,7 +611,7 @@ function setupFinal(state) {
   const fixture = makeFixture(
     state.season, 'final', 22, 0,
     finalists[0].teamId, finalists[1].teamId,
-    { homeSeed: finalists[0].seed, awaySeed: finalists[1].seed },
+    { homeSeed: finalists[0].seed, awaySeed: finalists[1].seed, neutralVenue: true },
   );
   assignPlayoffSlot(fixture, state.season, 0);
   state.schedule.push(fixture);
@@ -606,7 +619,7 @@ function setupFinal(state) {
     id: `finale-${state.season}`,
     kind: 'playoffs',
     title: `Tank Bowl: ${teamLabel(state, finalists[0].teamId)} – ${teamLabel(state, finalists[1].teamId)}`,
-    body: `Settimana di riposo, poi finale domenica sera in prima TV (${formatDate(fixture.date)}).`,
+    body: `Settimana di riposo, poi finale domenica sera in prima TV (${formatDate(fixture.date)}), in campo neutro: nessun vantaggio casa, incassi e costi organizzazione divisi a metà tra le finaliste.`,
   });
   refreshTrainingPlans(state);
 }
@@ -663,12 +676,18 @@ function closeWeek(state, key, label) {
     const expenseLabels = ['stipendi', 'staff', 'manutenzione'];
     if (userFinance.constructionExpenses > 0) expenseLabels.push('lavori stadio');
     if (userFinance.interestExpenses > 0) expenseLabels.push('interessi sul rosso');
-    const stadiumLine = userFinance.stadiumHomeGames > 0
-      ? `Stadio (${userFinance.stadiumHomeGames} ${userFinance.stadiumHomeGames === 1 ? 'partita' : 'partite'} in casa): `
+    const stadiumGames = userFinance.stadiumHomeGames + (userFinance.stadiumNeutralGames ?? 0);
+    const stadiumContext = userFinance.stadiumNeutralGames > 0 && userFinance.stadiumHomeGames > 0
+      ? `${userFinance.stadiumHomeGames} ${userFinance.stadiumHomeGames === 1 ? 'partita' : 'partite'} in casa e finale in campo neutro`
+      : userFinance.stadiumNeutralGames > 0
+        ? 'finale in campo neutro, tua quota'
+        : `${userFinance.stadiumHomeGames} ${userFinance.stadiumHomeGames === 1 ? 'partita' : 'partite'} in casa`;
+    const stadiumLine = stadiumGames > 0
+      ? `Stadio (${stadiumContext}): `
         + `introiti partita ${formatMoney(userFinance.stadiumIncome)} `
         + `(biglietti, merchandising e servizi), costi organizzazione ${formatMoney(userFinance.stadiumCosts)}, `
         + `netto ${formatMoney(userFinance.stadiumNet)}.`
-      : 'Stadio: nessuna partita in casa questa settimana, introiti partita '
+      : 'Stadio: nessuna partita in casa o finale in campo neutro questa settimana, introiti partita '
         + `${formatMoney(userFinance.stadiumIncome)}, costi organizzazione ${formatMoney(userFinance.stadiumCosts)}.`;
     addInbox(state, {
       id: `finanze-${key}`,

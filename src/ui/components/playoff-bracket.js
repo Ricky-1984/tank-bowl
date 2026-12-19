@@ -152,7 +152,7 @@ export function renderPlayoffBracket(state, rosterHref) {
   panel.append(el('h3', null, 'Tabellone playoff'));
   panel.append(el('p', 'muted', bracket.projected
     ? 'Anteprima in base alla classifica attuale: le prime due hanno il bye, poi Wild Card 3 contro 6 e 4 contro 5. Le teste di serie diventano ufficiali a fine stagione regolare.'
-    : 'Avanzamento playoff: Wild Card, semifinali con reseeding e finale Tank Bowl. Tocca una squadra per la rosa o un risultato per il box score.'));
+    : 'Avanzamento playoff: Wild Card, semifinali con reseeding e finale Tank Bowl in campo neutro (incassi e costi divisi a metà). Tocca una squadra per la rosa o un risultato per il box score.'));
 
   const wrap = el('div', 'bracket-wrap');
   wrap.tabIndex = 0;

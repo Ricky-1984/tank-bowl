@@ -24,11 +24,12 @@ const userTeam = (state) => state.teams.find((team) => team.id === state.userTea
 
   const report = applyWeeklyFinances(state, 'test-casa-1')[state.userTeamId];
   assert.equal(report.stadiumHomeGames, 1);
+  assert.equal(report.stadiumNeutralGames, 0);
   assert.equal(report.stadiumIncome, ledgerIncome, 'introiti stadio = ledger');
   assert.equal(report.stadiumCosts, ledgerCosts, 'costi organizzazione = ledger');
   assert.equal(report.stadiumNet, roundMoney(ledgerIncome - ledgerCosts));
   assert.ok(report.income > 0 && report.expenses > 0, 'rate settimanali presenti');
-  assert.deepEqual(team.finance.pendingStadiumReport, { income: 0, costs: 0, homeGames: 0 });
+  assert.deepEqual(team.finance.pendingStadiumReport, { income: 0, costs: 0, homeGames: 0, neutralGames: 0 });
 
   const nextReport = applyWeeklyFinances(state, 'test-casa-2')[state.userTeamId];
   assert.equal(nextReport.stadiumHomeGames, 0, 'niente doppio conteggio');
@@ -81,7 +82,7 @@ const userTeam = (state) => state.teams.find((team) => team.id === state.userTea
   assert.ok(message, 'rapporto finanziario in inbox');
   assert.match(message.body, /Entrate rate [\d,]+ M€ \(TV, sponsor\)/);
   assert.match(message.body, /uscite rate [\d,]+ M€ \(stipendi, staff, manutenzione\)\./);
-  assert.match(message.body, /\nStadio(?: \(\d+ partit[ae] in casa\): introiti partita [\d,]+ M€ \(biglietti, merchandising e servizi\), costi organizzazione [\d,]+ M€, netto −?[\d,]+ M€\.|: nessuna partita in casa questa settimana, introiti partita 0,0 M€, costi organizzazione 0,0 M€\.)/);
+  assert.match(message.body, /\nStadio(?: \(\d+ partit[ae] in casa\): introiti partita [\d,]+ M€ \(biglietti, merchandising e servizi\), costi organizzazione [\d,]+ M€, netto −?[\d,]+ M€\.|: nessuna partita in casa o finale in campo neutro questa settimana, introiti partita 0,0 M€, costi organizzazione 0,0 M€\.)/);
   assert.match(message.body, /\nCassa: −?[\d,]+ M€\. Dettagli in Finanze\./);
 }
 

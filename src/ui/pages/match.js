@@ -2,12 +2,11 @@ import { el, teamBadge } from '../components/team-badge.js';
 import { fixtureLabel } from '../components/continue-button.js';
 import { scoringByQuarter, simulateMatch } from '../../engine/match-engine.js';
 import {
-  STAGE_LABELS, computeRecords, fixtureBoxScore, fixturePreparation, nextAction, nextUserFixture, recordFixtureResult, teamById,
+  STAGE_LABELS, computeRecords, fixtureBoxScore, fixtureHomeAdvantage, fixturePreparation, nextAction, nextUserFixture, recordFixtureResult, teamById,
 } from '../../engine/season.js';
 import { renderBoxScore } from '../components/box-score.js';
 import { showChampionsModal } from '../components/champions-modal.js';
 import { TACTIC_OPTIONS, injuredPlayers, trainingSummaryLabel } from '../../engine/management.js';
-import { stadiumEffects } from '../../engine/stadium.js';
 import { formatDate } from '../../engine/calendar.js';
 
 const SCORING_LABEL = {
@@ -29,7 +28,7 @@ function fixtureTitle(state, fixture) {
   const when = fixture.date ? ` · ${formatDate(fixture.date)} ${fixture.time}${fixture.primeTime ? ' · 📺 Prima TV' : ''}` : '';
   return fixture.stage === 'regular'
     ? `Giornata ${fixture.round}${when} · ${fixtureLabel(state, fixture)}`
-    : `${STAGE_LABELS[fixture.stage]}${when} · ${fixtureLabel(state, fixture)}`;
+    : `${STAGE_LABELS[fixture.stage]}${fixture.stage === 'final' ? ' · Campo neutro' : ''}${when} · ${fixtureLabel(state, fixture)}`;
 }
 
 // Infortuni del box score: ogni giocatore è attribuito alla sua
@@ -157,7 +156,8 @@ export function renderMatch(root, ctx, fixtureId = null) {
   prepInfo.append(el('p', null,
     `Piano gara: ${tacticText}. Allenamento: ${trainingSummaryLabel(user)}. ` +
     `${userInjured.length ? `Tue assenze: ${userInjured.map((player) => `${player.name} (${player.role})`).join(', ')}.` : 'Nessuna tua assenza.'} ` +
-    `${oppInjured.length ? `Assenze avversarie: ${oppInjured.map((player) => `${player.name} (${player.role})`).join(', ')}.` : 'Avversaria al completo.'}`));
+    `${oppInjured.length ? `Assenze avversarie: ${oppInjured.map((player) => `${player.name} (${player.role})`).join(', ')}.` : 'Avversaria al completo.'}` +
+    `${fixture.stage === 'final' ? ' Finale in campo neutro: nessun vantaggio casa, incassi e costi organizzazione divisi a metà.' : ''}`));
   // La riga azioni compare solo a fine gara, con Classifica: prima
   // e durante la cronaca non deve lasciare spazio vuoto nella card.
   const prepActions = el('div', 'action-row match-actions');
@@ -288,7 +288,7 @@ export function renderMatch(root, ctx, fixtureId = null) {
   globalThis.__tankBowlMatchPause = () => pauseLive({ announce: false });
   pauseButton.addEventListener('click', () => pauseLive());
   if (savedLive) {
-    liveResult = simulateMatch(home, away, { seed: fixture.seed, homeAdvantage: stadiumEffects(state, home).homeAdvantage, preparation: fixturePreparation(state, fixture) });
+    liveResult = simulateMatch(home, away, { seed: fixture.seed, homeAdvantage: fixtureHomeAdvantage(state, fixture), preparation: fixturePreparation(state, fixture) });
     liveIndex = Math.min(liveIndex, liveResult.events.length);
     for (const item of liveResult.events.slice(0, liveIndex)) log.prepend(eventRow(item));
     const last = liveResult.events[liveIndex - 1];
@@ -335,7 +335,7 @@ export function renderMatch(root, ctx, fixtureId = null) {
       currentSpeed = 1;
       setSpeed(1);
       liveIndex = 0;
-      liveResult = simulateMatch(home, away, { seed: fixture.seed, homeAdvantage: stadiumEffects(state, home).homeAdvantage, preparation: fixturePreparation(state, fixture) });
+      liveResult = simulateMatch(home, away, { seed: fixture.seed, homeAdvantage: fixtureHomeAdvantage(state, fixture), preparation: fixturePreparation(state, fixture) });
       boxScoreSlot.replaceChildren();
       afterSlot.replaceChildren();
       log.replaceChildren();

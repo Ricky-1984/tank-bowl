@@ -184,7 +184,7 @@ function defaultSponsor(team, seed) {
 }
 
 function emptyStadiumReport() {
-  return { income: 0, costs: 0, homeGames: 0 };
+  return { income: 0, costs: 0, homeGames: 0, neutralGames: 0 };
 }
 
 function initialStadiumReport(finance) {
@@ -202,8 +202,11 @@ function initialStadiumReport(finance) {
   for (const entry of ledger.slice(start)) {
     if (['biglietti', 'merch', 'servizi'].includes(entry.kind) && entry.amount > 0) {
       report.income = roundMoney(report.income + entry.amount);
-      if (entry.kind === 'biglietti') report.homeGames += 1;
-    } else if (entry.kind === 'stadio' && /Costi organizzazione partita/.test(entry.label ?? '')) {
+      if (entry.kind === 'biglietti') {
+        if (/campo neutro/i.test(entry.label ?? '')) report.neutralGames += 1;
+        else report.homeGames += 1;
+      }
+    } else if (entry.kind === 'stadio' && /Costi organizzazione/.test(entry.label ?? '')) {
       report.costs = roundMoney(report.costs + Math.abs(entry.amount));
     }
   }
@@ -218,6 +221,7 @@ function ensureStadiumReport(finance) {
   report.income = Number.isFinite(report.income) ? roundMoney(Math.max(0, report.income)) : 0;
   report.costs = Number.isFinite(report.costs) ? roundMoney(Math.max(0, report.costs)) : 0;
   report.homeGames = Number.isInteger(report.homeGames) ? Math.max(0, report.homeGames) : 0;
+  report.neutralGames = Number.isInteger(report.neutralGames) ? Math.max(0, report.neutralGames) : 0;
   return report;
 }
 
@@ -285,39 +289,104 @@ export function expectedAttendance(state, team, { playoff = false, primeTime = f
   return Math.round(clamp(capacity * priceFactor * formFactor * effects.demandFactor * (playoff ? 1.12 : 1) * (primeTime ? 1.16 : 1), Math.min(9000, capacity), capacity));
 }
 
+// Registra un importo di partita su una squadra, oppure lo divide
+// in parti uguali tra le due finaliste. La divisione avviene sugli
+// importi realmente registrati (già scalati e arrotondati).
+function recordMatchAmount(state, teams, label, amount, kind) {
+  if (teams.length === 1) return [addLedger(state, teams[0], label, amount, kind)];
+  const multiplier = amount > 0 && GENERIC_REVENUE_KINDS.has(kind)
+    ? incomeMultiplier(state) : 1;
+  const total = roundMoney(amount * multiplier);
+  // Quote identiche al centesimo: su un totale con centesimo
+  // dispari il pool registrato può differire di 0,01 dal totale
+  // teorico, ma nessuna finalista riceve più dell'altra.
+  const share = roundMoney(total / 2);
+  const shares = [share, share];
+  return teams.map((team, index) => addLedger(
+    state, team, label, shares[index] / multiplier, kind,
+  ));
+}
+
 export function applyMatchFinances(state, fixture) {
   if (!fixture?.played || fixture.financeApplied) return null;
   fixture.financeApplied = true;
   const home = state.teams.find((team) => team.id === fixture.homeId);
   const away = state.teams.find((team) => team.id === fixture.awayId);
-  if (!home) return null;
+  // Finale Tank Bowl in campo neutro: homeId/awayId restano solo
+  // l'ordine nominale del tabellone. Nessuno dei due stadi ospita
+  // la gara, quindi capienza, presenze, prezzo e servizi sono la
+  // media delle due finaliste e pool/costi si dividono a metà.
+  const neutralVenue = fixture.stage === 'final';
+  if (!home || (neutralVenue && !away)) return null;
   ensureFinances(state);
   const playoff = fixture.stage !== 'regular';
-  const attendance = expectedAttendance(state, home, { playoff, primeTime: Boolean(fixture.primeTime) });
-  const tickets = attendance * home.finance.ticketPrice / 1e6;
-  const effects = stadiumEffects(state, home);
-  const merch = attendance * (4 + home.finance.merchLevel * 2.4) * effects.merchMultiplier / 1e6;
-  const food = attendance * 7.5 * effects.foodMultiplier / 1e6;
+  const venueTeams = neutralVenue ? [home, away] : [home];
+  const average = (values) => values.reduce((sum, value) => sum + value, 0) / values.length;
+  const attendance = Math.round(average(venueTeams.map((team) =>
+    expectedAttendance(state, team, { playoff, primeTime: Boolean(fixture.primeTime) }))));
+  const capacity = Math.round(average(venueTeams.map((team) =>
+    stadiumEffects(state, team).capacity)));
+  const ticketPrice = average(venueTeams.map((team) => team.finance.ticketPrice));
+  const tickets = attendance * ticketPrice / 1e6;
+  const merchPerSpectator = average(venueTeams.map((team) =>
+    (4 + team.finance.merchLevel * 2.4) * stadiumEffects(state, team).merchMultiplier));
+  const foodPerSpectator = average(venueTeams.map((team) =>
+    7.5 * stadiumEffects(state, team).foodMultiplier));
+  const merch = attendance * merchPerSpectator / 1e6;
+  const food = attendance * foodPerSpectator / 1e6;
   const matchCosts = playoff ? 1.5 : 1.1;
-  home.finance.attendance += attendance;
-  home.finance.homeGames += 1;
+  if (!neutralVenue) {
+    home.finance.attendance += attendance;
+    home.finance.homeGames += 1;
+  }
   // I valori restituiti sono quelli realmente registrati nel
   // ledger (già scalati e arrotondati), così il recap in inbox
   // coincide con la cassa e non è una seconda stima.
-  const ticketIncome = addLedger(state, home, `Biglietti (${attendance.toLocaleString('it-IT')} spettatori)`, tickets, 'biglietti');
-  const merchIncome = addLedger(state, home, 'Merchandising partita', merch, 'merch');
-  const foodIncome = addLedger(state, home, 'Ristoranti e bar stadio', food, 'servizi');
-  const organizationCosts = addLedger(state, home, 'Costi organizzazione partita', -matchCosts, 'stadio');
-  const stadiumReport = ensureStadiumReport(home.finance);
-  stadiumReport.income = roundMoney(stadiumReport.income + ticketIncome + merchIncome + foodIncome);
-  stadiumReport.costs = roundMoney(stadiumReport.costs + Math.abs(organizationCosts));
-  stadiumReport.homeGames += 1;
+  const prefix = neutralVenue ? 'Quota finale campo neutro · ' : '';
+  const ticketShares = recordMatchAmount(
+    state, venueTeams,
+    `${prefix}Biglietti (${attendance.toLocaleString('it-IT')} spettatori)`,
+    tickets, 'biglietti',
+  );
+  const merchShares = recordMatchAmount(
+    state, venueTeams, `${prefix}Merchandising partita`, merch, 'merch',
+  );
+  const foodShares = recordMatchAmount(
+    state, venueTeams, `${prefix}Ristoranti e bar stadio`, food, 'servizi',
+  );
+  const costShares = recordMatchAmount(
+    state, venueTeams,
+    neutralVenue ? 'Quota costi organizzazione finale campo neutro' : 'Costi organizzazione partita',
+    -matchCosts, 'stadio',
+  );
+  const shares = {};
+  for (const team of [home, away].filter(Boolean)) {
+    shares[team.id] = {
+      tickets: 0, merch: 0, food: 0, primeTimeBonus: 0, winBonus: 0,
+      organizationCosts: 0, grossIncome: 0, netIncome: 0,
+    };
+  }
+  venueTeams.forEach((team, index) => {
+    const share = shares[team.id];
+    share.tickets = ticketShares[index];
+    share.merch = merchShares[index];
+    share.food = foodShares[index];
+    share.organizationCosts = costShares[index];
+    const stadiumReport = ensureStadiumReport(team.finance);
+    stadiumReport.income = roundMoney(
+      stadiumReport.income + share.tickets + share.merch + share.food,
+    );
+    stadiumReport.costs = roundMoney(stadiumReport.costs + Math.abs(share.organizationCosts));
+    if (neutralVenue) stadiumReport.neutralGames += 1;
+    else stadiumReport.homeGames += 1;
+  });
   // Prima TV (livello 2): bonus televisivo a entrambe, domanda
   // biglietti già maggiorata in expectedAttendance.
   let primeTimeBonus = 0;
   if (fixture.primeTime) {
     primeTimeBonus = addLedger(state, home, 'Bonus prima TV', 1.2, 'tv');
-    if (away) addLedger(state, away, 'Bonus prima TV', 1.2, 'tv');
+    shares[home.id].primeTimeBonus = primeTimeBonus;
+    if (away) shares[away.id].primeTimeBonus = addLedger(state, away, 'Bonus prima TV', 1.2, 'tv');
   }
   // Bonus vittoria sponsor per chi ha vinto.
   const winner = fixture.winnerId === home.id ? home : away;
@@ -326,14 +395,27 @@ export function applyMatchFinances(state, fixture) {
     const bonus = (winner.finance.sponsor.winBonus ?? 0) * (fixture.primeTime ? 1.5 : 1);
     if (bonus) {
       const recordedBonus = addLedger(state, winner, `Bonus vittoria ${winner.finance.sponsor.name}`, bonus, 'sponsor');
+      shares[winner.id].winBonus = recordedBonus;
       if (winner === home) winBonus = recordedBonus;
     }
   }
-  const grossIncome = roundMoney(ticketIncome + merchIncome + foodIncome + primeTimeBonus + winBonus);
+  for (const share of Object.values(shares)) {
+    share.grossIncome = roundMoney(
+      share.tickets + share.merch + share.food + share.primeTimeBonus + share.winBonus,
+    );
+    share.netIncome = roundMoney(share.grossIncome + share.organizationCosts);
+  }
+  const ticketIncome = roundMoney(ticketShares.reduce((sum, value) => sum + value, 0));
+  const merchIncome = roundMoney(merchShares.reduce((sum, value) => sum + value, 0));
+  const foodIncome = roundMoney(foodShares.reduce((sum, value) => sum + value, 0));
+  const organizationCosts = roundMoney(costShares.reduce((sum, value) => sum + value, 0));
+  const grossIncome = roundMoney(Object.values(shares)
+    .reduce((sum, share) => sum + share.grossIncome, 0));
   return {
+    neutralVenue,
     attendance,
-    capacity: effects.capacity,
-    ticketPrice: home.finance.ticketPrice,
+    capacity,
+    ticketPrice,
     tickets: ticketIncome,
     merch: merchIncome,
     food: foodIncome,
@@ -342,6 +424,7 @@ export function applyMatchFinances(state, fixture) {
     grossIncome,
     organizationCosts,
     netIncome: roundMoney(grossIncome + organizationCosts),
+    shares,
   };
 }
 
@@ -401,6 +484,7 @@ export function applyWeeklyFinances(state, key) {
       stadiumCosts: stadium.costs,
       stadiumNet: roundMoney(stadium.income - stadium.costs),
       stadiumHomeGames: stadium.homeGames,
+      stadiumNeutralGames: stadium.neutralGames,
       cash: team.finance.cash,
     };
   }

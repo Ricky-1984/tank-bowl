@@ -150,6 +150,7 @@ for (let i = 0; i < seasons; i++) {
   assert.doesNotMatch(semifinalMessage.body, / · /);
   const final = state.schedule.find((fixture) => fixture.stage === 'final');
   assert.equal(final.winnerId, state.playoffs.championId);
+  assert.equal(final.neutralVenue, true, 'finale in campo neutro');
   champions.set(final.winnerId, (champions.get(final.winnerId) ?? 0) + 1);
   if (state.playoffs.seeds.includes(state.userTeamId)) userPlayoffs++;
   for (const fixture of state.schedule) {
