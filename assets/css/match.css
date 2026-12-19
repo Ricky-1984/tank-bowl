@@ -72,31 +72,33 @@
 }
 
 /* Box score in tab: confronto squadre + una tab per squadra, con
-   sottotab per reparto. Liste tab scorrevoli su mobile, target >=44px. */
-.box-tabs { margin-top: .8rem; }
+   sottotab per reparto. Tab compatti per recuperare spazio verticale
+   e orizzontale sulle pagine desktop. */
+.box-tabs { margin-top: .45rem; }
 .box-tab-list {
-  display: flex; gap: .5rem; overflow-x: auto; padding: .2rem .1rem .55rem;
+  display: flex; gap: .3rem; overflow-x: auto; padding: .1rem .05rem .35rem;
   scrollbar-width: thin; -webkit-overflow-scrolling: touch;
 }
 .box-tab {
-  flex: 0 0 auto; min-height: 40px; padding: .38rem .8rem;
+  flex: 0 0 auto; min-height: 34px; padding: .24rem .65rem;
   border: 1px solid var(--border); border-radius: 999px;
   background: var(--bg); color: var(--text);
-  font: inherit; font-weight: 700; cursor: pointer; white-space: nowrap;
+  font: inherit; font-size: .88rem; line-height: 1.15;
+  font-weight: 700; cursor: pointer; white-space: nowrap;
 }
 .box-tab:hover { border-color: var(--accent); }
 .box-tab[aria-selected="true"] {
   background: var(--accent); border-color: var(--accent); color: var(--accent-text);
 }
-.box-tabs-outer > .box-tab-list .box-tab { font-size: .95rem; padding-inline: .9rem; }
+.box-tabs-outer > .box-tab-list .box-tab { font-size: .9rem; padding-inline: .7rem; }
 .box-tabs-inner { margin-top: .2rem; }
-.box-tabs-inner > .box-tab-list .box-tab { min-height: 38px; padding: .32rem .72rem; font-size: .9rem; }
+.box-tabs-inner > .box-tab-list .box-tab { min-height: 30px; padding: .18rem .55rem; font-size: .84rem; }
 .box-tab-panel { padding-top: .35rem; }
 .box-tab-panel[hidden] { display: none; }
 .box-tab-panel .box-score-table-wrap { margin-bottom: 0; }
 @media (max-width: 640px) {
   .box-tab-list { margin-inline: -.2rem; padding-inline: .2rem; }
-  .box-tab { padding-inline: .85rem; }
+  .box-tab { padding-inline: .65rem; }
 }
 
 /* Modale campioni fine finale: due giocatori col trofeo. */

@@ -33,8 +33,8 @@ assert.match(tabsSource, /button\.tabIndex = selected \? 0 : -1/);
 assert.match(tabsSource, /panels\[i\]\.hidden = !selected/);
 // Niente più sezioni impilate con titoli h4/h5 per squadra/reparto.
 assert.doesNotMatch(source, /el\('h4'|el\('h5'/);
-// CSS: tab ovali >=44px, lista scorrevole, pannello nascosto davvero.
-assert.match(css, /\.box-tab \{[^}]*min-height: 40px;[^}]*border-radius: 999px/);
+// CSS: tab ovali compatti 34px, lista scorrevole, pannello nascosto davvero.
+assert.match(css, /\.box-tab \{[^}]*min-height: 34px;[^}]*border-radius: 999px/);
 assert.match(css, /\.box-tab-list \{[^}]*overflow-x: auto/);
 assert.match(css, /\.box-tab\[aria-selected="true"\]/);
 assert.match(css, /\.box-tab-panel\[hidden\] \{ display: none; \}/);

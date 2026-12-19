@@ -86,25 +86,32 @@
   .renewal-control, .renewal-control .button { width: 100%; justify-content: center; }
 }
 
-/* Rifinitura grafica: in Mercato > Rosa e Practice i pulsanti di
-   riga (Practice/Taglia, Promuovi/Taglia, Accetta/Rifiuta) stanno
-   su una riga sola, allineati e della stessa altezza. */
+/* Rifinitura grafica: in Mercato > Rosa e Practice le coppie
+   Practice/Taglia e Promuovi/Taglia stanno sulla stessa riga,
+   uguali tra loro e abbastanza strette da non andare a capo
+   nemmeno nella card a mezza larghezza. */
 @media (min-width: 760px) {
+  .market-row { gap: .6rem; padding: .55rem .7rem; }
+  .market-row-text { flex: 1 1 auto; }
   .market-row-actions,
   .market-offer .action-row {
     display: flex;
     flex-wrap: nowrap;
     align-items: stretch;
-    gap: .5rem;
+    gap: .4rem;
+    margin: 0;
   }
+  .market-row-actions { flex: 0 0 auto; }
   .page .market-row-actions > .button,
   .page .market-offer .action-row > .button {
-    flex: 0 1 auto;
-    min-width: 6.5rem;
+    flex: 1 1 5.6rem;
+    min-width: 5.6rem;
     max-width: none;
-    min-height: 42px;
-    padding: .45rem .75rem;
-    font-size: .94rem;
+    min-height: 38px;
+    margin: 0;
+    padding: .35rem .55rem;
+    font-size: .9rem;
     white-space: nowrap;
   }
+  .page .market-row-actions > .button + .button { margin-inline-start: 0; }
 }

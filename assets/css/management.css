@@ -26,13 +26,13 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 .management-warning { font-weight: 750; }
-.management-tabs { margin-top: .5rem; }
+.management-tabs { margin-top: .35rem; }
 .management-tabs > .box-tab-list, .management-subtabs > .box-tab-list {
-  display: flex; flex-wrap: wrap; gap: .4rem;
+  display: flex; flex-wrap: wrap; gap: .3rem;
 }
 .management-tabs > .box-tab-list .box-tab,
 .management-subtabs > .box-tab-list .box-tab {
-  min-height: 40px; padding: .38rem .85rem; font-size: .95rem;
+  min-height: 34px; padding: .24rem .65rem; font-size: .88rem;
 }
 .management-panel { padding-top: .8rem; }
 /* Card a tutta larghezza dopo una griglia (es. "Scelta rapida

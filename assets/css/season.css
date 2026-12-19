@@ -94,8 +94,8 @@
   .home-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 /* Lega: classifica e calendario in tab, niente scroll lungo. */
-.league-tabs { margin-top: .5rem; }
-.league-tabs > .box-tab-list .box-tab { font-size: .95rem; padding: .38rem .9rem; }
+.league-tabs { margin-top: .35rem; }
+.league-tabs > .box-tab-list .box-tab { font-size: .88rem; padding: .24rem .65rem; }
 .league-panel .card { margin-top: 1rem; }
 .league-tabs .card { margin-bottom: 0; }
 /* Fine partita: completa giornata al posto di Gioca partita. */
@@ -160,7 +160,7 @@
 .hall-champion h3 { margin-top: 0; }
 .hall-trophy { font-size: 2.6rem; line-height: 1; margin: .4rem 0; }
 .hall-final-link { margin-top: .4rem; }
-.hall-tabs, .statistics-tabs, .player-stats-tabs { margin-top: .5rem; }
+.hall-tabs, .statistics-tabs, .player-stats-tabs { margin-top: .35rem; }
 .hall-leader-grid .leader-card h4 { margin-top: 0; }
 .player-stats-panel { padding-top: .4rem; }
 

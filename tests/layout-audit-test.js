@@ -108,7 +108,7 @@ console.log(`layout-audit-test PASS · ${pages.length} pagine, ${cssFiles.length
 // Margine minimo card/pulsanti e focus: gap tab >= .5rem, metriche
 // adattive con etichetta sopra il valore (niente parole spezzate),
 // bordo focus solo da tastiera (:focus-visible), mai col mouse.
-assert.match(css['match.css'], /\.box-tab-list \{[^}]*gap: \.5rem;/, 'gap tab minimo 8px');
+assert.match(css['match.css'], /\.box-tab-list \{[^}]*gap: \.3rem;/, 'gap tab compatto');
 assert.match(css['management.css'],
   /\.management-metrics \{[^}]*repeat\(auto-fit, minmax\(min\(140px, 100%\), 1fr\)\)/,
   'metriche adattive al contenitore');
@@ -136,17 +136,27 @@ assert.match(css['style.css'], /\.roster-table th, \.roster-table td \{[^}]*padd
 assert.match(css['style.css'], /\.roster-table \.player-link \{[^}]*min-height: 28px;/,
   'link giocatore compatto senza icona');
 
-// Rifinitura grafica: menu più compatto, tab più piccoli,
-// pulsanti Rosa/Practice su una riga sola.
-assert.match(css['style.css'], /\.main-nav \{[\s\S]*?flex-direction: column; gap: \.12rem;/,
-  'menu desktop voci più vicine');
-assert.match(css['style.css'], /\.main-nav a \{ display: flex !important;[^}]*min-height: 44px; padding: \.45rem \.65rem;/,
-  'voci menu desktop leggermente ridotte');
-assert.match(css['style.css'], /\.box-tab \{[^}]*min-width: 6\.25rem;[^}]*min-height: 40px;[^}]*font-size: \.93rem;/,
-  'tab desktop più piccoli');
-assert.match(css['management.css'], /\.management-tabs > \.box-tab-list \.box-tab,[\s\S]*?min-height: 40px; padding: \.38rem \.85rem; font-size: \.95rem;/,
+// Rifinitura grafica: menu visibilmente compatto, tab ancora più
+// piccoli per recuperare spazio, coppie Practice/Taglia e
+// Promuovi/Taglia sulla stessa riga.
+assert.match(css['style.css'], /\.main-nav \{[\s\S]*?flex-direction: column; gap: \.02rem;/,
+  'menu desktop voci quasi attaccate');
+assert.match(css['style.css'], /\.main-nav a \{ display: flex !important;[^}]*min-height: 34px; padding: \.22rem \.6rem;[^}]*font-size: \.92rem;/,
+  'voci menu desktop visibilmente ridotte');
+assert.match(css['style.css'], /\.box-tab \{[^}]*min-width: 0;[^}]*min-height: 34px;[^}]*font-size: \.88rem;/,
+  'tab desktop piccoli senza larghezza minima forzata');
+// style.css si carica per primo: le misure vere stanno nelle sorgenti.
+assert.match(css['match.css'], /\.box-tab \{[\s\S]*?min-height: 34px; padding: \.24rem \.65rem;[\s\S]*?font-size: \.88rem;/,
+  'tab base ridotti alla sorgente');
+assert.match(css['match.css'], /\.box-tabs-inner > \.box-tab-list \.box-tab \{ min-height: 30px;/,
+  'sottotab box score ancora più piccoli');
+assert.match(css['management.css'], /\.management-tabs > \.box-tab-list \.box-tab,[\s\S]*?min-height: 34px; padding: \.24rem \.65rem; font-size: \.88rem;/,
   'tab gestione ridotti');
+assert.match(css['season.css'], /\.league-tabs > \.box-tab-list \.box-tab \{ font-size: \.88rem; padding: \.24rem \.65rem; \}/,
+  'tab Lega ridotti');
 assert.match(css['market.css'], /\.market-row-actions,\s*\.market-offer \.action-row \{[^}]*flex-wrap: nowrap;/,
-  'pulsanti Rosa/Practice una riga sola');
-assert.match(css['market.css'], /\.page \.market-row-actions > \.button,[\s\S]*?white-space: nowrap;/,
-  'etichette pulsanti mercato non spezzate');
+  'coppie Practice/Taglia e Promuovi/Taglia una riga sola');
+assert.match(css['market.css'], /\.page \.market-row-actions > \.button,[\s\S]*?flex: 1 1 5\.6rem;[\s\S]*?min-width: 5\.6rem;[\s\S]*?white-space: nowrap;/,
+  'pulsanti coppia uguali e stretti, etichette non spezzate');
+assert.match(css['market.css'], /\.page \.market-row-actions > \.button \+ \.button \{ margin-inline-start: 0; \}/,
+  'secondo pulsante coppia senza margine extra');
