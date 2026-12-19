@@ -2,6 +2,7 @@ import { el, teamBadge } from '../components/team-badge.js';
 import { fixtureLabel } from '../components/continue-button.js';
 import { renderTabs } from '../components/tabs.js';
 import { renderPlayoffBracket } from '../components/playoff-bracket.js';
+import { infoTooltip } from '../components/info-tooltip.js';
 import { standings } from '../../engine/season.js';
 import { formatDate } from '../../engine/calendar.js';
 import { teamRosterHref } from './roster.js';
@@ -77,10 +78,15 @@ function statusLabel(row) {
 
 function statusCell(row) {
   const label = statusLabel(row);
-  const cell = el('span', 'playoff-status', row.tiebreakReason ? `${label} ⓘ` : label);
+  const cell = el('span', 'playoff-status', label);
   if (row.tiebreakReason) {
-    cell.title = `Tiebreak: ${row.tiebreakReason}`;
-    cell.setAttribute('aria-label', `${label}. Tiebreak: ${row.tiebreakReason}`);
+    // Icona info attiva (hover, focus e click), non solo glifo con
+    // title nativo: il motivo del tiebreak deve aprirsi davvero.
+    const teamName = `${row.team?.city ?? ''} ${row.team?.name ?? ''}`.replace(/\s+/g, ' ').trim();
+    cell.append(infoTooltip(
+      teamName ? `Tiebreak ${teamName}` : 'Tiebreak',
+      `Tiebreak: ${row.tiebreakReason}`,
+    ));
   }
   return cell;
 }
@@ -215,7 +221,6 @@ function divisionsPanel(state, rows) {
           { label: 'PCT', description: 'Percentuale vittorie, pareggio vale mezza vittoria' }],
         group.map((row) => ({
           className: rowClass(state, row),
-          title: row.tiebreakReason ? `Tiebreak: ${row.tiebreakReason}` : null,
           cells: [
             row.divisionRank,
             teamRosterLink(row.team),
@@ -255,7 +260,6 @@ function conferencesPanel(state, rows) {
         'Diff.', 'Serie', 'Stato'],
       group.map((row) => ({
         className: rowClass(state, row),
-        title: row.tiebreakReason ? `Tiebreak: ${row.tiebreakReason}` : null,
         cells: [
           row.conferenceRank,
           teamRosterLink(row.team),
