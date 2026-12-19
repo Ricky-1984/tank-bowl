@@ -72,6 +72,7 @@ export function searchGlobal(state, rawQuery, { limit = 8 } = {}) {
     ...generateLeagueNews(state, { limit: Number.POSITIVE_INFINITY }),
     ...(state.inbox ?? []).map((message) => ({
       id: message.id, title: message.title, body: message.body, fixtureId: message.fixtureId,
+      inboxId: message.id,
     })),
   ];
   const seenNews = new Set();
@@ -83,7 +84,7 @@ export function searchGlobal(state, rawQuery, { limit = 8 } = {}) {
       kind: 'notizia', icon: '📰',
       title: item.title,
       detail: 'Notizia',
-      href: item.fixtureId ? `#/partita/${encodeURIComponent(item.fixtureId)}` : '#/home',
+      href: item.inboxId ? `#/inbox/${encodeURIComponent(item.inboxId)}` : item.fixtureId ? `#/partita/${encodeURIComponent(item.fixtureId)}` : '#/home',
     });
   }
   const kindOrder = { giocatore: 0, squadra: 1, notizia: 2 };

@@ -34,7 +34,7 @@ assert.match(all, /\.more-menu \{[^}]*max-height: calc\(100dvh - 6rem\)/);
 // Testi lunghi (nomi squadra/giocatore, importi) vanno a capo.
 for (const selector of [
   '.team-badge', '.market-row-text small', '.leader-list li',
-  '.management-metric strong', '.score-quarters th', '.inbox-item',
+  '.management-metric strong', '.score-quarters th', '.inbox-title-text',
 ]) {
   const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   assert.match(all, new RegExp(`${escaped}[^{]*\\{[^}]*overflow-wrap: anywhere`),

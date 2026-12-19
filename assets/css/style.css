@@ -133,6 +133,14 @@ input[type="color"]::-moz-color-swatch { border: 0; border-radius: 8px; }
 .more-menu[hidden] { display: none; }
 .more-menu a { display: flex; gap: .7rem; align-items: center; min-height: 44px; padding: .5rem .7rem; border-radius: 9px; color: var(--text); text-decoration: none; font-weight: 650; }
 .more-menu a[aria-current="page"] { background: var(--bg); color: var(--accent); }
+.nav-badge {
+  margin-left: auto; min-width: 1.55rem; min-height: 1.55rem;
+  display: inline-flex; align-items: center; justify-content: center;
+  padding: .08rem .42rem; border-radius: 999px;
+  background: var(--accent); color: var(--accent-text);
+  font-size: .82rem; font-weight: 900; line-height: 1;
+}
+.nav-badge[hidden] { display: none; }
 
 /* Desktop: header a tutta larghezza sopra, sidebar sul lato sinistro
    sotto l'header, sempre visibile. */

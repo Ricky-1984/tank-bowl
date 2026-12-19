@@ -3,6 +3,7 @@
 import { createCareer } from '../state/game-state.js';
 import { loadGame, saveGame, isCareerSetupComplete } from '../state/save-load.js';
 import { renderHome } from './pages/home.js';
+import { renderInbox } from './pages/inbox.js';
 import { renderRoster } from './pages/roster.js';
 import { renderPlayer } from './pages/player.js';
 import { renderLeague } from './pages/league.js';
@@ -25,6 +26,7 @@ import { formatDate } from '../engine/calendar.js';
 
 const PAGES = [
   ['home', 'Home', '🏠', renderHome],
+  ['inbox', 'Inbox', '✉️', renderInbox],
   ['rosa', 'Rosa', '👥', renderRoster],
   ['tattiche', 'Tattiche', '📋', renderTactics],
   ['allenamento', 'Allenamento', '🏋️', renderTraining],
@@ -190,7 +192,7 @@ function navLink([id, label, icon]) {
   const link = document.createElement('a');
   link.href = `#/${id}`;
   link.dataset.page = id;
-  link.innerHTML = `<span aria-hidden="true">${icon}</span><span>${label}</span>`;
+  link.innerHTML = `<span class="nav-icon" aria-hidden="true">${icon}</span><span class="nav-label">${label}</span><span class="nav-badge" hidden></span>`;
   return link;
 }
 for (const page of PAGES) {
@@ -221,14 +223,16 @@ function currentRoute() {
   if (id === 'partita' && param) {
     return { id, label: 'Box score', navId: 'partita', renderPage: (root, context) => renderMatch(root, context, decodeURIComponent(param)) };
   }
+  if (id === 'inbox' && param) {
+    return { id, label: 'Inbox', navId: 'inbox', renderPage: (root, context) => renderInbox(root, context, decodeURIComponent(param)) };
+  }
   const page = PAGES.find(([pageId]) => pageId === id) ?? PAGES[0];
   return { id: page[0], label: page[1], navId: page[0], renderPage: page[3] };
 }
 
 // Stato visivo da conservare quando la pagina si ridisegna dopo
 // un'azione: tab selezionate, scroll di pagina e delle liste con
-// scroll interno, modale aperta (es. Inbox mentre segni un messaggio
-// come letto) e focus quando l'elemento esiste ancora.
+// scroll interno, modale aperta e focus quando l'elemento esiste ancora.
 function captureUiState() {
   captureTabSelections(main);
   const scrolls = [];
@@ -344,10 +348,14 @@ function render({ preserveUi = false } = {}) {
   const route = currentRoute();
   if (PAGES.some(([pageId]) => pageId === route.id)) lastRouteId = route.id;
   const unread = state.inbox?.filter((message) => !message.read).length ?? 0;
-  for (const link of document.querySelectorAll('[data-page="home"]')) {
-    const label = link.querySelector('span:last-child');
-    if (label) label.textContent = unread ? `Home (${unread})` : 'Home';
-    link.setAttribute('aria-label', unread ? `Home, ${unread} messaggi da leggere` : 'Home');
+  for (const link of document.querySelectorAll('[data-page="inbox"]')) {
+    const badge = link.querySelector('.nav-badge');
+    if (badge) {
+      badge.textContent = unread ? String(unread) : '';
+      badge.hidden = !unread;
+      badge.setAttribute('aria-hidden', 'true');
+    }
+    link.setAttribute('aria-label', unread ? `Inbox, ${unread} nuovi messaggi da leggere` : 'Inbox');
   }
   document.title = `${route.label} · Tank Bowl`;
   const headerDate = document.querySelector('#header-date');

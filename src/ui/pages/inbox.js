@@ -1,0 +1,153 @@
+// Inbox dedicata desktop: elenco dei soli titoli a sinistra,
+// raggruppati per data; corpo del messaggio selezionato a destra.
+// Aprire un messaggio lo segna automaticamente come letto.
+import { el } from '../components/team-badge.js';
+import { formatDate } from '../../engine/calendar.js';
+
+let selectedMessageId = null;
+
+function messageDate(message) {
+  return typeof message.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(message.date)
+    ? message.date
+    : null;
+}
+
+export function groupInboxMessages(messages = []) {
+  const groups = new Map();
+  messages.forEach((message, index) => {
+    const date = messageDate(message);
+    const key = date ?? 'senza-data';
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push({ message, index });
+  });
+  return [...groups.entries()]
+    .sort(([a], [b]) => {
+      if (a === 'senza-data') return 1;
+      if (b === 'senza-data') return -1;
+      return b.localeCompare(a);
+    })
+    .map(([date, items]) => ({
+      date: date === 'senza-data' ? null : date,
+      label: date === 'senza-data' ? 'Senza data' : formatDate(date, { year: true }),
+      messages: items
+        .sort((a, b) => a.index - b.index)
+        .map(({ message }) => message),
+    }));
+}
+
+export function renderInbox(root, ctx, requestedMessageId = null) {
+  const state = ctx.state;
+  const messages = Array.isArray(state.inbox) ? state.inbox : [];
+  const unread = messages.filter((message) => !message.read).length;
+
+  if (requestedMessageId && messages.some((message) => message.id === requestedMessageId)) {
+    selectedMessageId = requestedMessageId;
+  }
+  let selected = messages.find((message) => message.id === selectedMessageId) ?? null;
+  if (requestedMessageId && selected && !selected.read) {
+    selected.read = true;
+    ctx.save();
+  }
+
+  const heading = el('h2', null, 'Inbox');
+  root.append(heading);
+  root.append(el('p', 'muted inbox-summary',
+    messages.length
+      ? `${messages.length} messaggi${unread ? ` · ${unread} da leggere` : ' · tutti letti'}. Seleziona un titolo per aprirlo: verrà segnato automaticamente come letto.`
+      : 'Nessun messaggio.'));
+
+  const layout = el('div', 'inbox-layout');
+  const listCard = el('section', 'card inbox-list-card');
+  listCard.setAttribute('aria-labelledby', 'inbox-list-title');
+  const listTitle = el('h3', null, 'Messaggi');
+  listTitle.id = 'inbox-list-title';
+  listCard.append(listTitle);
+
+  const detailCard = el('section', 'card inbox-detail-card');
+  detailCard.setAttribute('aria-labelledby', 'inbox-detail-title');
+  detailCard.setAttribute('aria-live', 'polite');
+
+  const renderDetail = () => {
+    detailCard.replaceChildren();
+    if (!selected) {
+      const title = el('h3', null, 'Seleziona un messaggio');
+      title.id = 'inbox-detail-title';
+      detailCard.append(
+        title,
+        el('p', 'muted', messages.length
+          ? 'Scegli un titolo dall’elenco a sinistra per leggere il messaggio qui.'
+          : 'Quando arriveranno nuovi messaggi, li troverai nell’elenco a sinistra.'),
+      );
+      return;
+    }
+    const date = messageDate(selected);
+    if (date) detailCard.append(el('p', 'inbox-detail-date', formatDate(date, { year: true })));
+    const title = el('h3', null, selected.title);
+    title.id = 'inbox-detail-title';
+    detailCard.append(title);
+    for (const paragraph of String(selected.body ?? '').split(/\n{2,}/)) {
+      if (paragraph.trim()) detailCard.append(el('p', 'inbox-detail-body', paragraph.trim()));
+    }
+    if (selected.fixtureId) {
+      const actions = el('div', 'action-row');
+      const link = el('a', 'button', 'Apri box score');
+      link.href = `#/partita/${encodeURIComponent(selected.fixtureId)}`;
+      actions.append(link);
+      detailCard.append(actions);
+    }
+  };
+
+  if (!messages.length) {
+    listCard.append(el('p', 'muted', 'Nessun messaggio.'));
+  } else {
+    const groups = groupInboxMessages(messages);
+    for (const group of groups) {
+      const groupSection = el('section', 'inbox-date-group');
+      groupSection.append(el('h4', 'inbox-date-heading', group.label));
+      const list = el('ul', 'inbox-title-list');
+      for (const message of group.messages) {
+        const item = el('li');
+        const button = el('button', `inbox-title-button${message.read ? '' : ' unread'}${message.id === selected?.id ? ' selected' : ''}`);
+        button.type = 'button';
+        button.dataset.messageId = message.id;
+        button.setAttribute('aria-pressed', String(message.id === selected?.id));
+        button.setAttribute('aria-label', `${message.read ? 'Messaggio letto' : 'Messaggio non letto'}: ${message.title}`);
+        if (!message.read) {
+          const dot = el('span', 'inbox-unread-dot', '●');
+          dot.setAttribute('aria-hidden', 'true');
+          button.append(dot);
+        }
+        button.append(el('span', 'inbox-title-text', message.title));
+        button.addEventListener('click', () => {
+          selectedMessageId = message.id;
+          selected = message;
+          if (!message.read) {
+            message.read = true;
+            ctx.save();
+          }
+          // Ridisegno completo: aggiorna anche badge menu e conteggio.
+          // preserveUi conserva scroll elenco e focus sul titolo scelto.
+          ctx.refresh?.();
+        });
+        item.append(button);
+        list.append(item);
+      }
+      groupSection.append(list);
+      listCard.append(groupSection);
+    }
+  }
+
+  listCard.addEventListener('keydown', (event) => {
+    if (!['ArrowDown', 'ArrowUp'].includes(event.key)) return;
+    const buttons = [...listCard.querySelectorAll('.inbox-title-button')];
+    const index = buttons.indexOf(document.activeElement);
+    if (index < 0 || !buttons.length) return;
+    event.preventDefault();
+    const next = (index + (event.key === 'ArrowDown' ? 1 : -1) + buttons.length) % buttons.length;
+    buttons[next].focus();
+  });
+
+  renderDetail();
+  layout.append(listCard, detailCard);
+  root.append(layout);
+}

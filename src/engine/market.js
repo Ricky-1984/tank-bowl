@@ -45,7 +45,7 @@ export function pruneInbox(state) {
 function addInbox(state, message) {
   state.inbox ??= [];
   if (state.inbox.some((item) => item.id === message.id)) return;
-  state.inbox.unshift({ read: false, season: state.season, ...message });
+  state.inbox.unshift({ read: false, season: state.season, date: state.calendar?.date ?? null, ...message });
   pruneInbox(state);
 }
 

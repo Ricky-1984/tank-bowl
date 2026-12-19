@@ -3,30 +3,53 @@
 .continue-button { min-height: 52px; font-size: 1.02rem; }
 .season-hero .team-badge { font-size: 1.15rem; }
 .champion-line { font-size: 1.15rem; font-weight: 850; }
-.result-list, .fixture-list, .inbox-list { margin: 0; padding-left: 1.2rem; }
+.result-list, .fixture-list { margin: 0; padding-left: 1.2rem; }
 /* Rientro ampio: nella modale la classifica supera le 9 posizioni e con
    1.2rem il numero a due cifre veniva tagliato ("10." si vedeva "0."). */
 .leader-list { margin: 0; padding-left: 2.6rem; font-variant-numeric: tabular-nums; }
 .result-list li, .fixture-list li { padding: .45rem 0; border-bottom: 1px solid var(--border); }
 .result-list a, .fixture-list a, .leader-list a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 700; }
-/* Inbox Home semplificata: titolo, sotto Segna tutti + Visualizza. */
-.inbox-card h3 { margin-top: 0; }
-.inbox-actions { margin-top: .7rem; }
-.inbox-read-all, .inbox-view { min-height: 44px; }
-.inbox-dialog {
-  width: min(620px, calc(100vw - 2rem)); max-height: calc(100dvh - 3rem);
-  border: 1px solid var(--border); border-radius: 14px; padding: 1rem;
-  background: var(--surface); color: var(--text);
+/* Inbox dedicata: titoli a sinistra raggruppati per data, corpo a destra. */
+.inbox-summary { margin-top: -.35rem; }
+.inbox-layout {
+  display: grid; grid-template-columns: minmax(280px, 360px) minmax(0, 1fr);
+  gap: 1rem; align-items: start;
 }
-.inbox-dialog::backdrop { background: rgb(0 0 0 / .55); }
-.inbox-dialog-header { display: flex; align-items: start; justify-content: space-between; gap: 1rem; }
-.inbox-dialog-header h3 { margin: .35rem 0 0; }
-.inbox-dialog-body { overflow-y: auto; max-height: calc(100dvh - 10rem); margin-top: .8rem; }
-.inbox-list { list-style: none; padding: 0; display: grid; gap: .8rem; }
-.inbox-item { border: 1px solid var(--border); border-radius: 12px; padding: .85rem; }
-.inbox-item.unread { border-left: 6px solid var(--accent); background: var(--bg); }
-.inbox-item p { margin: .35rem 0 0; }
-.inbox-item .action-row { margin-top: .6rem; }
+.inbox-list-card, .inbox-detail-card { margin: 0; min-width: 0; }
+.inbox-list-card {
+  max-height: calc(100dvh - var(--header-height, 6.5rem) - 7rem);
+  overflow-y: auto; overscroll-behavior: contain;
+}
+.inbox-list-card > h3, .inbox-detail-card > h3 { margin-top: 0; }
+.inbox-date-group + .inbox-date-group { margin-top: 1rem; }
+.inbox-date-heading {
+  margin: 0 0 .5rem; padding-bottom: .35rem;
+  border-bottom: 1px solid var(--border); color: var(--muted);
+  font-size: .9rem; text-transform: capitalize;
+}
+.inbox-title-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .5rem; }
+.inbox-title-button {
+  width: 100%; min-height: 48px; display: flex; align-items: center; gap: .55rem;
+  padding: .65rem .75rem; border: 1px solid var(--border); border-radius: 10px;
+  background: var(--surface); color: var(--text); font: inherit; text-align: left;
+  cursor: pointer;
+}
+.inbox-title-button:hover { border-color: var(--accent); background: var(--bg); }
+.inbox-title-button.unread { font-weight: 850; box-shadow: inset 4px 0 0 var(--accent); }
+.inbox-title-button.selected { border-color: var(--accent); background: var(--bg); }
+.inbox-unread-dot { flex: 0 0 auto; color: var(--accent); font-size: .72rem; }
+.inbox-title-text { min-width: 0; overflow-wrap: anywhere; }
+.inbox-detail-card { min-height: 320px; }
+.inbox-detail-date { margin: 0 0 .45rem; color: var(--muted); font-weight: 750; text-transform: capitalize; }
+.inbox-detail-body { line-height: 1.6; overflow-wrap: anywhere; }
+@media (max-width: 1024px) {
+  .inbox-layout { grid-template-columns: minmax(250px, 320px) minmax(0, 1fr); }
+}
+@media (max-width: 700px) {
+  .inbox-layout { grid-template-columns: minmax(0, 1fr); }
+  .inbox-list-card { max-height: 45dvh; }
+  .inbox-detail-card { min-height: 0; }
+}
 .standings-wrap { margin-bottom: 1rem; }
 .season-table { min-width: 760px; }
 .season-table caption { text-align: left; font-weight: 800; padding: .7rem; }
@@ -143,7 +166,7 @@
 
 /* Audit overflow: leader, risultati, inbox e bracket restano dentro
    card e modali anche con nomi lunghi. */
-.leader-list li, .result-list li, .fixture-list li, .inbox-item {
+.leader-list li, .result-list li, .fixture-list li {
   overflow-wrap: anywhere;
 }
 .result-list a, .fixture-list a, .leader-list a, .team-roster-link {
@@ -151,10 +174,10 @@
 }
 .round-select { max-width: min(360px, 100%); }
 .bracket-match-footer { flex-wrap: wrap; }
-.inbox-dialog-header h3, .leader-dialog-header h3 {
+.leader-dialog-header h3 {
   min-width: 0; overflow-wrap: anywhere;
 }
-.inbox-dialog-header .button, .leader-dialog-header .button { flex: 0 0 auto; }
+.leader-dialog-header .button { flex: 0 0 auto; }
 
 /* Calendario giornaliero Bozza C: agenda, Continua/Salto, giorni. */
 .calendar-date-line { font-weight: 800; }

@@ -25,22 +25,10 @@ assert.doesNotMatch(league, /continueButton/);
 // Home: card in griglia, due colonne desktop.
 assert.match(home, /home-grid/);
 assert.match(css, /@media \(min-width: 860px\) \{\s*\.home-grid \{ grid-template-columns: repeat\(2,/);
-// Inbox semplificata: titolo, sotto Segna tutti + Visualizza; messaggi
-// solo nella modale, niente lista lunga nella card Home.
-assert.match(home, /action-row inbox-actions/);
-assert.match(home, /button inbox-read-all/);
-assert.match(home, /inboxActions\.append\(readAll\)/);
-assert.match(home, /button inbox-view', 'Visualizza'/);
-assert.match(home, /inboxActions\.append\(viewButton\)/);
-assert.doesNotMatch(home, /inbox-header/);
-assert.doesNotMatch(home, /state\.inbox\.slice\(0, 12\)/);
-assert.match(home, /dialog', 'inbox-dialog'/);
-assert.match(home, /dialog\.showModal\(\)/);
-assert.match(home, /aria-haspopup', 'dialog'/);
-assert.match(home, /event\.key === 'Escape'/);
-assert.match(home, /viewButton\.focus\(\)/);
-assert.match(css, /\.inbox-read-all, \.inbox-view \{ min-height: 44px; \}/);
-assert.match(css, /\.inbox-dialog-body \{ overflow-y: auto;/);
+// Inbox dedicata fuori dalla Home: niente modale né segna-tutti.
+assert.doesNotMatch(home, /inbox-dialog|Segna tutti|Segna come letto/);
+assert.match(css, /\.inbox-layout \{/);
+assert.match(css, /\.inbox-title-button \{/);
 // Partita: in cima solo titolo fixture, niente testo esplicativo x1.
 assert.doesNotMatch(match, /La cronaca parte sempre a x1/);
 // Partita: preparazione e velocità nella stessa card, pulsanti

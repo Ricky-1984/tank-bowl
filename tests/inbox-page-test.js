@@ -1,0 +1,58 @@
+// Esegui: node tests/inbox-page-test.js
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { groupInboxMessages } from '../src/ui/pages/inbox.js';
+
+const read = (path) => readFile(new URL(path, import.meta.url), 'utf8');
+const [app, home, inbox, css, styleCss, market, search, sw] = await Promise.all([
+  read('../src/ui/app.js'), read('../src/ui/pages/home.js'),
+  read('../src/ui/pages/inbox.js'), read('../assets/css/season.css'),
+  read('../assets/css/style.css'), read('../src/engine/market.js'),
+  read('../src/engine/global-search.js'), read('../service-worker.js'),
+]);
+
+// Raggruppamento per data: più recenti prima, ordine inbox conservato
+// dentro lo stesso giorno, messaggi vecchi senza data in fondo.
+const groups = groupInboxMessages([
+  { id: 'a', date: '2026-09-08', title: 'A' },
+  { id: 'vecchio', title: 'Vecchio' },
+  { id: 'b', date: '2026-09-09', title: 'B' },
+  { id: 'c', date: '2026-09-08', title: 'C' },
+]);
+assert.deepEqual(groups.map((group) => group.date), ['2026-09-09', '2026-09-08', null]);
+assert.deepEqual(groups[1].messages.map((message) => message.id), ['a', 'c']);
+assert.match(groups[0].label, /9 settembre 2026/);
+assert.equal(groups[2].label, 'Senza data');
+
+// Menu: Inbox subito sotto Home, badge nuovi messaggi, rotta dedicata
+// anche con id messaggio (ricerca globale).
+assert.match(app, /\['home', 'Home'.*\n  \['inbox', 'Inbox', '✉️', renderInbox\]/);
+assert.match(app, /class="nav-badge" hidden/);
+assert.match(app, /data-page="inbox"/);
+assert.match(app, /nuovi messaggi da leggere/);
+assert.match(app, /id === 'inbox' && param/);
+assert.doesNotMatch(app, /Home \(\$\{unread\}\)/);
+assert.match(search, /#\/inbox\/\$\{encodeURIComponent\(item\.inboxId\)\}/);
+
+// Pagina: soli titoli a sinistra, corpo a destra, apertura = letto.
+assert.match(inbox, /inbox-layout/);
+assert.match(inbox, /inbox-title-button/);
+assert.match(inbox, /inbox-detail-body/);
+assert.match(inbox, /message\.read = true/);
+assert.match(inbox, /selected\.read = true/);
+assert.match(css, /\.inbox-layout \{[^}]*grid-template-columns: minmax\(280px, 360px\) minmax\(0, 1fr\)/s);
+assert.match(css, /\.inbox-title-list \{[^}]*gap: \.5rem/s);
+assert.match(styleCss, /\.nav-badge \{/);
+
+// Niente più modale inbox in Home e niente segna-tutti/segna-letto.
+for (const source of [home, inbox]) {
+  assert.doesNotMatch(source, /Segna tutti|Segna come letto|inbox-dialog|inbox-read-all/);
+}
+assert.doesNotMatch(css, /inbox-dialog|inbox-read-all/);
+
+// I messaggi mercato portano la data, come quelli stagione.
+assert.match(market, /date: state\.calendar\?\.date \?\? null/);
+assert.match(sw, /tank-bowl-v21/);
+assert.match(sw, /src\/ui\/pages\/inbox\.js/);
+
+console.log('inbox-page-test: PASS');
