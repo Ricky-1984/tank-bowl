@@ -78,6 +78,20 @@ assert.equal(releasePracticePlayer(state, 'user', releaseId).ok, true);
 assert.equal(user.practiceSquad.length, 6);
 assert.ok(state.freeAgents.some((p) => p.id === releaseId));
 
+// Nessun limite di età: anche un veterano tagliato dalla rosa può
+// andare in practice squad, come ogni altro giocatore.
+const veteran = [...user.roster]
+  .filter((player) => player.age > 26
+    && user.roster.filter((candidate) => candidate.role === player.role).length > 3)
+  .sort((a, b) => a.overall - b.overall)[0];
+assert.ok(veteran, 'veterano tagliabile presente in rosa');
+const veteranCut = cutPlayer(state, 'user', veteran.id, { practiceSquad: true });
+assert.equal(veteranCut.ok, true, veteranCut.reason);
+assert.equal(veteranCut.destination, 'practice-squad');
+assert.ok(user.practiceSquad.some((player) => player.id === veteran.id),
+  'veterano in practice squad senza limite di età');
+assert.equal(releasePracticePlayer(state, 'user', veteran.id).ok, true);
+
 // Offerte CPU: rifiuto le nasconde, accettazione sposta il
 // giocatore alla CPU e incassa l'indennizzo.
 for (const player of user.practiceSquad) player.overall = Math.max(player.overall, 78);
@@ -124,5 +138,7 @@ assert.match(marketPage, /releasePracticePlayer/);
 assert.match(marketPage, /Accetta indennizzo/);
 assert.match(marketPage, /Rifiuta/);
 assert.match(marketPage, /Vai a Rosa e practice/);
+assert.match(marketPage, /Tutti possono andare in practice squad, a qualsiasi età/);
+assert.doesNotMatch(marketPage, /player\.age <= 26|max 26 anni/);
 
 console.log('practice-squad-test PASS · firma/promozione/taglio/offerte CPU in stagione');

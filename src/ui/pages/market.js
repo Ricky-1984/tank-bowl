@@ -651,9 +651,9 @@ function cutsPanel(ctx, team, refresh, status) {
   rosterCard.append(el('h4', null, `Rosa (${team.roster.length})`));
   const canManageRoster = state.phase === 'preseason' || IN_SEASON_PHASES.includes(state.phase);
   rosterCard.append(el('p', 'muted', state.phase === 'preseason'
-    ? `Taglia fino a ${ROSTER_LIMIT}${finance.cap === null ? '' : ` e rientra nel salary cap ${formatMoney(finance.cap)} (spazio ${formatMoney(finance.capSpace)})`}. Giovani (max 26 anni) possono andare in practice squad.`
+    ? `Taglia fino a ${ROSTER_LIMIT}${finance.cap === null ? '' : ` e rientra nel salary cap ${formatMoney(finance.cap)} (spazio ${formatMoney(finance.capSpace)})`}. Tutti possono andare in practice squad, a qualsiasi età.`
     : canManageRoster
-      ? `In stagione puoi tagliare un giocatore per fare spazio a una promozione dalla practice squad. Giovani (max 26 anni) possono andare in practice squad se c'è posto.`
+      ? `In stagione puoi tagliare un giocatore per fare spazio a una promozione dalla practice squad. Tutti possono andare in practice squad, a qualsiasi età, se c'è posto.`
       : 'Rosa e practice si gestiscono in preseason e durante la stagione.'));
   const list = el('div', 'market-list market-scroll-list');
   for (const player of [...team.roster].sort((a, b) => a.overall - b.overall)) {
@@ -664,7 +664,7 @@ function cutsPanel(ctx, team, refresh, status) {
       el('small', null, `Potenziale ${player.potential} · ${formatMoney(player.contract?.salary ?? 0)}/anno · ${player.contract?.yearsLeft ?? 0} anni`),
     );
     const actions = el('div', 'action-row market-row-actions');
-    if (canManageRoster && player.age <= 26) {
+    if (canManageRoster) {
       const practice = el('button', 'button', 'Practice');
       practice.type = 'button';
       practice.disabled = team.practiceSquad.length >= PRACTICE_SQUAD_LIMIT || Boolean(state.liveMatch);
@@ -694,7 +694,7 @@ function cutsPanel(ctx, team, refresh, status) {
 
   const practiceCard = el('section', 'card');
   practiceCard.append(el('h4', null, `Practice squad (${team.practiceSquad.length}/${PRACTICE_SQUAD_LIMIT})`));
-  if (!team.practiceSquad.length) practiceCard.append(el('p', 'muted', 'Vuota: firma un free agent qui sotto o manda qui un giovane tagliato.'));
+  if (!team.practiceSquad.length) practiceCard.append(el('p', 'muted', 'Vuota: firma un free agent qui sotto o manda qui un giocatore tagliato.'));
   const practiceList = el('div', 'market-list market-scroll-list');
   for (const player of team.practiceSquad) {
     const row = el('article', 'card market-row');

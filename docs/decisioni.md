@@ -52,3 +52,5 @@
 - 2026-12-19: header desktop, su richiesta Riccardo pulsante stili 🎨 e ricerca resi visibilmente vicini: distanza ridotta da 8px a 2px.
 
 - 2026-12-19: Finanze -> Contratti resa user friendly su richiesta Riccardo: sintesi in alto con in scadenza/entri 2 anni/monte/spazio, apertura diretta sul filtro In scadenza, filtri Entro 2 anni/Tutti/Rookie, ricerca nome/ruolo, ordinamento scadenza/stipendio/overall/età/nome, tabella desktop compatta con ultimo anno evidenziato e Rinnova in riga; rimosso l'elenco scadenze nascosto sotto Staff.
+
+- 2026-12-19: practice squad senza limite di età su richiesta Riccardo: il pulsante Practice è presente per tutta la rosa in Mercato -> Rosa e practice e ogni giocatore tagliato può andare in practice squad (restano max 8, minimi di ruolo e blocco a cronaca in corso); tagli automatici e rientro cap provano la practice a qualsiasi età prima del free agent.

@@ -914,7 +914,7 @@ export function closeFreeAgency(state) {
     id: `preseason-${state.season}`,
     kind: 'market',
     title: 'Preseason: tagli da 60 a 53',
-    body: `La tua rosa è a ${user.roster.length}. Taglia fino a 53: i giovani tagliati possono andare in practice squad (max ${PRACTICE_SQUAD_LIMIT}), gli altri diventano free agent.`,
+    body: `La tua rosa è a ${user.roster.length}. Taglia fino a 53: i tagliati possono andare in practice squad a qualsiasi età (max ${PRACTICE_SQUAD_LIMIT}), gli altri diventano free agent.`,
   });
   return true;
 }
@@ -935,15 +935,12 @@ export function cutPlayer(state, teamId, playerId, { practiceSquad = false } = {
   if (roleCount <= minimum) {
     return { ok: false, reason: `Non puoi tagliare ${candidate.name}: resterebbe scoperto il ruolo ${candidate.role}` };
   }
-  if (practiceSquad && candidate.age > 26) {
-    return { ok: false, reason: 'In practice squad dai tagli vanno solo i giovani (max 26 anni): taglialo da free agent' };
-  }
   if (practiceSquad && team.practiceSquad.length >= PRACTICE_SQUAD_LIMIT) {
     return { ok: false, reason: `Practice squad piena (${PRACTICE_SQUAD_LIMIT}/${PRACTICE_SQUAD_LIMIT})` };
   }
   const [player] = team.roster.splice(index, 1);
   let destination = 'free-agent';
-  if (practiceSquad && player.age <= 26 && team.practiceSquad.length < PRACTICE_SQUAD_LIMIT) {
+  if (practiceSquad && team.practiceSquad.length < PRACTICE_SQUAD_LIMIT) {
     player.contract = { salary: 0.35, yearsLeft: 1, type: 'practice' };
     team.practiceSquad.push(player);
     destination = 'practice-squad';
@@ -975,8 +972,8 @@ export function autoCutRoster(state, teamId) {
           - Math.max(0, (player.contract?.salary ?? 0) - 5) * 0.5;
         return score(a) - score(b);
       })[0];
-    let result = cutPlayer(state, teamId, candidate.id, { practiceSquad: candidate.age <= 26 });
-    // Practice squad piena: il giovane tagliato diventa free agent,
+    let result = cutPlayer(state, teamId, candidate.id, { practiceSquad: true });
+    // Practice squad piena: il tagliato diventa free agent,
     // non bloccare i tagli automatici sopra i 53.
     if (!result.ok) result = cutPlayer(state, teamId, candidate.id, { practiceSquad: false });
     if (!result.ok) break;
@@ -1010,7 +1007,7 @@ export function enforceSalaryCap(state, teamId) {
       .sort((a, b) => score(a) - score(b));
     if (team.roster.length > ROSTER_LIMIT && cuttable.length) {
       const candidate = cuttable[0];
-      let result = cutPlayer(state, teamId, candidate.id, { practiceSquad: candidate.age <= 26 });
+      let result = cutPlayer(state, teamId, candidate.id, { practiceSquad: true });
       if (!result.ok) result = cutPlayer(state, teamId, candidate.id, { practiceSquad: false });
       if (!result.ok) break;
       moves.push(result);
