@@ -529,7 +529,8 @@ p + .button, ul + .button, ol + .button { margin-top: .7rem; }
 .global-search { display: none; }
 @media (min-width: 860px) {
   .header-text { flex: 0 1 auto; }
-  .palette-toggle { margin-left: auto; margin-right: -.5rem; }
+  /* Gap header 1rem: margine negativo lascia solo 2px tra stili e ricerca. */
+  .palette-toggle { margin-left: auto; margin-right: -.875rem; }
   .global-search {
     display: block; position: relative; flex: 1 1 auto;
     max-width: 520px; margin: 0;

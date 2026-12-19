@@ -242,6 +242,9 @@ assert.match(css['style.css'], /\.button\[hidden\] \{ display: none; \}/,
   const tacticsPage = readFileSync(new URL('../src/ui/pages/tactics.js', import.meta.url), 'utf8');
   assert.match(gamePage, /id="palette-toggle"[\s\S]*?<\/button>\s*<form id="global-search"/,
     'pulsante stili immediatamente prima della ricerca');
+  const stylePage = readFileSync(new URL('../assets/css/style.css', import.meta.url), 'utf8');
+  assert.match(stylePage, /\.palette-toggle \{ margin-left: auto; margin-right: -\.875rem; \}/,
+    'solo 2px tra pulsante stili e ricerca desktop');
   assert.match(appPage, /\['home', 'Home', '🏠', renderHome\]/,
     'Home resta nel menu');
   assert.doesNotMatch(trainingPage, /el\('a', 'button', 'Home'\)|#\/home/,
