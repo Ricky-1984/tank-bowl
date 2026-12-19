@@ -123,4 +123,20 @@ ensureSeason(legacy);
 assert.deepEqual(fixture.score, score, 'migrazione non cambia risultati');
 assert.ok(legacy.calendar.date && legacy.schedule.every((item) => item.date), 'date assegnate in migrazione');
 
+// Messaggi infortuni/rientri: ruolo accanto al nome, anche nel rientro.
+const recoveryState = createCareer({ seed: 'rientro-ruolo' });
+const returning = recoveryState.teams[0].roster[0];
+returning.injuryDays = 1;
+returning.injuredWeeks = 1;
+returning.injuryLabel = 'test';
+returning.injuryReturnDate = addDays(recoveryState.calendar.date, 1);
+advanceDay(recoveryState);
+const recoveryMessage = recoveryState.inbox.find((message) =>
+  message.id.startsWith('rientro-'));
+assert.ok(recoveryMessage, 'messaggio rientro presente');
+assert.equal(recoveryMessage.title,
+  `Rientro: ${returning.name} (${returning.role})`, 'ruolo nel titolo rientro');
+assert.ok(recoveryMessage.body.startsWith(`${returning.name} (${returning.role})`),
+  'ruolo nel corpo rientro');
+
 console.log('calendar-test: PASS');

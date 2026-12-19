@@ -674,7 +674,7 @@ function closeWeek(state, key, label) {
       kind: 'management',
       title: `Rapporto gestione · ${label}`,
       body: `Morale medio ${Math.round(user.roster.reduce((sum, p) => sum + (p.morale ?? 65), 0) / Math.max(1, user.roster.length))} · `
-        + `${injured.length ? `infortunati: ${injured.slice(0, 4).map((p) => `${p.name} (${injuryLabel(p)})`).join(', ')}` : 'nessun infortunato'} · `
+        + `${injured.length ? `infortunati: ${injured.slice(0, 4).map((p) => `${p.name} (${p.role}, ${injuryLabel(p)})`).join(', ')}` : 'nessun infortunato'} · `
         + `piano staff: ${user.trainingPlan?.summary ?? 'da preparare'}`,
     });
   }
@@ -817,7 +817,7 @@ export function advanceDay(state) {
     addInbox(state, {
       id: `infortunio-allenamento-${today}-${injury.playerId}`,
       kind: 'injuries',
-      title: `Infortunio in allenamento: ${injury.name}`,
+      title: `Infortunio in allenamento: ${injury.name} (${injury.role})`,
       body: `${injury.name} (${injury.role}): fuori circa ${injury.days} giorni. Controlla il piano in Allenamento.`,
     });
   }
@@ -827,8 +827,8 @@ export function advanceDay(state) {
     addInbox(state, {
       id: `rientro-${state.calendar.date}-${recovery.playerId}`,
       kind: 'management',
-      title: `Rientro: ${recovery.name}`,
-      body: `${recovery.name} è di nuovo disponibile da oggi.`,
+      title: `Rientro: ${recovery.name} (${recovery.role})`,
+      body: `${recovery.name} (${recovery.role}) è di nuovo disponibile da oggi.`,
     });
   }
   syncPhaseTransitions(state);

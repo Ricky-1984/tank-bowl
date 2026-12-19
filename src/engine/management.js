@@ -1320,7 +1320,7 @@ export function applyDailyRecovery(state, date) {
       const wasInjured = injuryDaysLeft(player) > 0;
       syncInjuryFields(player);
       if (wasInjured && !player.injuryDays) {
-        recoveries.push({ teamId: team.id, playerId: player.id, name: player.name });
+        recoveries.push({ teamId: team.id, playerId: player.id, name: player.name, role: player.role });
         player.morale = clamp(player.morale + 3, 5, 99);
         player.moraleReason = 'Rientrato dall’infortunio';
       }
