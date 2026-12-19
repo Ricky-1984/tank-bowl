@@ -56,14 +56,21 @@ export function roundSunday(season, round) {
   return addDays(seasonStartSunday(season), (round - 1) * 7);
 }
 
-// Data di uno slot playoff: Wild Card il weekend dopo la 18ª,
-// semifinali il weekend successivo, settimana di riposo, finale la
-// domenica dopo ancora (settimana 22).
+// Date playoff NFL: Wild Card sabato/domenica/lunedì, Divisional
+// sabato/domenica, finali di conferenza domenica, settimana di
+// riposo e Tank Bowl neutro la domenica successiva (settimana 23).
 export function playoffDate(season, stage, index = 0) {
   const lastSunday = roundSunday(season, 18);
-  if (stage === 'wildcard') return addDays(lastSunday, index === 0 ? 6 : 7); // sab, dom
-  if (stage === 'semifinal') return addDays(lastSunday, index === 0 ? 13 : 14); // sab, dom
-  if (stage === 'final') return addDays(lastSunday, 28); // domenica, dopo riposo
+  if (stage === 'wildcard') {
+    if (index < 2) return addDays(lastSunday, 6); // sabato
+    if (index < 5) return addDays(lastSunday, 7); // domenica
+    return addDays(lastSunday, 8); // lunedì
+  }
+  if (stage === 'divisional' || stage === 'semifinal') {
+    return addDays(lastSunday, index < 2 ? 13 : 14); // sab, dom
+  }
+  if (stage === 'conference') return addDays(lastSunday, 21); // domenica
+  if (stage === 'final') return addDays(lastSunday, 35); // domenica, dopo riposo
   return lastSunday;
 }
 
@@ -71,10 +78,10 @@ export function finalDate(season) {
   return playoffDate(season, 'final', 0);
 }
 
-// Assegna data/ora/prima TV alle 90 partite regolari: 4 domenica
-// (2 alle 15:00, 2 alle 18:00) e 1 lunedì 20:45 in prima TV per le
-// giornate 1-17; 18ª tutta domenica (l'ultima alle 20:45 in prima
-// TV). Rotazione equa del lunedì: greedy deterministico che minimizza
+// Assegna data/ora/prima TV alle 272 partite regolari: domenica in
+// finestre 15:00/18:00/20:45 e 1 lunedì 20:45 in prima TV per le
+// settimane 1-17; settimana 18 tutta domenica, sole divisioni.
+// Rotazione equa del lunedì: greedy deterministico che minimizza
 // posticipi totali, in casa/fuori e lunedì consecutivi.
 export function assignRegularSlots(fixtures, season) {
   const regular = fixtures.filter((fixture) => fixture.stage === 'regular');
@@ -119,8 +126,13 @@ export function assignRegularSlots(fixtures, season) {
         if (round === 18 && sundayIndex === roundFixtures.length - 1) {
           fixture.time = '20:45';
           fixture.primeTime = true;
+        } else if (round < 18 && sundayIndex === roundFixtures.length - 2) {
+          // Sunday night: una gara in prima TV anche la domenica.
+          fixture.time = '20:45';
+          fixture.primeTime = true;
         } else {
-          fixture.time = sundayIndex < 2 ? '15:00' : '18:00';
+          const early = Math.ceil((roundFixtures.length - (round < 18 ? 2 : 1)) / 2);
+          fixture.time = sundayIndex < early ? '15:00' : '18:00';
           fixture.primeTime = false;
         }
         sundayIndex++;
@@ -132,15 +144,19 @@ export function assignRegularSlots(fixtures, season) {
 
 export function assignPlayoffSlot(fixture, season, index = 0) {
   fixture.date = playoffDate(season, fixture.stage, index);
-  fixture.slot = weekday(fixture.date) === 6 ? 'saturday' : 'sunday';
-  fixture.time = fixture.stage === 'final' ? '20:45' : index === 0 ? '20:45' : '18:00';
+  const day = weekday(fixture.date);
+  fixture.slot = day === 6 ? 'saturday' : day === 1 ? 'monday' : 'sunday';
+  if (fixture.stage === 'final') fixture.time = '20:45';
+  else if (fixture.stage === 'conference') fixture.time = index === 0 ? '18:00' : '20:45';
+  else if (fixture.stage === 'wildcard') fixture.time = ['18:00', '20:45', '15:00', '18:00', '20:45', '20:45'][index] ?? '18:00';
+  else fixture.time = ['18:00', '20:45', '18:00', '20:45'][index] ?? '18:00';
   fixture.primeTime = true;
   return fixture;
 }
 
-// Scadenza scambi: venerdì prima della 11ª giornata (dopo la 10ª).
+// Scadenza scambi NFL: martedì dopo la settimana 9.
 export function tradeDeadlineDate(season) {
-  return addDays(roundSunday(season, 11), -2);
+  return addDays(roundSunday(season, 9), 2);
 }
 
 // Timeline offseason datata, ancorata alla finale: chiusura il

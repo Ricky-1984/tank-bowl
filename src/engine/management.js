@@ -715,14 +715,14 @@ export function generateMatchInjuries(teams, random) {
   return injuries;
 }
 
-function moraleDelta(player, { won, starter, margin }) {
-  let delta = won ? 3 : -3;
-  if (Math.abs(margin) >= 17) delta += won ? 1 : -1;
+function moraleDelta(player, { won, tied = false, starter, margin }) {
+  let delta = tied ? 0 : won ? 3 : -3;
+  if (!tied && Math.abs(margin) >= 17) delta += won ? 1 : -1;
   if (!starter) delta -= player.overall >= 82 ? 3 : 1;
   switch (player.personality) {
     case 'Emotivo': delta *= 1.7; break;
     case 'Freddo': delta *= 0.35; break;
-    case 'Leader': delta += starter ? (won ? 1 : -0.5) : -2; break;
+    case 'Leader': delta += starter ? (tied ? 0.25 : won ? 1 : -0.5) : -2; break;
     case 'Talento ribelle': delta += starter ? 1 : -3; break;
     case 'Professionista': delta = delta * 0.7 + (starter ? 0.5 : 0); break;
     case 'Uomo spogliatoio': delta *= 0.8; break;
@@ -741,6 +741,7 @@ export function applyMatchConsequences(state, fixture, result) {
   for (const teamId of [fixture.homeId, fixture.awayId]) {
     const team = state.teams.find((candidate) => candidate.id === teamId);
     if (!team) continue;
+    const tied = !fixture.winnerId;
     const won = fixture.winnerId === teamId;
     const margin = Math.abs((result.score?.[0] ?? 0) - (result.score?.[1] ?? 0));
     const starters = new Set(fieldStarters(team).map((player) => player.id));
@@ -749,16 +750,18 @@ export function applyMatchConsequences(state, fixture, result) {
       && ['Leader', 'Uomo spogliatoio'].includes(player.personality)).length;
     for (const player of team.roster) {
       const starter = starters.has(player.id);
-      let delta = moraleDelta(player, { won, starter, margin });
-      delta += (headCoach - 3) * 0.35 + Math.min(1.2, leaders * 0.18) * (won ? 1 : 0.4);
+      let delta = moraleDelta(player, { won, tied, starter, margin });
+      delta += (headCoach - 3) * 0.35 + Math.min(1.2, leaders * 0.18) * (tied ? 0.7 : won ? 1 : 0.4);
       // Il morale tende lentamente verso 65: niente spirali infinite.
       delta += (65 - player.morale) * 0.035;
       player.morale = clamp(Math.round(player.morale + delta), 5, 99);
-      player.moraleReason = won
-        ? (starter ? 'Vittoria da titolare' : 'Vittoria, ma dalla panchina')
-        : (starter ? 'Sconfitta da titolare' : 'Sconfitta e panchina');
+      player.moraleReason = tied
+        ? (starter ? 'Pareggio da titolare' : 'Pareggio, ma dalla panchina')
+        : won
+          ? (starter ? 'Vittoria da titolare' : 'Vittoria, ma dalla panchina')
+          : (starter ? 'Sconfitta da titolare' : 'Sconfitta e panchina');
       if (starter) {
-        player.form = clamp(Math.round(player.form + (won ? 2 : -1) + (65 - player.form) * 0.05), 5, 99);
+        player.form = clamp(Math.round(player.form + (tied ? 0 : won ? 2 : -1) + (65 - player.form) * 0.05), 5, 99);
         const fatigue = team.training.intensity === 'intense' ? 13 : team.training.intensity === 'light' ? 7 : 10;
         player.condition = clamp(player.condition - fatigue + (player.personality === 'Instancabile' ? 3 : 0), 0, 100);
       } else {
@@ -766,7 +769,7 @@ export function applyMatchConsequences(state, fixture, result) {
         player.condition = clamp(player.condition + 4, 0, 100);
       }
     }
-    summaries.push({ teamId, won });
+    summaries.push({ teamId, won, tied });
   }
   for (const injury of result.injuries ?? []) {
     const team = state.teams.find((candidate) => candidate.id === injury.teamId);

@@ -209,8 +209,9 @@ export function renderMatch(root, ctx, fixtureId = null) {
     const wrap = el('span', 'score-team');
     const wins = record?.wins ?? 0;
     const losses = record?.losses ?? 0;
-    const recordLine = el('small', 'score-record', `${wins}-${losses}`);
-    recordLine.setAttribute('aria-label', `${wins} vittorie e ${losses} sconfitte in stagione`);
+    const ties = record?.ties ?? 0;
+    const recordLine = el('small', 'score-record', `${wins}-${losses}${ties ? `-${ties}` : ''}`);
+    recordLine.setAttribute('aria-label', `${wins} vittorie, ${losses} sconfitte${ties ? ` e ${ties} pareggi` : ''} in stagione`);
     wrap.append(teamBadge(team), recordLine);
     return wrap;
   }
@@ -366,8 +367,8 @@ export function renderMatch(root, ctx, fixtureId = null) {
         // A partita finita la Pausa sparisce del tutto, non resta
         // nascosta nella pagina.
         pauseButton.remove();
-        const winner = result.winnerId === home.id ? home : away;
-        liveScore.textContent = `Partita finita: ${home.name} ${result.score[0]}, ${away.name} ${result.score[1]}. Vincono i ${winner.name}.`;
+        const winner = result.winnerId === home.id ? home : result.winnerId === away.id ? away : null;
+        liveScore.textContent = `Partita finita: ${home.name} ${result.score[0]}, ${away.name} ${result.score[1]}. ${winner ? `Vincono i ${winner.name}.` : 'Pareggio dopo overtime.'}`;
         recordFixtureResult(state, fixture, result);
         showScore(result.score, 'Fine', '', result.events);
         ctx.save();

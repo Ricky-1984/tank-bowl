@@ -1,7 +1,8 @@
 # tests
 Test automatici con Node, senza dipendenze: `node tests/match-engine-test.js` simula 600 partite e verifica determinismo e punteggi plausibili; `node tests/save-load-test.js` verifica il salvataggio; `node tests/ui-preferences-test.js` verifica tema, header e velocità cronaca; `node tests/roster-player-test.js` verifica filtro ruoli, pagina giocatore, icone e pool nomi.
 
-- `season-test.js`: 24 stagioni simulate, calendario/playoff/box score/nuova stagione.
+- `season-test.js`: 6 stagioni simulate a 32 squadre, calendario 272 partite/playoff a 14/box score/nuova stagione, slot utente casuale e fisso.
+- `league-32-test.js`: formula avversari NFL, bye, rotazioni, tiebreaker division/wild card, seed playoff e ordine draft.
 - `hall-of-fame-test.js`: Albo d'oro, archivio leader e split statistiche regular/playoff/totale, inclusa migrazione dai box score.
 
 - `management-test.js`: fase 3, formazione/tattiche/staff/allenamento/morale/infortuni, migrazione salvataggi e UI in tab/modali.
@@ -19,7 +20,9 @@ Test automatici con Node, senza dipendenze: `node tests/match-engine-test.js` si
 - `calendar-test.js`: Bozza C, slot domenica/lunedì, avanzamento giornaliero/salto, piano staff, infortuni in giorni, offerte/deadline, playoff con riposo, offseason datata e migrazione.
 
 - `training-focus-test.js`: argomenti allenamento per reparto, piano staff, modelli, migrazione vecchi focus, effetti rating bilanciati e UI colonne.
-- `salary-cap-test.js`: scelta bloccata cap libero/130, gradini introiti/cap e news, migrazione a cap libero, controlli firme/rinnovi/scambi/promozioni, rientro preseason, prezzi adattati e massa breve entrambe le modalità.
+- `salary-cap-test.js`: salary cap obbligatorio 130, gradini introiti/cap e news, controlli firme/rinnovi/scambi/promozioni, rientro preseason, prezzi adattati, slot casuale invariato e massa breve.
+- `save-load-test.js`: salvataggio lega a 32 (version 5), IndexedDB async con fallback localStorage, mirror settings tema, vecchi salvataggi scartati.
+- `new-career-dialog-test.js`: maschera senza scelta cap/conference/divisione, posizione casuale dal seed (distribuzione su 320 seed), cap obbligatorio.
 - `inbox-page-test.js`: menu Inbox sotto Home con badge, titoli raggruppati per data, corpo a destra, apertura con lettura automatica e niente segna-tutti.
 - `trade-logic-test.js`: valori scambio giocatori/scelte, giocatore per sole scelte con taglio corrispondente, protezione top-3 bilaterale, spendacciona e massa offerte CPU su tutta la rosa senza regali.
 - `message-dialog-test.js`: niente alert/confirm/prompt nativi in gioco e landing; conferme in modale Tank Bowl condivisa con precache PWA.

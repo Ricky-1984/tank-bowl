@@ -13,13 +13,14 @@ assert.match(match, /match-play-button/);
 assert.match(match, /playButton\.remove\(\);/);
 assert.match(match, /headerContinue\?\.focus/);
 assert.doesNotMatch(match, /continueButton|match-complete/);
-// Tabellone: record vinte-perse in piccolo sotto i nomi squadra.
+// Tabellone: record V-P(-N) in piccolo sotto i nomi squadra.
 assert.match(match, /score-record/);
 assert.match(match, /computeRecords\(state\)/);
-assert.match(match, /vittorie e .* sconfitte in stagione/);
-// Lega: tab Classifica/Calendario, niente pulsante gioca/continua.
-assert.match(league, /renderTabs\('Classifica, calendario e playoff'/);
-assert.match(league, /label: 'Classifica'/);
+assert.match(match, /vittorie, .* sconfitte.*pareggi.* in stagione/);
+// Lega: tab Divisioni/Conferenze/Calendario/Playoff, niente gioca/continua.
+assert.match(league, /renderTabs\('Divisioni, conferenze, calendario e playoff'/);
+assert.match(league, /label: 'Divisioni'/);
+assert.match(league, /label: 'Conferenze'/);
 assert.match(league, /label: 'Calendario'/);
 assert.match(league, /label: 'Playoff'/);
 assert.doesNotMatch(league, /continueButton|runContinue/);

@@ -1,6 +1,6 @@
-// Salary cap: scelta bloccata cap libero/130, gradini introiti/cap,
-// controlli firme/rinnovi/scambi/promozioni, rientro preseason,
-// adattamento prezzi, migrazione salvataggi e massa breve.
+// Salary cap obbligatorio 130 M€ (niente cap libero): gradini
+// introiti/cap, controlli firme/rinnovi/scambi/promozioni, rientro
+// preseason, adattamento prezzi e massa breve.
 // Esegui: node tests/salary-cap-test.js
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -19,25 +19,27 @@ import { validateNewCareerChoice } from '../src/ui/components/new-career-dialog.
 
 const read = (path) => readFile(new URL(path, import.meta.url), 'utf8');
 
-// Scelta obbligatoria in maschera e bloccata nello stato.
+// Nessuna scelta in maschera: cap obbligatorio, salaryCapMode
+// passato dai vecchi chiamanti ignorato/forzato a cap130.
 let choice = validateNewCareerChoice({
   teamName: 'Cap Test', logo: '🦁', color: '#112233', accent: '#445566', colorsChosen: true,
 });
-assert.equal(choice.valid, false);
-assert.ok(choice.errors.salaryCapMode);
+assert.equal(choice.valid, true);
+assert.equal(choice.value.salaryCapMode, 'cap130');
 choice = validateNewCareerChoice({
   teamName: 'Cap Test', logo: '🦁', color: '#112233', accent: '#445566',
-  colorsChosen: true, salaryCapMode: 'cap130',
+  colorsChosen: true, salaryCapMode: 'free',
 });
 assert.equal(choice.valid, true);
+assert.equal(choice.value.salaryCapMode, 'cap130');
 const capped = createCareer({ seed: 'salary-cap', salaryCapMode: 'cap130' });
 assert.equal(capped.economy.salaryCapMode, 'cap130');
 assert.equal(salaryCapForSeason(capped), 130);
-const free = createCareer({ seed: 'salary-free' });
-assert.equal(free.economy.salaryCapMode, 'free');
-assert.equal(salaryCapForSeason(free), null);
+const free = createCareer({ seed: 'salary-free', salaryCapMode: 'free' });
+assert.equal(free.economy.salaryCapMode, 'cap130', 'cap libero non esiste più');
+assert.equal(salaryCapForSeason(free), 130);
 
-// Gradini ogni 3 stagioni: introiti +3%, cap +2,5%, anche a cap libero.
+// Gradini ogni 3 stagioni: introiti +3%, cap +2,5%.
 assert.equal(economyStep(capped, 2028), 0);
 assert.equal(economyStep(capped, 2029), 1);
 assert.equal(salaryCapForSeason(capped, 2029), 133.25);
@@ -56,13 +58,13 @@ addLedger(incomeState, incomeTeam, 'Indennizzo practice squad X', 100, 'mercato'
 addLedger(incomeState, incomeTeam, 'Stipendi', -100, 'stipendi');
 assert.equal(incomeTeam.finance.cash, 103);
 
-// Migrazione: vecchio salvataggio senza economy -> cap libero, niente
-// gradini retroattivi.
+// Stato senza economy (o con vecchia modalità libera): forzato a
+// cap130, niente gradini retroattivi.
 const legacy = createCareer({ seed: 'salary-legacy' });
 legacy.season = 2031;
 delete legacy.economy;
 ensureSeason(legacy);
-assert.equal(legacy.economy.salaryCapMode, 'free');
+assert.equal(legacy.economy.salaryCapMode, 'cap130');
 assert.equal(legacy.economy.baseSeason, 2031);
 assert.equal(economyStep(legacy), 0);
 
@@ -151,41 +153,41 @@ assert.equal(salaryCapForSeason(newsState), 133.25);
 assert.ok(newsState.inbox.some((item) => item.id.startsWith('economia-gradino-1-')
   && /Nuovo accordo TV/.test(item.title) && /133,3 M€/.test(item.body)));
 
-// UI: spazio cap visibile dove si decide, modalità bloccata in Impostazioni.
-const [dialog, finances, market, settings, home, renewalDialog] = await Promise.all([
+// UI: spazio cap visibile dove si decide, cap obbligatorio in maschera.
+const [dialog, finances, market, home, renewalDialog] = await Promise.all([
   read('../src/ui/components/new-career-dialog.js'),
   read('../src/ui/pages/finances.js'),
   read('../src/ui/pages/market.js'),
-  read('../src/ui/pages/settings.js'),
   read('../src/ui/pages/home.js'),
   read('../src/ui/components/renewal-dialog.js'),
 ]);
-assert.match(dialog, /data-salary-cap-mode="cap130"/);
-assert.match(dialog, /Scelta bloccata per tutta la carriera/);
+assert.doesNotMatch(dialog, /data-salary-cap-mode/);
+assert.match(dialog, /Salary cap obbligatorio: 130 M€/);
 assert.match(finances, /Spazio cap/);
 assert.match(market, /Spazio cap/);
-assert.match(settings, /scelta bloccata per questa carriera/);
 assert.match(home, /spazio cap/);
 assert.match(renewalDialog, /Spazio cap dopo/);
 assert.equal(financeSummary(capped, userTeam(capped)).cap, 130);
-assert.equal(checkSalaryCap(free, userTeam(free), [999]).ok, true);
+assert.equal(checkSalaryCap(free, userTeam(free), [999]).ok, false, 'anche la ex-cap-libero è sotto cap');
 
-// Massa breve: carriere cap complete restano a 53 e sotto il cap
-// dopo ogni offseason; cap libero completa senza blocchi.
-for (const mode of ['cap130', 'free']) {
-  for (let career = 0; career < 2; career++) {
-    const state = createCareer({ seed: `salary-massa-${mode}-${career}`, salaryCapMode: mode });
-    for (let season = 0; season < 4; season++) {
-      simulateSeason(state);
-      assert.equal(state.phase, 'season-end');
-      assert.equal(startNextSeason(state), true, `${mode} stagione ${season}`);
-      assert.ok(state.teams.every((team) => team.roster.length === 53), `${mode} rose 53`);
-      if (mode === 'cap130') {
-        const cap = salaryCapForSeason(state);
-        assert.ok(state.teams.every((team) => capPayroll(team) <= cap + 0.001),
-          `cap ${cap}, monte max ${Math.max(...state.teams.map((team) => capPayroll(team)))}`);
-      }
-    }
+// Massa breve: carriera completa resta a 53 e sotto il cap dopo
+// ogni offseason, con 32 squadre.
+{
+  const state = createCareer({ seed: 'salary-massa-cap130' });
+  assert.equal(state.teams.length, 32);
+  const userSlot = { ...userTeam(state) };
+  for (let season = 0; season < 4; season++) {
+    simulateSeason(state);
+    assert.equal(state.phase, 'season-end');
+    assert.equal(startNextSeason(state), true, `stagione ${season}`);
+    assert.ok(state.teams.every((team) => team.roster.length === 53), 'rose 53');
+    const cap = salaryCapForSeason(state);
+    assert.ok(state.teams.every((team) => capPayroll(team) <= cap + 0.001),
+      `cap ${cap}, monte max ${Math.max(...state.teams.map((team) => capPayroll(team)))}`);
+    // Slot casuale utente mai rimescolato a nuova stagione.
+    assert.equal(userTeam(state).conference, userSlot.conference);
+    assert.equal(userTeam(state).division, userSlot.division);
+    assert.equal(userTeam(state).slot, userSlot.slot);
   }
 }
 

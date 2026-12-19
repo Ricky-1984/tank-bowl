@@ -16,7 +16,15 @@ export const TEAM_COLOR_PAIRS = [
 
 const HEX = /^#[0-9a-f]{6}$/i;
 
-export function validateNewCareerChoice({ teamName = '', logo = '', color = '', accent = '', colorsChosen = false, salaryCapMode = '' } = {}) {
+// Firma retrocompatibile: salaryCapMode e conference/division
+// sono accettati ma ignorati (cap obbligatorio 130 M€ e posizione
+// in lega assegnata a sorte all'avvio, nessuna delle due si
+// sceglie). Il valore confermato non li contiene, così
+// createCareer assegna lo slot casuale dal seed.
+export function validateNewCareerChoice({ teamName = '', logo = '', color = '', accent = '', colorsChosen = false, conference, division, salaryCapMode = 'cap130' } = {}) {
+  void conference;
+  void division;
+  void salaryCapMode;
   const errors = {};
   const name = String(teamName).trim().replace(/\s+/g, ' ');
   if (name.length < 2) errors.teamName = 'Scrivi il nome della squadra (almeno 2 caratteri).';
@@ -25,8 +33,11 @@ export function validateNewCareerChoice({ teamName = '', logo = '', color = '', 
   if (!colorsChosen) errors.colors = 'Scegli una coppia di colori o personalizzali.';
   else if (!HEX.test(color) || !HEX.test(accent)) errors.colors = 'Scegli due colori validi.';
   else if (color.toLowerCase() === accent.toLowerCase()) errors.colors = 'Colore principale e secondario devono essere diversi.';
-  if (!['free', 'cap130'].includes(salaryCapMode)) errors.salaryCapMode = 'Scegli cap libero o salary cap 130 M€.';
-  return { valid: Object.keys(errors).length === 0, errors, value: { teamName: name, logo, color, accent, salaryCapMode } };
+  return {
+    valid: Object.keys(errors).length === 0,
+    errors,
+    value: { teamName: name, logo, color, accent, salaryCapMode: 'cap130' },
+  };
 }
 
 function readableText(hex) {
@@ -55,7 +66,7 @@ export function openNewCareerDialog({
       <header class="new-career-header">
         <div>
           <h2 id="new-career-title">Crea la tua squadra</h2>
-          <p id="new-career-description" class="muted">Scegli nome, logo, colori e modalità salary cap. Nome, logo e colori potrai cambiarli in seguito; la modalità cap resta bloccata per tutta la carriera.</p>
+          <p id="new-career-description" class="muted">Scegli nome, logo e colori: potrai cambiarli in seguito. Conference e divisione ti vengono assegnate a sorte all'avvio e restano fisse per tutta la carriera. Il salary cap è obbligatorio: 130 M€.</p>
           ${warning ? '<p class="new-career-warning"></p>' : ''}
         </div>
         <section class="new-career-preview" aria-label="Anteprima squadra">
@@ -85,20 +96,16 @@ export function openNewCareerDialog({
         </fieldset>
       </div>
 
-      <fieldset class="new-career-field new-career-cap-field" aria-describedby="new-career-cap-help new-career-cap-error">
+      <fieldset class="new-career-field new-career-league-field" aria-describedby="new-career-league-help">
+        <legend>Conference e divisione</legend>
+        <p class="new-career-league-random"><strong>Posizione casuale, fissa per tutta la carriera</strong></p>
+        <p id="new-career-league-help" class="muted new-career-help">All'avvio vieni assegnato a sorte a uno dei 32 slot della lega (conference Levante o Ponente, divisione Est, Nord, Sud o Ovest) e resti lì: niente scelta e niente rimescolamenti a nuova stagione. Ai playoff vanno 14 squadre, 7 per conference.</p>
+      </fieldset>
+
+      <fieldset class="new-career-field new-career-cap-field" aria-describedby="new-career-cap-help">
         <legend>Salary cap</legend>
-        <div class="new-career-cap-options" role="radiogroup" aria-label="Modalità salary cap">
-          <button type="button" class="new-career-cap-option" data-salary-cap-mode="free" role="radio" aria-checked="false">
-            <strong>Cap libero</strong>
-            <span>Nessun tetto agli stipendi: il freno è la cassa.</span>
-          </button>
-          <button type="button" class="new-career-cap-option" data-salary-cap-mode="cap130" role="radio" aria-checked="false">
-            <strong>Salary cap 130 M€</strong>
-            <span>Tetto ai 53 contratti più cari. Più scelte difficili, niente super-squadre.</span>
-          </button>
-        </div>
-        <p id="new-career-cap-help" class="muted new-career-help">Scelta bloccata per tutta la carriera. Gli introiti di lega cresceranno nel tempo in entrambe le modalità.</p>
-        <p id="new-career-cap-error" class="error new-career-error" role="alert" hidden></p>
+        <p class="new-career-cap-mandatory"><strong>Salary cap obbligatorio: 130 M€</strong></p>
+        <p id="new-career-cap-help" class="muted new-career-help">Nessuna scelta cap libero: il tetto vale per tutte le squadre, sui 53 contratti più cari, e cresce nel tempo con gli introiti di lega.</p>
       </fieldset>
 
       <fieldset class="new-career-field new-career-logo-field" aria-describedby="new-career-logo-error">
@@ -133,19 +140,16 @@ export function openNewCareerDialog({
   const previewLogo = dialog.querySelector('.new-career-preview-logo');
   const previewName = dialog.querySelector('.new-career-preview-name');
   const previewDetail = dialog.querySelector('.new-career-preview-detail');
-  const capOptions = [...dialog.querySelectorAll('[data-salary-cap-mode]')];
   const errors = {
     teamName: dialog.querySelector('#new-career-name-error'),
     colors: dialog.querySelector('#new-career-colors-error'),
     logo: dialog.querySelector('#new-career-logo-error'),
-    salaryCapMode: dialog.querySelector('#new-career-cap-error'),
   };
 
   nameInput.value = initial.teamName ?? initial.name ?? '';
   if (HEX.test(initial.color ?? '')) colorInput.value = initial.color;
   if (HEX.test(initial.accent ?? '')) accentInput.value = initial.accent;
   let selectedLogo = initial.logo ?? '';
-  let salaryCapMode = ['free', 'cap130'].includes(initial.salaryCapMode) ? initial.salaryCapMode : '';
   let colorsChosen = Boolean(initial.colorsChosen ?? (initial.color && initial.accent));
   let activeCategory = 'Tutte';
   let confirmed = false;
@@ -160,11 +164,9 @@ export function openNewCareerDialog({
     previewLogo.textContent = selectedLogo || '?';
     previewDetail.textContent = [
       selectedLogo ? `Logo: ${logoLabel(selectedLogo)}` : 'Logo da scegliere',
-      salaryCapMode === 'cap130' ? 'Salary cap 130 M€' : salaryCapMode === 'free' ? 'Cap libero' : 'Salary cap da scegliere',
+      'Posizione casuale in lega a 32',
+      'Salary cap obbligatorio 130 M€',
     ].join(' · ');
-    for (const button of capOptions) {
-      button.setAttribute('aria-checked', String(button.dataset.salaryCapMode === salaryCapMode));
-    }
     preview.style.background = colorsChosen
       ? `linear-gradient(135deg, ${colorInput.value} 0 72%, ${accentInput.value} 72% 100%)`
       : 'var(--bg)';
@@ -206,14 +208,6 @@ export function openNewCareerDialog({
     });
   }
   nameInput.addEventListener('input', () => { clearError('teamName'); syncPreview(); });
-  for (const button of capOptions) {
-    button.addEventListener('click', () => {
-      salaryCapMode = button.dataset.salaryCapMode;
-      clearError('salaryCapMode');
-      syncPreview();
-    });
-  }
-
   function renderLogos() {
     const query = normalize(searchInput.value.trim());
     const visible = LOGO_CATALOG.filter((logo) => (
@@ -309,17 +303,14 @@ export function openNewCareerDialog({
       color: colorInput.value,
       accent: accentInput.value,
       colorsChosen,
-      salaryCapMode,
     });
     showError('teamName', result.errors.teamName);
     showError('colors', result.errors.colors);
     showError('logo', result.errors.logo);
-    showError('salaryCapMode', result.errors.salaryCapMode);
     nameInput.setAttribute('aria-invalid', String(Boolean(result.errors.teamName)));
     if (!result.valid) {
       if (result.errors.teamName) nameInput.focus();
       else if (result.errors.colors) pairsBox.querySelector('button')?.focus();
-      else if (result.errors.salaryCapMode) capOptions[0]?.focus();
       else searchInput.focus();
       return;
     }

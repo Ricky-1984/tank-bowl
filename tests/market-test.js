@@ -6,20 +6,23 @@ import {
   beginOffseason, simulateSeason, startNextSeason, startRegularSeason,
 } from '../src/engine/season.js';
 import {
-  autoCutRoster, closeFreeAgency, currentDraftPick, evaluateTrade,
-  executeTrade, makeDraftPick, pickId, resolveProtections, scoutEstimate,
-  signFreeAgent, signRecommendedFreeAgents, simulateDraftUntilUser, teamPicks,
+  DRAFT_ROUNDS, PRACTICE_SQUAD_LIMIT, autoCutRoster, closeFreeAgency,
+  computeDraftOrder, currentDraftPick, evaluateTrade, executeTrade,
+  generateDraftClass, makeDraftPick, pickId, resolveProtections,
+  rookieContractSalary, scoutEstimate, signFreeAgent,
+  signRecommendedFreeAgents, simulateDraftUntilUser, teamPicks,
 } from '../src/engine/market.js';
 import {
   chooseSponsor, financeSummary, payroll, setTicketPrice, staffPayroll,
 } from '../src/engine/finances.js';
 
 const state = createCareer({ seed: 'mercato-test' });
-assert.equal(state.version, 4);
+assert.ok(state.version >= 5);
 assert.ok(state.teams.every((team) => team.roster.length === 53));
 assert.ok(state.teams.every((team) => team.finance.cash > 0 && payroll(team) > 50));
 assert.ok(staffPayroll(state.teams[0]) > 3, 'staff ha un costo annuo');
-assert.equal(teamPicks(state, 'user').length, 10, 'scelte future 2 anni x 5 round');
+assert.equal(DRAFT_ROUNDS, 7);
+assert.equal(teamPicks(state, 'user').length, 14, 'scelte future 2 anni x 7 round');
 
 // Prezzo biglietto: più alto, meno spettatori attesi a parità resto.
 const { expectedAttendance } = await import('../src/engine/finances.js');
@@ -73,14 +76,69 @@ if (pickTrade.accepted) {
   assert.ok(notes.length >= 1);
 }
 
+// Ordine draft NFL: 18 non-playoff (peggiore prima, SOS a pari
+// record), poi eliminate Wild Card/Divisional/conferenza, perdente
+// finale e campione ultimo.
+{
+  const ids = state.teams.map((team) => team.id);
+  const rows = ids.map((teamId, index) => ({
+    teamId, wins: 17 - Math.floor(index / 2), losses: Math.floor(index / 2),
+    strengthOfSchedule: 0.4 + (index % 5) * 0.02,
+  }));
+  const savedPlayoffs = state.playoffs;
+  state.playoffs = {
+    seeds: ids.slice(0, 14),
+    seedsByConference: { levante: ids.slice(0, 7), ponente: ids.slice(7, 14) },
+    championId: ids[0], finalistId: ids[1],
+    eliminatedRound: Object.fromEntries([
+      ...ids.slice(8, 14).map((id) => [id, 'wildcard']),
+      ...ids.slice(4, 8).map((id) => [id, 'divisional']),
+      ...ids.slice(2, 4).map((id) => [id, 'conference']),
+      [ids[1], 'final'],
+    ]),
+  };
+  const order = computeDraftOrder(state, rows);
+  assert.equal(order.length, ids.length);
+  assert.equal(new Set(order).size, ids.length, 'ordine draft senza duplicati');
+  assert.ok(order.slice(0, 18).every((id) => ids.slice(14).includes(id)),
+    'prime 18 scelte alle non-playoff');
+  assert.ok(order.slice(18, 24).every((id) => ids.slice(8, 14).includes(id)),
+    'scelte 19-24 alle eliminate Wild Card');
+  assert.ok(order.slice(24, 28).every((id) => ids.slice(4, 8).includes(id)),
+    'scelte 25-28 alle eliminate Divisional');
+  assert.ok(order.slice(28, 30).every((id) => ids.slice(2, 4).includes(id)),
+    'scelte 29-30 alle perdenti finali di conferenza');
+  assert.equal(order[30], ids[1], 'perdente finale sceglie 31ª');
+  assert.equal(order[31], ids[0], 'campione sceglie ultimo');
+  state.playoffs = savedPlayoffs;
+  // Classe ~280 bilanciata per ruolo, niente LS, specialisti contenuti.
+  const draftClass = generateDraftClass(state, state.season + 1);
+  assert.equal(draftClass.length, 280, 'classe draft da 280 prospetti');
+  const roleCount = (role) => draftClass.filter((prospect) => prospect.role === role).length;
+  assert.equal(roleCount('QB'), 14);
+  assert.ok(roleCount('WR') >= 36 && roleCount('OL') >= 40 && roleCount('CB') >= 30,
+    'ruoli principali coperti');
+  assert.equal(roleCount('LS'), 0);
+  assert.ok(draftClass.filter((prospect) => ['K', 'P'].includes(prospect.role))
+    .every((prospect) => prospect.overall <= 78), 'specialisti mai in alto');
+  // Stipendi rookie decrescenti per round e posizione.
+  assert.ok(rookieContractSalary(1, 1) > rookieContractSalary(1, 32));
+  assert.ok(rookieContractSalary(1, 32) > rookieContractSalary(2, 1));
+  assert.ok(rookieContractSalary(6, 1) > rookieContractSalary(7, 32));
+  assert.ok(rookieContractSalary(7, 32) >= 0.5);
+}
+
 // Stagione completa -> offseason interattiva.
 simulateSeason(state);
 assert.equal(state.phase, 'season-end');
 assert.ok(state.teams.every((team) => team.finance.ledger.length > 10), 'movimenti finanziari registrati');
 assert.equal(beginOffseason(state), true);
 assert.equal(state.phase, 'offseason-draft');
-assert.equal(state.draft.picks.length, 50, 'draft 5 round x 10 squadre');
-assert.equal(state.draft.prospects.length, 70);
+assert.equal(state.draft.picks.length, state.teams.length * DRAFT_ROUNDS,
+  'draft 7 round x 32 squadre');
+assert.equal(state.draft.prospects.length, 280);
+assert.equal(state.draft.picks.at(-1).overallPick, 224);
+assert.ok(state.draft.picks.every((pick) => pick.pickInRound >= 1 && pick.pickInRound <= 32));
 assert.ok(state.freeAgents.length > 50, 'free agent da contratti scaduti');
 // Scouting imperfetto: stima diversa dal vero per qualcuno.
 const userTeam = state.teams[0];
@@ -95,11 +153,11 @@ if (pick?.ownerTeamId === 'user') {
   assert.equal(result.ok, true);
   assert.equal(result.player.contract.type, 'rookie');
   assert.equal(result.player.contract.yearsLeft, 4);
-  assert.ok(result.player.contract.salary <= 3.6, 'contratto rookie economico');
+  assert.ok(result.player.contract.salary <= 4.1, 'contratto rookie economico (max 1ª scelta)');
 }
 // Finisci draft in automatico.
 let guard = 0;
-while (state.phase === 'offseason-draft' && guard++ < 80) {
+while (state.phase === 'offseason-draft' && guard++ < 300) {
   simulateDraftUntilUser(state);
   pick = currentDraftPick(state);
   if (pick?.ownerTeamId === 'user') {
@@ -121,7 +179,7 @@ assert.ok(state.teams.every((team) => team.roster.length >= 53 && team.roster.le
 // Tagli a 53 e inizio stagione.
 autoCutRoster(state, 'user');
 assert.equal(userTeam.roster.length, 53);
-assert.ok(userTeam.practiceSquad.length <= 8);
+assert.ok(userTeam.practiceSquad.length <= PRACTICE_SQUAD_LIMIT);
 assert.equal(startRegularSeason(state), true);
 assert.equal(state.phase, 'regular');
 assert.ok(state.teams.every((team) => team.roster.length === 53));

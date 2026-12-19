@@ -8,11 +8,86 @@ import {
   computeRecords, ensureSeason, simulateSeason, standings, startNextSeason,
 } from '../src/engine/season.js';
 import {
-  championCounts, hallOfFameSeasons, seasonLeaders,
+  buildSeasonArchive, championCounts, hallOfFameSeasons, seasonLeaders,
 } from '../src/engine/hall-of-fame.js';
 import { STAT_CATEGORIES } from '../src/data/statistics.js';
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
+
+// Archivio lega32 sintetico: 14 seed, conferenza/divisione e
+// record/classifica V-P-N anche con pareggi.
+{
+  const conferences = ['levante', 'ponente'];
+  const divisions = ['est', 'nord', 'sud', 'ovest'];
+  const teams = conferences.flatMap((conference) =>
+    Array.from({ length: 16 }, (_, index) => ({
+      id: `${conference}-${index + 1}`,
+      city: conference,
+      name: `Squadra ${index + 1}`,
+      conference,
+      division: divisions[index % 4],
+      roster: [],
+      practiceSquad: [],
+    })));
+  const seedsByConference = {
+    levante: teams.filter((team) => team.conference === 'levante').slice(0, 7).map((team) => team.id),
+    ponente: teams.filter((team) => team.conference === 'ponente').slice(0, 7).map((team) => team.id),
+  };
+  const archiveState = {
+    season: 2026,
+    phase: 'season-end',
+    userTeamId: 'levante-2',
+    teams,
+    playoffs: {
+      seedsByConference,
+      seeds: [...seedsByConference.levante, ...seedsByConference.ponente],
+      championId: 'levante-7',
+    },
+    schedule: [{
+      id: 'tank-bowl', stage: 'final', conference: null,
+      homeId: 'levante-7', awayId: 'ponente-2', homeSeed: 7, awaySeed: 2,
+      played: true, score: [24, 21], winnerId: 'levante-7',
+    }],
+  };
+  const standingsRows = teams.map((team, index) => ({
+    team,
+    teamId: team.id,
+    conference: team.conference,
+    division: team.division,
+    position: index + 1,
+    divisionRank: Math.floor((index % 16) / 4) + 1,
+    conferenceRank: (index % 16) + 1,
+    seed: (index % 16) < 7 ? (index % 16) + 1 : null,
+    playoffStatus: (index % 16) === 0 ? 'bye' : (index % 16) < 7 ? 'playoff' : 'eliminated',
+    tiebreakReason: team.id === 'levante-2' ? 'scontri diretti' : null,
+    wins: 10, losses: 6, ties: 1, pct: 0.618,
+    pointsFor: 400, pointsAgainst: 350, pointDiff: 50, streak: 2,
+  }));
+  const archive = buildSeasonArchive(archiveState, {
+    standingsRows,
+    computeRecords: () => new Map(teams.map((team) => [team.id, {
+      wins: team.id === 'levante-7' ? 13 : 10,
+      losses: team.id === 'levante-7' ? 6 : 7,
+      ties: 1,
+    }])),
+  });
+  assert.equal(archive.playoffTeams, 14);
+  assert.deepEqual(archive.seedsByConference, seedsByConference);
+  assert.equal(archive.seeds.length, 14);
+  assert.equal(archive.championSeed, 7);
+  assert.equal(archive.championConference, 'levante');
+  assert.equal(archive.runnerUpSeed, 2);
+  assert.equal(archive.runnerUpConference, 'ponente');
+  assert.deepEqual(archive.championRecord, { wins: 13, losses: 6, ties: 1 });
+  assert.equal(archive.final.neutral, true);
+  assert.equal(archive.final.venue, 'Campo neutro');
+  assert.equal(archive.userDivisionRank, 1);
+  assert.equal(archive.userConferenceRank, 2);
+  assert.equal(archive.userSeed, 2);
+  assert.equal(archive.userTiebreakReason, 'scontri diretti');
+  assert.equal(archive.standings.length, 32);
+  assert.ok(archive.standings.every((row) => row.ties === 1 && row.conference && row.division));
+}
 
 // Stagione completa: playoff inclusi nei totali, split coerenti.
 const state = createCareer({ seed: 'albo-oro' });
@@ -49,7 +124,17 @@ let seasons = hallOfFameSeasons(state, {
 });
 assert.equal(seasons.length, 1);
 assert.equal(seasons[0].championId, state.playoffs.championId);
+assert.equal(seasons[0].playoffTeams, 14);
+assert.equal(seasons[0].seedsByConference.levante.length, 7);
+assert.equal(seasons[0].seedsByConference.ponente.length, 7);
+assert.ok(seasons[0].championSeed >= 1 && seasons[0].championSeed <= 7);
+assert.ok(['levante', 'ponente'].includes(seasons[0].championConference));
+assert.equal(seasons[0].standings.length, 32);
+assert.ok(seasons[0].standings.every((row) =>
+  Number.isFinite(row.ties) && row.conference && row.division
+  && Number.isFinite(row.divisionRank) && Number.isFinite(row.conferenceRank)));
 assert.ok(seasons[0].final.score.length === 2);
+assert.equal(seasons[0].final.neutral, true);
 for (const scope of ['total', 'regular', 'playoffs']) {
   for (const { field } of STAT_CATEGORIES) {
     assert.ok(Array.isArray(seasons[0].leaders[scope][field]), `${scope} ${field}`);

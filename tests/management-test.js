@@ -42,7 +42,7 @@ const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf
   delete state.management;
   const loaded = importSave(exportSave(state));
   assert.ok(loaded.teams.every((team) => team.tactics && team.staff && team.depthChart));
-  assert.equal(loaded.schedule.length, 90, 'calendario conservato');
+  assert.equal(loaded.schedule.length, 272, 'calendario conservato');
 }
 
 // Formazione: scelta utente rispettata, scambio pulito, infortunato
@@ -148,7 +148,7 @@ const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf
     assert.ok(state.inbox.some((message) => message.kind === 'management'),
       'rapporto gestione in inbox');
   }
-  const perTeamSeason = totalInjuries / (seasons * 10);
+  const perTeamSeason = totalInjuries / (seasons * 32);
   assert.ok(perTeamSeason > 1 && perTeamSeason < 14,
     `infortuni per squadra/stagione plausibili: ${perTeamSeason.toFixed(1)}`);
   console.log(`Infortuni medi per squadra/stagione: ${perTeamSeason.toFixed(1)}`);

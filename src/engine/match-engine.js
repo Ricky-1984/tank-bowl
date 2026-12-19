@@ -203,11 +203,13 @@ export function simulateMatch(home, away, options = {}) {
     }
   };
 
-  const touchdown = (quarter, clock, teamIndex, kind, text) => {
+  // In overtime niente conversione: il touchdown vale 6 punti e
+  // l'esito si decide con i possessi (vedi sotto).
+  const touchdown = (quarter, clock, teamIndex, kind, text, { attemptConversion = true } = {}) => {
     stats[teamIndex].touchdowns++;
     if (kind === 'pick-six' || kind === 'fumble-return') stats[teamIndex].defensiveTouchdowns++;
     addScore(quarter, clock, teamIndex, kind, 6, text);
-    conversion(quarter, clock, teamIndex);
+    if (attemptConversion) conversion(quarter, clock, teamIndex);
   };
 
   push(1, 900, null, 'info',
@@ -460,26 +462,332 @@ export function simulateMatch(home, away, options = {}) {
     push(quarter, 0, null, 'info',
       quarter < 4
         ? `Fine ${quarter}° quarto: ${home.name} ${score[0]} – ${score[1]} ${away.name}.`
-        : `Fine partita: ${home.name} ${score[0]} – ${score[1]} ${away.name}.`);
+        : score[0] === score[1]
+          ? `Fine dei tempi regolamentari: ${home.name} ${score[0]} – ${score[1]} ${away.name}. Parità: si va all'overtime.`
+          : `Fine partita: ${home.name} ${score[0]} – ${score[1]} ${away.name}.`);
   }
 
-  // Overtime secco in caso di parita: chi segna per primo vince.
-  if (score[0] === score[1]) {
-    const winner = random.chance(0.5 + (ratings[0].overall - ratings[1].overall) * 0.005) ? 0 : 1;
-    if (random.chance(0.55)) {
-      const kicker = pickPlayer(winner, ['K'], 6);
-      stats[winner].fieldGoals++; stats[winner].fieldGoalAttempts++;
-      credit(winner, kicker, 'fieldGoalsMade'); credit(winner, kicker, 'fieldGoalsAttempted');
-      addScore(5, 420, winner, 'field-goal', 3,
-        `Overtime: field goal decisivo di ${kicker.name}, vincono i ${teams[winner].name}!`);
+  // Overtime in caso di parita dopo il Q4: 10 minuti, un possesso a
+  // testa (entrambe le squadre hanno la loro opportunita, anche se
+  // la prima segna). Dopo i due possessi chi e avanti vince; se e
+  // ancora parita, in stagione regolare (allowTie) e pareggio, nei
+  // playoff si continua in sudden death con possessi alternati
+  // finche qualcuno segna. allowTie esplicito vince sullo stage;
+  // senza allowTie vale lo stage: 'regular' pareggio possibile,
+  // qualsiasi altro stage (wildcard, divisional, conference, final,
+  // playoff) no. Senza stage ne allowTie niente pareggio, come prima.
+  const allowTie = typeof options.allowTie === 'boolean'
+    ? options.allowTie
+    : options.stage === 'regular';
+  const overtime = score[0] === score[1];
+  if (overtime) {
+    let clock = 600;
+    let possessions = 0;
+    const firstPossession = random.chance(0.5) ? 0 : 1;
+    push(5, clock, null, 'info',
+      `Overtime da 10 minuti: entrambe le squadre avranno un possesso. `
+      + (allowTie
+        ? 'Se resta la parità si gioca fino allo scadere: chi segna vince, altrimenti pareggio. '
+        : 'Se dopo i due possessi resta la parità si continua in sudden death: chi segna vince. ')
+      + `Palla a ${teams[firstPossession].name}.`);
+
+    // Divide le yard di un drive in giocate plausibili che sommano
+    // esattamente al totale, cosi statistiche di squadra e giocatori
+    // restano coerenti anche in overtime.
+    const splitYards = (total, parts) => {
+      if (parts <= 1) return [total];
+      const weights = Array.from({ length: parts }, () => aux.range(0.5, 1.5));
+      const weightSum = weights.reduce((sum, weight) => sum + weight, 0);
+      const chunks = weights.map((weight) => Math.max(1, Math.floor((total - parts) * weight / weightSum) + 1));
+      chunks[parts - 1] += total - chunks.reduce((sum, chunk) => sum + chunk, 0);
+      return chunks;
+    };
+
+    // Statistiche di un drive di overtime: tentativi, completi,
+    // corse e yard distribuiti tra i giocatori coinvolti. Con
+    // tdKind 'pass'/'rush' accredita anche il touchdown a chi lo
+    // segna (QB e ricevitore, oppure il corridore).
+    const creditDrive = (offense, totalYards, tdKind = null) => {
+      const defense = 1 - offense;
+      const identity = tactics[offense].offense;
+      const identityPass = { balanced: 0.60, pass: 0.72, run: 0.38, vertical: 0.75, control: 0.55 }[identity] ?? 0.60;
+      let passYards = Math.round(totalYards * clamp(identityPass + aux.range(-0.12, 0.12), 0.25, 0.85));
+      if (tdKind === 'pass') passYards = Math.max(passYards, Math.round(totalYards * 0.55));
+      if (tdKind === 'rush') passYards = Math.min(passYards, Math.round(totalYards * 0.45));
+      const runYards = totalYards - passYards;
+      const qb = pickPlayer(offense, ['QB'], 6);
+      let receiver = null;
+      let runner = null;
+      if (passYards > 0) {
+        const completions = clamp(Math.round(passYards / 11), 1, 6);
+        const attempts = completions + aux.int(0, 3);
+        stats[offense].passAttempts += attempts;
+        stats[offense].passCompletions += completions;
+        stats[offense].passYards += passYards;
+        stats[offense].plays += attempts;
+        credit(offense, qb, 'passAttempts', attempts);
+        credit(offense, qb, 'passCompletions', completions);
+        credit(offense, qb, 'passYards', passYards);
+        splitYards(passYards, completions).forEach((chunk, index) => {
+          receiver = pickPlayer(offense, ['WR', 'TE', 'RB'], 2.2, { WR: 1.5, TE: 0.9, RB: 0.55 });
+          credit(offense, receiver, 'targets');
+          credit(offense, receiver, 'receptions');
+          credit(offense, receiver, 'receivingYards', chunk);
+          if (!(tdKind === 'pass' && index === completions - 1)) credit(defense, tackler(defense), 'tackles');
+        });
+        for (let i = completions; i < attempts; i++) {
+          credit(offense, pickPlayer(offense, ['WR', 'TE', 'RB'], 2.2, { WR: 1.5, TE: 0.9, RB: 0.55 }), 'targets');
+        }
+        if (tdKind === 'pass') {
+          credit(offense, qb, 'passTouchdowns');
+          credit(offense, receiver, 'receivingTouchdowns');
+        }
+      }
+      if (runYards > 0) {
+        const rushes = clamp(Math.round(runYards / 5), 1, 7);
+        stats[offense].rushAttempts += rushes;
+        stats[offense].runYards += runYards;
+        stats[offense].plays += rushes;
+        splitYards(runYards, rushes).forEach((chunk, index) => {
+          runner = pickPlayer(offense, ['RB', 'QB'], 2.8, { RB: 1.7, QB: 0.5 });
+          credit(offense, runner, 'rushAttempts');
+          credit(offense, runner, 'rushYards', chunk);
+          if (!(tdKind === 'rush' && index === rushes - 1)) credit(defense, tackler(defense), 'tackles');
+        });
+        if (tdKind === 'rush') credit(offense, runner, 'rushTouchdowns');
+      }
+      stats[offense].firstDowns += Math.max(0, Math.floor(totalYards / 20));
+      return { qb, receiver, runner };
+    };
+
+    // Un possesso di overtime semplificato: esito unico tra
+    // touchdown, field goal, safety, touchdown difensivo, turnover
+    // o nessun punto, con probabilita basate sui rating. La durata
+    // puo dipendere dall'esito (durationForOutcome) per tenere il
+    // cronometro plausibile, es. pareggio allo scadere.
+    const runPossession = (offense, label, durationForOutcome, { suddenDeath = false, forceScore = false, targetAware = false } = {}) => {
+      const defense = 1 - offense;
+      const rOff = ratings[offense];
+      const rDef = ratings[defense];
+      const edge = (rOff.passOffense + rOff.runOffense) / 2
+        - (rDef.passDefense + rDef.runDefense) / 2;
+      // In sudden death le difese calano: segnare diventa via via
+      // piu probabile, cosi la partita si chiude in tempi ragionevoli.
+      // Probabilita tarate sulla massa lega a 32 (4.000 partite):
+      // pareggi circa 2,2 a stagione, rari ma possibili.
+      const fatigue = suddenDeath ? Math.min(0.16, Math.max(0, possessions - 2) * 0.02) : 0;
+      let pTouchdown = clamp(0.30 + edge * 0.007 + fatigue * 0.6, 0.10, 0.48);
+      let pFieldGoal = clamp(0.23 + edge * 0.003 + (rOff.kicking - 76) * 0.004 + fatigue * 0.4, 0.06, 0.38);
+      if (targetAware) {
+        // Il secondo possesso sa cosa serve: in parità un field goal
+        // basta, sotto di 3 si gioca per il touchdown, sotto di 6 il
+        // field goal non serve. Questo rende il pareggio raro ma
+        // possibile, come nelle regole reali.
+        const diff = score[offense] - score[defense];
+        if (diff === 0) { pTouchdown += 0.05; pFieldGoal += 0.14; }
+        else if (diff === -3) { pTouchdown += 0.17; pFieldGoal -= 0.08; }
+        else if (diff <= -6) { pTouchdown += 0.20; pFieldGoal = 0.01; }
+        else if (diff < 0) { pTouchdown += 0.07; pFieldGoal += 0.09; }
+        else { pTouchdown -= 0.03; pFieldGoal += 0.02; }
+        pTouchdown = clamp(pTouchdown, 0.08, 0.58);
+        pFieldGoal = clamp(pFieldGoal, 0.01, 0.45);
+      }
+      const pSafety = clamp(0.009 - edge * 0.0006, 0.003, 0.02);
+      const pDefensiveTouchdown = clamp(0.012 - edge * 0.0008, 0.004, 0.025);
+      const pTurnover = clamp(0.11 - edge * 0.004, 0.05, 0.18);
+      let outcome = 'no-score';
+      if (forceScore) {
+        outcome = 'field-goal';
+      } else {
+        const roll = random.next();
+        if (roll < pTouchdown) outcome = 'touchdown';
+        else if (roll < pTouchdown + pFieldGoal) outcome = 'field-goal';
+        else if (roll < pTouchdown + pFieldGoal + pSafety) outcome = 'safety';
+        else if (roll < pTouchdown + pFieldGoal + pSafety + pDefensiveTouchdown) outcome = 'defensive-touchdown';
+        else if (roll < pTouchdown + pFieldGoal + pSafety + pDefensiveTouchdown + pTurnover) outcome = 'turnover';
+      }
+      const projected = [...score];
+      if (outcome === 'touchdown' || outcome === 'defensive-touchdown') projected[outcome === 'touchdown' ? offense : defense] += 6;
+      else if (outcome === 'field-goal') projected[offense] += 3;
+      else if (outcome === 'safety') projected[defense] += 2;
+      const duration = typeof durationForOutcome === 'function'
+        ? durationForOutcome({ outcome, projected })
+        : durationForOutcome;
+      const startClock = clock;
+      clock = Math.max(0, clock - duration);
+      possessions++;
+      const startYard = aux.int(20, 35);
+      push(5, startClock, offense, 'drive',
+        `Overtime, ${label}: palla a ${teams[offense].name} dalle proprie ${startYard}.`);
+
+      if (outcome === 'touchdown') {
+        const identity = tactics[offense].offense;
+        const tdKind = aux.chance(identity === 'run' ? 0.42 : identity === 'pass' || identity === 'vertical' ? 0.78 : 0.66)
+          ? 'pass' : 'rush';
+        const driveYards = 100 - startYard;
+        const { qb, receiver, runner } = creditDrive(offense, driveYards, tdKind);
+        touchdown(5, clock, offense, 'touchdown',
+          tdKind === 'pass'
+            ? `Overtime: drive di ${driveYards} yard chiuso dal TOUCHDOWN di ${receiver.name} su lancio di ${qb.name} per ${teams[offense].name}!`
+            : `Overtime: drive di ${driveYards} yard chiuso dalla corsa in end zone di ${runner.name}: TOUCHDOWN ${teams[offense].name}!`,
+          { attemptConversion: false });
+      } else if (outcome === 'field-goal') {
+        const driveYards = aux.int(35, 58);
+        creditDrive(offense, driveYards);
+        const distance = clamp(100 - (startYard + driveYards) + 17, 20, 60);
+        const kicker = pickPlayer(offense, ['K'], 6);
+        stats[offense].fieldGoalAttempts++;
+        stats[offense].fieldGoals++;
+        credit(offense, kicker, 'fieldGoalsAttempted');
+        credit(offense, kicker, 'fieldGoalsMade');
+        addScore(5, clock, offense, 'field-goal', 3,
+          `Overtime: field goal da ${distance} yard di ${kicker.name} per ${teams[offense].name}: dentro!`);
+      } else if (outcome === 'safety') {
+        const qb = pickPlayer(offense, ['QB'], 6);
+        const defender = pickPlayer(defense, ['DL', 'LB'], 2.2, { DL: 1.6, LB: 1 });
+        stats[offense].plays += aux.int(2, 4);
+        stats[offense].sacksTaken++;
+        credit(offense, qb, 'sacksTaken');
+        credit(defense, defender, 'sacks');
+        credit(defense, defender, 'tackles');
+        credit(defense, defender, 'safeties');
+        stats[defense].safeties++;
+        addScore(5, clock, defense, 'safety', 2,
+          `Overtime: drive respinto fino alla propria end zone, SACK di ${defender.name} su ${qb.name}! SAFETY per ${teams[defense].name}.`);
+      } else if (outcome === 'defensive-touchdown' || outcome === 'turnover') {
+        const { qb } = creditDrive(offense, aux.int(10, 38));
+        if (aux.chance(0.65)) {
+          const receiver = pickPlayer(offense, ['WR', 'TE', 'RB'], 2.2, { WR: 1.5, TE: 0.9, RB: 0.55 });
+          const defender = pickPlayer(defense, ['CB', 'S', 'LB'], 2.2, { CB: 1.9, S: 1.3, LB: 0.45 });
+          stats[offense].plays++;
+          stats[offense].passAttempts++;
+          stats[offense].interceptionsThrown++;
+          stats[offense].turnovers++;
+          credit(offense, qb, 'passAttempts');
+          credit(offense, qb, 'interceptionsThrown');
+          credit(offense, receiver, 'targets');
+          credit(defense, defender, 'interceptions');
+          if (outcome === 'defensive-touchdown') {
+            credit(defense, defender, 'defensiveTouchdowns');
+            touchdown(5, clock, defense, 'pick-six',
+              `Overtime: INTERCETTO di ${defender.name} ritornato in TOUCHDOWN! PICK-SIX ${teams[defense].name}!`,
+              { attemptConversion: false });
+          } else {
+            push(5, clock, defense, 'turnover',
+              `Overtime: INTERCETTO di ${defender.name}! Possesso di ${teams[offense].name} chiuso senza punti.`);
+          }
+        } else {
+          const runner = pickPlayer(offense, ['RB', 'QB'], 2.8, { RB: 1.7, QB: 0.5 });
+          const defender = pickPlayer(defense, ['DL', 'LB', 'S', 'CB'], 2.2, { DL: 1.1, LB: 1.2, S: 1.15, CB: 0.5 });
+          stats[offense].plays++;
+          stats[offense].rushAttempts++;
+          stats[offense].fumblesLost++;
+          stats[offense].turnovers++;
+          credit(offense, runner, 'rushAttempts');
+          credit(offense, runner, 'fumblesLost');
+          credit(defense, defender, 'forcedFumbles');
+          credit(defense, defender, 'fumbleRecoveries');
+          credit(defense, defender, 'tackles');
+          if (outcome === 'defensive-touchdown') {
+            credit(defense, defender, 'defensiveTouchdowns');
+            touchdown(5, clock, defense, 'fumble-return',
+              `Overtime: FUMBLE di ${runner.name}! ${defender.name} raccoglie e corre in end zone: TOUCHDOWN difensivo ${teams[defense].name}!`,
+              { attemptConversion: false });
+          } else {
+            push(5, clock, defense, 'turnover',
+              `Overtime: FUMBLE di ${runner.name} recuperato da ${defender.name}! Possesso di ${teams[offense].name} chiuso senza punti.`);
+          }
+        }
+      } else {
+        // Nel secondo possesso chi e sotto o in parita con pareggio
+        // possibile non calcia il punt: tenta il field goal o il
+        // quarto down fino allo scadere.
+        // possessions include il possesso corrente: 2 = il secondo.
+        const desperate = possessions >= 2 && !suddenDeath
+          && projected[offense] <= projected[defense];
+        const sub = aux.next();
+        if (sub < (desperate ? 0.45 : 0.22)) {
+          const driveYards = aux.int(34, 55);
+          creditDrive(offense, driveYards);
+          const distance = clamp(100 - (startYard + driveYards) + 17, 20, 62);
+          const kicker = pickPlayer(offense, ['K'], 6);
+          stats[offense].fieldGoalAttempts++;
+          credit(offense, kicker, 'fieldGoalsAttempted');
+          push(5, clock, offense, 'play',
+            `Overtime: field goal da ${distance} yard sbagliato da ${kicker.name}: nessun punto per ${teams[offense].name}.`);
+        } else if (!desperate && sub < 0.77) {
+          creditDrive(offense, aux.int(4, 34));
+          const punter = pickPlayer(offense, ['P'], 6);
+          const puntYards = aux.int(38, 56);
+          stats[offense].punts++;
+          stats[offense].puntYards += puntYards;
+          credit(offense, punter, 'punts');
+          credit(offense, punter, 'puntYards', puntYards);
+          push(5, clock, offense, 'play',
+            `Overtime: punt di ${punter.name} da ${puntYards} yard: possesso di ${teams[offense].name} chiuso senza punti.`);
+        } else {
+          creditDrive(offense, aux.int(12, 42));
+          push(5, clock, defense, 'turnover',
+            `Overtime: quarto down fallito da ${teams[offense].name}: nessun punto.`);
+        }
+      }
+      return outcome;
+    };
+
+    // I due possessi garantiti: il secondo si gioca sempre, anche
+    // se il primo ha segnato o la difesa ha fatto punti.
+    runPossession(firstPossession, 'primo possesso', random.int(190, 320));
+    runPossession(1 - firstPossession, 'secondo possesso', ({ projected }) => {
+      // Se il secondo possesso lascia la parità, a volte resta tempo
+      // per un'ultima chance: il pareggio arriva solo allo scadere.
+      if (allowTie && projected[0] === projected[1]) {
+        return Math.min(clock, random.int(190, 360));
+      }
+      return random.int(120, 280);
+    }, { targetAware: true });
+
+    if (score[0] === score[1] && allowTie) {
+      // Tempo rimasto dopo i due possessi garantiti: chi segna vince.
+      // Se nessuno segna prima dello scadere, è pareggio.
+      let nextPossession = firstPossession;
+      while (score[0] === score[1] && clock >= 35) {
+        runPossession(nextPossession, 'ultima chance',
+          () => Math.min(clock, random.int(70, 180)),
+          { suddenDeath: true, targetAware: true });
+        nextPossession = 1 - nextPossession;
+      }
+      if (score[0] === score[1]) clock = 0;
+    }
+
+    if (score[0] === score[1] && !allowTie) {
+      // Playoff: sudden death a possessi alternati finche qualcuno
+      // segna (anche con safety o touchdown difensivo). Se il
+      // cronometro si esaurisce si riparte con un nuovo periodo.
+      let nextPossession = firstPossession;
+      let suddenDeathPossessions = 0;
+      while (score[0] === score[1]) {
+        if (clock <= 90) {
+          clock = 600;
+          push(5, clock, null, 'info',
+            'Overtime ancora in parità: nuovo periodo da 10 minuti, chi segna vince.');
+        }
+        runPossession(nextPossession, 'sudden death',
+          () => random.int(70, Math.max(70, Math.min(200, clock - 20))),
+          // Valvola di sicurezza deterministica: dopo 24 possessi
+          // senza punti il field goal entra, la partita si chiude.
+          { suddenDeath: true, forceScore: suddenDeathPossessions >= 24 });
+        suddenDeathPossessions++;
+        nextPossession = 1 - nextPossession;
+      }
+    }
+
+    if (score[0] === score[1]) {
+      push(5, 0, null, 'info',
+        `Fine partita: pareggio ${home.name} ${score[0]} – ${score[1]} ${away.name} dopo l'overtime.`);
     } else {
-      const qb = pickPlayer(winner, ['QB'], 6);
-      const receiver = pickPlayer(winner, ['WR', 'TE', 'RB'], 2.2, { WR: 1.5, TE: 0.9, RB: 0.55 });
-      stats[winner].passAttempts++; stats[winner].passCompletions++;
-      credit(winner, qb, 'passAttempts'); credit(winner, qb, 'passCompletions'); credit(winner, qb, 'passTouchdowns');
-      credit(winner, receiver, 'targets'); credit(winner, receiver, 'receptions'); credit(winner, receiver, 'receivingTouchdowns');
-      touchdown(5, 420, winner, 'touchdown',
-        `Overtime: TOUCHDOWN decisivo di ${receiver.name} su lancio di ${qb.name}, vincono i ${teams[winner].name}!`);
+      const winner = score[0] > score[1] ? 0 : 1;
+      push(5, clock, null, 'info',
+        `Fine partita: vincono i ${teams[winner].name} ${score[0]} – ${score[1]} dopo l'overtime.`);
     }
   }
 
@@ -488,10 +796,12 @@ export function simulateMatch(home, away, options = {}) {
     .filter((row) => PLAYER_STAT_FIELDS.some((field) => row[field] !== 0))
     .sort((a, b) => (b.passYards + b.rushYards + b.receivingYards) - (a.passYards + a.rushYards + a.receivingYards)));
   const injuries = generateMatchInjuries(teams, aux);
+  const tied = score[0] === score[1];
   return {
     seed, homeId: home.id, awayId: away.id,
     score: [...score], events, stats, playerStats: playerRows, injuries,
     boxScore: { teams: stats, players: playerRows },
-    winnerId: score[0] > score[1] ? home.id : away.id,
+    tied, overtime,
+    winnerId: tied ? null : score[0] > score[1] ? home.id : away.id,
   };
 }

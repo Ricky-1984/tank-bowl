@@ -8,7 +8,7 @@ import { championCounts, hallOfFameSeasons } from '../../engine/hall-of-fame.js'
 import { computeRecords, standings } from '../../engine/season.js';
 
 function recordText(record) {
-  return record ? `${record.wins}-${record.losses}` : '—';
+  return record ? `${record.wins}-${record.losses}-${record.ties ?? 0}` : '—';
 }
 
 function leaderSnapshotList(rows) {

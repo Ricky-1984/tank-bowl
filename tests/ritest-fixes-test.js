@@ -32,14 +32,14 @@ assert.equal(importSave(JSON.stringify(state)).userTeamId, state.userTeamId);
 
 // Save corrotto: conservato a parte, non trattato come assente.
 const storage = fakeStorage();
-storage.setItem('tank-bowl-save-v1', '{rotto');
+storage.setItem('tank-bowl-save-v2-32', '{rotto');
 assert.equal(loadGame(storage), null);
 assert.equal(hasCorruptSave(storage), true);
-assert.equal(storage.map.get('tank-bowl-save-corrupt-v1'), '{rotto');
+assert.equal(storage.map.get('tank-bowl-save-corrupt-v2-32'), '{rotto');
 // Backup prima di sovrascrivere + quota piena senza eccezioni.
 assert.equal(saveGame(state, storage), true);
 assert.equal(backupCurrentSave(storage), true);
-assert.ok(storage.map.get('tank-bowl-save-backup-v1').includes(state.userTeamId));
+assert.ok(storage.map.get('tank-bowl-save-backup-v2-32').includes(state.userTeamId));
 const full = { getItem: () => null, setItem: () => { throw new Error('quota'); }, removeItem: () => {} };
 assert.equal(saveGame(state, full), false);
 
@@ -82,7 +82,7 @@ assert.equal(findPlayer(foundState, 'fa-find').freeAgent, true);
 
 // Precache PWA: tutti i moduli JS presenti, versione alzata.
 const sw = await read('../service-worker.js');
-assert.match(sw, /tank-bowl-v47/);
+assert.match(sw, /tank-bowl-v\d+/);
 for (const path of ['src/ui/app.js', 'src/ui/landing.js', 'src/engine/market.js', 'src/state/save-load.js']) {
   assert.ok(sw.includes(`./${path}`), `precache manca ${path}`);
 }

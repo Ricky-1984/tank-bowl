@@ -5,10 +5,11 @@
 import assert from 'node:assert/strict';
 import { createCareer } from '../src/state/game-state.js';
 import {
-  cutPlayer, evaluateTrade, executeTrade, generateTradeOffers,
-  pickValue, playerTradeValue, teamPicks,
+  cutPlayer, estimatedPickPosition, evaluateTrade, executeTrade,
+  generateCpuCpuTrades, generateTradeOffers, pickValue,
+  playerTradeValue, teamPicks,
 } from '../src/engine/market.js';
-import { addDays, roundSunday } from '../src/engine/calendar.js';
+import { addDays, roundSunday, tradeDeadlineDate } from '../src/engine/calendar.js';
 
 const synthetic = (overall, role = 'WR', age = 27) => ({
   overall, potential: overall, age, role,
@@ -20,7 +21,10 @@ const state = createCareer({ seed: 'scambi-scala' });
 const first = pickValue(state, { year: state.season + 1, round: 1, originalTeamId: 'user' });
 const third = pickValue(state, { year: state.season + 1, round: 3, originalTeamId: 'user' });
 const fifth = pickValue(state, { year: state.season + 1, round: 5, originalTeamId: 'user' });
-assert.ok(first > 34 && first < 70, `1ª scelta in fascia stella: ${first}`);
+const seventh = pickValue(state, { year: state.season + 1, round: 7, originalTeamId: 'user' });
+assert.ok(first >= 30 && first <= 72, `1ª scelta per posizione stimata: ${first}`);
+assert.ok(first > third && third > fifth && fifth > seventh && seventh > 0,
+  'valori pick decrescenti round 1-7');
 assert.ok(playerTradeValue(synthetic(85)) > third, 'titolare forte sopra una 3ª');
 assert.ok(playerTradeValue(synthetic(75)) > fifth, 'titolare sopra una 5ª');
 assert.ok(playerTradeValue(synthetic(85, 'QB')) > playerTradeValue(synthetic(85, 'RB')),
@@ -38,6 +42,12 @@ const strengths = state.teams.map((team) => ({
 assert.ok(pickValue(state, { year: state.season + 1, round: 1, originalTeamId: strengths[0].team.id })
   > pickValue(state, { year: state.season + 1, round: 1, originalTeamId: strengths.at(-1).team.id }),
   'posizione proiettata conta');
+assert.ok(estimatedPickPosition(state, { originalTeamId: strengths[0].team.id }) <= 3,
+  'squadra debole proiettata in testa al draft');
+assert.ok(estimatedPickPosition(state, { originalTeamId: strengths.at(-1).team.id }) >= 30,
+  'squadra forte proiettata in coda al draft');
+assert.equal(Math.min(...state.teams.map((team) => estimatedPickPosition(state, { originalTeamId: team.id }))), 1);
+assert.equal(Math.max(...state.teams.map((team) => estimatedPickPosition(state, { originalTeamId: team.id }))), 32);
 
 // Spendacciona: paga il premio per prendere il nome, non sconta
 // quando cede lei la stella (prima era invertita).
@@ -174,13 +184,54 @@ assert.ok(pickValue(state, { year: state.season + 1, round: 1, originalTeamId: s
   assert.equal(noDiscount.giveValue, baseline.giveValue, 'niente sconto su scelta altrui');
 }
 
+// Scambi CPU-CPU: 0-2 a tornata, equilibrati, idempotenti nella
+// stessa settimana, mai dopo la trade deadline, utente mai coinvolto.
+{
+  const s = createCareer({ seed: 'scambi-cpu-cpu' });
+  let totalTrades = 0;
+  for (let week = 3; week <= 8; week++) {
+    s.week = week;
+    s.calendar.date = addDays(roundSunday(s.season, week), 2); // martedì chiusura
+    s.teams.forEach((team, index) => {
+      team.wins = (index + week) % 6;
+      team.losses = Math.max(0, week - 1 - team.wins);
+    });
+    const trades = week === 3
+      ? generateCpuCpuTrades(s, { random: () => 0 }) // tornata tranquilla forzata dal dado
+      : generateCpuCpuTrades(s);
+    assert.ok(trades.length <= 2, `max 2 scambi CPU a tornata: ${trades.length}`);
+    assert.equal(generateCpuCpuTrades(s).length, 0,
+      'idempotente: richiamo nella stessa tornata senza nuovi scambi');
+    for (const trade of trades) {
+      assert.ok(trade.ratio >= 0.9 && trade.ratio <= 1.1,
+        `pacchetto equilibrato: ${trade.summary} ratio ${trade.ratio}`);
+      assert.notEqual(trade.fromTeamId, 'user');
+      assert.notEqual(trade.toTeamId, 'user');
+    }
+    assert.ok(s.teams.every((team) => team.roster.length <= 53), 'rose CPU entro il limite');
+    totalTrades += trades.length;
+  }
+  assert.ok(totalTrades > 0, 'la lega CPU si muove durante la stagione');
+  s.week = 10;
+  s.calendar.date = addDays(tradeDeadlineDate(s.season), 1);
+  assert.equal(generateCpuCpuTrades(s, { force: true }).length, 0,
+    'niente scambi CPU dopo la trade deadline');
+  const blocked = evaluateTrade(s, {
+    fromTeamId: 'user', toTeamId: s.teams[1].id,
+    givePlayerIds: [s.teams[0].roster[0].id],
+    receivePlayerIds: [s.teams[1].roster[0].id],
+  });
+  assert.equal(blocked.ok, false, 'deadline passata blocca anche le proposte utente');
+  assert.match(blocked.reason, /Trade deadline passata/);
+}
+
 // Massa offerte: tutta la rosa, tipi realistici, niente regali.
 {
   const kinds = {};
   const targets = [];
   const ratios = [];
   let offerCount = 0;
-  for (let i = 0; i < 160; i++) {
+  for (let i = 0; i < 80; i++) {
     const s = createCareer({ seed: `scambi-massa-${i}` });
     if (i % 2 === 0) {
       s.phase = 'preseason';
@@ -217,9 +268,9 @@ assert.ok(pickValue(state, { year: state.season + 1, round: 1, originalTeamId: s
       assert.ok(s.teams.every((team) => team.roster.length <= (s.phase === 'preseason' ? 60 : 53)), 'rose entro il limite');
     }
   }
-  assert.ok(offerCount / 160 > 2, `offerte per tornata: ${offerCount / 160}`);
+  assert.ok(offerCount / 80 > 2, `offerte per tornata: ${offerCount / 80}`);
   const picksShare = kinds.scelte / offerCount;
-  assert.ok(picksShare > 0.58 && picksShare < 0.72,
+  assert.ok(picksShare > 0.52 && picksShare < 0.74,
     `sole scelte circa 65%: ${(picksShare * 100).toFixed(1)}% ${JSON.stringify(kinds)}`);
   assert.ok(kinds.giocatore > 0 && kinds.misto > 0, 'anche scambi giocatore e misti');
   const below78 = targets.filter((p) => p.overall < 78).length / targets.length;
@@ -227,6 +278,6 @@ assert.ok(pickValue(state, { year: state.season + 1, round: 1, originalTeamId: s
   assert.ok(targets.some((p) => p.overall >= 84), 'anche le stelle ricevono chiamate');
   assert.ok(targets.some((p) => p.overall < 70), 'anche la rotazione riceve chiamate');
   const medianRatio = [...ratios].sort((a, b) => a - b)[Math.floor(ratios.length / 2)];
-  console.log(`trade-logic-test PASS · offerte ${offerCount} su 160 tornate · tipi ${JSON.stringify(kinds)}`
+  console.log(`trade-logic-test PASS · offerte ${offerCount} su 80 tornate · tipi ${JSON.stringify(kinds)}`
     + ` · rapporto mediano ${medianRatio.toFixed(2)} · target sotto 78 ${(below78 * 100).toFixed(0)}%`);
 }

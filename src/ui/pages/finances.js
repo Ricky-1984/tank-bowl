@@ -1,4 +1,4 @@
-// Pagina Finanze: cap libero o salary cap 130 scelto a inizio carriera.
+// Pagina Finanze: salary cap obbligatorio da 130 M€ iniziali.
 // Tab Panoramica / Bilancio / Prezzi e sponsor / Contratti, card
 // affiancate e liste con scroll interno: poco scrolling di pagina.
 import { el } from '../components/team-badge.js';
@@ -26,9 +26,7 @@ export function renderFinances(root, ctx) {
   const status = el('p', 'management-status');
   status.setAttribute('role', 'status');
   status.setAttribute('aria-live', 'polite');
-  const capText = summary.cap === null
-    ? 'cap libero'
-    : `salary cap ${formatMoney(summary.cap)} · spazio cap ${formatMoney(summary.capSpace)}${summary.overCap ? ' · sopra il cap: rientra in preseason' : ''}`;
+  const capText = `salary cap ${formatMoney(summary.cap)} · spazio cap ${formatMoney(summary.capSpace)}${summary.overCap ? ' · sopra il cap: rientra in preseason' : ''}`;
   status.textContent = summary.cash < 0
     ? `Cassa in rosso: ${formatMoney(summary.cash)}. Gli interessi settimanali pesano: alza entrate o taglia stipendi in offseason. ${capText}.`
     : `Cassa ${formatMoney(summary.cash)} · bilancio settimanale ${summary.weeklyBalance >= 0 ? '+' : ''}${formatMoney(summary.weeklyBalance)} · ${capText}.`;
@@ -61,19 +59,15 @@ function overviewPanel(state, team, summary) {
     metric('Uscite/settimana', formatMoney(summary.weeklyExpenses)),
     metric('Bilancio/settimana', `${summary.weeklyBalance >= 0 ? '+' : ''}${formatMoney(summary.weeklyBalance)}`),
     metric('Monte stipendi', formatMoney(summary.payroll)),
-    metric(summary.cap === null ? 'Modalità cap' : 'Salary cap',
-      summary.cap === null ? 'Cap libero' : formatMoney(summary.cap)),
-    metric(summary.cap === null ? 'Monte cap (top 53)' : 'Spazio cap',
-      summary.cap === null ? formatMoney(summary.capPayroll) : formatMoney(summary.capSpace)),
+    metric('Salary cap', formatMoney(summary.cap)),
+    metric('Spazio cap', formatMoney(summary.capSpace)),
     metric('Staff/anno', formatMoney(summary.staffPayroll)),
   );
   cash.append(metrics);
   cash.append(el('p', 'muted',
     'Entrate settimanali: diritti TV e rata sponsor. Uscite: stipendi giocatori e staff a rate, manutenzione, interessi se sei in rosso. ' +
     'Biglietti, merch e servizi arrivano a ogni partita in casa. ' +
-    (summary.cap === null
-      ? 'Modalità cap libero scelta a inizio carriera: nessun tetto, freno cassa.'
-      : `Il cap conta i 53 contratti di rosa più cari (ora ${formatMoney(summary.capPayroll)}); practice squad e staff sono fuori.`)));
+    `Il cap obbligatorio conta i 53 contratti di rosa più cari (ora ${formatMoney(summary.capPayroll)}); practice squad e staff sono fuori.`));
   grid.append(cash);
 
   const season = el('section', 'card');
@@ -242,9 +236,8 @@ function contractsPanel(ctx, team, summary, refresh) {
   const heading = el('div', 'contracts-heading');
   heading.append(
     el('h4', null, 'Contratti giocatori'),
-    el('p', 'muted contracts-cap-note', summary.cap === null
-      ? 'Cap libero: il limite è la cassa.'
-      : `Salary cap ${formatMoney(summary.cap)} · spazio ${formatMoney(summary.capSpace)}.`),
+    el('p', 'muted contracts-cap-note',
+      `Salary cap obbligatorio ${formatMoney(summary.cap)} · spazio ${formatMoney(summary.capSpace)}.`),
   );
   players.append(heading);
 

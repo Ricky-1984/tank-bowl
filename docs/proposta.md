@@ -1,5 +1,7 @@
 # Browser game football americano manageriale — proposta stile Hattrick
 
+> **Nota storica (2026-12-19):** questa è la proposta iniziale a 10 squadre. Il gioco attuale è la lega a 32 squadre stile NFL su branch `frizz/lega-32`: 2 conferenze, 8 divisioni, 17 partite in 18 settimane, playoff a 14, draft 7 round, practice squad 10, salary cap obbligatorio, posizione utente casuale e fissa. Le regole correnti sono in `docs/regole-gioco.md`.
+
 ## Raccomandazione in una frase
 Un **manageriale testuale** stile Hattrick: sei il GM/head coach di una squadra finta, gestisci rosa, allenamento, mercato, finanze e playbook, e le partite si giocano in simulazione **play-by-play testuale** che puoi seguire in diretta o leggere a fine gara. Piccolo, diretto, da cellulare, zero licenze, zero costi all'inizio.
 

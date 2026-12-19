@@ -18,24 +18,33 @@ import { evaluateTrade, generateTradeOffers } from '../src/engine/market.js';
 
 const state = createCareer({ seed: 'calendario-bozza-c' });
 assert.equal(weekday(state.calendar.date), 2, 'si parte martedì di preparazione');
-assert.equal(state.schedule.length, 90, '18 giornate, nessun bye');
+assert.equal(state.schedule.length, 272, '17 partite a squadra in 18 settimane');
 for (let round = 1; round <= 18; round++) {
   const fixtures = state.schedule.filter((fixture) => fixture.round === round);
-  assert.equal(fixtures.length, 5);
+  assert.ok(fixtures.length >= 12 && fixtures.length <= 16, `settimana ${round}: ${fixtures.length} partite (bye)`);
+  assert.equal(new Set(fixtures.flatMap((f) => [f.homeId, f.awayId])).size, fixtures.length * 2, `settimana ${round}: nessuno gioca due volte`);
   if (round < 18) {
-    assert.equal(fixtures.filter((fixture) => fixture.slot === 'sunday').length, 4, `giornata ${round}: 4 domenica`);
-    assert.equal(fixtures.filter((fixture) => fixture.slot === 'monday' && fixture.primeTime).length, 1, `giornata ${round}: 1 lunedì prima TV`);
+    assert.equal(fixtures.filter((fixture) => fixture.slot === 'monday' && fixture.primeTime).length, 1, `settimana ${round}: 1 lunedì prima TV`);
+    assert.equal(fixtures.filter((fixture) => fixture.slot === 'sunday').length, fixtures.length - 1, `settimana ${round}: resto domenica`);
+    assert.equal(fixtures.filter((fixture) => fixture.primeTime).length, 2, `settimana ${round}: Sunday night + Monday night`);
   } else {
-    assert.equal(fixtures.filter((fixture) => fixture.slot === 'sunday').length, 5, 'ultima tutta domenica');
+    assert.equal(fixtures.length, 16, 'settimana 18: tutte in campo');
+    assert.equal(fixtures.filter((fixture) => fixture.slot === 'sunday').length, 16, 'ultima tutta domenica');
     assert.equal(fixtures.filter((fixture) => fixture.primeTime).length, 1, 'ultima: una prima TV domenica sera');
+    const byId = new Map(state.teams.map((team) => [team.id, team]));
+    assert.ok(fixtures.every((fixture) => {
+      const home = byId.get(fixture.homeId); const away = byId.get(fixture.awayId);
+      return home.conference === away.conference && home.division === away.division;
+    }), 'settimana 18: sole sfide di divisione');
   }
 }
 for (const team of state.teams) {
   const mondays = state.schedule.filter((fixture) => fixture.slot === 'monday'
     && (fixture.homeId === team.id || fixture.awayId === team.id)).length;
-  assert.ok(mondays >= 3 && mondays <= 4, `${team.id}: ${mondays} lunedì, rotazione equa`);
+  assert.ok(mondays <= 3, `${team.id}: ${mondays} lunedì, rotazione contenuta`);
   const games = state.schedule.filter((fixture) => fixture.homeId === team.id || fixture.awayId === team.id);
-  assert.equal(games.length, 18, 'nessun bye: 18 partite');
+  assert.equal(games.length, 17, '17 partite, una bye week');
+  assert.ok([8, 9].includes(games.filter((fixture) => fixture.homeId === team.id).length), `${team.id}: 8/9 in casa`);
 }
 
 // Piano staff per giorno/reparto, revisione e correzione singolo giorno.
@@ -91,16 +100,21 @@ assert.match(blocked.reason, /Trade deadline/);
 
 // Playoff sabato/domenica, riposo, finale domenica.
 assert.equal(weekday(playoffDate(2026, 'wildcard', 0)), 6);
-assert.equal(weekday(playoffDate(2026, 'wildcard', 1)), 0);
-assert.equal(weekday(playoffDate(2026, 'semifinal', 0)), 6);
+assert.equal(weekday(playoffDate(2026, 'wildcard', 2)), 0);
+assert.equal(weekday(playoffDate(2026, 'wildcard', 5)), 1);
+assert.equal(weekday(playoffDate(2026, 'divisional', 0)), 6);
+assert.equal(weekday(playoffDate(2026, 'divisional', 2)), 0);
+assert.equal(weekday(playoffDate(2026, 'conference', 0)), 0);
 assert.equal(weekday(finalDate(2026)), 0);
-assert.equal(diffDays(playoffDate(2026, 'semifinal', 1), finalDate(2026)), 14, 'settimana di riposo prima finale');
+assert.equal(diffDays(playoffDate(2026, 'conference', 0), finalDate(2026)), 14, 'settimana di riposo prima finale');
+assert.equal(weekday(tradeDeadlineDate(2026)), 2, 'deadline martedì');
+assert.equal(tradeDeadlineDate(2026), addDays(roundSunday(2026, 9), 2), 'deadline martedì dopo settimana 9');
 
 // Stagione intera giorno per giorno + offseason datata con scadenze.
 const career = createCareer({ seed: 'calendario-stagione' });
 simulateSeason(career);
 assert.equal(career.phase, 'season-end');
-assert.equal(career.schedule.filter((fixture) => fixture.played).length, 95);
+assert.equal(career.schedule.filter((fixture) => fixture.played).length, 285, '272 regular + 13 playoff');
 assert.equal(beginOffseason(career), true);
 const timeline = offseasonTimeline(career.season - 1);
 assert.equal(career.calendar.date, timeline.closureDate);

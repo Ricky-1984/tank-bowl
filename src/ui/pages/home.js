@@ -9,20 +9,136 @@ import { generateLeagueNews } from '../../engine/news.js';
 import { stadiumEffects } from '../../engine/stadium.js';
 import { formatDate } from '../../engine/calendar.js';
 
+const CONFERENCE_LABELS = { levante: 'Levante', ponente: 'Ponente' };
+const DIVISION_LABELS = { est: 'Est', nord: 'Nord', sud: 'Sud', ovest: 'Ovest' };
+const PLAYOFF_STAGE_LABELS = {
+  wildcard: 'Playoff · Wild Card',
+  divisional: 'Playoff · Divisional',
+  conference: 'Playoff · Finali di conferenza',
+  final: 'Tank Bowl · Finale',
+};
+
+function stageLabel(stage) {
+  return PLAYOFF_STAGE_LABELS[stage] ?? STAGE_LABELS[stage] ?? stage;
+}
+
 function phaseLabel(state) {
-  if (state.phase === 'regular') return `Giornata ${state.week} di 18`;
+  if (state.phase === 'regular') return `Settimana ${state.week} di 18`;
   if (state.phase === 'season-end') return 'Stagione conclusa: offseason pronta';
   if (state.phase === 'offseason-draft') return `Offseason · Draft ${state.season}`;
   if (state.phase === 'offseason-free-agency') return 'Offseason · Free agency unica';
   if (state.phase === 'preseason') return 'Preseason · Tagli 60 → 53';
-  return STAGE_LABELS[state.phase];
+  return stageLabel(state.phase);
+}
+
+function recordLabel(row) {
+  return `${row?.wins ?? 0}-${row?.losses ?? 0}-${row?.ties ?? row?.draws ?? 0}`;
+}
+
+function pctLabel(row) {
+  const wins = row?.wins ?? 0;
+  const losses = row?.losses ?? 0;
+  const ties = row?.ties ?? row?.draws ?? 0;
+  const pct = Number.isFinite(row?.pct)
+    ? (row.pct > 1 ? row.pct / 100 : row.pct)
+    : (wins + losses + ties ? (wins + ties / 2) / (wins + losses + ties) : 0);
+  return Math.max(0, Math.min(1, pct)).toFixed(3).replace(/^0/, '');
+}
+
+// Normalizza le sole informazioni di lega necessarie alla Home dai
+// campi squadra + standings(state), senza export di raggruppamento.
+function leagueSummary(state, table) {
+  const teamsById = new Map((state.teams ?? []).map((team) => [team.id, team]));
+  const rows = table.map((row, index) => {
+    const team = row.team ?? teamsById.get(row.teamId) ?? {};
+    return {
+      ...row,
+      team,
+      teamId: row.teamId ?? team.id,
+      conference: row.conference ?? team.conference ?? null,
+      division: row.division ?? team.division ?? null,
+      ties: row.ties ?? row.draws ?? team.ties ?? 0,
+      _standingsIndex: index,
+    };
+  });
+  const assignMissingRanks = (key, rankKey) => {
+    const counters = new Map();
+    for (const row of rows) {
+      const group = key(row);
+      const next = (counters.get(group) ?? 0) + 1;
+      counters.set(group, next);
+      if (!Number.isFinite(row[rankKey])) row[rankKey] = next;
+    }
+  };
+  assignMissingRanks((row) => `${row.conference}:${row.division}`, 'divisionRank');
+  assignMissingRanks((row) => row.conference, 'conferenceRank');
+  for (const row of rows) {
+    if (!(row.seed >= 1 && row.seed <= 7) && row.conferenceRank <= 7) {
+      row.seed = row.conferenceRank;
+    }
+    if (row.seed > 7) row.seed = null;
+  }
+  const userRow = rows.find((row) => row.teamId === state.userTeamId) ?? null;
+  const divisionRows = userRow
+    ? rows
+      .filter((row) => row.conference === userRow.conference && row.division === userRow.division)
+      .sort((a, b) => a.divisionRank - b.divisionRank || a._standingsIndex - b._standingsIndex)
+    : [];
+  const conferenceRows = userRow
+    ? rows
+      .filter((row) => row.conference === userRow.conference)
+      .sort((a, b) => a.conferenceRank - b.conferenceRank || a._standingsIndex - b._standingsIndex)
+    : [];
+  return { rows, userRow, divisionRows, conferenceRows };
+}
+
+function playoffPathLabel(state, userRow, conferenceRows) {
+  if (!userRow) return 'Classifica non disponibile.';
+  const official = ['wildcard', 'divisional', 'conference', 'final', 'season-end']
+    .includes(state.phase);
+  const seedWord = official ? 'testa di serie' : 'seed provvisorio';
+  if (userRow.seed === 1) {
+    return `${seedWord} n. 1 ${CONFERENCE_LABELS[userRow.conference] ?? ''}: bye Wild Card, poi Divisional in casa contro la peggiore vincente rimasta.`;
+  }
+  if (userRow.seed) {
+    const opponentSeed = { 2: 7, 3: 6, 4: 5, 5: 4, 6: 3, 7: 2 }[userRow.seed];
+    const opponent = conferenceRows.find((row) => row.seed === opponentSeed);
+    const venue = userRow.seed <= 4 ? 'in casa' : 'in trasferta';
+    return `${seedWord} n. ${userRow.seed} ${CONFERENCE_LABELS[userRow.conference] ?? ''}: Wild Card ${venue} contro la n. ${opponentSeed}${opponent ? ` (${`${opponent.team.city ?? ''} ${opponent.team.name ?? ''}`.trim()})` : ''}.`;
+  }
+  const cutline = conferenceRows.find((row) => row.conferenceRank === 7);
+  return `Fuori dai playoff ora: ${userRow.conferenceRank}° in conferenza${cutline ? `, confine alla n. 7 ${`${cutline.team.city ?? ''} ${cutline.team.name ?? ''}`.trim()} (${recordLabel(cutline)})` : ''}.`;
+}
+
+function nextLeagueStep(state, calendar) {
+  if (state.phase === 'wildcard' && !calendar.userFixture) {
+    const seeded = state.playoffs?.seedsByConference
+      ? Object.values(state.playoffs.seedsByConference).some((seeds) => seeds?.[0] === state.userTeamId)
+      : false;
+    if (seeded) return 'Settimana Wild Card di bye: prossima partita ai Divisional.';
+  }
+  if (state.phase === 'regular') {
+    const currentWeek = state.week ?? 1;
+    const userRounds = new Set((state.schedule ?? [])
+      .filter((fixture) => fixture.stage === 'regular'
+        && (fixture.homeId === state.userTeamId || fixture.awayId === state.userTeamId))
+      .map((fixture) => fixture.round ?? fixture.week));
+    if (userRounds.size && !userRounds.has(currentWeek)) {
+      return `Settimana ${currentWeek} di bye per la tua squadra.`;
+    }
+    const byeWeek = Array.from({ length: 18 }, (_, index) => index + 1)
+      .find((week) => week > currentWeek && userRounds.size && !userRounds.has(week));
+    if (byeWeek) return `Bye in settimana ${byeWeek}.`;
+  }
+  return null;
 }
 
 export function renderHome(root, ctx) {
   const state = ctx.state;
   const team = userTeam(state);
   const table = standings(state);
-  const userRow = table.find((row) => row.teamId === state.userTeamId);
+  const league = leagueSummary(state, table);
+  const userRow = league.userRow;
   const calendar = calendarInfo(state);
   root.append(el('h2', null, 'Home'));
   // Una cosa alla volta anche in Home: tab Panoramica / Gestione /
@@ -38,8 +154,11 @@ export function renderHome(root, ctx) {
   card.append(el('p', 'calendar-date-line',
     `📅 ${calendar.dateLabel} · ${calendar.theme.title} — ${calendar.theme.body}`));
   card.append(el('p', null,
-    `Stagione ${state.season} · ${phaseLabel(state)} · ${userRow.wins} vittorie, ${userRow.losses} sconfitte · ` +
-    `${userRow.position}° posto${userRow.seed ? ` (testa di serie n. ${userRow.seed})` : ''}.`));
+    `Stagione ${state.season} · ${phaseLabel(state)} · record ${recordLabel(userRow)} (V-P-N) · ` +
+    `${userRow.divisionRank}° ${CONFERENCE_LABELS[userRow.conference] ?? ''} ${DIVISION_LABELS[userRow.division] ?? ''} · ` +
+    `${userRow.conferenceRank}° in conferenza${userRow.seed ? ` · seed ${state.phase === 'regular' ? 'provvisorio ' : ''}n. ${userRow.seed}` : ''}.`));
+  card.append(el('p', 'home-playoff-path',
+    playoffPathLabel(state, userRow, league.conferenceRows)));
   if (state.phase === 'season-end') {
     const champion = state.teams.find((candidate) => candidate.id === state.playoffs.championId);
     card.append(el('p', 'champion-line',
@@ -49,6 +168,10 @@ export function renderHome(root, ctx) {
   } else if (calendar.userFixture) {
     card.append(el('p', null,
       `Prossima partita: ${fixtureLabel(state, calendar.userFixture)} · ${calendar.userFixtureLabel}.`));
+    const leagueStep = nextLeagueStep(state, calendar);
+    if (leagueStep) card.append(el('p', 'muted home-bye-line', leagueStep));
+  } else if (nextLeagueStep(state, calendar)) {
+    card.append(el('p', null, nextLeagueStep(state, calendar)));
   } else if (calendar.offseasonWindow) {
     card.append(el('p', null,
       `${calendar.offseasonWindow.label}: finestra fino a ${formatDate(calendar.offseasonWindow.end)}. Alla scadenza si chiude da sola.`));
@@ -66,6 +189,36 @@ export function renderHome(root, ctx) {
   actions.append(leagueLink);
   card.append(actions);
   overviewCards.push(card);
+
+  // Sintesi divisione utente: quattro righe compatte, seed e stato
+  // playoff senza aprire Lega. Dettagli e tiebreak nella pagina Lega.
+  const divisionCard = el('section', 'card home-division-card');
+  divisionCard.append(el('h3', null,
+    `Divisione ${CONFERENCE_LABELS[userRow.conference] ?? ''} ${DIVISION_LABELS[userRow.division] ?? ''}`.trim()));
+  const divisionList = el('ol', 'home-division-list');
+  for (const row of league.divisionRows) {
+    const item = el('li', [
+      row.teamId === state.userTeamId ? 'home-division-user' : '',
+      row.seed ? 'home-division-playoff' : '',
+    ].join(' ').trim() || null);
+    item.append(
+      el('span', 'home-division-rank', `${row.divisionRank}.`),
+      teamBadge(row.team),
+      el('span', 'home-division-record', `${recordLabel(row)} · ${pctLabel(row)}`),
+      el('span', 'home-division-seed', row.seed ? `n. ${row.seed}${row.seed === 1 ? ' · bye' : ''}` : '—'),
+    );
+    if (row.tiebreakReason) item.title = `Tiebreak: ${row.tiebreakReason}`;
+    divisionList.append(item);
+  }
+  divisionCard.append(divisionList);
+  divisionCard.append(el('p', 'muted',
+    `${userRow.divisionRank}° in divisione · ${userRow.conferenceRank}° in conferenza · ${playoffPathLabel(state, userRow, league.conferenceRows)}`));
+  const divisionActions = el('div', 'action-row');
+  const divisionLink = el('a', 'button', 'Classifiche');
+  divisionLink.href = '#/lega';
+  divisionActions.append(divisionLink);
+  divisionCard.append(divisionActions);
+  overviewCards.push(divisionCard);
 
   // Card gestione compatta: le scelte frequenti a un tocco dalla Home,
   // dettagli nelle pagine dedicate in tab.
@@ -90,7 +243,7 @@ export function renderHome(root, ctx) {
   const finance = financeSummary(state, team);
   marketCard.append(el('p', null,
     `Cassa ${formatMoney(finance.cash)} · monte stipendi ${formatMoney(finance.payroll)} · ` +
-    `${finance.cap === null ? 'cap libero' : `spazio cap ${formatMoney(finance.capSpace)}`} · ` +
+    `spazio cap ${formatMoney(finance.capSpace ?? 0)} · ` +
     `rosa ${team.roster.length} · sponsor ${finance.sponsor.name}.`));
   const marketActions = el('div', 'action-row');
   const marketLink = el('a', 'button', state.phase.startsWith('offseason') || state.phase === 'preseason'
@@ -147,7 +300,7 @@ export function renderHome(root, ctx) {
       link.href = `#/partita/${fixture.id}`;
       link.setAttribute('aria-label', `${fixtureLabel(state, fixture)}: apri box score`);
       item.append(link, el('span', 'muted',
-        fixture.stage === 'regular' ? ` · giornata ${fixture.round}` : ` · ${STAGE_LABELS[fixture.stage]}`));
+        fixture.stage === 'regular' ? ` · settimana ${fixture.round ?? fixture.week}` : ` · ${stageLabel(fixture.stage)}`));
       list.append(item);
     }
     results.append(list);

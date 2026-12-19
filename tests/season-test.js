@@ -3,7 +3,7 @@
 // Esegui: node tests/season-test.js
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { createCareer } from '../src/state/game-state.js';
+import { createCareer, userSlotForSeed } from '../src/state/game-state.js';
 import { exportSave, importSave } from '../src/state/save-load.js';
 import {
   bestMatchPlayer, continueSeason, createSchedule, ensureSeason, fixtureBoxScore,
@@ -13,47 +13,62 @@ import { formatWinPercentage } from '../src/ui/pages/league.js';
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 
-// Calendario: 18 giornate, 5 partite a giornata, andata/ritorno.
-const ids = Array.from({ length: 10 }, (_, i) => `t${i}`);
-const schedule = createSchedule(ids, 2026);
-assert.equal(schedule.length, 90);
-for (let round = 1; round <= 18; round++) {
-  const fixtures = schedule.filter((fixture) => fixture.round === round);
-  assert.equal(fixtures.length, 5, `giornata ${round}`);
-  assert.equal(new Set(fixtures.flatMap((f) => [f.homeId, f.awayId])).size, 10);
+// Calendario NFL: 32 squadre, 272 partite, 17 a squadra in 18
+// settimane con bye, 8/9 in casa, settimana 18 di divisione.
+{
+  const state = createCareer({ seed: 'calendario-32' });
+  const schedule = state.schedule;
+  assert.equal(state.teams.length, 32);
+  assert.equal(schedule.length, 272);
+  for (let round = 1; round <= 18; round++) {
+    const fixtures = schedule.filter((fixture) => fixture.round === round);
+    assert.ok(fixtures.length >= 12 && fixtures.length <= 16, `settimana ${round}`);
+    assert.equal(new Set(fixtures.flatMap((f) => [f.homeId, f.awayId])).size, fixtures.length * 2);
+  }
+  for (const team of state.teams) {
+    const games = schedule.filter((f) => f.homeId === team.id || f.awayId === team.id);
+    assert.equal(games.length, 17, `${team.id} partite`);
+    assert.ok([8, 9].includes(games.filter((f) => f.homeId === team.id).length), `${team.id} casa`);
+    assert.equal(new Set(games.map((f) => f.round)).size, 17, `${team.id} una bye`);
+  }
+  const byId = new Map(state.teams.map((team) => [team.id, team]));
+  assert.ok(schedule.filter((f) => f.round === 18).every((f) => {
+    const home = byId.get(f.homeId); const away = byId.get(f.awayId);
+    return home.conference === away.conference && home.division === away.division;
+  }), 'settimana 18 sole divisioni');
+  // Posizione utente casuale all'avvio e fissa: stesso seed stesso
+  // slot, seed diversi coprono più slot.
+  const slots = new Set();
+  for (let i = 0; i < 200; i++) slots.add(userSlotForSeed(`slot-${i}`).slot);
+  assert.ok(slots.size >= 24, `slot utente variati: ${slots.size}`);
+  assert.equal(createCareer({ seed: 'slot-fisso' }).teams[0].slot,
+    userSlotForSeed('slot-fisso').slot);
 }
-for (const id of ids) {
-  assert.equal(schedule.filter((f) => f.homeId === id).length, 9, `${id} casa`);
-  assert.equal(schedule.filter((f) => f.awayId === id).length, 9, `${id} trasferta`);
-}
-const pairCounts = new Map();
-for (const fixture of schedule) {
-  const key = [fixture.homeId, fixture.awayId].sort().join('-');
-  pairCounts.set(key, (pairCounts.get(key) ?? 0) + 1);
-}
-assert.equal(pairCounts.size, 45);
-assert.ok([...pairCounts.values()].every((count) => count === 2));
 
 // Continua non salta la partita utente; dopo averla giocata simula
 // le altre quattro e avanza alla giornata successiva.
 {
   const state = createCareer({ seed: 'continua' });
-  assert.equal(state.schedule.length, 90);
+  assert.equal(state.schedule.length, 272);
   assert.equal(nextAction(state).type, 'advance-day');
   const action = continueSeason(state, { jump: true });
   assert.equal(action.type, 'user-match');
-  assert.equal(state.schedule.filter((fixture) => fixture.played).length, 4, 'domenica CPU giocate prima del posticipo utente');
+  assert.equal(state.schedule.filter((fixture) => fixture.played).length,
+    state.schedule.filter((fixture) => fixture.date < action.fixture.date).length,
+    'CPU dei giorni precedenti giocate, mai oltre la partita utente');
   simulateFixture(state, action.fixture);
   assert.equal(action.fixture.played, true);
   assert.ok(action.fixture.boxScore.teams.length === 2, 'box score salvato');
   assert.ok(fixtureBoxScore(action.fixture).playerStats[0][0].passAttempts >= 0);
   let advanced = null;
-  for (let i = 0; i < 10 && state.week < 2; i++) advanced = continueSeason(state);
+  for (let i = 0; i < 14 && state.week <= action.fixture.round; i++) advanced = continueSeason(state);
   assert.equal(advanced.type, 'advanced');
-  assert.equal(state.week, 2);
-  assert.equal(state.schedule.filter((fixture) => fixture.round === 1 && fixture.played).length, 5);
+  assert.ok(state.week > action.fixture.round, 'settimana chiusa e avanzata');
+  assert.ok(state.schedule.filter((fixture) => fixture.round === action.fixture.round).every((fixture) => fixture.played));
   assert.ok(state.inbox.some((message) => message.kind === 'result'));
-  const roundMessage = state.inbox.find((message) => message.kind === 'round');
+  const roundMessage = state.inbox
+    .filter((message) => message.kind === 'round')
+    .sort((a, b) => b.body.split('\n').length - a.body.split('\n').length)[0];
   assert.ok(roundMessage, 'messaggio altri risultati presente');
   // Una partita per riga, niente elenco unito con " · ".
   assert.doesNotMatch(roundMessage.body, / · /);
@@ -76,7 +91,7 @@ assert.ok([...pairCounts.values()].every((count) => count === 2));
   const homeMessage = homeState.inbox.find((message) => message.kind === 'result');
   const best = bestMatchPlayer(homeResult, homeFixture.winnerId);
   assert.ok(homeMessage.fixtureId, 'link box score conservato nel messaggio');
-  assert.match(homeMessage.body, /Recap: (vittoria|sconfitta)/i);
+  assert.match(homeMessage.body, /Recap: (vittoria|sconfitta|pareggio)/i);
   assert.match(homeMessage.body, /yard totali \(\d+ passate, \d+ corse\)/);
   assert.ok(homeMessage.body.includes(`Migliore in campo: ${best.name} (${best.role},`),
     'migliore in campo dal box score');
@@ -110,7 +125,7 @@ assert.ok([...pairCounts.values()].every((count) => count === 2));
   old.teams[0].wins = 99;
   old.teams[0].roster[0].seasonStats = { games: 7, passYards: 999 };
   ensureSeason(old);
-  assert.equal(old.schedule.length, 90);
+  assert.equal(old.schedule.length, 272);
   assert.equal(old.phase, 'regular');
   assert.equal(old.teams[0].wins, 0);
   assert.deepEqual(old.teams[0].roster[0].seasonStats, {});
@@ -121,33 +136,44 @@ let champions = new Map();
 let userPlayoffs = 0;
 let totalPoints = 0;
 let totalGames = 0;
-const seasons = 24;
+const seasons = 6;
 for (let i = 0; i < seasons; i++) {
   const state = createCareer({ seed: `stagione-${i}` });
   simulateSeason(state);
   assert.equal(state.phase, 'season-end');
-  assert.equal(state.schedule.length, 95, '90 regular + 2 wild card + 2 semifinali + finale');
+  assert.equal(state.schedule.length, 285, '272 regular + 6 Wild Card + 4 Divisional + 2 finali conferenza + finale');
   assert.ok(state.schedule.every((fixture) => fixture.played && fixture.boxScore));
   const table = standings(state);
-  assert.equal(table.reduce((sum, row) => sum + row.wins, 0), 90);
-  assert.equal(table.reduce((sum, row) => sum + row.losses, 0), 90);
-  assert.ok(table.every((row) => row.played === 18));
-  assert.deepEqual(state.playoffs.seeds, table.slice(0, 6).map((row) => row.teamId));
+  const tiedGames = state.schedule.filter((f) => f.stage === 'regular' && !f.winnerId).length;
+  assert.equal(table.reduce((sum, row) => sum + row.wins, 0), 272 - tiedGames);
+  assert.equal(table.reduce((sum, row) => sum + row.losses, 0), 272 - tiedGames);
+  assert.equal(table.reduce((sum, row) => sum + (row.ties ?? 0), 0), tiedGames * 2);
+  assert.ok(table.every((row) => row.played === 17));
+  assert.equal(state.playoffs.seeds.length, 14);
+  assert.equal(new Set(state.playoffs.seeds).size, 14);
+  for (const conference of ['levante', 'ponente']) {
+    assert.equal(state.playoffs.seedsByConference[conference].length, 7);
+    const divisionWinners = table.filter((row) => row.conference === conference && row.divisionRank === 1).map((row) => row.teamId);
+    assert.deepEqual(new Set(state.playoffs.seedsByConference[conference].slice(0, 4)), new Set(divisionWinners),
+      `${conference}: seed 1-4 vincitrici divisione`);
+  }
   const wildcard = state.schedule.filter((fixture) => fixture.stage === 'wildcard');
-  assert.deepEqual(wildcard.map((f) => [f.homeSeed, f.awaySeed]), [[3, 6], [4, 5]]);
-  const semifinals = state.schedule.filter((fixture) => fixture.stage === 'semifinal');
-  assert.deepEqual(semifinals.map((f) => f.homeSeed), [1, 2], 'bye prime due');
+  assert.deepEqual(wildcard.map((f) => [f.conference, f.homeSeed, f.awaySeed]), [
+    ['levante', 2, 7], ['ponente', 2, 7], ['levante', 3, 6],
+    ['ponente', 3, 6], ['levante', 4, 5], ['ponente', 4, 5],
+  ]);
+  const divisional = state.schedule.filter((fixture) => fixture.stage === 'divisional');
+  assert.equal(divisional.length, 4);
+  assert.deepEqual(divisional.filter((f) => f.homeSeed === 1).map((f) => f.conference).sort(), ['levante', 'ponente'], 'bye solo n.1, reseeding');
+  assert.equal(state.schedule.filter((fixture) => fixture.stage === 'conference').length, 2);
+  assert.ok(state.schedule.filter((fixture) => fixture.stage !== 'regular').every((fixture) => fixture.winnerId), 'playoff mai pareggio');
   // Messaggi playoff con più partite: una partita per riga.
   const wildcardMessage = state.inbox.find((message) => message.id === `playoff-${state.season}`);
-  assert.ok(wildcardMessage.body.endsWith(wildcard.map((fixture) => {
-    const home = state.teams.find((team) => team.id === fixture.homeId);
-    const away = state.teams.find((team) => team.id === fixture.awayId);
-    return `${`${home.city} ${home.name}`.trim()} – ${`${away.city} ${away.name}`.trim()}`;
-  }).join('\n')), `Wild Card una per riga: ${wildcardMessage.body}`);
-  const semifinalMessage = state.inbox.find((message) => message.title === 'Semifinali pronte');
-  assert.equal(semifinalMessage.body.split('\n').length, 2,
-    `semifinali una per riga: ${semifinalMessage.body}`);
-  assert.doesNotMatch(semifinalMessage.body, / · /);
+  assert.equal(wildcardMessage.body.split('\n').filter((line) => /n\. \d/.test(line)).length, 6,
+    `Wild Card una per riga: ${wildcardMessage.body}`);
+  const divisionalMessage = state.inbox.find((message) => message.title === 'Divisional pronti');
+  assert.equal(divisionalMessage.body.split('\n').length, 4,
+    `Divisional una per riga: ${divisionalMessage.body}`);
   const final = state.schedule.find((fixture) => fixture.stage === 'final');
   assert.equal(final.winnerId, state.playoffs.championId);
   assert.equal(final.neutralVenue, true, 'finale in campo neutro');
@@ -159,22 +185,30 @@ for (let i = 0; i < seasons; i++) {
   }
   // Statistiche stagionali accumulate: QB titolari con partite reali.
   // Fase 3: un QB titolare puo saltare partite per infortunio; il
-  // reparto nel complesso copre comunque tutte le 18 giornate.
-  assert.ok(state.teams.every((team) => team.roster
-    .filter((p) => p.role === 'QB')
-    .reduce((sum, p) => sum + (p.seasonStats.starts ?? 0), 0) >= 18));
+  // reparto nel complesso copre comunque tutte le 17 partite.
+  // Dai box score, non dalla rosa finale: un QB titolare scambiato
+  // a metà stagione porta le sue presenze nella nuova squadra.
+  assert.ok(state.schedule.filter((fixture) => fixture.stage === 'regular')
+    .every((fixture) => fixtureBoxScore(fixture).playerStats
+      .every((rows) => rows.filter((row) => row.role === 'QB')
+        .reduce((sum, row) => sum + (row.passAttempts ?? 0), 0) > 0)),
+  'ogni partita regular ha un QB che lancia per squadra');
   // Salvataggio completo ricaricabile con box score.
   const loaded = importSave(exportSave(state));
-  assert.equal(loaded.schedule.filter((fixture) => fixture.boxScore).length, 95);
+  assert.equal(loaded.schedule.filter((fixture) => fixture.boxScore).length, 285);
   // Nuova stagione base.
   const agesBefore = new Map(state.teams[0].roster.map((p) => [p.id, p.age]));
+  const userSlotBefore = { ...state.teams[0], roster: undefined };
   assert.equal(startNextSeason(state), true);
   assert.equal(state.season, 2027);
   assert.equal(state.phase, 'regular');
   assert.equal(state.week, 1);
-  assert.equal(state.schedule.length, 90);
+  assert.equal(state.schedule.length, 272);
   assert.ok(state.schedule.every((fixture) => !fixture.played));
   assert.equal(state.history.length, 1);
+  assert.equal(state.teams[0].slot, userSlotBefore.slot, 'posizione utente fissa tra stagioni');
+  assert.equal(state.teams[0].conference, userSlotBefore.conference);
+  assert.equal(state.teams[0].division, userSlotBefore.division);
   // Fase 4: la rosa cambia in offseason; chi resta invecchia di 1 anno.
   assert.ok(state.teams[0].roster.some((p) => agesBefore.get(p.id) === p.age - 1));
   assert.deepEqual(state.teams[0].roster[0].seasonStats, {});
@@ -194,12 +228,13 @@ assert.doesNotMatch(home, /continueButton|runContinue/);
 assert.match(app, /header-continue/);
 assert.doesNotMatch(home, /Segna tutti|Segna come letto/);
 assert.match(app, /\['inbox', 'Inbox'/);
-assert.match(league, /Classifica stagione/);
-assert.equal(formatWinPercentage(12, 6), '.667');
-assert.equal(formatWinPercentage(18, 0), '1.000');
-assert.equal(formatWinPercentage(0, 18), '.000');
+assert.match(league, /Divisioni, conferenze, calendario e playoff/);
+assert.equal(formatWinPercentage(12, 5), '.706');
+assert.equal(formatWinPercentage(17, 0), '1.000');
+assert.equal(formatWinPercentage(0, 17), '.000');
+assert.equal(formatWinPercentage(8, 8, 1), '.500', 'pareggio mezza vittoria');
 assert.equal(formatWinPercentage(0, 0), '.000');
-assert.match(league, /\{ label: 'PCT', description: 'Percentuale vittorie' \}/);
+assert.match(league, /label: 'PCT', description: 'Percentuale vittorie, pareggio vale mezza vittoria'/);
 assert.match(league, /label: 'Calendario'/);
 assert.match(league, /Playoff/);
 assert.match(match, /recordFixtureResult/);

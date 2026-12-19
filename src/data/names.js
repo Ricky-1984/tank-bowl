@@ -218,17 +218,64 @@ export const LAST_NAMES = [
   'Zajac', 'Zakharov', 'Zeman', 'Zeng', 'Zhang', 'Zhdanov', 'Zheng', 'Zhong',
   'Zhou', 'Zhu', 'Zhukov', 'Zuev',
 ];
+// Struttura della lega a 32 squadre: 2 conference x 4 divisioni
+// x 4 squadre. Gli id sono stabili e salvati nello stato; le
+// etichette sono solo per la UI.
+export const CONFERENCES = ['levante', 'ponente'];
+export const DIVISIONS = ['est', 'nord', 'sud', 'ovest'];
+export const CONFERENCE_LABELS = { levante: 'Levante', ponente: 'Ponente' };
+export const DIVISION_LABELS = { est: 'Est', nord: 'Nord', sud: 'Sud', ovest: 'Ovest' };
+export const conferenceLabel = (conference) => CONFERENCE_LABELS[conference] ?? conference;
+export const divisionLabel = (division) => DIVISION_LABELS[division] ?? division;
+
+// 32 slot template della lega, raggruppati per conference e
+// divisione (4 per divisione). Alla creazione della carriera la
+// squadra utente sostituisce uno slot assegnato a sorte tra tutti
+// i 32 e resta lì, quindi in partita le CPU sono 31.
 export const CPU_TEAMS = [
-  { city: 'Porto Azzurro', name: 'Waves', color: '#008e97', accent: '#f26a21', logo: '🌊', personality: 'equilibrata' },
-  { city: 'Monte Ferro', name: 'Legions', color: '#7a1f2b', accent: '#d9a441', logo: '🛡️', personality: 'difensiva' },
-  { city: 'Valle Lunga', name: 'Coyotes', color: '#8a5a2b', accent: '#e8dcc3', logo: '🐺', personality: 'corsa' },
-  { city: 'Città Alta', name: 'Rockets', color: '#26348a', accent: '#e63946', logo: '🚀', personality: 'passaggio' },
-  { city: 'Lago Nero', name: 'Sharks', color: '#123c4a', accent: '#7fd1c8', logo: '🦈', personality: 'aggressiva' },
-  { city: 'Piana Verde', name: 'Bulls', color: '#14532d', accent: '#f2c14e', logo: '🐂', personality: 'fisica' },
-  { city: 'Costa Lunga', name: 'Anchors', color: '#0f4c81', accent: '#f4f6f8', logo: '⚓', personality: 'ricostruzione' },
-  { city: 'Monte Alto', name: 'Eagles', color: '#4b2e83', accent: '#c9b458', logo: '🦅', personality: 'spendacciona' },
-  { city: 'Rio Chiaro', name: 'Flames', color: '#b33a1f', accent: '#ffb703', logo: '🔥', personality: 'verticale' },
+  // Levante · Est
+  { city: 'Porto Azzurro', name: 'Waves', color: '#008e97', accent: '#f26a21', logo: '🌊', personality: 'equilibrata', conference: 'levante', division: 'est' },
+  { city: 'Città Alta', name: 'Rockets', color: '#26348a', accent: '#e63946', logo: '🚀', personality: 'passaggio', conference: 'levante', division: 'est' },
+  { city: 'Rio Chiaro', name: 'Flames', color: '#b33a1f', accent: '#ffb703', logo: '🔥', personality: 'verticale', conference: 'levante', division: 'est' },
+  { city: 'Alba Serena', name: 'Suns', color: '#c2570b', accent: '#ffe8b3', logo: '☀️', personality: 'aggressiva', conference: 'levante', division: 'est' },
+  // Levante · Nord
+  { city: 'Monte Ferro', name: 'Legions', color: '#7a1f2b', accent: '#d9a441', logo: '🛡️', personality: 'difensiva', conference: 'levante', division: 'nord' },
+  { city: 'Monte Alto', name: 'Eagles', color: '#4b2e83', accent: '#c9b458', logo: '🦅', personality: 'spendacciona', conference: 'levante', division: 'nord' },
+  { city: 'Rocca Fredda', name: 'Frost', color: '#31597a', accent: '#cfe8f5', logo: '❄️', personality: 'difensiva', conference: 'levante', division: 'nord' },
+  { city: 'Passo Lungo', name: 'Stags', color: '#5d4326', accent: '#d8c49a', logo: '🦌', personality: 'corsa', conference: 'levante', division: 'nord' },
+  // Levante · Sud
+  { city: 'Piana Verde', name: 'Bulls', color: '#14532d', accent: '#f2c14e', logo: '🐂', personality: 'fisica', conference: 'levante', division: 'sud' },
+  { city: 'Valle Lunga', name: 'Coyotes', color: '#8a5a2b', accent: '#e8dcc3', logo: '🐺', personality: 'corsa', conference: 'levante', division: 'sud' },
+  { city: 'Campo Largo', name: 'Stallions', color: '#6b2737', accent: '#e0c084', logo: '🐴', personality: 'fisica', conference: 'levante', division: 'sud' },
+  { city: 'Olmo Grande', name: 'Oaks', color: '#2e5e33', accent: '#b7d977', logo: '🌲', personality: 'equilibrata', conference: 'levante', division: 'sud' },
+  // Levante · Ovest
+  { city: 'Lago Nero', name: 'Sharks', color: '#123c4a', accent: '#7fd1c8', logo: '🦈', personality: 'aggressiva', conference: 'levante', division: 'ovest' },
+  { city: 'Costa Lunga', name: 'Anchors', color: '#0f4c81', accent: '#f4f6f8', logo: '⚓', personality: 'ricostruzione', conference: 'levante', division: 'ovest' },
+  { city: 'Baia Serena', name: 'Navigators', color: '#155e6b', accent: '#f2c14e', logo: '🧭', personality: 'passaggio', conference: 'levante', division: 'ovest' },
+  { city: 'Porto Vecchio', name: 'Corsairs', color: '#22252b', accent: '#c0392b', logo: '🏴', personality: 'aggressiva', conference: 'levante', division: 'ovest' },
+  // Ponente · Est
+  { city: 'Abisso Blu', name: 'Kraken', color: '#1d3557', accent: '#8ecae6', logo: '🐙', personality: 'difensiva', conference: 'ponente', division: 'est' },
+  { city: 'Isola Lunga', name: 'Palms', color: '#1b7a5a', accent: '#ffd166', logo: '🌴', personality: 'equilibrata', conference: 'ponente', division: 'est' },
+  { city: 'Duna Rossa', name: 'Dragons', color: '#8c2f1b', accent: '#f4a259', logo: '🐉', personality: 'verticale', conference: 'ponente', division: 'est' },
+  { city: 'Faro Alto', name: 'Comets', color: '#2b2d6b', accent: '#e8e6ff', logo: '☄️', personality: 'passaggio', conference: 'ponente', division: 'est' },
+  // Ponente · Nord
+  { city: 'Cresta Alta', name: 'Gorillas', color: '#3b3f46', accent: '#a3b18a', logo: '🦍', personality: 'fisica', conference: 'ponente', division: 'nord' },
+  { city: 'Bosco Scuro', name: 'Owls', color: '#3e2f4f', accent: '#d9b36c', logo: '🦉', personality: 'difensiva', conference: 'ponente', division: 'nord' },
+  { city: 'Neve Alta', name: 'Bison', color: '#4a3220', accent: '#e6d7c3', logo: '🦬', personality: 'corsa', conference: 'ponente', division: 'nord' },
+  { city: 'Pietra Viva', name: 'Miners', color: '#6e5a2e', accent: '#2f2f2f', logo: '⛏️', personality: 'ricostruzione', conference: 'ponente', division: 'nord' },
+  // Ponente · Sud
+  { city: 'Terra Calda', name: 'Rhinos', color: '#5a4a42', accent: '#e07a5f', logo: '🦏', personality: 'fisica', conference: 'ponente', division: 'sud' },
+  { city: 'Fiume Largo', name: 'Hippos', color: '#546e7a', accent: '#f2cc8f', logo: '🦛', personality: 'equilibrata', conference: 'ponente', division: 'sud' },
+  { city: 'Collina Bassa', name: 'Foxes', color: '#a44a1f', accent: '#f7e3c3', logo: '🦊', personality: 'aggressiva', conference: 'ponente', division: 'sud' },
+  { city: 'Vigna Alta', name: 'Maples', color: '#7a2e2e', accent: '#e8a87c', logo: '🍁', personality: 'corsa', conference: 'ponente', division: 'sud' },
+  // Ponente · Ovest
+  { city: 'Capo Vento', name: 'Storm', color: '#37474f', accent: '#ffd54f', logo: '⚡', personality: 'aggressiva', conference: 'ponente', division: 'ovest' },
+  { city: 'Vulcano Alto', name: 'Magma', color: '#4e1a12', accent: '#ff7043', logo: '🌋', personality: 'verticale', conference: 'ponente', division: 'ovest' },
+  { city: 'Corona Alta', name: 'Royals', color: '#3d2b6b', accent: '#f2c14e', logo: '👑', personality: 'spendacciona', conference: 'ponente', division: 'ovest' },
+  { city: 'Ponte Lungo', name: 'Knights', color: '#455a64', accent: '#cfd8dc', logo: '⚔️', personality: 'difensiva', conference: 'ponente', division: 'ovest' },
 ];
+// Alias esplicito: sono gli slot template, non le CPU in partita.
+export const CPU_TEAM_TEMPLATES = CPU_TEAMS;
 // Catalogo loghi: simbolo, nome cercabile e categoria. La scelta in
 // Impostazioni usa categorie + ricerca, così anche 96 loghi restano gestibili.
 const LOGO_GROUPS = {

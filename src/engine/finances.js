@@ -1,10 +1,10 @@
-// Finanze: scelta a inizio carriera tra cap libero e salary cap
-// 130 M€, bloccata per tutta la carriera. In entrambe le modalità
-// gli introiti generici crescono del 3% ogni 3 stagioni; col cap
-// anche il tetto sale del 2,5% ogni 3 stagioni. Il freno resta
-// anche la cassa: entrate da biglietti, merchandising, sponsor,
-// diritti TV, premi e servizi stadio; uscite stipendi giocatori e
-// staff, manutenzione e interessi se si va in rosso.
+// Finanze: salary cap obbligatorio di 130 M€ per ogni carriera,
+// senza scelta a inizio carriera. Gli introiti generici crescono
+// del 3% ogni 3 stagioni e il tetto sale del 2,5% ogni 3 stagioni.
+// Il freno resta anche la cassa: entrate da biglietti,
+// merchandising, sponsor, diritti TV, premi e servizi stadio;
+// uscite stipendi giocatori e staff, manutenzione e interessi se
+// si va in rosso.
 import { createRandom } from '../utils/random.js';
 import { ensureStadium, stadiumEffects } from './stadium.js';
 
@@ -18,21 +18,22 @@ export const SPONSOR_OFFERS = [
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 export const roundMoney = (value) => Math.round(value * 100) / 100;
 
-export const SALARY_CAP_MODES = ['free', 'cap130'];
+export const SALARY_CAP_MODES = ['cap130'];
 export const SALARY_CAP_BASE = 130;
 export const SALARY_CAP_MINIMUM_EXCEPTION = 1.2;
 
-// Economia di carriera: modalità scelta alla creazione e mai più
-// cambiata. I salvataggi precedenti non hanno il campo: migrano a
-// cap libero, con gradini che partono dalla stagione corrente così
-// nessun aumento arriva retroattivo o senza annuncio.
-export function ensureEconomy(state, { defaultMode = 'free', baseSeason = null } = {}) {
+// Economia di carriera: salary cap obbligatorio, nessuna scelta
+// e nessuna modalità libera. defaultMode resta in firma per
+// compatibilità con i vecchi chiamanti, ma è ignorato: anche uno
+// stato con salaryCapMode='free' viene forzato a cap130. I
+// gradini partono da baseSeason così nessun aumento arriva
+// retroattivo o senza annuncio.
+export function ensureEconomy(state, { defaultMode = 'cap130', baseSeason = null } = {}) {
+  void defaultMode;
   if (!state || typeof state !== 'object') return null;
   state.economy ??= {};
   const economy = state.economy;
-  if (!SALARY_CAP_MODES.includes(economy.salaryCapMode)) {
-    economy.salaryCapMode = SALARY_CAP_MODES.includes(defaultMode) ? defaultMode : 'free';
-  }
+  economy.salaryCapMode = 'cap130';
   if (!Number.isInteger(economy.baseSeason)) {
     economy.baseSeason = Number.isInteger(baseSeason)
       ? baseSeason
@@ -59,15 +60,12 @@ export function incomeMultiplier(state, season = state?.season) {
 
 export function salaryCapForSeason(state, season = state?.season) {
   ensureEconomy(state);
-  if (state.economy.salaryCapMode !== 'cap130') return null;
   return roundMoney(SALARY_CAP_BASE * Math.pow(1.025, economyStep(state, season)));
 }
 
 export function salaryCapModeLabel(state) {
   ensureEconomy(state);
-  return state.economy.salaryCapMode === 'cap130'
-    ? `Salary cap ${formatMoney(salaryCapForSeason(state))}`
-    : 'Cap libero';
+  return `Salary cap ${formatMoney(salaryCapForSeason(state))}`;
 }
 
 // Monte rilevante per il cap: i 53 contratti di rosa più cari.
@@ -97,7 +95,6 @@ export function capSummary(state, team) {
 
 // Controllo cap per un'operazione che porta la rosa ai contratti
 // `projectedSalaries`. Regole:
-// - cap libero: sempre ok;
 // - contratto minimo (<= 1,2 M€): sempre ok, per completare la rosa;
 // - se il monte proiettato sta sotto il cap: ok;
 // - se la squadra è già sopra (transizione prima stagione o
@@ -105,7 +102,6 @@ export function capSummary(state, team) {
 export function checkSalaryCap(state, team, projectedSalaries, { incomingSalary = null } = {}) {
   ensureEconomy(state);
   const cap = salaryCapForSeason(state);
-  if (cap === null) return { ok: true, cap: null, capPayroll: capPayroll(team), capSpace: null };
   const current = capPayroll(team);
   const projected = capPayroll(team, projectedSalaries);
   const result = {
@@ -137,7 +133,7 @@ export function formatMoney(value) {
 }
 
 // Stipendio annuo in milioni: overall, età, ruolo (QB premium) e
-// potenziale. Scala pensata per una lega da 10 squadre: monte
+// potenziale. Scala pensata per la lega a 32 squadre: monte
 // stipendi tipico 90–130 M€, entrate annue comparabili.
 export function salaryFor(player) {
   const roleFactor = { QB: 2.4, WR: 1.25, DL: 1.2, CB: 1.18, S: 1.02, OL: 1.05, LB: 1.0, RB: 0.9, TE: 0.85, K: 0.35, P: 0.3, LS: 0.22 }[player.role] ?? 1;
@@ -147,9 +143,10 @@ export function salaryFor(player) {
   return roundMoney(clamp((0.35 + base + potentialBonus) * roleFactor * ageFactor, 0.3, 32));
 }
 
-export function rookieSalary(round, pickInRound = 5) {
-  const base = [3.2, 1.9, 1.25, 0.9, 0.7][clamp(round, 1, 5) - 1] ?? 0.7;
-  return roundMoney(base * (1.12 - pickInRound * 0.025));
+export function rookieSalary(round, pickInRound = 16) {
+  const base = [3.4, 2.0, 1.3, 0.95, 0.75, 0.6, 0.5][clamp(round, 1, 7) - 1] ?? 0.5;
+  const position = clamp(Math.round(pickInRound) || 16, 1, 32);
+  return roundMoney(base * (1.18 - ((position - 1) / 31) * 0.36));
 }
 
 export function ensureContract(player, random = null) {
@@ -227,6 +224,7 @@ function ensureStadiumReport(finance) {
 
 export function ensureTeamFinances(state, team) {
   const random = createRandom(`${state.seed ?? 'tank-bowl'}-finanze-${team.id}`);
+  const isNewFinance = !team.finance;
   team.finance ??= {};
   const finance = team.finance;
   if (!Number.isFinite(finance.cash)) finance.cash = roundMoney(random.range(45, 85));
@@ -241,6 +239,22 @@ export function ensureTeamFinances(state, team) {
   ensureStadiumReport(finance);
   for (const player of team.roster ?? []) ensureContract(player, random);
   for (const player of team.practiceSquad ?? []) ensureContract(player, random);
+  if (isNewFinance) {
+    // Lega a 32 con cap obbligatorio: nessuna squadra nasce sopra
+    // il tetto. Le rose generate più forti (estremi su 32) vengono
+    // riportate appena sotto il cap scalando i contratti iniziali;
+    // le altre restano come generate. Solo alla nascita della
+    // finanza: mai ritocchi silenziosi a carriera in corso.
+    const cap = salaryCapForSeason(state);
+    const payrollCap = capPayroll(team);
+    const target = team.personality === 'spendacciona' ? cap - 1.5 : cap - 4;
+    if (payrollCap > target) {
+      const factor = target / payrollCap;
+      for (const player of team.roster ?? []) {
+        player.contract.salary = roundMoney(Math.max(0.3, player.contract.salary * factor));
+      }
+    }
+  }
   return finance;
 }
 
@@ -257,7 +271,7 @@ export function addLedger(state, team, label, amount, kind = 'varie') {
   ensureTeamFinances(state, team);
   ensureEconomy(state);
   // Aumento generico degli introiti: +3% ogni 3 stagioni su tutte
-  // le entrate di lega/stadio, in entrambe le modalità cap. I
+  // le entrate di lega/stadio. I
   // trasferimenti tra squadre (kind mercato) non sono introiti.
   const scaled = amount > 0 && (GENERIC_REVENUE_KINDS.has(kind)
     || (kind === 'stadio' && /naming/i.test(label)))
@@ -280,8 +294,8 @@ export function addLedger(state, team, label, amount, kind = 'varie') {
 // importanza partita, capienza e domanda dallo stadio (fase 5).
 export function expectedAttendance(state, team, { playoff = false, primeTime = false } = {}) {
   ensureTeamFinances(state, team);
-  const played = (team.wins ?? 0) + (team.losses ?? 0);
-  const winPct = played ? team.wins / played : 0.5;
+  const played = (team.wins ?? 0) + (team.losses ?? 0) + (team.ties ?? 0);
+  const winPct = played ? ((team.wins ?? 0) + (team.ties ?? 0) / 2) / played : 0.5;
   const priceFactor = clamp(1.28 - team.finance.ticketPrice / 95, 0.42, 1.08);
   const formFactor = 0.82 + winPct * 0.34;
   const effects = stadiumEffects(state, team);
@@ -389,7 +403,8 @@ export function applyMatchFinances(state, fixture) {
     if (away) shares[away.id].primeTimeBonus = addLedger(state, away, 'Bonus prima TV', 1.2, 'tv');
   }
   // Bonus vittoria sponsor per chi ha vinto.
-  const winner = fixture.winnerId === home.id ? home : away;
+  const winner = fixture.winnerId === home.id ? home
+    : fixture.winnerId && away && fixture.winnerId === away.id ? away : null;
   let winBonus = 0;
   if (winner) {
     const bonus = (winner.finance.sponsor.winBonus ?? 0) * (fixture.primeTime ? 1.5 : 1);
@@ -436,7 +451,7 @@ export function applyWeeklyFinances(state, key) {
   state.financeState ??= {};
   if (state.financeState.lastWeeklyKey === key) return null;
   state.financeState.lastWeeklyKey = key;
-  const weeks = 22; // 18 giornate + Wild Card, semifinali, riposo finale, finale
+  const weeks = 23; // 18 regular + Wild Card, Divisional, finali conf., riposo, finale
   const report = {};
   for (const team of state.teams) {
     // Diritti TV ritoccati dopo le masse lunghe: a 68 metà lega
@@ -499,9 +514,14 @@ export function applySeasonPrizes(state, standingsRows) {
   standingsRows.forEach((row, index) => {
     const team = state.teams.find((candidate) => candidate.id === row.teamId);
     if (!team) return;
-    const prize = Math.max(2, 16 - index * 1.6);
+    // Premio piazzamento scalato sulla classifica: 16 M€ al primo,
+    // 2 M€ all'ultimo (32 squadre), lineare in mezzo.
+    const prize = roundMoney(16 - index * (14 / Math.max(1, standingsRows.length - 1)));
     addLedger(state, team, `Premio piazzamento ${index + 1}°`, prize, 'premi');
-    if (index < 6) {
+    // Bonus sponsor playoff per le 14 squadre qualificate vere
+    // (seed per conferenza), non per le prime 14 della classifica
+    // lega: una vincitrice di divisione può stare sotto una wild card.
+    if ((state.playoffs?.seeds ?? []).includes(team.id)) {
       addLedger(state, team, `Bonus playoff ${team.finance.sponsor.name}`,
         team.finance.sponsor.playoffBonus ?? 0, 'sponsor');
     }
@@ -518,8 +538,8 @@ export function financeSummary(state, team) {
   const staff = staffPayroll(team);
   const effects = stadiumEffects(state, team);
   const revenueFactor = incomeMultiplier(state);
-  const weeklyIncome = roundMoney(((84 + (team.finance.sponsor.annual ?? 29)) / 22 + effects.namingWeekly) * revenueFactor);
-  const weeklyExpenses = roundMoney((salaries + staff) / 22 + effects.weeklyMaintenance + effects.constructionWeekly);
+  const weeklyIncome = roundMoney(((84 + (team.finance.sponsor.annual ?? 29)) / 23 + effects.namingWeekly) * revenueFactor);
+  const weeklyExpenses = roundMoney((salaries + staff) / 23 + effects.weeklyMaintenance + effects.constructionWeekly);
   return {
     cash: team.finance.cash,
     payroll: salaries,

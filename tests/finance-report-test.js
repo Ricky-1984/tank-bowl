@@ -2,7 +2,7 @@
 // dalle rate TV/sponsor e usa gli importi reali del ledger.
 import assert from 'node:assert/strict';
 import { createCareer } from '../src/state/game-state.js';
-import { continueSeason, simulateFixture } from '../src/engine/season.js';
+import { beginOffseason, continueSeason, simulateFixture, simulateSeason } from '../src/engine/season.js';
 import { applyWeeklyFinances, formatMoney } from '../src/engine/finances.js';
 
 const roundMoney = (value) => Math.round(value * 100) / 100;
@@ -84,6 +84,25 @@ const userTeam = (state) => state.teams.find((team) => team.id === state.userTea
   assert.match(message.body, /uscite rate [\d,]+ M€ \(stipendi, staff, manutenzione\)\./);
   assert.match(message.body, /\nStadio(?: \(\d+ partit[ae] in casa\): introiti partita [\d,]+ M€ \(biglietti, merchandising e servizi\), costi organizzazione [\d,]+ M€, netto −?[\d,]+ M€\.|: nessuna partita in casa o finale in campo neutro questa settimana, introiti partita 0,0 M€, costi organizzazione 0,0 M€\.)/);
   assert.match(message.body, /\nCassa: −?[\d,]+ M€\. Dettagli in Finanze\./);
+}
+
+// Stagione completa: 23 chiusure settimanali e 23 rate (18 regular
+// + Wild Card, Divisional, finali di conferenza, riposo, finale),
+// anche se l'utente non era finalista: l'ultima chiusura avviene
+// aprendo l'offseason. Totale TV annuo = 84 M€, non 84 x 23/22.
+{
+  const state = createCareer({ seed: 'finanze-23-rate' });
+  simulateSeason(state);
+  assert.equal(state.phase, 'season-end');
+  assert.equal(beginOffseason(state), true);
+  assert.equal(state.calendar.closedWeeks.length, 23, '23 chiusure settimanali');
+  assert.ok(state.calendar.closedWeeks.includes('2026-settimana-23'));
+  for (const team of state.teams) {
+    const tvEntries = team.finance.ledger.filter((entry) =>
+      entry.kind === 'tv' && /Diritti TV \(rata settimanale\)/.test(entry.label));
+    assert.ok(tvEntries.length > 0);
+    assert.equal(tvEntries.at(-1).amount, 3.65, 'rata TV = 84/23');
+  }
 }
 
 console.log('finance-report-test: OK');

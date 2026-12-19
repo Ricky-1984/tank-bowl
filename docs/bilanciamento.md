@@ -1,5 +1,7 @@
 # Bilanciamento motore partita
 
+> **Nota (2026-12-19):** le masse qui sotto fino alla sezione Salary cap sono della vecchia lega a 10 squadre e restano come storia del bilanciamento. I numeri della lega a 32 sono nella sezione finale “Lega a 32 squadre”.
+
 Prima equilibratura (2026-12-17), 4.000 partite simulate con seed.
 
 | Metrica | Prima | Dopo | Riferimento NFL circa |
@@ -315,3 +317,48 @@ partite, offseason complete con utente auto-gestito.
   senza rendere la lega più povera; resta il vantaggio noto
   dell'auto-gestione utente già presente prima del cap.
 - Salvataggio max 1,82 MB, zero errori/NaN nelle 144 stagioni.
+
+## Lega a 32 squadre (2026-12-19)
+
+Massa finale sul branch `frizz/lega-32`, dopo ritaratura overtime e
+manutenzione rose CPU in stagione: 8 carriere × 5 stagioni = 40
+stagioni, 11.400 partite (10.880 regular season, 520 playoff),
+offseason automatiche complete con utente auto-gestito. I numeri
+qui sotto sostituiscono, per il gioco corrente, le masse storiche
+della lega a 10 squadre riportate sopra.
+
+- Punti/partita 46,5 (regular 46,5); vittorie casa nelle partite
+  decise 53,7%.
+- Pareggi regular season 95 su 10.880 partite (0,87%, 2,38 a
+  stagione); pareggi playoff 0 su 520. Prima della ritaratura
+  overtime la stessa massa dava 144 pareggi (3,6 a stagione).
+- Utente auto-gestito ai playoff 25/40 stagioni, titoli 7/40:
+  resta il vantaggio noto dell'auto-gestione (draft, free agency e
+  tagli automatici), da valutare giocando, non un effetto della
+  posizione casuale (slot utente fisso verificato in ogni carriera).
+- Campioni distribuiti su 20 slot diversi; conferenze campione
+  Levante 27, Ponente 13 in questo campione. Seed campione:
+  n. 1: 10, n. 2: 11, n. 3: 4, n. 4: 4, n. 5: 3, n. 6: 5, n. 7: 3.
+- Vincitrici di divisione: 11,1 vittorie medie (mediana 11, min 7,
+  max 16). Cutoff wild card PCT media 0,542 (mediana 0,529, min
+  0,471, max 0,647). Miglior record medio 13,3 vittorie, peggiore
+  3,4.
+- Cassa squadra-stagione: mediana 96,2 M€, media 97,7 M€, min
+  −25,1 M€, max 231,9 M€; in rosso 2/1.280. Monte cap medio
+  116,0 M€, mediana 118,1 M€, max 133,2 M€ col tetto salito a
+  133,25 M€ dalla quarta stagione; spazio cap mediano 13,9 M€;
+  squadre sopra cap a fine stagione: 0.
+- Rose a fine stagione sempre 53/53 anche per le CPU (prima della
+  manutenzione in stagione il minimo osservato era 49); practice
+  squad mai oltre 10. Overall medio rosa 75,3, età 21–40.
+- Draft picks 224 in tutte le 32 offseason osservate.
+- Salvataggio a fine stagione: JSON compatto medio 4,85 MB
+  (mediana 5,02, max 5,44), export formattato medio 9,48 MB
+  (max 10,49). Per questo il salvataggio automatico usa IndexedDB;
+  localStorage resta solo fallback.
+- Tempi in questa massa (4 processi paralleli, non sul Mac di
+  Riccardo): stagione simulata media 15,9 s, nuova stagione media
+  3,9 s. Nel gioco normale si avanza giorno per giorno, quindi il
+  confronto utile è la singola giornata, non la stagione intera.
+- Errori/invarianti violati: 0 (calendario 272+13, seed playoff 14,
+  slot utente fisso, niente NaN in giocatori/cassa).

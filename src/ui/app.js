@@ -1,7 +1,7 @@
 // Avvio e routing multipagina (hash). Mobile: barra inferiore + Altro.
 // Desktop: sidebar sinistra sempre visibile sotto l'header.
 import { createCareer } from '../state/game-state.js';
-import { loadGame, saveGame, isCareerSetupComplete } from '../state/save-load.js';
+import { loadGameAsync, saveGameAsync, saveSettingsMirror, isCareerSetupComplete } from '../state/save-load.js';
 import { renderHome } from './pages/home.js';
 import { renderInbox } from './pages/inbox.js';
 import { renderRoster } from './pages/roster.js';
@@ -43,7 +43,7 @@ const PAGES = [
 ];
 const MOBILE_MAIN = ['home', 'rosa', 'partita', 'lega'];
 
-const loadedGame = loadGame();
+const loadedGame = await loadGameAsync();
 const savedGame = isCareerSetupComplete(loadedGame) ? loadedGame : null;
 let careerSetupComplete = Boolean(savedGame);
 // Senza salvataggio lo stato provvisorio serve solo dietro la maschera:
@@ -51,9 +51,32 @@ let careerSetupComplete = Boolean(savedGame);
 // l'utente non li sceglie e conferma. setupComplete=false lo marca
 // come non-carriera, così non può essere scambiato per un salvataggio.
 let state = ensureSeason(savedGame ?? createCareer({ setupComplete: false }));
-function persistState() {
-  if (careerSetupComplete) saveGame(state);
+// Salvataggio IndexedDB asincrono e coalescente: azioni ravvicinate
+// non accodano copie intere dello stato, ma l'ultima versione viene
+// sempre scritta. Il mirror tema resta sincrono per il bootstrap.
+let persistRunning = false;
+let persistAgain = false;
+async function persistState() {
+  if (!careerSetupComplete) return;
+  saveSettingsMirror(state);
+  if (persistRunning) {
+    persistAgain = true;
+    return;
+  }
+  persistRunning = true;
+  try {
+    do {
+      persistAgain = false;
+      await saveGameAsync(state);
+    } while (persistAgain && careerSetupComplete);
+  } finally {
+    persistRunning = false;
+  }
 }
+window.addEventListener('pagehide', () => { void persistState(); });
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') void persistState();
+});
 // Salvataggi vecchi o importati possono non avere tutte le impostazioni.
 state.settings = { theme: 'dark', colorTheme: 'brezza-oceanica', ...(state.settings ?? {}), animations: true };
 state.settings.theme = normalizeTheme(state.settings.theme);
@@ -404,11 +427,11 @@ function render({ preserveUi = false } = {}) {
     const heading = document.createElement('h2');
     heading.textContent = 'Crea la tua squadra';
     const text = document.createElement('p');
-    text.textContent = 'Prima di giocare scegli nome, logo, colori e modalità salary cap.';
+    text.textContent = 'Prima di giocare scegli nome, logo e colori. La posizione nella lega sarà casuale e resterà fissa per tutta la carriera; il salary cap è obbligatorio.';
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'button primary';
-    button.textContent = 'Scegli nome, logo, colori e cap';
+    button.textContent = 'Scegli nome, logo e colori';
     button.addEventListener('click', openSetupDialog);
     card.append(heading, text, button);
     main.append(card);

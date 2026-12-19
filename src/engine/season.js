@@ -2,6 +2,10 @@
 // manuale. Nessuna grafica: la UI mostra stato, inbox e pulsante
 // Continua; qui restano solo regole e simulazioni.
 import { simulateMatch, applyPlayerMatchStats, PLAYER_STAT_FIELDS } from './match-engine.js';
+import {
+  CONFERENCES, createLeagueSchedule, leagueStandings, conferenceStandings,
+  rankDivision, playoffSeeds, conferenceLabel, divisionLabel,
+} from './league.js';
 import { createRandom } from '../utils/random.js';
 import { buildSeasonArchive } from './hall-of-fame.js';
 import { recordCareerEvent } from './career-history.js';
@@ -17,8 +21,8 @@ import {
 } from './calendar.js';
 import {
   OFFSEASON_PHASES, autoCutRoster, autoDraftUserPick, beginOffseason as beginMarketOffseason,
-  closeFreeAgency, ensureMarket, ensurePicks, generateTradeOffers, pruneInbox,
-  enforceSalaryCap, practiceSquadOffers, promotePracticePlayer, signRecommendedFreeAgents, simulateDraftUntilUser, supplementFreeAgents,
+  closeFreeAgency, ensureMarket, ensurePicks, generateCpuCpuTrades, generateTradeOffers, pruneInbox,
+  enforceSalaryCap, maintainCpuRosters, practiceSquadOffers, promotePracticePlayer, signRecommendedFreeAgents, simulateDraftUntilUser, supplementFreeAgents,
 } from './market.js';
 import { advanceStadiumProjects, ensureStadiums, stadiumEffects } from './stadium.js';
 import {
@@ -28,13 +32,15 @@ import {
 } from './finances.js';
 
 export const REGULAR_ROUNDS = 18;
-export const PLAYOFF_TEAMS = 6;
+export const PLAYOFF_TEAMS = 14;
+export const PLAYOFF_TEAMS_PER_CONFERENCE = 7;
 
-const STAGE_ORDER = ['regular', 'wildcard', 'semifinal', 'final'];
+const STAGE_ORDER = ['regular', 'wildcard', 'divisional', 'conference', 'final'];
 export const STAGE_LABELS = {
   regular: 'Stagione regolare',
   wildcard: 'Playoff · Wild Card',
-  semifinal: 'Playoff · Semifinali',
+  divisional: 'Playoff · Divisional',
+  conference: 'Playoff · Finali di conferenza',
   final: 'Tank Bowl · Finale',
 };
 
@@ -59,40 +65,29 @@ function makeFixture(season, stage, round, index, homeId, awayId, extra = {}) {
   };
 }
 
-// Calendario andata/ritorno per 10 squadre: metodo del cerchio,
-// 9 giornate di andata e ritorno speculare con casa/trasferta
-// invertite. Ogni coppia si incontra due volte, ogni squadra gioca
-// 9 partite in casa e 9 fuori.
-export function createSchedule(teamIds, season = 2026) {
-  if (teamIds.length !== 10) throw new Error('Il calendario richiede 10 squadre');
-  const teams = [...teamIds];
-  const firstLeg = [];
-  let ring = [...teams];
-  for (let round = 1; round <= 9; round++) {
-    const fixtures = [];
-    for (let i = 0; i < 5; i++) {
-      const a = ring[i];
-      const b = ring[9 - i];
-      // Alterna casa/trasferta per non dare serie lunghe uguali.
-      const homeFirst = (round + i) % 2 === 0;
-      fixtures.push(makeFixture(
-        season, 'regular', round, i,
-        homeFirst ? a : b,
-        homeFirst ? b : a,
-      ));
-    }
-    firstLeg.push(...fixtures);
-    ring = [ring[0], ring[9], ...ring.slice(1, 9)];
-  }
-  const secondLeg = firstLeg.map((fixture, index) => makeFixture(
-    season,
-    'regular',
-    fixture.round + 9,
-    index % 5,
-    fixture.awayId,
-    fixture.homeId,
+// Calendario NFL a 32 squadre: formula avversari, rotazioni, bye e
+// settimana 18 di divisione da league.js; qui assegniamo ID e slot.
+export function createSchedule(teams, season = 2026, options = {}) {
+  const base = createLeagueSchedule(teams, season, options);
+  const fixtures = base.map((fixture, index) => makeFixture(
+    season, 'regular', fixture.round, index,
+    fixture.homeId, fixture.awayId,
+    {
+      category: fixture.category,
+      conference: fixture.conference ?? null,
+      division: fixture.division ?? null,
+    },
   ));
-  return assignRegularSlots([...firstLeg, ...secondLeg], season);
+  return assignRegularSlots(fixtures, season);
+}
+
+export function byeWeekForTeam(state, teamId) {
+  const playedWeeks = new Set((state.schedule ?? [])
+    .filter((fixture) => fixture.stage === 'regular'
+      && (fixture.homeId === teamId || fixture.awayId === teamId))
+    .map((fixture) => fixture.round));
+  for (let week = 1; week <= 18; week++) if (!playedWeeks.has(week)) return week;
+  return null;
 }
 
 export function teamById(state, teamId) {
@@ -101,9 +96,9 @@ export function teamById(state, teamId) {
 
 function emptyRecord(teamId) {
   return {
-    teamId, played: 0, wins: 0, losses: 0,
+    teamId, played: 0, wins: 0, losses: 0, ties: 0,
     pointsFor: 0, pointsAgainst: 0, pointDiff: 0,
-    homeWins: 0, homeLosses: 0, awayWins: 0, awayLosses: 0,
+    homeWins: 0, homeLosses: 0, homeTies: 0, awayWins: 0, awayLosses: 0, awayTies: 0,
     streak: 0, lastResults: [],
   };
 }
@@ -122,54 +117,46 @@ export function computeRecords(state, { includePlayoffs = false } = {}) {
     home.played++; away.played++;
     home.pointsFor += fixture.score[0]; home.pointsAgainst += fixture.score[1];
     away.pointsFor += fixture.score[1]; away.pointsAgainst += fixture.score[0];
-    const homeWon = fixture.winnerId === fixture.homeId;
-    if (homeWon) {
+    const tied = !fixture.winnerId || fixture.score[0] === fixture.score[1];
+    const homeWon = !tied && fixture.winnerId === fixture.homeId;
+    if (tied) {
+      home.ties++; home.homeTies++; away.ties++; away.awayTies++;
+    } else if (homeWon) {
       home.wins++; home.homeWins++; away.losses++; away.awayLosses++;
     } else {
       away.wins++; away.awayWins++; home.losses++; home.homeLosses++;
     }
-    home.lastResults.push(homeWon ? 'V' : 'P');
-    away.lastResults.push(homeWon ? 'P' : 'V');
+    home.lastResults.push(tied ? 'N' : homeWon ? 'V' : 'P');
+    away.lastResults.push(tied ? 'N' : homeWon ? 'P' : 'V');
   }
   for (const record of records.values()) {
     record.pointDiff = record.pointsFor - record.pointsAgainst;
     let streak = 0;
     const last = record.lastResults.at(-1);
     for (let i = record.lastResults.length - 1; i >= 0 && record.lastResults[i] === last; i--) streak++;
-    record.streak = last ? (last === 'V' ? streak : -streak) : 0;
+    record.streak = last === 'V' ? streak : last === 'P' ? -streak : 0;
   }
   return records;
 }
 
-function headToHeadWins(state, teamId, tiedIds) {
-  return (state.schedule ?? []).filter((fixture) =>
-    fixture.stage === 'regular' && fixture.played
-    && fixture.winnerId === teamId
-    && tiedIds.has(fixture.homeId === teamId ? fixture.awayId : fixture.homeId)
-    && (fixture.homeId === teamId || fixture.awayId === teamId)).length;
+// Classifiche NFL: divisioni, conferenze, seed e tiebreaker
+// integrali sono in league.js. standings() resta la vista lega
+// usata da premi, archivio e UI esistenti.
+export function standings(state) {
+  return leagueStandings(state);
 }
 
-// Classifica: vittorie, scontri diretti tra squadre a pari vittorie,
-// differenza punti, punti segnati, nome. Criteri dichiarati in UI.
-export function standings(state) {
-  const records = computeRecords(state);
-  const rows = state.teams.map((team) => ({ team, ...records.get(team.id) }));
-  const winsGroups = new Map();
-  for (const row of rows) {
-    if (!winsGroups.has(row.wins)) winsGroups.set(row.wins, new Set());
-    winsGroups.get(row.wins).add(row.teamId);
-  }
-  for (const row of rows) {
-    row.headToHeadWins = headToHeadWins(state, row.teamId, winsGroups.get(row.wins));
-  }
-  return rows.sort((a, b) =>
-    b.wins - a.wins
-    || b.headToHeadWins - a.headToHeadWins
-    || b.pointDiff - a.pointDiff
-    || b.pointsFor - a.pointsFor
-    || `${a.team.city} ${a.team.name}`.localeCompare(`${b.team.city} ${b.team.name}`))
-    .map((row, index) => ({ ...row, position: index + 1, seed: index < PLAYOFF_TEAMS ? index + 1 : null }));
+export function divisionStandings(state) {
+  return CONFERENCES.flatMap((conference) =>
+    ['est', 'nord', 'sud', 'ovest'].map((division) => ({
+      conference,
+      division,
+      label: `${conferenceLabel(conference)} · ${divisionLabel(division)}`,
+      rows: rankDivision(state, conference, division),
+    })));
 }
+
+export { conferenceStandings };
 
 export function syncTeamRecords(state) {
   const records = computeRecords(state, { includePlayoffs: true });
@@ -177,6 +164,7 @@ export function syncTeamRecords(state) {
     const record = records.get(team.id);
     team.wins = record.wins;
     team.losses = record.losses;
+    team.ties = record.ties;
     team.pointsFor = record.pointsFor;
     team.pointsAgainst = record.pointsAgainst;
   }
@@ -319,9 +307,11 @@ function matchMessageBody(state, fixture, result, matchFinances) {
   const opponentStats = result.stats?.[opponentIndex] ?? {};
   const opponentId = userIndex === 0 ? fixture.awayId : fixture.homeId;
   const margin = Math.abs(result.score[0] - result.score[1]);
-  const outcome = fixture.winnerId === state.userTeamId
-    ? (margin <= 3 ? 'Vittoria di misura' : margin >= 21 ? 'Vittoria netta' : 'Vittoria')
-    : (margin <= 3 ? 'Sconfitta di misura' : margin >= 21 ? 'Sconfitta netta' : 'Sconfitta');
+  const outcome = !fixture.winnerId
+    ? 'Pareggio dopo overtime'
+    : fixture.winnerId === state.userTeamId
+      ? (margin <= 3 ? 'Vittoria di misura' : margin >= 21 ? 'Vittoria netta' : 'Vittoria')
+      : (margin <= 3 ? 'Sconfitta di misura' : margin >= 21 ? 'Sconfitta netta' : 'Sconfitta');
   const paragraphs = [
     `${STAGE_LABELS[fixture.stage]}${fixture.stage === 'regular' ? `, giornata ${fixture.round}` : ''}. `
       + `Recap: ${outcome.toLowerCase()} con ${userStats.totalYards ?? 0} yard totali `
@@ -413,11 +403,12 @@ export function recordFixtureResult(state, fixture, result) {
   }
   if (fixture.homeId === state.userTeamId || fixture.awayId === state.userTeamId) {
     const won = fixture.winnerId === state.userTeamId;
+    const tied = !fixture.winnerId;
     addInbox(state, {
       id: `risultato-${fixture.id}`,
       kind: 'result',
       fixtureId: fixture.id,
-      title: `${won ? 'Vittoria' : 'Sconfitta'}: ${teamLabel(state, fixture.homeId)} ${result.score[0]}–${result.score[1]} ${teamLabel(state, fixture.awayId)}`,
+      title: `${tied ? 'Pareggio' : won ? 'Vittoria' : 'Sconfitta'}: ${teamLabel(state, fixture.homeId)} ${result.score[0]}–${result.score[1]} ${teamLabel(state, fixture.awayId)}`,
       body: matchMessageBody(state, fixture, result, matchFinances),
     });
   }
@@ -455,14 +446,20 @@ export function simulateFixture(state, fixture) {
   if (!fixture || fixture.played) return null;
   const home = teamById(state, fixture.homeId);
   const away = teamById(state, fixture.awayId);
-  const result = simulateMatch(home, away, { seed: fixture.seed, homeAdvantage: fixtureHomeAdvantage(state, fixture), preparation: fixturePreparation(state, fixture) });
+  const result = simulateMatch(home, away, {
+    seed: fixture.seed,
+    stage: fixture.stage,
+    allowTie: fixture.stage === 'regular',
+    homeAdvantage: fixtureHomeAdvantage(state, fixture),
+    preparation: fixturePreparation(state, fixture),
+  });
   recordFixtureResult(state, fixture, result);
   return result;
 }
 
 export function currentStage(state) {
   return state.phase === 'regular' ? 'regular'
-    : ['wildcard', 'semifinal', 'final'].includes(state.phase) ? state.phase
+    : ['wildcard', 'divisional', 'conference', 'final'].includes(state.phase) ? state.phase
       : null;
 }
 
@@ -540,78 +537,169 @@ export function nextAction(state) {
   };
 }
 
+function seedOf(state, teamId) {
+  for (const conference of CONFERENCES) {
+    const index = state.playoffs?.seedsByConference?.[conference]?.indexOf(teamId) ?? -1;
+    if (index >= 0) return index + 1;
+  }
+  return null;
+}
+
+function conferenceOf(state, teamId) {
+  return teamById(state, teamId)?.conference ?? null;
+}
+
+function markEliminated(state, fixture) {
+  if (!fixture?.winnerId) return;
+  const loserId = fixture.winnerId === fixture.homeId ? fixture.awayId : fixture.homeId;
+  state.playoffs.eliminatedRound ??= {};
+  state.playoffs.eliminatedRound[loserId] = fixture.stage;
+}
+
 function setupPlayoffs(state) {
   const table = standings(state);
-  const seeds = table.slice(0, PLAYOFF_TEAMS).map((row) => row.teamId);
-  state.playoffs = { seeds, championId: null };
+  const seedsByConference = playoffSeeds(state);
+  const seeds = CONFERENCES.flatMap((conference) => seedsByConference[conference]);
+  state.playoffs = {
+    seeds,
+    seedsByConference,
+    championId: null,
+    finalistId: null,
+    eliminatedRound: {},
+  };
+  state.previousDivisionPositions = Object.fromEntries(
+    table.map((row) => [row.teamId, row.divisionRank]),
+  );
   state.phase = 'wildcard';
   state.week = 19;
-  const fixtures = [
-    makeFixture(state.season, 'wildcard', 19, 0, seeds[2], seeds[5], { homeSeed: 3, awaySeed: 6 }),
-    makeFixture(state.season, 'wildcard', 19, 1, seeds[3], seeds[4], { homeSeed: 4, awaySeed: 5 }),
+  const pairings = [];
+  // Ordine slot: sab 2 gare, dom 3, lun 1.
+  const order = [
+    ['levante', 1, 6], ['ponente', 1, 6],
+    ['levante', 2, 5], ['ponente', 2, 5], ['levante', 3, 4],
+    ['ponente', 3, 4],
   ];
-  fixtures.forEach((fixture, index) => assignPlayoffSlot(fixture, state.season, index));
-  state.schedule.push(...fixtures);
-  const userSeed = seeds.indexOf(state.userTeamId) + 1;
+  order.forEach(([conference, homeIndex, awayIndex], index) => {
+    const conferenceSeeds = seedsByConference[conference];
+    const fixture = makeFixture(
+      state.season, 'wildcard', 19, index,
+      conferenceSeeds[homeIndex], conferenceSeeds[awayIndex],
+      { conference, homeSeed: homeIndex + 1, awaySeed: awayIndex + 1 },
+    );
+    assignPlayoffSlot(fixture, state.season, index);
+    pairings.push(fixture);
+  });
+  state.schedule.push(...pairings);
+  const userSeed = seedOf(state, state.userTeamId);
+  const userConference = conferenceOf(state, state.userTeamId);
   addInbox(state, {
     id: `playoff-${state.season}`,
     kind: 'playoffs',
-    title: userSeed ? `Playoff: sei testa di serie n. ${userSeed}` : 'Playoff: sei fuori dalle prime sei',
-    body: `${userSeed && userSeed <= 2
-      ? 'Hai il bye al primo turno: Wild Card sabato e domenica, poi semifinale in casa.'
+    title: userSeed
+      ? `Playoff: sei testa di serie n. ${userSeed} ${conferenceLabel(userConference)}`
+      : 'Playoff: sei fuori dalle 14 qualificate',
+    body: `${userSeed === 1
+      ? 'Hai il bye Wild Card: ospiti la peggiore testa di serie rimasta nel Divisional.'
       : userSeed
-        ? 'Si parte dalle Wild Card sabato/domenica: partita secca, chi perde va a casa.'
-        : 'La tua stagione è finita: avanza giorno per giorno fino al Tank Bowl.'}\n\nWild Card:\n${fixtures.map((fixture) =>
-      `${teamLabel(state, fixture.homeId)} – ${teamLabel(state, fixture.awayId)}`).join('\n')}`,
+        ? 'Si parte dalle Wild Card: partita secca, chi perde va a casa.'
+        : 'La tua stagione è finita: avanza giorno per giorno fino al Tank Bowl.'}\n\nWild Card:\n${pairings.map((fixture) =>
+      `${conferenceLabel(fixture.conference)} · n. ${fixture.homeSeed} ${teamLabel(state, fixture.homeId)} – n. ${fixture.awaySeed} ${teamLabel(state, fixture.awayId)}`).join('\n')}`,
   });
   refreshTrainingPlans(state);
 }
 
-function setupSemifinals(state) {
-  const seeds = state.playoffs.seeds;
-  const winners = state.schedule
-    .filter((fixture) => fixture.stage === 'wildcard')
-    .map((fixture) => fixture.winnerId);
-  const winnerSeeds = winners
-    .map((teamId) => ({ teamId, seed: seeds.indexOf(teamId) + 1 }))
-    .sort((a, b) => a.seed - b.seed);
-  const pairings = [
-    { homeId: seeds[0], homeSeed: 1, away: winnerSeeds.at(-1) },
-    { homeId: seeds[1], homeSeed: 2, away: winnerSeeds[0] },
-  ];
-  state.phase = 'semifinal';
+function setupDivisional(state) {
+  state.schedule.filter((fixture) => fixture.stage === 'wildcard')
+    .forEach((fixture) => markEliminated(state, fixture));
+  state.phase = 'divisional';
   state.week = 20;
-  pairings.forEach((pairing, index) => {
+  const fixtures = [];
+  CONFERENCES.forEach((conference, conferenceIndex) => {
+    const seeds = state.playoffs.seedsByConference[conference];
+    const winners = state.schedule
+      .filter((fixture) => fixture.stage === 'wildcard' && fixture.conference === conference)
+      .map((fixture) => ({ teamId: fixture.winnerId, seed: seedOf(state, fixture.winnerId) }))
+      .sort((a, b) => a.seed - b.seed);
+    const pairings = [
+      { homeId: seeds[0], homeSeed: 1, away: winners.at(-1) },
+      { homeId: winners[0].teamId, homeSeed: winners[0].seed, away: winners[1] },
+    ];
+    pairings.forEach((pairing, pairingIndex) => {
+      const index = conferenceIndex * 2 + pairingIndex;
+      const fixture = makeFixture(
+        state.season, 'divisional', 20, index,
+        pairing.homeId, pairing.away.teamId,
+        { conference, homeSeed: pairing.homeSeed, awaySeed: pairing.away.seed },
+      );
+      assignPlayoffSlot(fixture, state.season, index);
+      fixtures.push(fixture);
+    });
+  });
+  state.schedule.push(...fixtures);
+  addInbox(state, {
+    id: `divisional-${state.season}`,
+    kind: 'playoffs',
+    title: 'Divisional pronti',
+    body: fixtures.map((fixture) =>
+      `${conferenceLabel(fixture.conference)} · n. ${fixture.homeSeed} ${teamLabel(state, fixture.homeId)} – n. ${fixture.awaySeed} ${teamLabel(state, fixture.awayId)}`).join('\n'),
+  });
+  refreshTrainingPlans(state);
+}
+
+function setupConferenceFinals(state) {
+  state.schedule.filter((fixture) => fixture.stage === 'divisional')
+    .forEach((fixture) => markEliminated(state, fixture));
+  state.phase = 'conference';
+  state.week = 21;
+  const fixtures = CONFERENCES.map((conference, index) => {
+    const finalists = state.schedule
+      .filter((fixture) => fixture.stage === 'divisional' && fixture.conference === conference)
+      .map((fixture) => ({ teamId: fixture.winnerId, seed: seedOf(state, fixture.winnerId) }))
+      .sort((a, b) => a.seed - b.seed);
     const fixture = makeFixture(
-      state.season, 'semifinal', 20, index,
-      pairing.homeId, pairing.away.teamId,
-      { homeSeed: pairing.homeSeed, awaySeed: pairing.away.seed },
+      state.season, 'conference', 21, index,
+      finalists[0].teamId, finalists[1].teamId,
+      { conference, homeSeed: finalists[0].seed, awaySeed: finalists[1].seed },
     );
     assignPlayoffSlot(fixture, state.season, index);
-    state.schedule.push(fixture);
+    return fixture;
   });
+  state.schedule.push(...fixtures);
   addInbox(state, {
-    id: `semifinali-${state.season}`,
+    id: `finali-conferenza-${state.season}`,
     kind: 'playoffs',
-    title: 'Semifinali pronte',
-    body: pairings.map((pairing) =>
-      `${teamLabel(state, pairing.homeId)} – ${teamLabel(state, pairing.away.teamId)}`).join('\n'),
+    title: 'Finali di conferenza pronte',
+    body: fixtures.map((fixture) =>
+      `${conferenceLabel(fixture.conference)} · n. ${fixture.homeSeed} ${teamLabel(state, fixture.homeId)} – n. ${fixture.awaySeed} ${teamLabel(state, fixture.awayId)}`).join('\n'),
   });
   refreshTrainingPlans(state);
 }
 
 function setupFinal(state) {
-  const seeds = state.playoffs.seeds;
-  const finalists = state.schedule
-    .filter((fixture) => fixture.stage === 'semifinal')
-    .map((fixture) => ({ teamId: fixture.winnerId, seed: seeds.indexOf(fixture.winnerId) + 1 }))
-    .sort((a, b) => a.seed - b.seed);
+  state.schedule.filter((fixture) => fixture.stage === 'conference')
+    .forEach((fixture) => markEliminated(state, fixture));
+  const finalists = CONFERENCES.map((conference) => {
+    const fixture = state.schedule.find((item) =>
+      item.stage === 'conference' && item.conference === conference);
+    return {
+      teamId: fixture.winnerId,
+      seed: seedOf(state, fixture.winnerId),
+      conference,
+    };
+  }).sort((a, b) => a.seed - b.seed
+    || CONFERENCES.indexOf(a.conference) - CONFERENCES.indexOf(b.conference));
   state.phase = 'final';
-  state.week = 21; // settimana di riposo prima della finale
+  state.week = 22; // settimana di riposo prima della finale
   const fixture = makeFixture(
-    state.season, 'final', 22, 0,
+    state.season, 'final', 23, 0,
     finalists[0].teamId, finalists[1].teamId,
-    { homeSeed: finalists[0].seed, awaySeed: finalists[1].seed, neutralVenue: true },
+    {
+      homeSeed: finalists[0].seed,
+      awaySeed: finalists[1].seed,
+      homeConference: finalists[0].conference,
+      awayConference: finalists[1].conference,
+      neutralVenue: true,
+    },
   );
   assignPlayoffSlot(fixture, state.season, 0);
   state.schedule.push(fixture);
@@ -627,11 +715,14 @@ function setupFinal(state) {
 function finishSeason(state) {
   const final = state.schedule.find((fixture) => fixture.stage === 'final');
   state.playoffs.championId = final.winnerId;
+  state.playoffs.finalistId = final.winnerId === final.homeId ? final.awayId : final.homeId;
+  state.playoffs.eliminatedRound ??= {};
+  state.playoffs.eliminatedRound[state.playoffs.finalistId] = 'final';
   state.phase = 'season-end';
-  state.week = 22;
+  state.week = 23;
   if (final.winnerId === state.userTeamId) {
     recordCareerEvent(state, {
-      id: `titolo-${state.season}`, kind: 'titolo', week: 22,
+      id: `titolo-${state.season}`, kind: 'titolo', week: 23,
       title: `Campione Tank Bowl ${state.season}`,
       body: 'Trofeo in bacheca: guarda la finale nel box score.',
       href: `#/partita/${encodeURIComponent(final.id)}`,
@@ -713,6 +804,21 @@ function closeWeek(state, key, label) {
     });
   }
   if (state.phase === 'regular') {
+    const cpuTrades = generateCpuCpuTrades(state);
+    maintainCpuRosters(state);
+    const divisionTrades = cpuTrades.filter((trade) => [trade.fromTeamId, trade.toTeamId]
+      .some((teamId) => {
+        const team = teamById(state, teamId);
+        return team && user && team.conference === user.conference && team.division === user.division;
+      }));
+    if (divisionTrades.length) {
+      addInbox(state, {
+        id: `scambi-cpu-${key}`,
+        kind: 'market',
+        title: 'Movimenti nella tua divisione',
+        body: divisionTrades.map((trade) => trade.summary).join('\n'),
+      });
+    }
     const offers = generateTradeOffers(state);
     if (offers.length) {
       addInbox(state, {
@@ -730,6 +836,8 @@ function closeWeek(state, key, label) {
         body: `${offer.playerName} (${offer.role} ${offer.overall}) è nella tua practice squad: ${teamLabel(state, offer.fromTeamId)} offre un indennizzo di ${formatMoney(offer.compensation)}. Decidi in Mercato → Rosa e practice.`,
       });
     }
+  } else if (state.phase !== 'season-end') {
+    maintainCpuRosters(state);
   }
   return { key };
 }
@@ -747,10 +855,13 @@ function syncPhaseTransitions(state) {
     && diffDays(roundSunday(state.season, 18), date) > 0) {
     setupPlayoffs(state);
   } else if (state.phase === 'wildcard' && stageComplete(state, 'wildcard')
-    && diffDays(playoffDate(state.season, 'wildcard', 1), date) > 0) {
-    setupSemifinals(state);
-  } else if (state.phase === 'semifinal' && stageComplete(state, 'semifinal')
-    && diffDays(playoffDate(state.season, 'semifinal', 1), date) > 0) {
+    && diffDays(playoffDate(state.season, 'wildcard', 5), date) > 0) {
+    setupDivisional(state);
+  } else if (state.phase === 'divisional' && stageComplete(state, 'divisional')
+    && diffDays(playoffDate(state.season, 'divisional', 3), date) > 0) {
+    setupConferenceFinals(state);
+  } else if (state.phase === 'conference' && stageComplete(state, 'conference')
+    && diffDays(playoffDate(state.season, 'conference', 1), date) > 0) {
     setupFinal(state);
   } else if (state.phase === 'final' && stageComplete(state, 'final')
     && diffDays(finalDate(state.season), date) > 0) {
@@ -758,7 +869,7 @@ function syncPhaseTransitions(state) {
   }
   // Settimana di riposo finale: week 21, poi 22 la settimana della finale.
   if (state.phase === 'final') {
-    state.week = diffDays(addDays(finalDate(state.season), -6), date) >= 0 ? 22 : 21;
+    state.week = diffDays(addDays(finalDate(state.season), -6), date) >= 0 ? 23 : 22;
   }
 }
 
@@ -870,9 +981,10 @@ export function advanceDay(state) {
   if (weekday(state.calendar.date) === 2) {
     const closedWeek = state.phase === 'regular' ? state.week
       : state.phase === 'wildcard' ? 18
-        : state.phase === 'semifinal' ? 19
-          : state.phase === 'final' ? (state.week === 22 ? 21 : 20)
-            : state.phase === 'season-end' ? 22 : state.week;
+        : state.phase === 'divisional' ? 19
+          : state.phase === 'conference' ? 20
+            : state.phase === 'final' ? (state.week === 23 ? 22 : 21)
+              : state.phase === 'season-end' ? 23 : state.week;
     closeWeek(state, `${state.season}-settimana-${closedWeek}`, `settimana ${closedWeek}`);
     if (state.phase === 'regular' && state.week < 18
       && stageComplete(state, 'regular', state.week)) {
@@ -881,7 +993,7 @@ export function advanceDay(state) {
         id: `giornata-${state.season}-${state.week}`,
         kind: 'week',
         title: `Giornata ${state.week} pronta`,
-        body: 'Domenica 4 partite, lunedì sera posticipo in prima TV. Controlla piano e avversaria.',
+        body: 'Partite domenica e posticipo lunedì in prima TV. Controlla piano, divisione e avversaria.',
       });
     }
   }
@@ -941,7 +1053,7 @@ export function continueSeason(state, { jump = false } = {}) {
 
 function resetSeasonStats(state, { archiveCareer = false } = {}) {
   for (const team of state.teams) {
-    team.wins = 0; team.losses = 0; team.pointsFor = 0; team.pointsAgainst = 0;
+    team.wins = 0; team.losses = 0; team.ties = 0; team.pointsFor = 0; team.pointsAgainst = 0;
     for (const player of team.roster) {
       if (archiveCareer && player.seasonStats) {
         player.careerStats ??= {};
@@ -966,7 +1078,7 @@ export function ensureCalendar(state) {
   if (fixtures.some((fixture) => fixture.stage === 'regular' && !fixture.date)) {
     assignRegularSlots(fixtures, state.season);
   }
-  for (const stage of ['wildcard', 'semifinal', 'final']) {
+  for (const stage of ['wildcard', 'divisional', 'conference', 'final']) {
     fixtures.filter((fixture) => fixture.stage === stage)
       .forEach((fixture, index) => { if (!fixture.date) assignPlayoffSlot(fixture, state.season, index); });
   }
@@ -997,9 +1109,10 @@ export function ensureCalendar(state) {
     state.calendar.closedWeeks ??= [];
     const closedThrough = state.phase === 'regular' ? (state.week || 1) - 1
       : state.phase === 'wildcard' ? 18
-        : state.phase === 'semifinal' ? 19
-          : state.phase === 'final' ? 20
-            : state.phase === 'season-end' ? 22 : 0;
+        : state.phase === 'divisional' ? 19
+          : state.phase === 'conference' ? 20
+            : state.phase === 'final' ? 21
+              : state.phase === 'season-end' ? 23 : 0;
     for (let week = 1; week <= closedThrough; week++) {
       const key = `${state.season}-settimana-${week}`;
       if (!state.calendar.closedWeeks.includes(key)) state.calendar.closedWeeks.push(key);
@@ -1069,13 +1182,18 @@ export function advanceOffseasonDay(state) {
 }
 
 
-export function startSeason(state, { rotate = false } = {}) {
-  const ids = state.teams.map((team) => team.id);
-  const order = rotate
-    ? [...ids.slice(state.season % ids.length), ...ids.slice(0, state.season % ids.length)]
-    : ids;
-  state.schedule = createSchedule(order, state.season);
-  state.playoffs = { seeds: [], championId: null };
+export function startSeason(state) {
+  state.leagueFormat = 32;
+  state.schedule = createSchedule(state.teams, state.season, {
+    previousDivisionPositions: state.previousDivisionPositions ?? null,
+  });
+  state.byeWeeks = Object.fromEntries(state.teams.map((team) => [
+    team.id, byeWeekForTeam(state, team.id),
+  ]));
+  state.playoffs = {
+    seeds: [], seedsByConference: { levante: [], ponente: [] },
+    championId: null, finalistId: null, eliminatedRound: {},
+  };
   state.phase = 'regular';
   state.week = 1;
   state.calendar = {
@@ -1100,7 +1218,7 @@ export function startSeason(state, { rotate = false } = {}) {
     id: `inizio-${state.season}`,
     kind: 'season',
     title: `Stagione ${state.season} al via`,
-    body: `Preparazione da ${formatDate(state.calendar.date)}: 18 giornate senza bye, 4 partite la domenica e posticipo del lunedì in prima TV, ultima giornata tutta domenica. Avanzamento un giorno alla volta o salto al prossimo evento.`,
+    body: `Preparazione da ${formatDate(state.calendar.date)}: 32 squadre, 17 partite in 18 settimane con bye (il tuo alla settimana ${state.byeWeeks[state.userTeamId]}), playoff a 14 con 7 qualificate per conferenza. Avanzamento un giorno alla volta.`,
   });
   return state;
 }
@@ -1113,7 +1231,7 @@ export function ensureSeason(state) {
   pruneInbox(state);
   state.history ??= [];
   ensureManagement(state);
-  ensureEconomy(state); // salvataggi vecchi: cap libero, gradini da ora
+  ensureEconomy(state); // salary cap obbligatorio, gradini programmati
   ensureMarket(state);
   ensureFinances(state);
   ensureStadiums(state);
@@ -1130,7 +1248,7 @@ export function ensureSeason(state) {
       body: 'Calendario, classifica e playoff sono attivi. Record e statistiche delle partite di prova sono stati azzerati.',
     });
   }
-  state.playoffs ??= { seeds: [], championId: null };
+  state.playoffs ??= { seeds: [], seedsByConference: { levante: [], ponente: [] }, championId: null, finalistId: null, eliminatedRound: {} };
   // Salvataggi precedenti: le statistiche playoff erano gia nei totali
   // stagionali e in carriera, ma senza split. Lo ricostruiamo dai box
   // score salvati senza toccare i totali, cosi niente doppi conteggi.
@@ -1162,6 +1280,11 @@ export function ensureSeason(state) {
 export function beginOffseason(state) {
   ensureSeason(state);
   if (state.phase !== 'season-end') return false;
+  // Ultima chiusura martedì (settimana 23, dopo la finale): se
+  // l'utente era finalista è già avvenuta avanzando di giorno,
+  // altrimenti la applichiamo ora, prima di archiviare e
+  // azzerare: 23 rate finanziarie per tutti, sempre.
+  closeWeek(state, `${state.season}-settimana-23`, 'settimana 23');
   const table = standings(state);
   const timeline = offseasonTimeline(state.season);
   const opened = beginMarketOffseason(state, {
@@ -1201,9 +1324,7 @@ export function beginOffseason(state) {
         id: `economia-gradino-${step}-${state.season}`,
         kind: 'news',
         title: 'Nuovo accordo TV: introiti in aumento',
-        body: cap === null
-          ? 'La lega annuncia introiti generici in aumento del 3% da questa stagione. Modalità cap libero: nessun tetto agli stipendi.'
-          : `La lega annuncia introiti generici in aumento del 3% e salary cap aggiornato a ${formatMoney(cap)} da questa stagione. Controlla lo spazio cap in Finanze e Mercato prima di firmare.`,
+        body: `La lega annuncia introiti generici in aumento del 3% e salary cap obbligatorio aggiornato a ${formatMoney(cap)} da questa stagione. Controlla lo spazio cap in Finanze e Mercato prima di firmare.`,
       });
     }
     addInbox(state, {
@@ -1290,7 +1411,7 @@ export function startRegularSeason(state) {
     delete state.management.lastStaffChangeKey;
     delete state.management.lastWeeklyReport;
   }
-  startSeason(state, { rotate: true });
+  startSeason(state);
   addInbox(state, {
     id: `nuova-stagione-${state.season}`,
     kind: 'season',
@@ -1327,7 +1448,7 @@ export function startNextSeason(state) {
 export function simulateSeason(state) {
   ensureSeason(state);
   let guard = 0;
-  while (state.phase !== 'season-end' && guard++ < 400) {
+  while (state.phase !== 'season-end' && guard++ < 500) {
     const action = continueSeason(state);
     if (action.type === 'user-match') simulateFixture(state, action.fixture);
   }

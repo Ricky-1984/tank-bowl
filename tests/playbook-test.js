@@ -34,7 +34,7 @@ const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf
   for (const team of state.teams) delete team.playbook;
   const loaded = importSave(exportSave(state));
   assert.ok(loaded.teams.every((team) => team.playbook?.packages && Array.isArray(team.playbook.saved)));
-  assert.equal(loaded.schedule.length, 90, 'calendario conservato');
+  assert.equal(loaded.schedule.length, 272, 'calendario conservato');
 }
 
 // Formazioni nominate: salva, applica, elimina, limiti e duplicati.

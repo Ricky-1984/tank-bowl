@@ -39,17 +39,17 @@ assert.match(css, /:focus-visible/, 'focus tastiera visibile');
 // Logica: installazione, salvataggio esistente, import validato
 assert.match(js, /beforeinstallprompt/);
 assert.match(js, /serviceWorker\.register\('service-worker\.js'\)/);
-assert.match(js, /loadGame\(\)/, 'rileva carriera esistente');
+assert.match(js, /loadGameAsync\(\)/, 'rileva carriera esistente (IndexedDB)');
 assert.match(js, /Continua la carriera/);
 assert.match(js, /importSave\(/, 'import validato come nel gioco');
-assert.match(js, /saveGame\(state\)/);
+assert.match(js, /saveGameAsync\(state\)/);
 assert.match(js, /display-mode: standalone/, 'riconosce app installata');
 
 // Offline: pagina e CSS in precache
 assert.ok(sw.includes("'./index.html'"), 'precache pagina iniziale (root)');
 assert.ok(sw.includes("'./gioco.html'"), 'precache gioco');
 assert.ok(sw.includes("'./assets/css/landing.css'"), 'precache css landing');
-assert.match(sw, /tank-bowl-v47/);
+assert.match(sw, /tank-bowl-v48/);
 
 // Immagini reali del gioco e grafica neutra palla/pali
 for (const shot of ['screenshot-home', 'screenshot-lega', 'screenshot-stadio']) {
@@ -80,7 +80,7 @@ assert.match(legacy, /url=\.\//, 'vecchio benvenuto.html rimanda alla root');
 // carriera, non una squadra preimpostata già nel gioco.
 assert.match(js, /isCareerSetupComplete\(loaded\) \? loaded : null/);
 assert.match(js, /playLink\.href = 'gioco\.html\?nuova-carriera=1'/);
-assert.match(js, /scegliere nome, logo, colori e salary cap/);
+assert.match(js, /scegliere nome, logo e colori; la posizione nella lega viene assegnata a caso/);
 assert.match(js, /playLink\.textContent = 'Continua la carriera'/);
 
 console.log('landing-test: PASS');

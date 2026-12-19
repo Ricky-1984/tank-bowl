@@ -24,7 +24,7 @@ export function renderCareerHistory(root, ctx) {
   for (const [label, value] of [
     ['Titoli', summary.titles],
     ['Stagioni', summary.seasons],
-    ['Miglior record', summary.bestRecord ? `${summary.bestRecord.wins}-${summary.bestRecord.losses}` : '—'],
+    ['Miglior record', summary.bestRecord ? `${summary.bestRecord.wins}-${summary.bestRecord.losses}-${summary.bestRecord.ties ?? 0}` : '—'],
     ['Eventi', summary.events],
   ]) {
     const card = el('section', 'card career-summary-card');

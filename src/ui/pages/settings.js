@@ -2,7 +2,7 @@ import { el } from '../components/team-badge.js';
 import { renderTabs } from '../components/tabs.js';
 import { LOGO_CATALOG, LOGO_CATEGORIES, logoLabel } from '../../data/names.js';
 import { userTeam, createCareer } from '../../state/game-state.js';
-import { exportSave, importSave, clearSave, backupCurrentSave } from '../../state/save-load.js';
+import { exportSave, importSave, clearSaveAsync, backupCurrentSaveAsync } from '../../state/save-load.js';
 import { COLOR_THEMES, normalizeColorTheme } from '../theme.js';
 import { openNewCareerDialog } from '../components/new-career-dialog.js';
 import { showConfirmDialog } from '../components/message-dialog.js';
@@ -36,9 +36,7 @@ export function renderSettings(root, ctx) {
     <button type="submit" class="button primary">Salva impostazioni</button>
     <p class="muted" role="status"></p>`;
   const cap = capSummary(ctx.state, team);
-  form.querySelector('.salary-cap-mode').textContent = cap.cap === null
-    ? 'Modalità economica: cap libero (scelta bloccata per questa carriera).'
-    : `Modalità economica: salary cap ${formatMoney(cap.cap)} · spazio cap ${formatMoney(cap.capSpace)} (scelta bloccata per questa carriera).`;
+  form.querySelector('.salary-cap-mode').textContent = `Modalità economica: salary cap obbligatorio ${formatMoney(cap.cap)} · spazio cap ${formatMoney(cap.capSpace)}.`;
   form.querySelector('[name=teamName]').value = team.name;
   form.querySelector('[name=color]').value = team.color;
   form.querySelector('[name=accent]').value = team.accent;
@@ -191,7 +189,7 @@ export function renderSettings(root, ctx) {
         importInput.value = '';
         return;
       }
-      backupCurrentSave();
+      await backupCurrentSaveAsync();
       ctx.replaceState(imported);
       location.hash = '#/home';
     } catch {
@@ -207,9 +205,9 @@ export function renderSettings(root, ctx) {
       initial: { teamName: team.name, logo: team.logo, color: team.color, accent: team.accent },
       warning: 'Confermando, il salvataggio attuale viene cancellato e sostituito dalla nuova carriera.',
       confirmLabel: 'Cancella e inizia',
-      onConfirm: (choice) => {
-        backupCurrentSave();
-        clearSave();
+      onConfirm: async (choice) => {
+        await backupCurrentSaveAsync();
+        await clearSaveAsync();
         ctx.replaceState(createCareer({ ...choice, seed: `carriera-${Date.now()}` }));
         location.hash = '#/home';
       },

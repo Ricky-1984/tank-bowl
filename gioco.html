@@ -14,12 +14,12 @@
   <script>
     // Applica il tema salvato prima del primo disegno, per evitare lampeggi.
     try {
-      const saved = JSON.parse(localStorage.getItem('tank-bowl-save-v1') || 'null');
-      const theme = saved?.settings?.theme;
+      const settings = JSON.parse(localStorage.getItem('tank-bowl-settings-v2') || 'null');
+      const theme = settings?.theme;
       document.documentElement.dataset.theme = theme === 'light' ? 'light' : 'dark';
       const palettes = ['brezza-oceanica','vino-e-oro','faro-atlantico','fiamma-dorata','cielo-dacciaio','foresta-dorata','acciaio-e-oro','notte-dargento','laguna-di-mezzanotte','baia-scarlatta','ghiaccio-e-brace','aurora-viola','canyon-al-tramonto','velluto-antico','deserto-scarlatto','brace-di-mezzanotte','ametista-notturna','cascata-azzurra','lago-profondo','strisce-di-brace','terra-bruciata','argento-reale','stella-del-sud','ferro-di-cavallo','giungla-dorata','fulmine-pastello','tramonto-reale','grattacielo-blu','verde-metropoli','pioggia-neon','vela-rossa','fiume-dacciaio'];
       const legacy = {waves:'brezza-oceanica',commanders:'vino-e-oro',patriots:'faro-atlantico',chiefs:'fiamma-dorata',cowboys:'cielo-dacciaio',packers:'foresta-dorata',steelers:'acciaio-e-oro',raiders:'notte-dargento',eagles:'laguna-di-mezzanotte',niners:'baia-scarlatta',bills:'ghiaccio-e-brace',vikings:'aurora-viola',broncos:'canyon-al-tramonto',saints:'velluto-antico'};
-      const savedPalette = legacy[saved?.settings?.colorTheme] ?? saved?.settings?.colorTheme;
+      const savedPalette = legacy[settings?.colorTheme] ?? settings?.colorTheme;
       document.documentElement.dataset.palette = palettes.includes(savedPalette) ? savedPalette : 'brezza-oceanica';
     } catch {
       document.documentElement.dataset.theme = 'dark';

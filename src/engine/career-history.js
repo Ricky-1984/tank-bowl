@@ -55,10 +55,10 @@ export function buildCareerTimeline(state) {
 
   // Stagioni archiviate: titolo o piazzamento finale della tua squadra.
   for (const entry of state.history ?? []) {
-    const record = entry.userRecord ? `${entry.userRecord.wins}-${entry.userRecord.losses}` : null;
+    const record = entry.userRecord ? `${entry.userRecord.wins}-${entry.userRecord.losses}-${entry.userRecord.ties ?? 0}` : null;
     if (entry.championId === state.userTeamId) {
       add({
-        id: `titolo-${entry.season}`, kind: 'titolo', season: entry.season, week: 21,
+        id: `titolo-${entry.season}`, kind: 'titolo', season: entry.season, week: 23,
         title: `Campione Tank Bowl ${entry.season}`,
         body: [
           entry.final ? `Finale: ${entry.final.homeName} ${entry.final.score[0]}–${entry.final.score[1]} ${entry.final.awayName}.` : '',
@@ -68,7 +68,7 @@ export function buildCareerTimeline(state) {
       });
     } else if (entry.userPosition || record) {
       add({
-        id: `stagione-${entry.season}`, kind: 'stagione', season: entry.season, week: 21,
+        id: `stagione-${entry.season}`, kind: 'stagione', season: entry.season, week: 23,
         title: `Stagione ${entry.season}: ${entry.userPosition ? `${entry.userPosition}º posto` : 'chiusa'}`,
         body: [
           record ? `Record ${record}.` : '',
@@ -83,7 +83,7 @@ export function buildCareerTimeline(state) {
       const top = leaders[field]?.[0];
       if (top?.teamId === state.userTeamId) {
         add({
-          id: `record-${entry.season}-${field}`, kind: 'record', season: entry.season, week: 21,
+          id: `record-${entry.season}-${field}`, kind: 'record', season: entry.season, week: 23,
           title: `${top.playerName} leader di lega: ${label.toLowerCase()}`,
           body: `${top.value} nella stagione ${entry.season}.`,
           href: top.playerId ? `#/giocatore/${encodeURIComponent(top.playerId)}` : '#/albo',
@@ -97,7 +97,7 @@ export function buildCareerTimeline(state) {
   if (final && final.winnerId === state.userTeamId
     && !(state.history ?? []).some((entry) => entry.season === state.season)) {
     add({
-      id: `titolo-${state.season}`, kind: 'titolo', season: state.season, week: 21,
+      id: `titolo-${state.season}`, kind: 'titolo', season: state.season, week: 23,
       title: `Campione Tank Bowl ${state.season}`,
       body: 'Trofeo in bacheca: guarda la finale nel box score.',
       href: `#/partita/${encodeURIComponent(final.id)}`,
@@ -156,9 +156,13 @@ export function careerSummary(state, timeline = buildCareerTimeline(state)) {
     ...(state?.history ?? []).map((entry) => entry.season),
     state?.season,
   ].filter(Boolean)).size;
+  const pct = (record) => {
+    const played = record.wins + record.losses + (record.ties ?? 0);
+    return played ? (record.wins + (record.ties ?? 0) / 2) / played : 0;
+  };
   const bestRecord = (state?.history ?? [])
     .map((entry) => entry.userRecord)
     .filter(Boolean)
-    .sort((a, b) => b.wins - a.wins || a.losses - b.losses)[0] ?? null;
+    .sort((a, b) => pct(b) - pct(a) || b.wins - a.wins || a.losses - b.losses)[0] ?? null;
   return { titles, seasons, bestRecord, events: timeline.length };
 }

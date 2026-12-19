@@ -24,14 +24,14 @@ for (const fixture of state.schedule.filter((item) => item.stage === 'regular'))
 }
 const cpu = state.teams.find((team) => !team.isUser);
 const tendencies = tendenciesFromFixtures(state.schedule, cpu.id);
-assert.equal(tendencies.games, 18, '18 partite regolari nelle tendenze');
+assert.equal(tendencies.games, 17, '17 partite regolari nelle tendenze');
 assert.ok(tendencies.passShare >= 30 && tendencies.passShare <= 75, 'quota passaggi plausibile');
 assert.ok(tendencies.pointsForPerGame > 5 && tendencies.pointsForPerGame < 45);
-assert.equal(tendencies.wins + tendencies.losses, 18);
+assert.equal(tendencies.wins + tendencies.losses + tendencies.ties, 17);
 
 // Snapshot archivio: tutte le squadre, tattiche incluse, salvabile.
 const snapshot = snapshotSeasonTendencies(state);
-assert.equal(Object.keys(snapshot).length, 10, 'snapshot per 10 squadre');
+assert.equal(Object.keys(snapshot).length, 32, 'snapshot per 32 squadre');
 assert.ok(snapshot[cpu.id].tactics?.offense, 'tattiche nello snapshot');
 const archive = buildSeasonArchive(state, { standingsRows: standings(state) });
 assert.ok(archive.teamTendencies[cpu.id], 'archivio stagione contiene le tendenze');
@@ -48,7 +48,7 @@ assert.equal(history.rows.length, 2, 'corrente + archiviata con dati');
 assert.equal(history.rows[0].inProgress, true);
 assert.equal(history.rows[1].season, state.season - 1);
 assert.deepEqual(history.missingSeasons, [state.season - 2], 'stagione senza dati segnalata');
-assert.ok(history.summary.seasons === 2 && history.summary.games === 36);
+assert.ok(history.summary.seasons === 2 && history.summary.games === 34);
 assert.equal(typeof history.summary.passShareTrend, 'number', 'trend calcolato');
 assert.ok(['Passaggio', 'Corsa e controllo', 'Equilibrata'].includes(history.summary.identity));
 

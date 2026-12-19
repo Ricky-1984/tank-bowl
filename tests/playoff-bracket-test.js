@@ -1,88 +1,206 @@
-// Tabellone playoff: anteprima teste di serie, avanzamento,
-// reseeding semifinali, finale, campione e link box score.
+// Tabellone playoff lega32: 14 qualificate, sette per conferenza,
+// bye alla n. 1, Wild Card 2-7/3-6/4-5, Divisional con reseeding,
+// finali di conferenza e Tank Bowl neutro.
 // Esegui: node tests/playoff-bracket-test.js
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { createCareer } from '../src/state/game-state.js';
-import { continueSeason, simulateFixture, simulateSeason, standings } from '../src/engine/season.js';
 import { playoffBracket } from '../src/ui/components/playoff-bracket.js';
 
-// Prima dei playoff: anteprima dalla classifica attuale.
+const CONFERENCES = ['levante', 'ponente'];
+const DIVISIONS = ['est', 'nord', 'sud', 'ovest'];
+
+function makeTeams() {
+  return CONFERENCES.flatMap((conference) =>
+    Array.from({ length: 16 }, (_, index) => ({
+      id: `${conference}-${index + 1}`,
+      city: conference === 'levante' ? 'Levante' : 'Ponente',
+      name: `Squadra ${index + 1}`,
+      conference,
+      division: DIVISIONS[index % 4],
+      color: '#008e97',
+      accent: '#f26a21',
+      logo: '🏈',
+      roster: [],
+    })));
+}
+
+function fixture(id, stage, conference, homeSeed, awaySeed, winnerSeed = null) {
+  const homeId = `${conference}-${homeSeed}`;
+  const awayId = `${conference}-${awaySeed}`;
+  return {
+    id,
+    stage,
+    conference,
+    homeId,
+    awayId,
+    homeSeed,
+    awaySeed,
+    played: winnerSeed !== null,
+    score: winnerSeed === null ? null : winnerSeed === homeSeed ? [27, 20] : [17, 24],
+    winnerId: winnerSeed === null ? null : `${conference}-${winnerSeed}`,
+  };
+}
+
+function baseState() {
+  return {
+    season: 2026,
+    phase: 'regular',
+    week: 18,
+    userTeamId: 'levante-1',
+    teams: makeTeams(),
+    schedule: [],
+    playoffs: { seedsByConference: { levante: [], ponente: [] }, seeds: [], championId: null },
+  };
+}
+
+const seedsByConference = {
+  levante: Array.from({ length: 7 }, (_, index) => `levante-${index + 1}`),
+  ponente: Array.from({ length: 7 }, (_, index) => `ponente-${index + 1}`),
+};
+
+// Anteprima: sette provvisorie per conferenza dai soli standings +
+// campi squadra, bye e accoppiamenti Wild Card corretti.
 {
-  const state = createCareer({ seed: 'bracket-anteprima' });
+  const state = baseState();
   const bracket = playoffBracket(state);
   assert.equal(bracket.projected, true);
-  assert.deepEqual(bracket.seeds, standings(state).slice(0, 6).map((row) => row.teamId));
+  assert.equal(bracket.seeds.length, 14);
+  assert.equal(bracket.seedsByConference.levante.length, 7);
+  assert.equal(bracket.seedsByConference.ponente.length, 7);
+  assert.ok(bracket.seedsByConference.levante.every((id) => id.startsWith('levante-')));
+  assert.ok(bracket.seedsByConference.ponente.every((id) => id.startsWith('ponente-')));
   assert.deepEqual(
-    bracket.columns.map((column) => column.title),
-    ['Wild Card', 'Semifinali', 'Tank Bowl · Finale'],
+    bracket.columns.map((column) => column.stage),
+    ['wildcard', 'divisional', 'conference', 'final'],
   );
-  assert.deepEqual(
-    bracket.columns[0].matches.map((match) => [match.home.seed, match.away.seed]),
-    [[3, 6], [4, 5]],
-  );
-  assert.deepEqual(
-    bracket.columns[1].matches.map((match) => match.home.seed),
-    [1, 2],
-    'bye per le prime due',
-  );
-  assert.match(bracket.columns[1].matches[0].away.label, /peggiore rimasta/);
+  for (const conference of bracket.conferences) {
+    assert.equal(conference.bye.seed, 1);
+    assert.deepEqual(
+      conference.wildcard.map((match) => [match.home.seed, match.away.seed]),
+      [[2, 7], [3, 6], [4, 5]],
+    );
+    assert.deepEqual(
+      conference.divisional.map((match) => match.home.seed),
+      [1, null],
+      'bye n. 1 ai Divisional, altra vincente da decidere',
+    );
+    assert.match(conference.divisional[0].away.label, /Peggiore vincente WC/);
+  }
+  assert.equal(bracket.final.neutral, true);
   assert.equal(bracket.champion.team, null);
 }
 
-// Playoff in corso e conclusi: risultati, reseeding e campione.
+// Ufficiale + reseeding: Levante vincono 7, 3 e 5, quindi
+// Divisional 1-7 e 3-5. Ponente vincono 2, 6 e 4: 1-6 e 2-4.
 {
-  const state = createCareer({ seed: 'bracket-live' });
-  let guard = 0;
-  while (state.phase === 'regular' && guard++ < 300) {
-    const action = continueSeason(state);
-    if (action.type === 'user-match') simulateFixture(state, action.fixture);
-  }
-  assert.equal(state.phase, 'wildcard');
+  const state = baseState();
+  state.phase = 'divisional';
+  state.playoffs = {
+    seedsByConference,
+    seeds: [...seedsByConference.levante, ...seedsByConference.ponente],
+    championId: null,
+  };
+  state.schedule = [
+    fixture('l-wc-1', 'wildcard', 'levante', 2, 7, 7),
+    fixture('l-wc-2', 'wildcard', 'levante', 3, 6, 3),
+    fixture('l-wc-3', 'wildcard', 'levante', 4, 5, 5),
+    fixture('p-wc-1', 'wildcard', 'ponente', 2, 7, 2),
+    fixture('p-wc-2', 'wildcard', 'ponente', 3, 6, 6),
+    fixture('p-wc-3', 'wildcard', 'ponente', 4, 5, 4),
+  ];
   let bracket = playoffBracket(state);
   assert.equal(bracket.projected, false);
-  assert.deepEqual(bracket.seeds, state.playoffs.seeds);
-  assert.ok(bracket.columns[0].matches.every((match) => match.fixtureId && !match.played));
+  assert.deepEqual(bracket.seedsByConference, seedsByConference);
+  assert.deepEqual(
+    bracket.conferences[0].divisional.map((match) => [match.home.seed, match.away.seed]),
+    [[1, 7], [3, 5]],
+    'reseeding Levante: n.1 contro peggiore rimasta',
+  );
+  assert.deepEqual(
+    bracket.conferences[1].divisional.map((match) => [match.home.seed, match.away.seed]),
+    [[1, 6], [2, 4]],
+    'reseeding Ponente',
+  );
 
-  guard = 0;
-  while (state.phase === 'wildcard' && guard++ < 40) {
-    const action = continueSeason(state);
-    if (action.type === 'user-match') simulateFixture(state, action.fixture);
-  }
-  assert.equal(state.phase, 'semifinal');
+  // Divisional e finali di conferenza giocate: finale neutra tra
+  // campione Levante n. 7 e campione Ponente n. 2.
+  state.phase = 'final';
+  state.schedule.push(
+    fixture('l-div-1', 'divisional', 'levante', 1, 7, 7),
+    fixture('l-div-2', 'divisional', 'levante', 3, 5, 3),
+    fixture('p-div-1', 'divisional', 'ponente', 1, 6, 1),
+    fixture('p-div-2', 'divisional', 'ponente', 2, 4, 2),
+    fixture('l-conf', 'conference', 'levante', 3, 7, 7),
+    fixture('p-conf', 'conference', 'ponente', 1, 2, 2),
+  );
   bracket = playoffBracket(state);
-  assert.ok(bracket.columns[0].matches.every((match) => match.played && match.score && match.winnerId));
-  const semifinalSeeds = bracket.columns[1].matches.map((match) => [match.home.seed, match.away.seed]);
-  assert.deepEqual(semifinalSeeds.map(([home]) => home), [1, 2]);
-  assert.ok(semifinalSeeds[0][1] > semifinalSeeds[1][1], 'n.1 contro peggiore rimasta');
+  assert.deepEqual(
+    [bracket.final.home.seed, bracket.final.away.seed],
+    [7, 2],
+  );
+  assert.equal(bracket.final.home.conference, 'levante');
+  assert.equal(bracket.final.away.conference, 'ponente');
+  assert.equal(bracket.final.neutral, true);
 
-  simulateSeason(state);
+  state.phase = 'season-end';
+  state.playoffs.championId = 'levante-7';
+  state.schedule.push({
+    id: 'tank-bowl',
+    stage: 'final',
+    conference: null,
+    homeId: 'levante-7',
+    awayId: 'ponente-2',
+    homeSeed: 7,
+    awaySeed: 2,
+    played: true,
+    score: [31, 28],
+    winnerId: 'levante-7',
+  });
   bracket = playoffBracket(state);
-  assert.equal(state.phase, 'season-end');
-  assert.ok(bracket.columns.every((column) => column.matches.every((match) => match.played)));
-  assert.equal(bracket.columns[2].matches[0].winnerId, state.playoffs.championId);
-  assert.equal(bracket.champion.teamId, state.playoffs.championId);
+  assert.equal(bracket.final.winnerId, 'levante-7');
+  assert.equal(bracket.champion.teamId, 'levante-7');
+  assert.equal(bracket.champion.seed, 7);
+  assert.equal(bracket.champion.conference, 'levante');
 }
 
-// UI: terzo tab Playoff, aperto quando i playoff sono iniziati;
-// bracket accessibile, scorrevole su mobile, link box score.
-const [league, component, tabs, css] = await Promise.all([
+// Fallback lista piatta da 14, raggruppata per conference squadra.
+{
+  const state = baseState();
+  state.phase = 'wildcard';
+  state.playoffs = {
+    seeds: [...seedsByConference.ponente, ...seedsByConference.levante],
+    championId: null,
+  };
+  const bracket = playoffBracket(state);
+  assert.equal(bracket.projected, false);
+  assert.deepEqual(bracket.seedsByConference, seedsByConference);
+}
+
+// UI: tab Lega Divisioni/Conferenze/Calendario/Playoff, Playoff
+// aperto a playoff iniziati; bracket accessibile e CSS anti-scroll.
+const [league, home, component, css] = await Promise.all([
   readFile(new URL('../src/ui/pages/league.js', import.meta.url), 'utf8'),
+  readFile(new URL('../src/ui/pages/home.js', import.meta.url), 'utf8'),
   readFile(new URL('../src/ui/components/playoff-bracket.js', import.meta.url), 'utf8'),
-  readFile(new URL('../src/ui/components/tabs.js', import.meta.url), 'utf8'),
   readFile(new URL('../assets/css/season.css', import.meta.url), 'utf8'),
 ]);
-assert.match(league, /label: 'Playoff'/);
-assert.match(league, /initialIndex: playoffsStarted \? 2 : 0/);
-assert.match(league, /renderPlayoffBracket\(state, teamRosterHref\)/);
-assert.match(component, /Anteprima in base alla classifica attuale/);
+for (const label of ['Divisioni', 'Conferenze', 'Calendario', 'Playoff']) {
+  assert.match(league, new RegExp(`label: '${label}'`));
+}
+assert.match(league, /initialIndex: playoffsStarted \? 3 : 0/);
+assert.match(league, /\['wildcard', 'divisional', 'conference', 'final', 'season-end'\]/);
+assert.match(league, /Squadre \$\{userDivision\}/);
+assert.match(league, /Solo sfide \$\{userDivision\}/);
+assert.match(league, /playoff-cutline-row/);
+assert.match(home, /seed provvisorio/);
+assert.match(home, /bye Wild Card/);
+assert.match(home, /home-division-list/);
+assert.match(component, /14 qualificate, sette per conferenza/);
+assert.match(component, /Tank Bowl · campo neutro/);
 assert.match(component, /#\/partita\/\$\{match\.fixtureId\}/);
 assert.match(component, /aria-label', 'Tabellone playoff scorrevole'/);
-assert.match(component, /bracket-winner/);
-assert.match(component, /bracket-user/);
-assert.match(tabs, /initialIndex = 0/);
-assert.match(css, /\.playoff-bracket \{[^}]*grid-template-columns: repeat\(4,/);
+assert.match(css, /\.division-grid \{[^}]*grid-template-columns: repeat\(4,/);
+assert.match(css, /\.conference-grid \{[^}]*grid-template-columns: repeat\(2,/);
+assert.match(css, /\.playoff-cutline-row td/);
 assert.match(css, /\.bracket-wrap \{[^}]*overflow-x: auto;[^}]*scroll-snap-type: x proximity/);
-assert.match(css, /@media \(max-width: 700px\)/);
-assert.match(css, /\.bracket-box-link \{[^}]*min-height: 44px/);
 console.log('playoff-bracket-test: PASS');

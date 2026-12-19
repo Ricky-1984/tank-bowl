@@ -41,9 +41,13 @@ for (let i = 0; i < 600; i++) {
   const byQuarter = scoringByQuarter(result.events, a.id, b.id);
   assert.equal(byQuarter[0].reduce((sum, n) => sum + n, 0), result.score[0]);
   assert.equal(byQuarter[1].reduce((sum, n) => sum + n, 0), result.score[1]);
+  assert.equal(result.overtime, result.events.some((event) => event.quarter === 5),
+    'flag overtime coerente con gli eventi');
+  assert.equal(result.tied, result.score[0] === result.score[1], 'flag tied coerente col punteggio');
   if (result.events.some((event) => event.quarter === 5)) {
     overtimeMatches++;
-    assert.ok(byQuarter[0][4] + byQuarter[1][4] > 0, 'punti OT in colonna OT');
+    assert.ok(byQuarter[0][4] + byQuarter[1][4] > 0 || result.tied,
+      'punti OT in colonna OT (zero solo in caso di pareggio senza punti in OT)');
     assert.deepEqual(scoreQuarterLabels(result.events),
       ['Q1', 'Q2', 'Q3', 'Q4', 'OT', 'Tot']);
     const beforeOvertime = result.events.filter((event) => event.quarter < 5);
@@ -59,6 +63,49 @@ for (let i = 0; i < 600; i++) {
   assert.equal(partial[1].reduce((sum, n) => sum + n, 0), result.events[half - 1].score[1]);
 }
 assert.ok(overtimeMatches > 0, 'almeno una partita in overtime nel campione');
+
+// Pareggio in stagione regolare: colonna OT visibile anche se in
+// overtime non segna nessuno, somma quarti = punteggio in parita,
+// niente "Fine partita" prima dell'OT. Stesso seed ai playoff:
+// sudden death, niente pareggio e punti OT in colonna.
+let tieCase = null;
+for (let i = 0; i < 1500 && !tieCase; i++) {
+  const a = state.teams[i % state.teams.length];
+  const b = state.teams[(i + 3) % state.teams.length];
+  const seed = `pareggio-${i}`;
+  const result = simulateMatch(a, b, { seed, stage: 'regular' });
+  if (result.tied) tieCase = { a, b, seed, result };
+}
+assert.ok(tieCase, 'seed con pareggio in stagione regolare trovato');
+{
+  const { a, b, seed, result } = tieCase;
+  assert.equal(result.overtime, true);
+  assert.equal(result.winnerId, null, 'pareggio senza vincitore');
+  const byQuarter = scoringByQuarter(result.events, a.id, b.id);
+  assert.equal(byQuarter[0].reduce((sum, n) => sum + n, 0), result.score[0]);
+  assert.equal(byQuarter[1].reduce((sum, n) => sum + n, 0), result.score[1]);
+  assert.equal(result.score[0], result.score[1], 'punteggio finale in parita');
+  assert.deepEqual(scoreQuarterLabels(result.events),
+    ['Q1', 'Q2', 'Q3', 'Q4', 'OT', 'Tot'], 'colonna OT anche in caso di pareggio');
+  assert.ok(!result.events.some((event) => event.quarter < 5 && event.text.startsWith('Fine partita')),
+    'niente Fine partita prima dell overtime');
+  assert.ok(result.events.some((event) => event.quarter === 4
+    && event.text.startsWith('Fine dei tempi regolamentari')),
+  'fine Q4 in parita: tempi regolamentari');
+  assert.match(result.events[result.events.length - 1].text, /pareggio/,
+    'evento finale di pareggio');
+
+  const playoff = simulateMatch(a, b, { seed, stage: 'wildcard' });
+  assert.equal(playoff.tied, false, 'stesso seed ai playoff: niente pareggio');
+  assert.equal(playoff.overtime, true);
+  const playoffByQuarter = scoringByQuarter(playoff.events, a.id, b.id);
+  assert.equal(playoffByQuarter[0].reduce((sum, n) => sum + n, 0), playoff.score[0]);
+  assert.equal(playoffByQuarter[1].reduce((sum, n) => sum + n, 0), playoff.score[1]);
+  assert.ok(playoffByQuarter[0][4] + playoffByQuarter[1][4] > 0,
+    'playoff: punti decisivi in colonna OT');
+  assert.deepEqual(scoreQuarterLabels(playoff.events),
+    ['Q1', 'Q2', 'Q3', 'Q4', 'OT', 'Tot']);
+}
 
 // UI: tabella centrata in basso, aggiornata live, in pausa e a fine.
 const [match, css] = await Promise.all([

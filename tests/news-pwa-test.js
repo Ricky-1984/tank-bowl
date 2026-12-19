@@ -18,6 +18,71 @@ assert.deepEqual(generateLeagueNews(null), []);
 assert.deepEqual(generateLeagueNews({}), []);
 assert.deepEqual(generateLeagueNews({ teams: [] }), []);
 
+// News lega32 sintetiche: confini 7ª/8ª per conferenza, record
+// V-P-N con pareggio, 14 seed e reseeding Divisional.
+{
+  const conferences = ['levante', 'ponente'];
+  const divisions = ['est', 'nord', 'sud', 'ovest'];
+  const teams = conferences.flatMap((conference) =>
+    Array.from({ length: 16 }, (_, index) => ({
+      id: `${conference}-${index + 1}`,
+      city: conference,
+      name: `Squadra ${index + 1}`,
+      conference,
+      division: divisions[index % 4],
+      roster: [],
+    })));
+  const regular = Array.from({ length: 16 }, (_, index) => ({
+    id: `regular-${index + 1}`,
+    stage: 'regular',
+    round: 1,
+    homeId: `levante-${index + 1}`,
+    awayId: `ponente-${index + 1}`,
+    played: true,
+    score: index === 0 ? [20, 20] : [24, 17],
+    winnerId: index === 0 ? null : `levante-${index + 1}`,
+  }));
+  const state = {
+    season: 2026, phase: 'regular', week: 2, userTeamId: 'levante-1',
+    teams, schedule: regular,
+    playoffs: { seedsByConference: { levante: [], ponente: [] }, seeds: [], championId: null },
+  };
+  const standingsItem = generateLeagueNews(state, { limit: Number.POSITIVE_INFINITY })
+    .find((item) => item.kind === 'standings');
+  assert.ok(standingsItem, 'notizia classifiche presente');
+  assert.match(standingsItem.body, /Levante:/);
+  assert.match(standingsItem.body, /Ponente:/);
+  assert.equal((standingsItem.body.match(/Confine playoff/g) ?? []).length, 2);
+  assert.match(standingsItem.body, /\d+-\d+-\d+/, 'record V-P-N');
+  assert.match(standingsItem.body, /in Levante Est e \d+ª in conferenza/);
+
+  const seedsByConference = {
+    levante: teams.filter((team) => team.conference === 'levante').slice(0, 7).map((team) => team.id),
+    ponente: teams.filter((team) => team.conference === 'ponente').slice(0, 7).map((team) => team.id),
+  };
+  state.phase = 'divisional';
+  state.playoffs = {
+    seedsByConference,
+    seeds: [...seedsByConference.levante, ...seedsByConference.ponente],
+    championId: null,
+  };
+  state.schedule = [
+    ...regular,
+    { id: 'l-div-1', stage: 'divisional', conference: 'levante', homeId: 'levante-1', awayId: 'levante-7', homeSeed: 1, awaySeed: 7, played: false, score: null, winnerId: null },
+    { id: 'l-div-2', stage: 'divisional', conference: 'levante', homeId: 'levante-3', awayId: 'levante-5', homeSeed: 3, awaySeed: 5, played: false, score: null, winnerId: null },
+    { id: 'p-div-1', stage: 'divisional', conference: 'ponente', homeId: 'ponente-1', awayId: 'ponente-6', homeSeed: 1, awaySeed: 6, played: false, score: null, winnerId: null },
+    { id: 'p-div-2', stage: 'divisional', conference: 'ponente', homeId: 'ponente-2', awayId: 'ponente-4', homeSeed: 2, awaySeed: 4, played: false, score: null, winnerId: null },
+  ];
+  const playoffItem = generateLeagueNews(state, { limit: Number.POSITIVE_INFINITY })
+    .find((item) => item.kind === 'playoffs');
+  assert.ok(playoffItem, 'notizia playoff presente');
+  assert.match(playoffItem.title, /Divisional: sei n\. 1 Levante, bye Wild Card/);
+  assert.match(playoffItem.body, /14 qualificate, sette per conferenza/);
+  assert.match(playoffItem.body, /Levante: 1\./);
+  assert.match(playoffItem.body, /Ponente: 1\./);
+  assert.match(playoffItem.body, /reseeding/);
+}
+
 // Inizio stagione: solo la notizia dai dati veri (squadre, prima
 // partita utente), niente classifica/leader a zero partite.
 {
@@ -26,27 +91,39 @@ assert.deepEqual(generateLeagueNews({ teams: [] }), []);
   assert.equal(news.length, 1);
   assert.equal(news[0].kind, 'season');
   assert.match(news[0].title, /Stagione 2026 al via/);
-  assert.match(news[0].body, /10 squadre/);
+  assert.match(news[0].body, /32 squadre/);
+  assert.match(news[0].body, /14 ai playoff, 7 per conferenza, bye alla n\. 1/);
   assert.ok(news[0].fixtureId, 'prima partita utente collegata');
   assert.deepEqual(generateLeagueNews(state, { limit: 0 }), []);
 }
 
 // Dopo la prima giornata: risultati, classifica e leader dai dati veri.
 {
-  const state = createCareer({ seed: 'news-giornata-1' });
+  // Cerca un seed con utente in Monday night settimana 1: la
+  // posizione casuale rende il seed storico non più garantito.
+  let state = null;
+  for (let i = 0; i < 200 && !state; i++) {
+    const candidate = createCareer({ seed: `news-monday-${i}` });
+    const first = candidate.schedule.find((fixture) => fixture.round === 1
+      && (fixture.homeId === candidate.userTeamId || fixture.awayId === candidate.userTeamId));
+    if (first?.slot === 'monday') state = candidate;
+  }
+  assert.ok(state, 'seed con utente Monday night trovato');
   const action = continueSeason(state, { jump: true });
   assert.equal(action.type, 'user-match');
-  // Domenica giocata, posticipo utente lunedì ancora da giocare:
-  // la notizia dichiara "finora" e la partita restante.
+  // Turno parziale: la notizia dichiara le partite giocate e quelle
+  // restanti, senza elencare tutti i 16 punteggi in Home.
   const partial = generateLeagueNews(state).find((item) => item.kind === 'results');
-  assert.match(partial.title, /finora/);
-  assert.match(partial.body, /Restano 1 partite/);
+  assert.match(partial.title, /Risultati settimana 1/);
+  assert.match(partial.body, /partite giocate su 16|partita giocata su 16/);
   simulateFixture(state, action.fixture);
 
-  for (let i = 0; i < 10 && state.schedule.filter((fixture) => fixture.round === 1 && fixture.played).length < 5; i++) {
+  const roundOneTotal = state.schedule.filter((fixture) => fixture.round === 1).length;
+  assert.equal(roundOneTotal, 16);
+  for (let i = 0; i < 60 && state.schedule.filter((fixture) => fixture.round === 1 && fixture.played).length < roundOneTotal; i++) {
     continueSeason(state);
   }
-  assert.equal(state.schedule.filter((fixture) => fixture.round === 1 && fixture.played).length, 5);
+  assert.equal(state.schedule.filter((fixture) => fixture.round === 1 && fixture.played).length, 16);
   const news = generateLeagueNews(state, { limit: Number.POSITIVE_INFINITY });
   const kinds = news.map((item) => item.kind);
   assert.ok(kinds.includes('results'), `kinds: ${kinds}`);
@@ -60,7 +137,7 @@ assert.deepEqual(generateLeagueNews({ teams: [] }), []);
   assert.ok(generateLeagueNews(state).length <= 6, 'limite predefinito');
 
   const results = news.find((item) => item.kind === 'results');
-  assert.equal(results.title, 'Risultati giornata 1');
+  assert.equal(results.title, 'Risultati settimana 1');
   assert.equal(results.fixtureId, action.fixture.id);
   assert.ok(results.body.includes(`${action.fixture.score[0]}–${action.fixture.score[1]}`),
     'punteggio vero della partita utente nei risultati');
@@ -69,8 +146,10 @@ assert.deepEqual(generateLeagueNews({ teams: [] }), []);
   const standingsItem = news.find((item) => item.kind === 'standings');
   assert.ok(standingsItem.body.includes(`${table[0].team.city} ${table[0].team.name}`.trim()),
     'leader vero in classifica');
-  assert.ok(standingsItem.body.includes('Confine playoff'));
-  assert.match(standingsItem.body, /La tua squadra è \d+ª/);
+  assert.equal((standingsItem.body.match(/Confine playoff/g) ?? []).length, 2);
+  assert.match(standingsItem.body, /Levante:/);
+  assert.match(standingsItem.body, /Ponente:/);
+  assert.match(standingsItem.body, /La tua squadra è \d+ª in (Levante|Ponente) (Est|Nord|Sud|Ovest) e \d+ª in conferenza \(\d+-\d+-\d+\)/);
 
   const [topPasser] = seasonLeaders(state, 'passYards', 1, 'total');
   const leaders = news.find((item) => item.kind === 'leaders');
@@ -91,7 +170,7 @@ assert.deepEqual(generateLeagueNews({ teams: [] }), []);
 
   // Aggregati squadra: coerenti con punteggi e box score salvati.
   const rows = teamStatistics(state);
-  assert.equal(rows.length, 10);
+  assert.equal(rows.length, 32);
   assert.ok(rows.every((row) => row.played === 1 && row.boxScoreGames === 1));
   const played = state.schedule.filter((fixture) => fixture.played);
   assert.equal(
@@ -127,6 +206,8 @@ assert.deepEqual(generateLeagueNews({ teams: [] }), []);
   const final = state.schedule.find((fixture) => fixture.stage === 'final');
   assert.equal(news[0].fixtureId, final.id);
   assert.ok(news[0].body.includes(`${final.score[0]}–${final.score[1]}`), 'punteggio finale vero');
+  assert.match(news[0].body, /campo neutro/);
+  assert.match(news[0].body, /Campione (Levante|Ponente) da testa di serie n\. [1-7]/);
   const champion = state.teams.find((team) => team.id === state.playoffs.championId);
   assert.ok(news[0].title.includes(champion.name), 'campione vero nel titolo');
 
@@ -207,7 +288,7 @@ assert.deepEqual(generateLeagueNews({ teams: [] }), []);
   assert.match(icon, /#f26a21/i, 'arancio');
 
   const sw = read('service-worker.js');
-  assert.match(sw, /tank-bowl-v47/);
+  assert.match(sw, /tank-bowl-v\d+/);
   for (const url of [
     './index.html', './gioco.html', './manifest.webmanifest', './assets/icon.svg',
     './assets/css/style.css', './assets/css/match.css', './assets/css/season.css',

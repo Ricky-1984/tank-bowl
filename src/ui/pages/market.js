@@ -32,14 +32,15 @@ function metric(label, value) {
 
 function phaseText(state) {
   return {
-    regular: 'Stagione regolare: offerte martedì con scadenza venerdì, trade deadline dopo la 10ª giornata',
+    regular: 'Stagione regolare: offerte martedì con scadenza venerdì, trade deadline martedì dopo la settimana 9',
     wildcard: 'Playoff: trade deadline passata, practice squad gestibile fino a fine stagione',
-    semifinal: 'Playoff: trade deadline passata, practice squad gestibile fino a fine stagione',
+    divisional: 'Playoff: trade deadline passata, practice squad gestibile fino a fine stagione',
+    conference: 'Finali di conferenza: trade deadline passata, practice squad gestibile fino a fine stagione',
     final: 'Settimana di riposo e finale: trade deadline passata',
     'season-end': 'Stagione finita: Continua in alto apre l’offseason',
-    'offseason-draft': `Draft ${state.season}: 5 round, ordine inverso alla classifica`,
+    'offseason-draft': `Draft ${state.season}: 7 round, ordine NFL per record ed eliminazioni playoff`,
     'offseason-free-agency': 'Free agency unica: firma fino a 60, poi chiudi la finestra',
-    preseason: 'Preseason: tagli da 60 a 53, practice squad max 8',
+    preseason: 'Preseason: tagli da 60 a 53, practice squad max 10',
   }[state.phase] ?? state.phase;
 }
 
@@ -96,6 +97,9 @@ function listDialog(titleText, buildBody) {
 
 export function renderMarket(root, ctx) {
   const state = ctx.state;
+  // Pool rifornito prima della metrica Situazione: senza, il conteggio
+  // free agent restava quello scarico di fine tornata CPU.
+  ensureInSeasonFreeAgents(state);
   const team = userTeam(state);
   const finance = financeSummary(state, team);
   root.append(el('h2', null, 'Mercato'));
@@ -117,8 +121,7 @@ export function renderMarket(root, ctx) {
     metric('Practice squad', `${team.practiceSquad.length}/${PRACTICE_SQUAD_LIMIT}`),
     metric('Cassa', formatMoney(finance.cash)),
     metric('Monte stipendi', formatMoney(finance.payroll)),
-    metric(finance.cap === null ? 'Modalità cap' : 'Spazio cap',
-      finance.cap === null ? 'Cap libero' : formatMoney(finance.capSpace)),
+    metric('Spazio cap', formatMoney(finance.capSpace)),
     metric('Free agent', state.freeAgents.length),
     metric('Tue scelte future', teamPicks(state, team.id).length),
   );

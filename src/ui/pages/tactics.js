@@ -564,7 +564,7 @@ function scoutingHistoryCard(ctx, team) {
     const tr = el('tr');
     tr.append(
       cell(`${row.season}${row.inProgress ? ' (in corso)' : ''}`, tendencyIdentity(row)),
-      cell(`${row.wins}-${row.losses}`, `${row.games} partite`),
+      cell(`${row.wins}-${row.losses}-${row.ties ?? 0}`, `${row.games} partite`),
       cell(`${row.passShare}% passaggi`, `${row.passYardsPerGame} / ${row.runYardsPerGame} yard · ${row.playsPerGame} giocate`),
       cell(`${row.pointsForPerGame}–${row.pointsAgainstPerGame}`, null),
       cell(`${row.takeawaysPerGame} recuperi`, `${row.sacksMadePerGame} sack`),

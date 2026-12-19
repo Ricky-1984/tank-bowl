@@ -1,7 +1,7 @@
 // Pagina iniziale riepilogativa (index.html, root del sito): installazione PWA,
 // gioco online e recupero salvataggi. Stessa origine del gioco, così
 // il salvataggio locale è lo stesso che il gioco ritrova all'apertura.
-import { loadGame, importSave, saveGame, backupCurrentSave, hasCorruptSave, isCareerSetupComplete } from '../state/save-load.js';
+import { loadGameAsync, importSave, saveGameAsync, backupCurrentSaveAsync, hasCorruptSaveAsync, isCareerSetupComplete } from '../state/save-load.js';
 import { showConfirmDialog } from './components/message-dialog.js';
 
 const installButton = document.querySelector('#install-button');
@@ -70,20 +70,20 @@ installButton.addEventListener('click', async () => {
 function describeSave(state) {
   const team = state.teams?.find((entry) => entry.id === state.userTeamId);
   const name = team?.name ?? 'la tua squadra';
-  const record = team ? `${team.wins ?? 0}-${team.losses ?? 0}` : '';
+  const record = team ? `${team.wins ?? 0}-${team.losses ?? 0}${team.ties ? `-${team.ties}` : ''}` : '';
   const phase = state.phase === 'regular'
     ? `settimana ${state.week}`
     : 'fase finale / offseason';
   return `Carriera trovata su questo dispositivo: ${name}, stagione ${state.season}, ${phase}${record ? `, record ${record}` : ''}.`;
 }
 
-const loaded = loadGame();
+const loaded = await loadGameAsync();
 const existing = isCareerSetupComplete(loaded) ? loaded : null;
 if (existing) {
   saveStatus.textContent = describeSave(existing);
   playLink.textContent = 'Continua la carriera';
   playLink.href = 'gioco.html';
-} else if (hasCorruptSave()) {
+} else if (await hasCorruptSaveAsync()) {
   playLink.href = 'gioco.html?nuova-carriera=1';
   saveStatus.textContent = 'Attenzione: su questo dispositivo c’è un salvataggio '
     + 'illeggibile, conservato a parte e non sovrascritto. Recupera un file di '
@@ -91,7 +91,7 @@ if (existing) {
 } else {
   playLink.href = 'gioco.html?nuova-carriera=1';
   saveStatus.textContent = 'Nessuna carriera su questo dispositivo: Gioca online '
-    + 'apre la maschera per scegliere nome, logo, colori e salary cap. '
+    + 'apre la maschera per scegliere nome, logo e colori; la posizione nella lega viene assegnata a caso all’avvio e resta fissa per tutta la carriera. '
     + 'Hai un file di backup? Recuperalo qui sotto.';
 }
 
@@ -113,8 +113,8 @@ importInput.addEventListener('change', async () => {
       importInput.value = '';
       return;
     }
-    backupCurrentSave();
-    saveGame(state);
+    await backupCurrentSaveAsync();
+    await saveGameAsync(state);
     importStatus.textContent = 'Salvataggio recuperato: apro il gioco…';
     location.href = 'gioco.html';
   } catch {

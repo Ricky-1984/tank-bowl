@@ -10,7 +10,7 @@ export function tendenciesFromFixtures(fixtures, teamId) {
     games: 0, passAttempts: 0, rushAttempts: 0, passYards: 0, runYards: 0,
     pointsFor: 0, pointsAgainst: 0, turnovers: 0, takeaways: 0,
     sacksMade: 0, sacksTaken: 0, firstDowns: 0, plays: 0,
-    oppPassYards: 0, oppRunYards: 0, wins: 0, losses: 0,
+    oppPassYards: 0, oppRunYards: 0, wins: 0, losses: 0, ties: 0,
   };
   for (const fixture of fixtures ?? []) {
     if (!fixture?.played || !fixture.boxScore?.teams) continue;
@@ -35,6 +35,7 @@ export function tendenciesFromFixtures(fixtures, teamId) {
     totals.oppRunYards += opp.runYards ?? 0;
     if (fixture.winnerId === teamId) totals.wins++;
     else if (fixture.winnerId) totals.losses++;
+    else totals.ties++;
   }
   if (!totals.games) return null;
   const per = (value) => round1(value / totals.games);
@@ -43,6 +44,7 @@ export function tendenciesFromFixtures(fixtures, teamId) {
     games: totals.games,
     wins: totals.wins,
     losses: totals.losses,
+    ties: totals.ties,
     passShare: attempts ? Math.round((totals.passAttempts / attempts) * 100) : 0,
     passAttemptsPerGame: per(totals.passAttempts),
     rushAttemptsPerGame: per(totals.rushAttempts),

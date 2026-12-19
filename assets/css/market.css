@@ -226,3 +226,10 @@
   .contracts-search, .contracts-sort { flex: 1 1 12rem; }
   .contracts-search input, .contracts-sort select { width: 100%; }
 }
+
+/* Desktop stretto: ricerca e chip ruolo su due righe, mai
+   sovrapposti né con etichetta tagliata. */
+@media (max-width: 1180px) {
+  .market-filters { grid-template-columns: minmax(0, 1fr); }
+  .market-role-chips { flex-wrap: wrap; }
+}

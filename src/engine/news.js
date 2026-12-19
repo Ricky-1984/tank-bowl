@@ -4,10 +4,35 @@
 // la notizia corrispondente semplicemente non viene prodotta.
 // L'ordine è deterministico (priorità fissa, poi criteri espliciti),
 // così la Home può mostrare le prime `limit` senza sorprese.
-import { PLAYOFF_TEAMS, STAGE_LABELS, standings } from './season.js';
+import { STAGE_LABELS, standings } from './season.js';
 import { seasonLeaders } from './hall-of-fame.js';
 
-const STAGE_ORDER = ['regular', 'wildcard', 'semifinal', 'final'];
+// Contratto lega a 32: 14 playoff, sette per conferenza, bye alla
+// n. 1. Costanti locali: le news non dipendono da export incerti.
+const PLAYOFF_TEAMS = 14;
+const PLAYOFF_TEAMS_PER_CONFERENCE = 7;
+const CONFERENCES = [
+  { id: 'levante', label: 'Levante' },
+  { id: 'ponente', label: 'Ponente' },
+];
+const DIVISION_LABELS = { est: 'Est', nord: 'Nord', sud: 'Sud', ovest: 'Ovest' };
+const STAGE_ORDER = ['regular', 'wildcard', 'divisional', 'conference', 'final'];
+const PLAYOFF_PHASES = ['wildcard', 'divisional', 'conference', 'final'];
+const STAGE_LABEL_FALLBACKS = {
+  regular: 'Stagione regolare',
+  wildcard: 'Playoff · Wild Card',
+  divisional: 'Playoff · Divisional',
+  conference: 'Playoff · Finali di conferenza',
+  final: 'Tank Bowl · Finale',
+};
+
+function stageLabel(stage) {
+  return STAGE_LABELS?.[stage] ?? STAGE_LABEL_FALLBACKS[stage] ?? stage;
+}
+
+function conferenceLabel(id) {
+  return CONFERENCES.find((conference) => conference.id === id)?.label ?? id ?? '';
+}
 const OFFSEASON_PHASES = ['offseason-draft', 'offseason-free-agency', 'preseason'];
 // Categorie "vetrina" per la notizia leader: una per reparto, così la
 // notizia resta leggibile invece di ripetere tutta la pagina Statistiche.
@@ -24,7 +49,74 @@ function teamLabel(state, teamId) {
 }
 
 function recordLabel(row) {
-  return `${row.wins}-${row.losses}`;
+  return `${row?.wins ?? 0}-${row?.losses ?? 0}-${row?.ties ?? row?.draws ?? 0}`;
+}
+
+// Righe standings arricchite con conference/division della squadra e
+// rank derivati solo se il motore non li ha ancora forniti.
+function leagueRows(state) {
+  const teamsById = new Map((state.teams ?? []).map((team) => [team.id, team]));
+  const rows = standings(state).map((row, index) => {
+    const team = row.team ?? teamsById.get(row.teamId) ?? {};
+    return {
+      ...row,
+      team,
+      teamId: row.teamId ?? team.id,
+      conference: row.conference ?? team.conference ?? null,
+      division: row.division ?? team.division ?? null,
+      ties: row.ties ?? row.draws ?? team.ties ?? 0,
+      _standingsIndex: index,
+    };
+  });
+  const assignMissingRanks = (key, rankKey) => {
+    const counters = new Map();
+    for (const row of rows) {
+      const group = key(row);
+      const next = (counters.get(group) ?? 0) + 1;
+      counters.set(group, next);
+      if (!Number.isFinite(row[rankKey])) row[rankKey] = next;
+    }
+  };
+  assignMissingRanks((row) => `${row.conference}:${row.division}`, 'divisionRank');
+  assignMissingRanks((row) => row.conference, 'conferenceRank');
+  for (const row of rows) {
+    if (!(row.seed >= 1 && row.seed <= PLAYOFF_TEAMS_PER_CONFERENCE)
+      && row.conferenceRank <= PLAYOFF_TEAMS_PER_CONFERENCE) {
+      row.seed = row.conferenceRank;
+    }
+    if (row.seed > PLAYOFF_TEAMS_PER_CONFERENCE) row.seed = null;
+  }
+  return rows;
+}
+
+function conferenceRows(rows, conference) {
+  return rows
+    .filter((row) => row.conference === conference)
+    .sort((a, b) => a.conferenceRank - b.conferenceRank
+      || a._standingsIndex - b._standingsIndex);
+}
+
+function seedsByConference(state) {
+  const byConference = state.playoffs?.seedsByConference;
+  if (byConference && CONFERENCES.every(
+    ({ id }) => Array.isArray(byConference[id]) && byConference[id].length === PLAYOFF_TEAMS_PER_CONFERENCE,
+  )) {
+    return Object.fromEntries(CONFERENCES.map(({ id }) => [id, [...byConference[id]]]));
+  }
+  const flat = state.playoffs?.seeds ?? [];
+  if (flat.length !== PLAYOFF_TEAMS) return null;
+  const grouped = Object.fromEntries(CONFERENCES.map(({ id }) => [id, []]));
+  for (const teamId of flat) {
+    const team = (state.teams ?? []).find((candidate) => candidate.id === teamId);
+    if (grouped[team?.conference]) grouped[team.conference].push(teamId);
+  }
+  if (CONFERENCES.every(({ id }) => grouped[id].length === PLAYOFF_TEAMS_PER_CONFERENCE)) {
+    return grouped;
+  }
+  return {
+    levante: flat.slice(0, PLAYOFF_TEAMS_PER_CONFERENCE),
+    ponente: flat.slice(PLAYOFF_TEAMS_PER_CONFERENCE),
+  };
 }
 
 function playedFixtures(state) {
@@ -32,7 +124,7 @@ function playedFixtures(state) {
     .filter((fixture) => fixture.played && Array.isArray(fixture.score))
     .sort((a, b) =>
       STAGE_ORDER.indexOf(a.stage) - STAGE_ORDER.indexOf(b.stage)
-      || (a.round ?? 0) - (b.round ?? 0)
+      || (a.round ?? a.week ?? 0) - (b.round ?? b.week ?? 0)
       || String(a.id).localeCompare(String(b.id)));
 }
 
@@ -49,10 +141,20 @@ function championNews(state, played) {
   const runnerUpId = final
     ? (final.winnerId === final.homeId ? final.awayId : final.homeId)
     : null;
+  const seeds = seedsByConference(state);
+  const championConference = CONFERENCES
+    .find(({ id }) => seeds?.[id]?.includes(championId))?.id
+    ?? state.teams.find((team) => team.id === championId)?.conference;
+  const championSeed = championConference && seeds?.[championConference]
+    ? seeds[championConference].indexOf(championId) + 1
+    : null;
   const body = [
     final && runnerUpId
-      ? `Finale: ${fixtureLabel(state, final)}.`
+      ? `Finale in campo neutro: ${fixtureLabel(state, final)}.`
       : `${teamLabel(state, championId)} chiude la stagione ${state.season} da campione.`,
+    championConference
+      ? `Campione ${conferenceLabel(championConference)}${championSeed ? ` da testa di serie n. ${championSeed}` : ''}.`
+      : '',
     championId === state.userTeamId
       ? 'È la tua squadra: trofeo in bacheca.'
       : runnerUpId === state.userTeamId
@@ -68,26 +170,52 @@ function championNews(state, played) {
   };
 }
 
-// Playoff in corso: teste di serie registrate e prossime partite non
-// ancora giocate. Se c'è già un campione, la notizia campione basta.
+// Playoff in corso: 14 teste di serie registrate (sette per
+// conferenza) e prossime partite. Se c'è già un campione, basta la
+// notizia campione.
 function playoffNews(state) {
-  const seeds = state.playoffs?.seeds ?? [];
-  if (seeds.length < PLAYOFF_TEAMS || state.playoffs?.championId) return null;
-  if (!['wildcard', 'semifinal', 'final'].includes(state.phase)) return null;
-  const seedList = seeds
-    .map((teamId, index) => `${index + 1}. ${teamLabel(state, teamId)}`)
-    .join(' · ');
-  const userSeed = seeds.indexOf(state.userTeamId) + 1;
+  const seeds = seedsByConference(state);
+  if (!seeds || state.playoffs?.championId) return null;
+  if (!PLAYOFF_PHASES.includes(state.phase)) return null;
+  const seedLists = CONFERENCES.map(({ id, label }) => {
+    const list = seeds[id]
+      .map((teamId, index) => `${index + 1}. ${teamLabel(state, teamId)}`)
+      .join(' · ');
+    return `${label}: ${list}`;
+  }).join(' | ');
+  const userConference = CONFERENCES
+    .find(({ id }) => seeds[id].includes(state.userTeamId)) ?? null;
+  const userSeed = userConference
+    ? seeds[userConference.id].indexOf(state.userTeamId) + 1
+    : 0;
   const upcoming = (state.schedule ?? [])
     .filter((fixture) => !fixture.played && fixture.stage === state.phase)
-    .sort((a, b) => String(a.id).localeCompare(String(b.id)))
-    .map((fixture) => `${teamLabel(state, fixture.homeId)} – ${teamLabel(state, fixture.awayId)}`);
+    .sort((a, b) => String(a.conference ?? '').localeCompare(String(b.conference ?? ''))
+      || (a.homeSeed ?? 99) - (b.homeSeed ?? 99)
+      || String(a.id).localeCompare(String(b.id)))
+    .map((fixture) => {
+      const conference = fixture.conference
+        ?? state.teams.find((team) => team.id === fixture.homeId)?.conference;
+      const prefix = conference ? `${conferenceLabel(conference)}: ` : '';
+      const seedText = fixture.homeSeed && fixture.awaySeed
+        ? ` (n. ${fixture.homeSeed}–n. ${fixture.awaySeed})`
+        : '';
+      return `${prefix}${teamLabel(state, fixture.homeId)} – ${teamLabel(state, fixture.awayId)}${seedText}`;
+    });
+  const userTitle = userSeed === 1
+    ? `sei n. 1 ${userConference.label}, bye Wild Card`
+    : userSeed
+      ? `sei testa di serie n. ${userSeed} ${userConference.label}`
+      : 'la tua squadra è fuori';
   return {
     id: `news-${state.season}-playoff-${state.phase}`,
     kind: 'playoffs',
-    title: `${STAGE_LABELS[state.phase]}: ${userSeed ? `sei testa di serie n. ${userSeed}` : 'la tua squadra è fuori'}`,
+    title: `${stageLabel(state.phase)}: ${userTitle}`,
     body: [
-      `Teste di serie: ${seedList}.`,
+      `14 qualificate, sette per conferenza. Teste di serie — ${seedLists}.`,
+      state.phase === 'divisional'
+        ? 'Divisional con reseeding: la n. 1 riceve la peggiore vincente Wild Card rimasta.'
+        : '',
       upcoming.length ? `Prossime partite: ${upcoming.join(' · ')}.` : '',
     ].filter(Boolean).join(' '),
   };
@@ -174,68 +302,106 @@ function marketNews(state) {
   return null;
 }
 
-// Ultima giornata/stage giocata: una notizia con tutti i punteggi.
-// Se il turno è incompleto (es. hai giocato solo tu) lo dichiara.
+// Ultimo turno giocato. In regular con 32 squadre la notizia resta
+// compatta: risultato utente (o bye), posticipo e conteggio; nei
+// playoff elenca le partite del turno. Turno incompleto dichiarato.
 function resultsNews(state, played) {
   if (!played.length) return null;
   const last = played.at(-1);
+  const roundOf = (fixture) => fixture.round ?? fixture.week ?? 0;
   const group = played.filter((fixture) =>
-    fixture.stage === last.stage && (fixture.round ?? 0) === (last.round ?? 0));
+    fixture.stage === last.stage && roundOf(fixture) === roundOf(last));
   const groupTotal = (state.schedule ?? []).filter((fixture) =>
-    fixture.stage === last.stage && (fixture.round ?? 0) === (last.round ?? 0)).length;
+    fixture.stage === last.stage && roundOf(fixture) === roundOf(last)).length;
   const incomplete = groupTotal > group.length;
-  const stageLabel = STAGE_LABELS[last.stage] ?? last.stage;
-  const roundLabel = last.stage === 'regular' ? `giornata ${last.round}` : stageLabel;
+  const label = stageLabel(last.stage);
+  const roundLabel = last.stage === 'regular' ? `settimana ${roundOf(last)}` : label;
   const userFixture = group.find((fixture) =>
     fixture.homeId === state.userTeamId || fixture.awayId === state.userTeamId);
+  const userScheduled = (state.schedule ?? []).some((fixture) =>
+    fixture.stage === last.stage && roundOf(fixture) === roundOf(last)
+    && (fixture.homeId === state.userTeamId || fixture.awayId === state.userTeamId));
+  let body;
+  if (last.stage === 'regular') {
+    const monday = group.find((fixture) => fixture.slot === 'monday' || fixture.primeTime);
+    body = [
+      `${group.length} ${group.length === 1 ? 'partita giocata' : 'partite giocate'} su ${groupTotal}.`,
+      userFixture
+        ? `La tua: ${fixtureLabel(state, userFixture)}.`
+        : userScheduled
+          ? 'La tua partita è ancora da giocare.'
+          : 'Settimana di bye per la tua squadra.',
+      monday && monday.id !== userFixture?.id
+        ? `Prima TV: ${fixtureLabel(state, monday)}.`
+        : '',
+      incomplete ? `Restano ${groupTotal - group.length} partite da giocare in questo turno.` : '',
+    ].filter(Boolean).join(' ');
+  } else {
+    body = [
+      `${group.map((fixture) => fixtureLabel(state, fixture)).join(' · ')}.`,
+      incomplete ? `Restano ${groupTotal - group.length} partite da giocare in questo turno.` : '',
+    ].filter(Boolean).join(' ');
+  }
   return {
-    id: `news-${state.season}-risultati-${last.stage}-${last.round ?? 0}-${group.length}`,
+    id: `news-${state.season}-risultati-${last.stage}-${roundOf(last)}-${group.length}`,
     kind: 'results',
     title: incomplete
       ? `Risultati ${roundLabel} finora`
       : last.stage === 'regular'
-        ? `Risultati giornata ${last.round}`
-        : `Risultati ${stageLabel}`,
-    body: [
-      `${group.map((fixture) => fixtureLabel(state, fixture)).join(' · ')}.`,
-      incomplete ? `Restano ${groupTotal - group.length} partite da giocare in questo turno.` : '',
-    ].filter(Boolean).join(' '),
+        ? `Risultati settimana ${roundOf(last)}`
+        : `Risultati ${label}`,
+    body,
     fixtureId: (userFixture ?? group[0]).id,
   };
 }
 
-// Classifica: leader, confine playoff (6ª/7ª) e posizione utente in
-// una sola notizia. Solo con almeno una partita di regular giocata:
-// a zero partite la "leader" sarebbe solo l'ordine alfabetico.
+// Classifica per conferenza: n. 1, confine playoff 7ª/8ª e posizione
+// utente in divisione/conferenza. Solo con almeno una partita di
+// regular giocata: a zero partite l'ordine non è una notizia.
 function standingsNews(state, played) {
   const regularPlayed = played.filter((fixture) => fixture.stage === 'regular').length;
-  if (!regularPlayed || (state.teams ?? []).length < PLAYOFF_TEAMS + 1) return null;
-  const table = standings(state);
-  const leader = table[0];
-  const lastPlayoff = table[PLAYOFF_TEAMS - 1];
-  const firstOut = table[PLAYOFF_TEAMS];
-  const userRow = table.find((row) => row.teamId === state.userTeamId) ?? null;
+  if (!regularPlayed || (state.teams ?? []).length < PLAYOFF_TEAMS + 2) return null;
+  const rows = leagueRows(state);
   const regularTotal = (state.schedule ?? []).filter((fixture) => fixture.stage === 'regular').length;
   const regularDone = regularTotal > 0 && regularPlayed >= regularTotal;
-  const gap = lastPlayoff.wins - firstOut.wins;
-  const parts = [
-    `In testa ${teamLabel(state, leader.teamId)} (${recordLabel(leader)}, differenza punti ${leader.pointDiff >= 0 ? '+' : ''}${leader.pointDiff}).`,
-    regularDone
-      ? `Zona playoff definitiva: dentro fino a ${teamLabel(state, lastPlayoff.teamId)} (${recordLabel(lastPlayoff)}), fuori ${teamLabel(state, firstOut.teamId)} (${recordLabel(firstOut)}).`
-      : `Confine playoff: ${teamLabel(state, lastPlayoff.teamId)} (${recordLabel(lastPlayoff)}) è l'ultima dentro, ${teamLabel(state, firstOut.teamId)} (${recordLabel(firstOut)}) la prima fuori${gap ? `, a ${gap} ${gap === 1 ? 'vittoria' : 'vittorie'} di distanza` : ' a pari vittorie'}.`,
-  ];
+  const parts = [];
+  for (const conference of CONFERENCES) {
+    const table = conferenceRows(rows, conference.id);
+    const leader = table[0];
+    const lastPlayoff = table[PLAYOFF_TEAMS_PER_CONFERENCE - 1];
+    const firstOut = table[PLAYOFF_TEAMS_PER_CONFERENCE];
+    if (!leader || !lastPlayoff || !firstOut) continue;
+    parts.push(
+      `${conference.label}: in testa ${teamLabel(state, leader.teamId)} (${recordLabel(leader)}), ` +
+      `bye provvisorio alla n. 1. Confine playoff: ${teamLabel(state, lastPlayoff.teamId)} ` +
+      `(${recordLabel(lastPlayoff)}) è la 7ª e ultima dentro, ${teamLabel(state, firstOut.teamId)} ` +
+      `(${recordLabel(firstOut)}) la prima fuori.`,
+    );
+  }
+  if (!parts.length) return null;
+  const userRow = rows.find((row) => row.teamId === state.userTeamId) ?? null;
   if (userRow) {
-    const streak = Math.abs(userRow.streak) >= 3
+    const streak = typeof userRow.streak === 'number' && Math.abs(userRow.streak) >= 3
       ? `, serie di ${Math.abs(userRow.streak)} ${userRow.streak > 0 ? 'vittorie' : 'sconfitte'}`
       : '';
-    parts.push(userRow.position <= PLAYOFF_TEAMS
-      ? `La tua squadra è ${userRow.position}ª (${recordLabel(userRow)})${streak}, in zona playoff.`
-      : `La tua squadra è ${userRow.position}ª (${recordLabel(userRow)})${streak}, fuori dalla zona playoff.`);
+    const division = `${conferenceLabel(userRow.conference)} ${DIVISION_LABELS[userRow.division] ?? ''}`.trim();
+    const seedText = userRow.seed
+      ? regularDone
+        ? `testa di serie n. ${userRow.seed}${userRow.seed === 1 ? ' con bye' : ''}`
+        : `seed provvisorio n. ${userRow.seed}${userRow.seed === 1 ? ' con bye' : ''}`
+      : 'fuori dalla zona playoff';
+    parts.push(
+      `La tua squadra è ${userRow.divisionRank}ª in ${division} e ${userRow.conferenceRank}ª in conferenza ` +
+      `(${recordLabel(userRow)})${streak}: ${seedText}.`,
+    );
+    if (userRow.tiebreakReason) parts.push(`Tiebreak: ${userRow.tiebreakReason}.`);
   }
   return {
     id: `news-${state.season}-classifica-${regularPlayed}`,
     kind: 'standings',
-    title: regularDone ? 'Classifica finale della stagione regolare' : 'Classifica: leader e zona playoff',
+    title: regularDone
+      ? 'Classifiche finali: 14 qualificate ai playoff'
+      : 'Classifiche: leader e confine playoff',
     body: parts.join(' '),
   };
 }
@@ -286,16 +452,20 @@ function seasonStartNews(state) {
   const firstFixture = (state.schedule ?? [])
     .filter((fixture) => !fixture.played
       && (fixture.homeId === state.userTeamId || fixture.awayId === state.userTeamId))
-    .sort((a, b) => (a.round ?? 0) - (b.round ?? 0))[0] ?? null;
+    .sort((a, b) => (a.round ?? a.week ?? 0) - (b.round ?? b.week ?? 0))[0] ?? null;
+  const userDivision = user?.conference && user?.division
+    ? ` (${conferenceLabel(user.conference)} ${DIVISION_LABELS[user.division] ?? user.division})`
+    : '';
   return {
     id: `news-${state.season}-inizio-stagione`,
     kind: 'season',
     title: `Stagione ${state.season} al via`,
     body: [
-      `${(state.teams ?? []).length} squadre, prime ${PLAYOFF_TEAMS} ai playoff.`,
-      user ? `La tua squadra: ${teamLabel(state, user.id)}.` : '',
+      `${(state.teams ?? []).length} squadre in due conferenze e otto divisioni: ` +
+        `${PLAYOFF_TEAMS} ai playoff, ${PLAYOFF_TEAMS_PER_CONFERENCE} per conferenza, bye alla n. 1.`,
+      user ? `La tua squadra: ${teamLabel(state, user.id)}${userDivision}.` : '',
       firstFixture
-        ? `Prima partita: ${teamLabel(state, firstFixture.homeId)} – ${teamLabel(state, firstFixture.awayId)} (giornata ${firstFixture.round}).`
+        ? `Prima partita: ${teamLabel(state, firstFixture.homeId)} – ${teamLabel(state, firstFixture.awayId)} (settimana ${firstFixture.round ?? firstFixture.week}).`
         : '',
     ].filter(Boolean).join(' '),
     ...(firstFixture ? { fixtureId: firstFixture.id } : {}),
@@ -308,7 +478,7 @@ export function generateLeagueNews(state, { limit = 6 } = {}) {
     : Number.isFinite(limit) ? Math.floor(limit) : 6;
   if (max <= 0) return [];
   const played = playedFixtures(state);
-  const inPlayoffs = ['wildcard', 'semifinal', 'final'].includes(state.phase);
+  const inPlayoffs = PLAYOFF_PHASES.includes(state.phase);
   // Priorità: ciò che è appena successo o sta per succedere prima del
   // contesto (classifica/leader/infortuni). Nei playoff il quadro
   // teste di serie precede la classifica ormai definitiva.

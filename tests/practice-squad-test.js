@@ -1,4 +1,4 @@
-// Test practice squad in stagione: firma free agent (max 8),
+// Test practice squad in stagione: firma free agent (max 10),
 // promozione con taglio rosa, rilascio, offerte CPU con indennizzo.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -6,7 +6,7 @@ import { createCareer } from '../src/state/game-state.js';
 import { payroll } from '../src/engine/finances.js';
 import {
   PRACTICE_SQUAD_LIMIT, acceptPracticeOffer, cutPlayer, dismissPracticeOffer,
-  ensureInSeasonFreeAgents, practiceContractSalary, practiceSquadOffers,
+  ensureInSeasonFreeAgents, freeAgentPoolTargets, maintainCpuRosters, practiceContractSalary, practiceSquadOffers,
   promotePracticePlayer, releasePracticePlayer, signFreeAgentToPracticeSquad,
 } from '../src/engine/market.js';
 
@@ -24,6 +24,11 @@ for (const role of ['QB', 'RB', 'WR', 'TE', 'OL', 'DL', 'LB', 'CB', 'S', 'K', 'P
 }
 assert.equal(new Set(state.freeAgents.map((p) => p.id)).size, state.freeAgents.length,
   'id free agent unici');
+// Pool scalato sulla lega da 32: pavimento ~5 per squadra in stagione.
+const poolTargets = freeAgentPoolTargets(state, { practicePool: true });
+assert.ok(Object.values(poolTargets).reduce((sum, value) => sum + value, 0) >= 150,
+  'obiettivo pool free agent scalato a 32 squadre');
+assert.ok(state.freeAgents.length >= 150, `pool in stagione: ${state.freeAgents.length}`);
 
 // Firma in practice squad durante la stagione, costo ridotto.
 const cashBefore = user.finance.cash;
@@ -33,21 +38,22 @@ assert.equal(signed.ok, true, signed.reason);
 assert.equal(user.practiceSquad.length, 1);
 assert.equal(user.roster.length, 53, 'la firma practice non tocca la rosa');
 assert.equal(signed.player.contract.type, 'practice');
-assert.equal(signed.salary, practiceContractSalary(signed.player));
+assert.equal(signed.salary, practiceContractSalary(signed.player, state));
 assert.ok(user.finance.cash < cashBefore, 'bonus firma addebitato');
 assert.ok(!state.freeAgents.some((p) => p.id === target.id), 'firmato fuori dal pool');
 assert.ok(payroll(user) >= signed.salary, 'contratto practice nel monte stipendi');
 
-// Riempi fino a 8: la nona firma viene rifiutata.
+// Riempi fino a 10: l'undicesima firma viene rifiutata.
+assert.equal(PRACTICE_SQUAD_LIMIT, 10);
 let guard = 0;
 while (user.practiceSquad.length < PRACTICE_SQUAD_LIMIT && guard++ < 20) {
   const next = state.freeAgents[0];
   assert.equal(signFreeAgentToPracticeSquad(state, 'user', next.id).ok, true);
 }
-assert.equal(user.practiceSquad.length, 8);
-const ninth = signFreeAgentToPracticeSquad(state, 'user', state.freeAgents[0].id);
-assert.equal(ninth.ok, false);
-assert.match(ninth.reason, /piena/);
+assert.equal(user.practiceSquad.length, 10);
+const eleventh = signFreeAgentToPracticeSquad(state, 'user', state.freeAgents[0].id);
+assert.equal(eleventh.ok, false);
+assert.match(eleventh.reason, /piena/);
 
 // Promozione a rosa piena: rifiutata con motivo chiaro; dopo un
 // taglio rosa (non sotto i minimi di ruolo) la promozione riesce.
@@ -69,13 +75,13 @@ assert.ok(state.freeAgents.some((p) => p.id === cuttable.id), 'tagliato diventa 
 const promoted = promotePracticePlayer(state, 'user', promoteId);
 assert.equal(promoted.ok, true, promoted.reason);
 assert.equal(user.roster.length, 53);
-assert.equal(user.practiceSquad.length, 7);
+assert.equal(user.practiceSquad.length, 9);
 assert.equal(promoted.player.contract.type, 'veteran');
 
 // Taglio dalla practice squad: torna free agent, posto liberato.
 const releaseId = user.practiceSquad[0].id;
 assert.equal(releasePracticePlayer(state, 'user', releaseId).ok, true);
-assert.equal(user.practiceSquad.length, 6);
+assert.equal(user.practiceSquad.length, 8);
 assert.ok(state.freeAgents.some((p) => p.id === releaseId));
 
 // Nessun limite di età: anche un veterano tagliato dalla rosa può
@@ -128,6 +134,20 @@ state.liveMatch = { fixtureId: 'test' };
 assert.equal(signFreeAgentToPracticeSquad(state, 'user', state.freeAgents[0].id).ok, false);
 assert.equal(releasePracticePlayer(state, 'user', user.practiceSquad[0].id).ok, false);
 delete state.liveMatch;
+
+// Manutenzione rose CPU: una CPU sotto i 53 viene riportata a 53
+// (practice o free agent, cap rispettato); la rosa utente no.
+{
+  const cpu = state.teams.find((team) => !team.isUser);
+  state.freeAgents.push(...cpu.roster.splice(0, 3), ...user.roster.splice(0, 2));
+  const userRosterBefore = user.roster.length;
+  assert.equal(cpu.roster.length, 50);
+  const moves = maintainCpuRosters(state);
+  assert.equal(cpu.roster.length, 53, 'CPU riportata a 53');
+  assert.equal(user.roster.length, userRosterBefore, 'rosa utente non toccata');
+  assert.equal(moves.filter((move) => move.teamId === cpu.id).length, 3);
+  assert.deepEqual(maintainCpuRosters(state), [], 'manutenzione idempotente a rose piene');
+}
 
 // UI Mercato: firma practice, promozione/taglio, offerte con rifiuto.
 const marketPage = readFileSync(new URL('../src/ui/pages/market.js', import.meta.url), 'utf8');

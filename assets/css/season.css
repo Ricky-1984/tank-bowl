@@ -99,8 +99,9 @@
 .league-tabs .card { margin-bottom: 0; }
 /* Fine partita: completa giornata al posto di Gioca partita. */
 
-/* Tabellone playoff: colonne Wild Card -> semifinali -> finale ->
-   campione. Desktop affiancate, mobile scorrevole con snap. */
+/* Tabellone playoff: Wild Card -> Divisional -> finali di
+   conferenza -> Tank Bowl/campione. Desktop affiancate, mobile
+   scorrevole con snap. */
 .playoff-panel { margin-bottom: 0; }
 .playoff-panel > h3 { margin-top: 0; }
 .bracket-wrap {
@@ -117,9 +118,6 @@
   margin: 0; padding: .55rem .7rem; text-align: center;
   background: var(--bg); border: 1px solid var(--border); border-radius: 999px;
 }
-.bracket-semifinal { padding-top: 3.2rem; }
-.bracket-final { padding-top: 6.4rem; }
-.bracket-champion-column { padding-top: 6.4rem; }
 .bracket-match {
   position: relative; padding: .8rem; background: var(--surface);
   border: 1px solid var(--border); border-radius: 14px;
@@ -148,7 +146,7 @@
 .bracket-champion .bracket-team-link { justify-content: center; }
 @media (max-width: 700px) {
   .playoff-bracket { grid-template-columns: repeat(4, minmax(245px, 82vw)); min-width: 1040px; }
-  .bracket-semifinal, .bracket-final, .bracket-champion-column { padding-top: 0; }
+  .bracket-final, .bracket-champion-column { padding-top: 0; }
 }
 
 /* Albo d'oro: campione, titoli e leader per stagione/scope. */
@@ -286,3 +284,231 @@
     white-space: nowrap;
   }
 }
+
+/* Lega a 32 desktop anti-scroll: divisioni 4x2, conferenze 2x16,
+   calendario a due colonne e bracket per stage con gruppi Levante/
+   Ponente. Le tabelle restano dentro le card, senza scroll pagina
+   per confrontare seed e confine playoff. */
+.league-intro { margin-bottom: .45rem; }
+.league-panel-note { margin: .15rem 0 .65rem; }
+.league-conference-block + .league-conference-block { margin-top: .8rem; }
+.league-conference-block > h3 { margin: 0 0 .45rem; }
+.division-grid {
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: .65rem; align-items: start;
+}
+.conference-grid {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .8rem; align-items: start;
+}
+.division-card, .conference-card { margin: 0; padding: .55rem; min-width: 0; }
+.division-card .standings-wrap, .conference-card .standings-wrap { margin: 0; }
+.division-card-status {
+  margin: .4rem .15rem 0; color: var(--muted);
+  font-size: .86rem; font-weight: 750;
+}
+.season-table .division-winner-row { font-weight: 800; }
+.season-table .playoff-cutline-row td,
+.season-table .playoff-cutline-row th {
+  border-bottom: 3px solid var(--accent);
+}
+.playoff-status { white-space: nowrap; font-weight: 750; }
+
+@media (min-width: 860px) {
+  .division-standings-wrap .season-table,
+  .conference-standings-wrap .season-table {
+    min-width: 0; table-layout: fixed; line-height: 1.15;
+  }
+  .division-standings-wrap .season-table { font-size: .84rem; }
+  .conference-standings-wrap .season-table { font-size: .82rem; }
+  .division-standings-wrap .season-table caption,
+  .conference-standings-wrap .season-table caption {
+    padding: .35rem .45rem; font-size: .94rem;
+  }
+  .division-standings-wrap .season-table th,
+  .division-standings-wrap .season-table td,
+  .conference-standings-wrap .season-table th,
+  .conference-standings-wrap .season-table td {
+    padding: .22rem .2rem; vertical-align: middle;
+  }
+  .division-standings-wrap .season-table th:first-child,
+  .division-standings-wrap .season-table td:first-child { width: 7%; }
+  .division-standings-wrap .season-table th:nth-child(2),
+  .division-standings-wrap .season-table td:nth-child(2) { width: 49%; }
+  .division-standings-wrap .season-table th:nth-child(3),
+  .division-standings-wrap .season-table td:nth-child(3) { width: 24%; }
+  .division-standings-wrap .season-table th:nth-child(4),
+  .division-standings-wrap .season-table td:nth-child(4) { width: 20%; }
+  .conference-standings-wrap .season-table th:first-child,
+  .conference-standings-wrap .season-table td:first-child { width: 5%; }
+  .conference-standings-wrap .season-table th:nth-child(2),
+  .conference-standings-wrap .season-table td:nth-child(2) { width: 28%; }
+  .conference-standings-wrap .season-table th:nth-child(3),
+  .conference-standings-wrap .season-table td:nth-child(3) { width: 9%; }
+  .conference-standings-wrap .season-table th:nth-child(4),
+  .conference-standings-wrap .season-table td:nth-child(4) { width: 11%; }
+  .conference-standings-wrap .season-table th:nth-child(5),
+  .conference-standings-wrap .season-table td:nth-child(5) { width: 8%; }
+  .conference-standings-wrap .season-table th:nth-child(6),
+  .conference-standings-wrap .season-table td:nth-child(6) { width: 8%; }
+  .conference-standings-wrap .season-table th:nth-child(7),
+  .conference-standings-wrap .season-table td:nth-child(7) { width: 6%; }
+  .conference-standings-wrap .season-table th:nth-child(8),
+  .conference-standings-wrap .season-table td:nth-child(8) {
+    width: 24%; font-size: .78rem; white-space: nowrap;
+  }
+  .division-standings-wrap .season-table td.numeric,
+  .division-standings-wrap .season-table th.numeric,
+  .conference-standings-wrap .season-table td.numeric,
+  .conference-standings-wrap .season-table th.numeric { text-align: center; }
+  .division-standings-wrap .team-roster-link,
+  .conference-standings-wrap .team-roster-link {
+    display: flex; min-height: 26px; min-width: 0; max-width: 100%;
+  }
+  .division-standings-wrap .team-badge,
+  .conference-standings-wrap .team-badge {
+    display: flex; min-width: 0; max-width: 100%; gap: .25rem;
+    border-left-width: 5px; padding-left: .35rem;
+    font-size: .88rem; white-space: nowrap;
+  }
+  .division-standings-wrap .team-badge strong,
+  .conference-standings-wrap .team-badge strong {
+    min-width: 0; overflow: hidden; text-overflow: ellipsis;
+  }
+}
+
+.league-calendar-card > h3 { margin-top: 0; }
+.league-calendar-controls {
+  display: grid; grid-template-columns: minmax(180px, 260px) minmax(220px, 340px);
+  gap: .8rem; align-items: end;
+}
+.league-calendar-controls .round-select { margin-bottom: 0; max-width: none; }
+.league-calendar-controls select { min-height: 38px; }
+.league-calendar-summary { margin: .55rem 0 .25rem; }
+.league-fixture-list {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 1.2rem; padding-left: 0; list-style: none;
+}
+.league-fixture-list .fixture-day-heading { grid-column: 1 / -1; }
+.league-fixture-list li { padding: .32rem 0; min-width: 0; }
+.league-fixture-list a { min-height: 32px; }
+.fixture-empty { color: var(--muted); font-style: italic; }
+
+/* Home: sintesi divisione utente in quattro righe. */
+.home-playoff-path { font-weight: 750; }
+.home-division-card > h3 { margin-top: 0; }
+.home-division-list { list-style: none; margin: 0; padding: 0; display: grid; }
+.home-division-list li {
+  display: grid; grid-template-columns: 2rem minmax(0, 1fr) auto 4.6rem;
+  gap: .55rem; align-items: center; min-height: 36px;
+  padding: .28rem .35rem; border-bottom: 1px solid var(--border);
+}
+.home-division-list .team-badge { min-width: 0; white-space: normal; line-height: 1.12; }
+.home-division-list .team-badge strong {
+  min-width: 0; overflow: visible; text-overflow: clip; overflow-wrap: break-word;
+}
+.home-division-rank, .home-division-record, .home-division-seed {
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.home-division-record { color: var(--muted); }
+.home-division-seed { text-align: right; font-weight: 800; }
+.home-division-user { background: var(--bg); font-weight: 800; }
+.home-division-playoff { box-shadow: inset 4px 0 0 var(--accent); }
+
+/* Bracket 14 squadre: colonne stage, gruppi conferenza compatti. */
+.playoff-panel > p { margin-block: .35rem .55rem; }
+.bracket-bye-line { font-weight: 750; }
+.bracket-column { gap: .55rem; }
+.bracket-column > h4 { padding: .42rem .55rem; }
+.bracket-conference-group { display: grid; gap: .5rem; }
+.bracket-conference-title {
+  margin: .15rem 0 0; color: var(--muted); text-align: center;
+  font-size: .86rem; letter-spacing: .02em; text-transform: uppercase;
+}
+.bracket-match { padding: .55rem; border-radius: 12px; }
+.bracket-match > h5 { margin-bottom: .3rem; font-size: .8rem; }
+.bracket-team { min-height: 36px; padding: .18rem .3rem; }
+.bracket-team-link { min-height: 32px; }
+.bracket-match-footer { margin-top: .35rem; padding-top: .35rem; }
+.bracket-box-link { min-height: 34px; }
+.bracket-final, .bracket-champion-column { padding-top: 0; }
+.bracket-champion { padding-block: .75rem; }
+.bracket-trophy { font-size: 1.9rem; margin-bottom: .35rem; }
+
+@media (max-width: 1180px) {
+  .division-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .conference-grid { grid-template-columns: minmax(0, 1fr); }
+  .playoff-bracket { grid-template-columns: repeat(4, minmax(230px, 1fr)); min-width: 980px; }
+}
+@media (max-width: 700px) {
+  .division-grid, .league-fixture-list, .league-calendar-controls {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .league-fixture-list .fixture-day-heading { grid-column: auto; }
+  .home-division-list li {
+    grid-template-columns: 1.7rem minmax(0, 1fr) auto;
+  }
+  .home-division-seed { display: none; }
+  .playoff-bracket { grid-template-columns: repeat(4, minmax(245px, 82vw)); min-width: 1040px; }
+}
+
+
+/* Rifinitura screenshot lega32: nomi interi nelle divisioni,
+   bracket senza nomi spezzati su due righe. */
+@media (min-width: 860px) {
+  .division-standings-wrap .team-badge { white-space: normal; }
+  .division-standings-wrap .team-badge strong {
+    overflow: visible; text-overflow: clip; line-height: 1.12;
+  }
+  .conference-standings-wrap .team-badge { font-size: .86rem; }
+}
+.bracket-match { padding: .45rem .55rem; }
+.bracket-match > h5 { margin-bottom: .18rem; }
+.bracket-team { min-height: 32px; padding-block: .1rem; }
+.bracket-team-link { min-height: 30px; }
+.bracket-team-link .team-badge {
+  display: flex; min-width: 0; max-width: 100%; gap: .25rem;
+  font-size: .82rem; white-space: normal; line-height: 1.12;
+}
+.bracket-team-link .team-badge strong {
+  min-width: 0; overflow: visible; text-overflow: clip; overflow-wrap: break-word;
+}
+.bracket-placeholder {
+  min-width: 0; overflow: visible; text-overflow: clip; white-space: normal; line-height: 1.12;
+}
+.bracket-match-footer { margin-top: .22rem; padding-top: .22rem; }
+.bracket-box-link { min-height: 30px; }
+.bracket-conference-group { gap: .42rem; }
+
+.bracket-team { grid-template-columns: 1.7rem minmax(0, 1fr) 1.1rem; gap: .25rem; }
+.bracket-team-link { display: flex; min-width: 0; }
+.bracket-team-link .team-badge { flex: 1 1 auto; }
+@media (min-width: 860px) {
+  /* Specificità superiore alle vecchie regole standings nth-child. */
+  .standings-wrap.conference-standings-wrap .season-table th:nth-child(1),
+  .standings-wrap.conference-standings-wrap .season-table td:nth-child(1) { width: 5%; }
+  .standings-wrap.conference-standings-wrap .season-table th:nth-child(2),
+  .standings-wrap.conference-standings-wrap .season-table td:nth-child(2) { width: 28%; }
+  .standings-wrap.conference-standings-wrap .season-table th:nth-child(3),
+  .standings-wrap.conference-standings-wrap .season-table td:nth-child(3) { width: 9%; }
+  .standings-wrap.conference-standings-wrap .season-table th:nth-child(4),
+  .standings-wrap.conference-standings-wrap .season-table td:nth-child(4) { width: 11%; }
+  .standings-wrap.conference-standings-wrap .season-table th:nth-child(5),
+  .standings-wrap.conference-standings-wrap .season-table td:nth-child(5) { width: 8%; }
+  .standings-wrap.conference-standings-wrap .season-table th:nth-child(6),
+  .standings-wrap.conference-standings-wrap .season-table td:nth-child(6) { width: 8%; }
+  .standings-wrap.conference-standings-wrap .season-table th:nth-child(7),
+  .standings-wrap.conference-standings-wrap .season-table td:nth-child(7) { width: 6%; }
+  .standings-wrap.conference-standings-wrap .season-table th:nth-child(8),
+  .standings-wrap.conference-standings-wrap .season-table td:nth-child(8) { width: 24%; }
+}
+@media (min-width: 860px) {
+  .conference-standings-wrap .team-badge {
+    gap: .22rem; border-left-width: 4px; padding-left: .3rem;
+    font-size: .84rem; white-space: normal;
+  }
+  .conference-standings-wrap .team-badge strong {
+    overflow: visible; text-overflow: clip; line-height: 1.1;
+  }
+}
+.bracket-team-link .team-badge { gap: .22rem; font-size: .82rem; }

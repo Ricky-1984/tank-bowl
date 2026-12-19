@@ -50,7 +50,7 @@ assert.equal(renewalEligible(state, team, expiring), false, 'non più in scadenz
 // Rifiuto: offerta bassa a stella scontenta, morale giù, cooldown.
 const unhappy = team.roster.find((p) => p.id !== expiring.id);
 unhappy.contract = { salary: 6, yearsLeft: 1, type: 'veteran' };
-unhappy.overall = 91; unhappy.age = 25; unhappy.morale = 38;
+unhappy.overall = 88; unhappy.age = 25; unhappy.morale = 38;
 let rejected = null;
 for (let week = 1; week <= 6 && !rejected; week++) {
   state.week = week;
