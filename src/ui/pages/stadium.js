@@ -4,6 +4,7 @@
 // card affiancate: poco scrolling, target >= 44px.
 import { el } from '../components/team-badge.js';
 import { renderTabs } from '../components/tabs.js';
+import { showConfirmDialog } from '../components/message-dialog.js';
 import { userTeam } from '../../state/game-state.js';
 import { formatMoney } from '../../engine/finances.js';
 import {
@@ -213,8 +214,14 @@ export function renderStadium(root, ctx) {
     renderFacilities();
   }
 
-  function confirmWorks() {
-    if (!window.confirm('Confermare i lavori? Il cantiere non è annullabile e le rate partono dalla prossima chiusura settimanale.')) return;
+  async function confirmWorks(event) {
+    if (!await showConfirmDialog({
+      title: 'Confermare i lavori?',
+      message: 'Il cantiere non è annullabile e le rate partono dalla prossima chiusura settimanale.',
+      confirmLabel: 'Conferma lavori',
+      danger: true,
+      opener: event?.currentTarget,
+    })) return;
     const result = startStadiumProject(state, team, draft);
     if (!result.ok) {
       status.textContent = result.error;

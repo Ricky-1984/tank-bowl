@@ -5,6 +5,7 @@ import { el } from '../components/team-badge.js';
 import { renderTabs } from '../components/tabs.js';
 import { infoTooltip } from '../components/info-tooltip.js';
 import { compareButton } from '../components/player-compare.js';
+import { showConfirmDialog } from '../components/message-dialog.js';
 import { userTeam } from '../../state/game-state.js';
 import { calendarInfo, startRegularSeason } from '../../engine/season.js';
 import { formatDateShort } from '../../engine/calendar.js';
@@ -152,8 +153,14 @@ export function renderMarket(root, ctx) {
     });
     const close = el('button', 'button primary', 'Chiudi free agency');
     close.type = 'button';
-    close.addEventListener('click', () => {
-      if (!window.confirm('Chiudere la free agency? Le CPU completano le rose e si passa ai tagli preseason. Non si torna indietro.')) return;
+    close.addEventListener('click', async () => {
+      if (!await showConfirmDialog({
+        title: 'Chiudere la free agency?',
+        message: 'Le CPU completano le rose e si passa ai tagli preseason. Non si torna indietro.',
+        confirmLabel: 'Chiudi free agency',
+        danger: true,
+        opener: close,
+      })) return;
       closeFreeAgency(state);
       refresh('Free agency chiusa. Ora tagli preseason da 60 a 53.');
     });
@@ -165,8 +172,14 @@ export function renderMarket(root, ctx) {
     const overCap = capSummary(state, team).capSpace !== null
       && capSummary(state, team).capSpace < 0;
     autoCut.disabled = team.roster.length <= ROSTER_LIMIT && !overCap;
-    autoCut.addEventListener('click', () => {
-      if (!window.confirm('Tagli automatici: lo staff taglia chi serve per arrivare a 53 e rientrare nel cap. Continuare?')) return;
+    autoCut.addEventListener('click', async () => {
+      if (!await showConfirmDialog({
+        title: 'Tagli automatici a 53?',
+        message: 'Lo staff taglia chi serve per arrivare a 53 giocatori e rientrare nel salary cap.',
+        confirmLabel: 'Taglia automaticamente',
+        danger: true,
+        opener: autoCut,
+      })) return;
       const cuts = autoCutRoster(state, team.id);
       refresh(`Tagliati ${cuts.length} giocatori. Rosa a ${team.roster.length}.`);
     });
@@ -385,8 +398,13 @@ function tradesPanel(ctx, team, refresh, status) {
       const accept = el('button', 'button primary', 'Accetta');
       accept.type = 'button';
       accept.setAttribute('aria-label', `Accetta offerta: ${offer.summary}`);
-      accept.addEventListener('click', () => {
-        if (!window.confirm(`Accettare questa offerta? ${offer.summary}`)) return;
+      accept.addEventListener('click', async () => {
+        if (!await showConfirmDialog({
+          title: 'Accettare questa offerta?',
+          message: offer.summary,
+          confirmLabel: 'Accetta offerta',
+          opener: accept,
+        })) return;
         const result = executeTrade(state, {
           fromTeamId: team.id, toTeamId: offer.fromTeamId,
           givePlayerIds: offer.givePlayerIds, receivePlayerIds: offer.receivePlayerIds,

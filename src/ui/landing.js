@@ -2,6 +2,7 @@
 // gioco online e recupero salvataggi. Stessa origine del gioco, così
 // il salvataggio locale è lo stesso che il gioco ritrova all'apertura.
 import { loadGame, importSave, saveGame, backupCurrentSave, hasCorruptSave, isCareerSetupComplete } from '../state/save-load.js';
+import { showConfirmDialog } from './components/message-dialog.js';
 
 const installButton = document.querySelector('#install-button');
 const installStatus = document.querySelector('#install-status');
@@ -100,8 +101,14 @@ importInput.addEventListener('change', async () => {
   if (!file) return;
   try {
     const state = importSave(await file.text());
-    if (existing && !window.confirm('Importare questo salvataggio sostituisce la carriera '
-      + 'presente su questo dispositivo (ne conservo una copia di sicurezza). Continuare?')) {
+    if (existing && !await showConfirmDialog({
+      title: 'Importare il salvataggio?',
+      message: 'Importare questo salvataggio sostituisce la carriera presente '
+        + 'su questo dispositivo. Ne conservo comunque una copia di sicurezza.',
+      confirmLabel: 'Importa e sostituisci',
+      danger: true,
+      opener: importInput,
+    })) {
       importStatus.textContent = 'Importazione annullata: carriera attuale intatta.';
       importInput.value = '';
       return;

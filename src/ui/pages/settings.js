@@ -5,6 +5,7 @@ import { userTeam, createCareer } from '../../state/game-state.js';
 import { exportSave, importSave, clearSave, backupCurrentSave } from '../../state/save-load.js';
 import { COLOR_THEMES, normalizeColorTheme } from '../theme.js';
 import { openNewCareerDialog } from '../components/new-career-dialog.js';
+import { showConfirmDialog } from '../components/message-dialog.js';
 import { capSummary, formatMoney } from '../../engine/finances.js';
 
 export function renderSettings(root, ctx) {
@@ -179,8 +180,14 @@ export function renderSettings(root, ctx) {
   importInput.addEventListener('change', async () => {
     try {
       const imported = importSave(await importInput.files[0].text());
-      if (!window.confirm('Importare questo salvataggio sostituisce la carriera attuale '
-        + '(ne conservo una copia di sicurezza). Continuare?')) {
+      if (!await showConfirmDialog({
+        title: 'Importare il salvataggio?',
+        message: 'Importare questo salvataggio sostituisce la carriera attuale. '
+          + 'Ne conservo comunque una copia di sicurezza.',
+        confirmLabel: 'Importa e sostituisci',
+        danger: true,
+        opener: importInput,
+      })) {
         importInput.value = '';
         return;
       }
