@@ -78,7 +78,7 @@ const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf
   // QA visiva 2026-12-18: in intestazione modale il tooltip si apre
   // sotto l'icona, altrimenti esce dal dialog e viene tagliato.
   assert.match(css, /\.management-dialog-header \.info-tooltip-text \{[\s\S]*?top: calc\(100%/, 'tooltip modale verso il basso');
-  assert.match(read('service-worker.js'), /tank-bowl-v25/, 'cache PWA aggiornata');
+  assert.match(read('service-worker.js'), /tank-bowl-v26/, 'cache PWA aggiornata');
 }
 
 console.log('desktop-features-test: PASS');

@@ -96,6 +96,9 @@ a { color: var(--accent); }
 .page h2 { margin-top: .25rem; }
 .card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 1rem; margin: 0 0 1rem; }
 .button { display: inline-flex; align-items: center; min-height: 44px; padding: .6rem 1rem; border: 1px solid var(--accent); border-radius: 10px; background: var(--surface); color: var(--accent); font: inherit; font-weight: 700; text-decoration: none; cursor: pointer; }
+/* display:inline-flex qui sopra annullerebbe l'attributo hidden
+   (es. Pausa visibile a partita finita): hidden deve vincere. */
+.button[hidden] { display: none; }
 .button.primary { background: var(--accent); color: var(--accent-text); }
 .button.danger { border-color: var(--danger); color: var(--danger); }
 .controls { display: grid; gap: .9rem; }

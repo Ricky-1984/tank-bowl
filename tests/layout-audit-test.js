@@ -176,3 +176,19 @@ assert.match(css['season.css'],
 assert.match(css['season.css'],
   /\.team-roster-link \{ display: inline-flex; align-items: center; min-height: 44px;/,
   'link squadra fuori classifica resta 44px');
+
+// Rifinitura partita: niente pulsante Allenamento, a fine gara
+// Pausa rimossa dal DOM e Classifica accanto a Tattiche.
+const matchPage = readFileSync(new URL('../src/ui/pages/match.js', import.meta.url), 'utf8');
+assert.doesNotMatch(matchPage, /trainingLink|#\/allenamento';\n  prepActions/,
+  'niente pulsante Allenamento in pagina partita');
+assert.match(matchPage, /prepActions\.append\(tacticsLink\);/,
+  'in preparazione solo Tattiche');
+assert.match(matchPage, /pauseButton\.remove\(\);/,
+  'a partita finita Pausa rimossa, non solo nascosta');
+assert.match(matchPage, /prepActions\.append\(league\);/,
+  'a fine gara Classifica accanto a Tattiche');
+assert.doesNotMatch(matchPage, /completeRow\.append\(complete, league\)/,
+  'Classifica non più affiancata a Continua');
+assert.match(css['style.css'], /\.button\[hidden\] \{ display: none; \}/,
+  'hidden vince su display inline-flex dei pulsanti');

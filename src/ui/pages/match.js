@@ -163,9 +163,9 @@ export function renderMatch(root, ctx, fixtureId = null) {
   const prepActions = el('div', 'action-row match-actions');
   const tacticsLink = el('a', 'button', savedLive ? 'Tattiche (bloccate)' : 'Tattiche');
   tacticsLink.href = '#/tattiche';
-  const trainingLink = el('a', 'button', 'Allenamento');
-  trainingLink.href = '#/allenamento';
-  prepActions.append(tacticsLink, trainingLink);
+  // Niente pulsante Allenamento in pagina partita (rifinitura):
+  // resta solo Tattiche, a fine gara affiancato da Classifica.
+  prepActions.append(tacticsLink);
   prepInfo.append(prepActions);
 
   const controls = el('form', 'controls match-controls');
@@ -368,7 +368,10 @@ export function renderMatch(root, ctx, fixtureId = null) {
         globalThis.__tankBowlMatchPause = null;
         delete state.liveMatch;
         liveResult = null;
-        pauseButton.hidden = true;
+        // A partita finita la Pausa sparisce del tutto, non resta
+        // nascosta nella pagina.
+        pauseButton.remove();
+        tacticsLink.textContent = 'Tattiche';
         const winner = result.winnerId === home.id ? home : away;
         liveScore.textContent = `Partita finita: ${home.name} ${result.score[0]}, ${away.name} ${result.score[1]}. Vincono i ${winner.name}.`;
         recordFixtureResult(state, fixture, result);
@@ -388,10 +391,13 @@ export function renderMatch(root, ctx, fixtureId = null) {
         const completeRow = el('div', 'action-row match-actions match-complete-row');
         const complete = continueButton(ctx);
         complete.classList.add('match-complete-button', 'match-continue-button');
+        completeRow.append(complete);
+        // Classifica accanto a Tattiche nella card Preparazione,
+        // non più affiancata a Continua.
         const league = el('a', 'button', 'Classifica');
         league.setAttribute('aria-label', 'Lega');
         league.href = '#/lega';
-        completeRow.append(complete, league);
+        prepActions.append(league);
         controls.querySelector('.match-play-button')?.replaceWith(completeRow);
         afterSlot.replaceChildren();
         if (fixture.stage === 'final') {
