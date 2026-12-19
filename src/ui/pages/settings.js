@@ -27,9 +27,8 @@ export function renderSettings(root, ctx) {
     <p class="muted settings-wide salary-cap-mode"></p>
     <label>Tema
       <select name="theme">
-        <option value="auto">Automatico (sistema)</option>
-        <option value="light">Chiaro</option>
         <option value="dark">Scuro</option>
+        <option value="light">Chiaro</option>
       </select>
     </label>
     <fieldset class="palette-field settings-wide"><legend>Palette colori (chiara e scura)</legend><div class="palette-grid"></div></fieldset>
@@ -144,7 +143,7 @@ export function renderSettings(root, ctx) {
     paletteGrid.append(label);
   }
   const themeSelect = form.querySelector('[name=theme]');
-  themeSelect.value = ctx.state.settings.theme ?? 'auto';
+  themeSelect.value = ctx.state.settings.theme === 'light' ? 'light' : 'dark';
   // Il tema si applica subito e resta salvato, senza aspettare il pulsante Salva.
   themeSelect.addEventListener('change', () => ctx.applyTheme(themeSelect.value));
   form.addEventListener('submit', (event) => {

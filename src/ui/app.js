@@ -55,17 +55,16 @@ function persistState() {
   if (careerSetupComplete) saveGame(state);
 }
 // Salvataggi vecchi o importati possono non avere tutte le impostazioni.
-state.settings = { theme: 'auto', colorTheme: 'brezza-oceanica', ...(state.settings ?? {}), animations: true };
+state.settings = { theme: 'dark', colorTheme: 'brezza-oceanica', ...(state.settings ?? {}), animations: true };
 state.settings.theme = normalizeTheme(state.settings.theme);
 state.settings.colorTheme = normalizeColorTheme(state.settings.colorTheme);
 applyTheme(state.settings.theme);
 applyColorTheme(state.settings.colorTheme);
 
 // Unico pulsante colori in header: apre la modale con tema
-// Automatico/Chiaro/Scuro e palette, sincronizzata con Impostazioni.
+// Scuro (partenza consigliata)/Chiaro e palette, sincronizzata con Impostazioni.
 const paletteToggle = document.querySelector('#palette-toggle');
-const systemDark = window.matchMedia('(prefers-color-scheme: dark)');
-const THEME_LABELS = { auto: 'Automatico', light: 'Chiaro', dark: 'Scuro' };
+const THEME_LABELS = { dark: 'Scuro', light: 'Chiaro' };
 function syncAppearanceControls() {
   const themeSelect = document.querySelector('select[name="theme"]');
   if (themeSelect) themeSelect.value = state.settings.theme;
@@ -115,9 +114,8 @@ function openPalettePanel() {
       <div class="palette-panel-body">
         <h3>Tema</h3>
         <div class="theme-options" role="radiogroup" aria-label="Tema">
-          <button type="button" class="theme-option" data-theme="auto" role="radio"><span aria-hidden="true">🖥️</span> Automatico</button>
-          <button type="button" class="theme-option" data-theme="light" role="radio"><span aria-hidden="true">☀️</span> Chiaro</button>
           <button type="button" class="theme-option" data-theme="dark" role="radio"><span aria-hidden="true">🌙</span> Scuro</button>
+          <button type="button" class="theme-option" data-theme="light" role="radio"><span aria-hidden="true">☀️</span> Chiaro</button>
         </div>
         <h3>Palette colori</h3>
         <div class="palette-grid" role="radiogroup" aria-label="Palette colori"></div>
@@ -163,8 +161,6 @@ function openPalettePanel() {
   palettePanel.querySelector('.palette-panel-close')?.focus();
 }
 paletteToggle?.addEventListener('click', openPalettePanel);
-// Con tema automatico, se il sistema cambia la modale resta allineata.
-systemDark.addEventListener?.('change', syncAppearanceControls);
 syncAppearanceControls();
 
 const ctx = {
@@ -179,7 +175,7 @@ const ctx = {
   replaceState(next) {
     careerSetupComplete = isCareerSetupComplete(next);
     state = ensureSeason(next);
-    state.settings = { theme: 'auto', colorTheme: 'brezza-oceanica', ...(state.settings ?? {}), animations: true };
+    state.settings = { theme: 'dark', colorTheme: 'brezza-oceanica', ...(state.settings ?? {}), animations: true };
     state.settings.theme = normalizeTheme(state.settings.theme);
     state.settings.colorTheme = normalizeColorTheme(state.settings.colorTheme);
     applyTheme(state.settings.theme);

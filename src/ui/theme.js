@@ -1,7 +1,7 @@
-// Tema interfaccia: automatico (sistema), chiaro o scuro, più palette
+// Tema interfaccia: scuro (partenza consigliata) o chiaro, più palette
 // colore con nomi di stile inventati (nessun nome di squadra). Chiaro/scuro
 // e palette sono indipendenti: ogni palette ha variante chiara e scura.
-export const THEMES = ['auto', 'light', 'dark'];
+export const THEMES = ['dark', 'light'];
 
 export const COLOR_THEMES = [
   { id: 'brezza-oceanica', label: 'Brezza oceanica', primary: '#006d77', secondary: '#f26a21' },
@@ -58,7 +58,9 @@ const LEGACY_PALETTES = {
 };
 
 export function normalizeTheme(theme) {
-  return THEMES.includes(theme) ? theme : 'auto';
+  // Vecchi salvataggi con 'auto' (o valori ignoti) migrano a Scuro:
+  // è il tema di partenza consigliato. Chiaro resta una scelta esplicita.
+  return THEMES.includes(theme) ? theme : 'dark';
 }
 
 export function normalizeColorTheme(palette) {
@@ -76,14 +78,12 @@ export function nextColorTheme(palette) {
   return COLOR_THEMES[(index + 1) % COLOR_THEMES.length].id;
 }
 
-export function resolveTheme(theme, prefersDark = false) {
-  const normalized = normalizeTheme(theme);
-  if (normalized !== 'auto') return normalized;
-  return prefersDark ? 'dark' : 'light';
+export function resolveTheme(theme) {
+  return normalizeTheme(theme);
 }
 
-export function toggledTheme(theme, prefersDark = false) {
-  return resolveTheme(theme, prefersDark) === 'dark' ? 'light' : 'dark';
+export function toggledTheme(theme) {
+  return resolveTheme(theme) === 'dark' ? 'light' : 'dark';
 }
 
 export function applyTheme(theme, root = globalThis.document?.documentElement) {

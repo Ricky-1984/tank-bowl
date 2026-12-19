@@ -9,45 +9,47 @@ const match = read('src/ui/pages/match.js');
 const settings = read('src/ui/pages/settings.js');
 const style = read('assets/css/style.css');
 
-// Tema: solo auto/light/dark, applicato a <html data-theme>.
+// Tema: solo Scuro (partenza consigliata) o Chiaro, applicato a <html data-theme>.
 assert.equal(normalizeTheme('light'), 'light');
 assert.equal(normalizeTheme('dark'), 'dark');
-assert.equal(normalizeTheme('altro'), 'auto');
+assert.equal(normalizeTheme('auto'), 'dark', 'vecchio Automatico migra a Scuro');
+assert.equal(normalizeTheme('altro'), 'dark');
+assert.equal(normalizeTheme(undefined), 'dark');
 const root = { dataset: {} };
 assert.equal(applyTheme('dark', root), 'dark');
 assert.equal(root.dataset.theme, 'dark');
-assert.match(settings, /value="auto"/);
+assert.doesNotMatch(settings, /value="auto"|Automatico/);
 assert.match(settings, /value="light"/);
 assert.match(settings, /value="dark"/);
 assert.match(style, /\[data-theme="dark"\]/);
-assert.match(style, /:root:not\(\[data-theme="light"\]\)/);
+assert.doesNotMatch(style, /prefers-color-scheme/, 'niente tema automatico da sistema nel gioco');
 
 // Header distintivo: sfondo proprio, diverso dal fondo pagina.
 assert.match(style, /--header-bg:/);
 assert.match(style, /\.app-header \{[^}]*background: var\(--header-bg\)/s);
 
 // Unico pulsante colori in header: tema e palette nella stessa modale,
-// sincronizzata con Automatico/Chiaro/Scuro in Impostazioni.
+// sincronizzata con Scuro/Chiaro in Impostazioni.
 const index = read('gioco.html');
 const app = read('src/ui/app.js');
 assert.doesNotMatch(index, /id="theme-toggle"/, 'niente secondo pulsante tema in header');
 assert.match(index, /id="palette-toggle"[^>]*aria-label="Colori e tema"/);
 assert.match(style, /\.palette-toggle[^{]*\{[^}]*min-height: 44px/s);
-assert.equal(resolveTheme('auto', true), 'dark');
-assert.equal(resolveTheme('auto', false), 'light');
-assert.equal(resolveTheme('light', true), 'light');
-assert.equal(resolveTheme('dark', false), 'dark');
-assert.equal(toggledTheme('auto', true), 'light');
-assert.equal(toggledTheme('auto', false), 'dark');
-assert.equal(toggledTheme('light', false), 'dark');
-assert.equal(toggledTheme('dark', true), 'light');
+assert.equal(resolveTheme('auto'), 'dark');
+assert.equal(resolveTheme(undefined), 'dark');
+assert.equal(resolveTheme('light'), 'light');
+assert.equal(resolveTheme('dark'), 'dark');
+assert.equal(toggledTheme('auto'), 'light');
+assert.equal(toggledTheme('light'), 'dark');
+assert.equal(toggledTheme('dark'), 'light');
 assert.match(app, /class="theme-options"/);
-assert.match(app, /data-theme="auto"/);
+assert.doesNotMatch(app, /data-theme="auto"|Automatico/);
+assert.match(app, /data-theme="dark"[\s\S]*?data-theme="light"/, 'Scuro proposto per primo');
 assert.match(app, /data-theme="light"/);
 assert.match(app, /data-theme="dark"/);
 assert.match(app, /setTheme\(option\.dataset\.theme\)/);
 assert.match(app, /select\[name="theme"\]/);
-assert.match(app, /prefers-color-scheme: dark/);
+assert.doesNotMatch(app, /prefers-color-scheme/);
 
 // Velocità: niente istantaneo, partenza sempre x1, cambio durante la cronaca.
 assert.doesNotMatch(match, /instant|istantaneo/i);
@@ -56,10 +58,10 @@ assert.match(match, /currentSpeed = 1;/);
 assert.match(match, /setSpeed\(1\);/);
 assert.match(match, /input\.addEventListener\('change'/);
 assert.match(match, /900 \/ currentSpeed/);
-assert.equal(createCareer().settings.theme, 'auto');
+assert.equal(createCareer().settings.theme, 'dark', 'nuova carriera parte in Scuro');
 assert.equal('speed' in createCareer().settings, false);
 
-console.log('OK tema light/dark/auto nella modale colori, header distintivo, cronaca parte x1 senza istantaneo');
+console.log('OK tema Scuro di partenza/Chiaro nella modale colori, header distintivo, cronaca parte x1 senza istantaneo');
 
 // Palette con nomi di stile inventati + loghi + salvataggio nella card.
 import { COLOR_THEMES, applyColorTheme, nextColorTheme, normalizeColorTheme } from '../src/ui/theme.js';

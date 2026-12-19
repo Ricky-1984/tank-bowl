@@ -34,7 +34,7 @@ export function createCareer({ teamName = 'Tank Bowl FC', color = '#008e97', acc
     userTeamId: 'user',
     teams: [userTeam, ...cpuTeams],
     // La velocità cronaca non è un'impostazione: ogni partita parte a x1.
-    settings: { animations: true, theme: 'auto', colorTheme: 'brezza-oceanica' },
+    settings: { animations: true, theme: 'dark', colorTheme: 'brezza-oceanica' },
     // Scelta economica bloccata per tutta la carriera.
     economy: {
       salaryCapMode: salaryCapMode === 'cap130' ? 'cap130' : 'free',
