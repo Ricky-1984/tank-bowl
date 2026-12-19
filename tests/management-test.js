@@ -196,7 +196,7 @@ const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf
   assert.match(tactics, /management-metrics opponent-metrics/);
   assert.match(css,
     /\.management-metrics\.opponent-metrics \{\s*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);/);
-  assert.match(css, /min-height: 48px/);
+  assert.match(css, /min-height: 40px; padding: .38rem .85rem; font-size: .95rem;/);
   // Regressione spacing: la card "Consigliata" segue la
   // griglia focus/intensità (card con margin 0) e restava attaccata
   // alla precedente su mobile e desktop. Le card a tutta larghezza

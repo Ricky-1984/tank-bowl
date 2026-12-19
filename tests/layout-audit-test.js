@@ -123,7 +123,7 @@ assert.match(css['style.css'], /#page:focus \{ outline: none; \}/,
 
 
 // Rifinitura grafica desktop: pulsanti allineati e Rosa compatta.
-assert.match(css['style.css'], /\.button, \.chip, \.box-tab \{[^}]*min-height: 44px;[^}]*font-size: \.98rem;/,
+assert.match(css['style.css'], /\.button, \.chip \{[^}]*min-height: 44px;[^}]*font-size: \.98rem;/,
   'pulsanti desktop stessa misura leggibile');
 assert.match(css['style.css'], /\.page \.action-row > \.continue-actions \{[^}]*display: contents;/,
   'pulsanti Continua nella stessa riga azione');
@@ -135,3 +135,18 @@ assert.match(css['style.css'], /\.roster-table th, \.roster-table td \{[^}]*padd
   'righe Rosa basse');
 assert.match(css['style.css'], /\.roster-table \.player-link \{[^}]*min-height: 28px;/,
   'link giocatore compatto senza icona');
+
+// Rifinitura grafica: menu più compatto, tab più piccoli,
+// pulsanti Rosa/Practice su una riga sola.
+assert.match(css['style.css'], /\.main-nav \{[\s\S]*?flex-direction: column; gap: \.12rem;/,
+  'menu desktop voci più vicine');
+assert.match(css['style.css'], /\.main-nav a \{ display: flex !important;[^}]*min-height: 44px; padding: \.45rem \.65rem;/,
+  'voci menu desktop leggermente ridotte');
+assert.match(css['style.css'], /\.box-tab \{[^}]*min-width: 6\.25rem;[^}]*min-height: 40px;[^}]*font-size: \.93rem;/,
+  'tab desktop più piccoli');
+assert.match(css['management.css'], /\.management-tabs > \.box-tab-list \.box-tab,[\s\S]*?min-height: 40px; padding: \.38rem \.85rem; font-size: \.95rem;/,
+  'tab gestione ridotti');
+assert.match(css['market.css'], /\.market-row-actions,\s*\.market-offer \.action-row \{[^}]*flex-wrap: nowrap;/,
+  'pulsanti Rosa/Practice una riga sola');
+assert.match(css['market.css'], /\.page \.market-row-actions > \.button,[\s\S]*?white-space: nowrap;/,
+  'etichette pulsanti mercato non spezzate');

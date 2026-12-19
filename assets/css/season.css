@@ -95,7 +95,7 @@
 }
 /* Lega: classifica e calendario in tab, niente scroll lungo. */
 .league-tabs { margin-top: .5rem; }
-.league-tabs > .box-tab-list .box-tab { font-size: 1.02rem; padding-inline: 1.15rem; }
+.league-tabs > .box-tab-list .box-tab { font-size: .95rem; padding: .38rem .9rem; }
 .league-panel .card { margin-top: 1rem; }
 .league-tabs .card { margin-bottom: 0; }
 /* Fine partita: completa giornata al posto di Gioca partita. */

@@ -85,3 +85,26 @@
 @media (max-width: 640px) {
   .renewal-control, .renewal-control .button { width: 100%; justify-content: center; }
 }
+
+/* Rifinitura grafica: in Mercato > Rosa e Practice i pulsanti di
+   riga (Practice/Taglia, Promuovi/Taglia, Accetta/Rifiuta) stanno
+   su una riga sola, allineati e della stessa altezza. */
+@media (min-width: 760px) {
+  .market-row-actions,
+  .market-offer .action-row {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    gap: .5rem;
+  }
+  .page .market-row-actions > .button,
+  .page .market-offer .action-row > .button {
+    flex: 0 1 auto;
+    min-width: 6.5rem;
+    max-width: none;
+    min-height: 42px;
+    padding: .45rem .75rem;
+    font-size: .94rem;
+    white-space: nowrap;
+  }
+}
