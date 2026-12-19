@@ -8,6 +8,7 @@ import {
   createLeagueSchedule, divisionKey, divisionLabel, draftOrder,
   leagueStandings, playoffSeeds, rankDivision,
 } from '../src/engine/league.js';
+import { CPU_TEAMS } from '../src/data/names.js';
 
 function makeTeams() {
   const teams = [];
@@ -68,6 +69,26 @@ assert.equal(conferenceLabel('levante'), 'Levante');
 assert.equal(conferenceLabel(teams[16]), 'Ponente');
 assert.equal(divisionLabel('ovest'), 'Ovest');
 assert.equal(divisionLabel(teams[0]), 'Levante Est');
+
+// --- Colori CPU: combinazioni varie e tutte distinte --------------
+assert.equal(CPU_TEAMS.length, 32);
+assert.equal(new Set(CPU_TEAMS.map((team) => team.color)).size, 32, 'colori primari CPU tutti diversi');
+assert.equal(new Set(CPU_TEAMS.map((team) => team.accent)).size, 32, 'accenti CPU tutti diversi');
+assert.equal(new Set(CPU_TEAMS.map((team) => `${team.color}/${team.accent}`)).size, 32, 'combinazioni CPU tutte diverse');
+const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+const colorDistance = (a, b) => Math.hypot(...rgb(a).map((value, i) => value - rgb(b)[i]));
+for (const team of CPU_TEAMS) {
+  assert.match(team.color, /^#[0-9a-f]{6}$/);
+  assert.match(team.accent, /^#[0-9a-f]{6}$/);
+  assert.ok(colorDistance(team.color, team.accent) >= 110,
+    `${team.city} ${team.name}: accento troppo vicino al colore principale`);
+}
+for (let i = 0; i < CPU_TEAMS.length; i++) {
+  for (let j = i + 1; j < CPU_TEAMS.length; j++) {
+    assert.ok(colorDistance(CPU_TEAMS[i].color, CPU_TEAMS[j].color) >= 28,
+      `${CPU_TEAMS[i].name} e ${CPU_TEAMS[j].name}: colori primari troppo simili`);
+  }
+}
 
 // --- Calendario: invarianti su un ciclo completo di rotazioni -------
 const intraPartnerBySeason = new Map();

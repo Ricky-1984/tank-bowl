@@ -69,6 +69,20 @@ assert.ok(storage.map.has(SAVE_KEY));
 assert.equal(loadGame(storage).teams[0].name, 'Prova');
 assert.equal(loadSettingsMirror(storage).theme, state.settings.theme);
 assert.equal(importSave(exportSave(state)).teams.length, 32);
+// Colori CPU riallineati alla palette corrente al caricamento,
+// colori utente intatti.
+const recolored = JSON.parse(JSON.stringify(state));
+const cpuBefore = recolored.teams.find((team) => !team.isUser);
+const cpuColors = { color: cpuBefore.color, accent: cpuBefore.accent };
+cpuBefore.color = '#111111';
+cpuBefore.accent = '#222222';
+const recoloredStorage = fakeStorage();
+assert.equal(saveGame(recolored, recoloredStorage), true);
+const recoloredLoaded = loadGame(recoloredStorage);
+const cpuAfter = recoloredLoaded.teams.find((team) => team.id === cpuBefore.id);
+assert.deepEqual({ color: cpuAfter.color, accent: cpuAfter.accent }, cpuColors);
+assert.equal(recoloredLoaded.teams[0].color, state.teams[0].color);
+assert.equal(recoloredLoaded.teams[0].accent, state.teams[0].accent);
 
 // Vecchio salvataggio (chiave e formato precedenti): ignorato.
 const oldStorage = fakeStorage();

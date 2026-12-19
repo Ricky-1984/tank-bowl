@@ -12,7 +12,7 @@
 // errore IDB. Le impostazioni (tema) sono specchiate in
 // localStorage sotto SETTINGS_KEY a ogni salvataggio, così il
 // bootstrap del tema le legge in sincrono senza aprire IndexedDB.
-import { CONFERENCES, DIVISIONS } from '../data/names.js';
+import { CONFERENCES, DIVISIONS, CPU_TEAMS } from '../data/names.js';
 import { ensureSeason } from '../engine/season.js';
 
 export const SAVE_KEY = 'tank-bowl-save-v2-32';
@@ -42,6 +42,23 @@ export function migrateRatings(state) {
       }
       if (player.overall > 99) player.overall = 99;
       if (player.potential > 99) player.potential = 99;
+    }
+  }
+  return state;
+}
+
+// I colori CPU sono identità di lega, non scelte dell'utente:
+// riallineali ai template a ogni caricamento/import, così anche
+// una carriera già iniziata riceve subito la palette corrente.
+// La squadra utente conserva sempre i colori scelti da lui.
+export function refreshCpuTeamColors(state) {
+  for (const team of state?.teams ?? []) {
+    if (team.isUser || team.id === state.userTeamId) continue;
+    const match = /^cpu-(\d+)$/.exec(team.id ?? '');
+    const template = match ? CPU_TEAMS[Number(match[1]) - 1] : null;
+    if (template) {
+      team.color = template.color;
+      team.accent = template.accent;
     }
   }
   return state;
@@ -147,7 +164,7 @@ export function loadGame(storage = globalThis.localStorage) {
     if (!raw) return null;
     const state = JSON.parse(raw);
     if (!validateSave(state)) throw new Error('Salvataggio non valido');
-    return ensureSeason(state);
+    return ensureSeason(refreshCpuTeamColors(state));
   } catch {
     // Salvataggio illeggibile o di formato vecchio: conservalo a
     // parte invece di trattarlo come "nessuna carriera" e farlo
@@ -179,7 +196,7 @@ export function importSave(json) {
   if (!validateSave(state)) {
     throw new Error('File di salvataggio non valido');
   }
-  return ensureSeason(state);
+  return ensureSeason(refreshCpuTeamColors(state));
 }
 
 // ---------- API async (IndexedDB + fallback localStorage) ----------
@@ -245,7 +262,7 @@ const idbDelete = (indexedDB, key) => idbRequest(indexedDB, 'readwrite', (store)
 function parseStoredSave(raw) {
   const state = typeof raw === 'string' ? JSON.parse(raw) : raw;
   if (!validateSave(state)) throw new Error('Salvataggio non valido');
-  return ensureSeason(state);
+  return ensureSeason(refreshCpuTeamColors(state));
 }
 
 async function saveGameAsyncNow(state, options) {
