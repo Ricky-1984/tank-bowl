@@ -26,6 +26,12 @@ export function inboxMessageBody(message) {
       /\. La formazione userà la migliore riserva disponibile\. (?=.+ \([A-Z]{1,3}\):)/g,
       '.\n');
   }
+  if (id.startsWith('disponibilita-') || message?.title === 'Rapporto disponibilità') {
+    // Vecchio rapporto disponibilità: giocatori uniti da " · ", ma
+    // lo stesso separatore precede "rientro ..." dentro la riga del
+    // singolo giocatore: spezza solo prima di "Nome: fuori ...".
+    return body.replace(/ · (?=[^·:\n]+: fuori \d+ giorn)/g, '\n');
+  }
   if (message?.kind === 'management'
     && (id.startsWith('gestione-') || String(message?.title ?? '').startsWith('Rapporto gestione'))) {
     // Vecchio rapporto settimanale: infortunati separati da virgola

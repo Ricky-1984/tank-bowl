@@ -925,8 +925,9 @@ function morningReports(state) {
       id: `disponibilita-${state.season}-${state.week}-${date}`,
       kind: 'management',
       title: 'Rapporto disponibilità',
+      // Un infortunato per riga anche nel rapporto disponibilità.
       body: injured.length
-        ? injured.map((p) => `${p.name}: ${injuryLabel(p)}`).join(' · ')
+        ? injured.map((p) => `${p.name}: ${injuryLabel(p)}`).join('\n')
         : 'Tutti disponibili per il programma del weekend.',
     });
   }
