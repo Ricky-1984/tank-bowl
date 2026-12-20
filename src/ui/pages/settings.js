@@ -217,33 +217,17 @@ export function renderSettings(root, ctx) {
   saveActions.append(exportButton, importLabel, resetButton);
   saveCard.append(saveActions);
 
-  // PWA: installazione app (se il browser la offre) + offline.
-  const pwaCard = el('section', 'card controls');
-  pwaCard.append(el('h3', null, 'App'));
-  pwaCard.append(el('p', 'muted',
-    'Tank Bowl si installa sul desktop in una sua finestra e funziona anche offline: salvataggio e partite restano sul dispositivo.'));
-  const installButton = el('button', 'button', 'Installa Tank Bowl');
-  installButton.type = 'button';
-  const installStatus = el('p', 'muted', window.__tankBowlInstallPrompt
-    ? 'Installazione disponibile su questo browser.'
-    : 'Se il pulsante non è attivo, usa “Aggiungi a schermata Home” dal menu del browser.');
-  installButton.disabled = !window.__tankBowlInstallPrompt;
-  installButton.addEventListener('click', async () => {
-    const prompt = window.__tankBowlInstallPrompt;
-    if (!prompt) return;
-    await prompt.prompt();
-    const choice = await prompt.userChoice.catch(() => null);
-    installStatus.textContent = choice?.outcome === 'accepted'
-      ? 'Installazione avviata.' : 'Installazione rimandata: puoi riprovare quando vuoi.';
-    window.__tankBowlInstallPrompt = null;
-    installButton.disabled = true;
-  });
-  const landingLink = el('a', 'button', 'Pagina iniziale: scarica o gioca online');
+  // Per ora si gioca solo online: niente download/installazione app.
+  const onlineCard = el('section', 'card controls');
+  onlineCard.append(el('h3', null, 'Gioco online'));
+  onlineCard.append(el('p', 'muted',
+    'Tank Bowl per ora si gioca solo online nel browser: non serve scaricare o installare nulla. Salvataggio e partite restano su questo dispositivo.'));
+  const landingLink = el('a', 'button', 'Pagina iniziale');
   landingLink.href = 'index.html?vetrina=1';
-  pwaCard.append(installButton, installStatus, landingLink);
+  onlineCard.append(landingLink);
   root.append(renderTabs('Sezioni impostazioni', [
     { label: 'Squadra', content: form },
     { label: 'Salvataggio', content: saveCard },
-    { label: 'App', content: pwaCard },
+    { label: 'Online', content: onlineCard },
   ], 'management-tabs settings-tabs'));
 }

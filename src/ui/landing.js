@@ -1,11 +1,9 @@
-// Pagina iniziale riepilogativa (index.html, root del sito): installazione PWA,
-// gioco online e recupero salvataggi. Stessa origine del gioco, così
+// Pagina iniziale riepilogativa (index.html, root del sito): per ora
+// si gioca solo online (niente download/installazione), con recupero salvataggi. Stessa origine del gioco, così
 // il salvataggio locale è lo stesso che il gioco ritrova all'apertura.
 import { loadGameAsync, importSave, saveGameAsync, backupCurrentSaveAsync, hasCorruptSaveAsync, isCareerSetupComplete } from '../state/save-load.js';
 import { showConfirmDialog } from './components/message-dialog.js';
 
-const installButton = document.querySelector('#install-button');
-const installStatus = document.querySelector('#install-status');
 const saveStatus = document.querySelector('#save-status');
 const playLink = document.querySelector('#play-link');
 const importInput = document.querySelector('#import-input');
@@ -21,49 +19,6 @@ const standalone = window.matchMedia('(display-mode: standalone)').matches
 if (standalone && !new URLSearchParams(location.search).has('vetrina')) {
   location.replace('gioco.html');
 }
-
-// Service worker: serve per installazione e offline, come nel gioco.
-if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('service-worker.js').catch(() => {});
-}
-
-let installPrompt = null;
-window.addEventListener('beforeinstallprompt', (event) => {
-  event.preventDefault();
-  installPrompt = event;
-  installButton.disabled = false;
-  installStatus.textContent = 'Installazione disponibile su questo browser.';
-});
-window.addEventListener('appinstalled', () => {
-  installPrompt = null;
-  installButton.disabled = true;
-  installStatus.textContent = 'Installato: trovi Tank Bowl tra le tue app, in una sua finestra.';
-});
-
-if (standalone) {
-  installStatus.textContent = 'Stai già usando Tank Bowl installato, in una sua finestra.';
-} else {
-  // Se il browser non offre l'installazione entro pochi secondi, spiega
-  // l'alternativa invece di lasciare un pulsante morto senza motivo.
-  setTimeout(() => {
-    if (!installPrompt) {
-      installStatus.textContent = 'Questo browser non offre l’installazione diretta: '
-        + 'con Chrome o Edge trovi l’icona di installazione nella barra degli indirizzi. '
-        + 'Intanto puoi giocare online qui sotto.';
-    }
-  }, 2500);
-}
-
-installButton.addEventListener('click', async () => {
-  if (!installPrompt) return;
-  await installPrompt.prompt();
-  const choice = await installPrompt.userChoice.catch(() => null);
-  installStatus.textContent = choice?.outcome === 'accepted'
-    ? 'Installazione avviata: tra poco Tank Bowl si apre in una sua finestra.'
-    : 'Installazione rimandata: puoi riprovare quando vuoi, o giocare online.';
-  installPrompt = null;
-  installButton.disabled = true;
-});
 
 // Salvataggio già presente su questo dispositivo: lo si annuncia e il
 // pulsante diventa "Continua la carriera", così il recupero è esplicito.

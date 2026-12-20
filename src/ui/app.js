@@ -538,14 +538,10 @@ document.addEventListener('keydown', (event) => {
   }
 });
 
-// PWA (fase 6): installabile e offline. Registrazione service worker
-// e cattura prompt di installazione per il pulsante in Impostazioni.
+// Service worker per cache e aggiornamenti del gioco online.
+// Per ora niente download/installazione dell'app (decisione 2026-12-20).
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('service-worker.js').catch(() => {});
   });
 }
-window.addEventListener('beforeinstallprompt', (event) => {
-  event.preventDefault();
-  window.__tankBowlInstallPrompt = event;
-});

@@ -117,7 +117,7 @@ p { margin: 0 0 0.8rem; }
   display: grid;
   gap: 1rem;
 }
-.choice-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.choice-grid { grid-template-columns: minmax(0, 42rem); justify-content: center; }
 .feature-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .info-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .choice-card,
@@ -150,7 +150,6 @@ p { margin: 0 0 0.8rem; }
 .button-primary { background: var(--accent); color: var(--accent-text); }
 .button-secondary { background: var(--surface); color: var(--text); }
 .button[disabled] { opacity: 0.45; cursor: not-allowed; }
-#install-button { align-self: flex-start; margin: 0.4rem 0 0.9rem; }
 .save-status {
   background: var(--surface-muted);
   border: 1px solid var(--border);
