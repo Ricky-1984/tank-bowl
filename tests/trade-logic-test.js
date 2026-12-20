@@ -5,9 +5,10 @@
 import assert from 'node:assert/strict';
 import { createCareer } from '../src/state/game-state.js';
 import {
-  cutPlayer, estimatedPickPosition, evaluateTrade, executeTrade,
-  generateCpuCpuTrades, generateTradeOffers, pickValue,
-  playerTradeValue, teamPicks,
+  cutPlayer, ensureInSeasonFreeAgents, estimatedPickPosition,
+  evaluateTrade, executeTrade, generateCpuCpuTrades,
+  generateTradeOffers, pickValue, playerTradeValue,
+  promotePracticePlayer, teamPicks,
 } from '../src/engine/market.js';
 import { addDays, roundSunday, tradeDeadlineDate } from '../src/engine/calendar.js';
 
@@ -320,4 +321,112 @@ assert.equal(Math.max(...state.teams.map((team) => estimatedPickPosition(state, 
     `offerte CPU dalla parita in su, mediana ${medianRatio.toFixed(3)}`);
   console.log(`trade-logic-test PASS · offerte ${offerCount} su 80 tornate · tipi ${JSON.stringify(kinds)}`
     + ` · rapporto mediano ${medianRatio.toFixed(2)} · target sotto 78 ${(below78 * 100).toFixed(0)}%`);
+}
+
+// Ruolo da titolare scoperto (2026-12-20, screenshot Riccardo):
+// unico LS ceduto per una 6ª scelta pari valore. Con un sostituto
+// in practice squad o tra i free agent lo scambio passa e il
+// verdetto lo dichiara; l'utente sceglie lui se promuovere/firmare,
+// le CPU si riparano in esecuzione. Senza alternativa, blocco con
+// squadra, ruolo e cosa fare prima.
+{
+  // Caso screenshot: sostituto free agent.
+  const s = createCareer({ seed: 'scambi-ls-free-agent' });
+  ensureInSeasonFreeAgents(s); // come aprendo Mercato
+  const cpu = s.teams[1];
+  const ls = s.teams[0].roster.find((p) => p.role === 'LS');
+  ls.overall = 73; ls.potential = 73; ls.age = 31;
+  const pick = teamPicks(s, cpu.id).find((item) => item.round === 6);
+  const evaluation = evaluateTrade(s, {
+    fromTeamId: 'user', toTeamId: cpu.id,
+    givePlayerIds: [ls.id], receivePickIds: [pick.id],
+  });
+  assert.equal(evaluation.ok, true, evaluation.reason);
+  assert.equal(evaluation.replacementMoves.length, 1, 'sostituto individuato');
+  assert.equal(evaluation.replacementMoves[0].kind, 'free-agent');
+  assert.match(evaluation.reason, /resteresti senza LS da titolare/);
+  assert.match(evaluation.reason, /firma .* dai free agent/);
+  const replacement = evaluation.replacementMoves[0].player;
+  const result = executeTrade(s, {
+    fromTeamId: 'user', toTeamId: cpu.id,
+    givePlayerIds: [ls.id], receivePickIds: [pick.id],
+  }, { force: true });
+  assert.equal(result.ok, true, result.reason);
+  assert.ok(cpu.roster.some((p) => p.id === ls.id), 'LS arrivato alla CPU');
+  assert.equal(pick.ownerTeamId, 'user', '6ª scelta arrivata');
+  assert.ok(!s.teams[0].roster.some((p) => p.role === 'LS'),
+    'nessuna firma silenziosa sulla squadra utente');
+  assert.ok(s.freeAgents.some((p) => p.id === replacement.id),
+    'sostituto ancora firmabile');
+  const inbox = s.inbox.find((message) => message.title.includes('concluso'));
+  assert.match(inbox.body, /Resti senza LS da titolare: firma /);
+}
+{
+  // Sostituto in practice squad: verdetto dice di promuoverlo.
+  const s = createCareer({ seed: 'scambi-ls-practice' });
+  ensureInSeasonFreeAgents(s);
+  const cpu = s.teams[1];
+  const ls = s.teams[0].roster.find((p) => p.role === 'LS');
+  const backup = s.freeAgents.find((p) => p.role === 'LS');
+  s.freeAgents = s.freeAgents.filter((p) => p.id !== backup.id);
+  s.teams[0].practiceSquad.push(backup);
+  const pick = teamPicks(s, cpu.id).find((item) => item.round === 6);
+  const evaluation = evaluateTrade(s, {
+    fromTeamId: 'user', toTeamId: cpu.id,
+    givePlayerIds: [ls.id], receivePickIds: [pick.id],
+  });
+  assert.equal(evaluation.ok, true, evaluation.reason);
+  assert.equal(evaluation.replacementMoves[0].kind, 'practice');
+  assert.match(evaluation.reason, /promuovi .* dalla practice squad/);
+  const result = executeTrade(s, {
+    fromTeamId: 'user', toTeamId: cpu.id,
+    givePlayerIds: [ls.id], receivePickIds: [pick.id],
+  }, { force: true });
+  assert.equal(result.ok, true, result.reason);
+  assert.ok(s.teams[0].practiceSquad.some((p) => p.id === backup.id),
+    'promozione lasciata alla scelta utente');
+  assert.equal(promotePracticePlayer(s, 'user', backup.id).ok, true,
+    'promozione possibile dopo lo scambio');
+  assert.ok(s.teams[0].roster.some((p) => p.id === backup.id), 'LS coperto');
+}
+{
+  // Nessuna alternativa: blocco chiaro, non generico.
+  const s = createCareer({ seed: 'scambi-ls-nessuno' });
+  const cpu = s.teams[1];
+  const ls = s.teams[0].roster.find((p) => p.role === 'LS');
+  const pick = teamPicks(s, cpu.id).find((item) => item.round === 6);
+  const blocked = evaluateTrade(s, {
+    fromTeamId: 'user', toTeamId: cpu.id,
+    givePlayerIds: [ls.id], receivePickIds: [pick.id],
+  });
+  assert.equal(blocked.ok, false);
+  assert.match(blocked.reason, /La tua squadra resterebbe senza LS da titolare/);
+  assert.match(blocked.reason, /nessun LS disponibile in practice squad o tra i free agent/);
+}
+{
+  // CPU che cede il suo unico LS: si ripara firmando il sostituto.
+  const s = createCareer({ seed: 'scambi-ls-cpu' });
+  ensureInSeasonFreeAgents(s);
+  const cpu = s.teams[1];
+  const cpuLs = cpu.roster.find((p) => p.role === 'LS');
+  const surplus = [...s.teams[0].roster].filter((p) => p.role === 'WR')
+    .sort((a, b) => a.overall - b.overall)[0];
+  cutPlayer(s, 'user', surplus.id); // posto per ricevere il LS
+  const pick = teamPicks(s, 'user').find((item) => item.round === 6);
+  const evaluation = evaluateTrade(s, {
+    fromTeamId: 'user', toTeamId: cpu.id,
+    givePickIds: [pick.id], receivePlayerIds: [cpuLs.id],
+  });
+  assert.equal(evaluation.ok, true, evaluation.reason);
+  assert.equal(evaluation.replacementMoves.length, 1, 'sostituto CPU individuato');
+  assert.match(evaluation.reason, /firmerebbe il free agent|promuoverebbe/);
+  const result = executeTrade(s, {
+    fromTeamId: 'user', toTeamId: cpu.id,
+    givePickIds: [pick.id], receivePlayerIds: [cpuLs.id],
+  }, { force: true });
+  assert.equal(result.ok, true, result.reason);
+  assert.ok(cpu.roster.some((p) => p.role === 'LS'), 'CPU di nuovo con un LS');
+  assert.ok(cpu.roster.length <= 53, 'rosa CPU entro il limite');
+  const inbox = s.inbox.find((message) => message.title.includes('concluso'));
+  assert.match(inbox.body, /ha firmato il free agent|ha promosso/);
 }

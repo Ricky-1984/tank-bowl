@@ -1577,34 +1577,113 @@ export function evaluateTrade(state, proposal) {
     correspondingReleases.push({ teamId: team.id, player: release });
   }
   const releasedIds = new Set(correspondingReleases.map((item) => item.player.id));
-  // Mai lasciare una squadra senza un ruolo da titolare (es. punter).
-  const roleCountsAfter = (team, out, incoming) => {
+  // Ruolo da titolare scoperto dallo scambio (es. cedi l'unico LS
+  // per una scelta): non è più un blocco secco. Se esiste un
+  // sostituto vero — in practice squad o tra i free agent, con
+  // posto in rosa e spazio cap — lo scambio passa e il verdetto lo
+  // dichiara: le CPU si riparano subito in esecuzione, l'utente
+  // sceglie lui se promuovere/firmare (mai firme silenziose sulla
+  // sua squadra). Senza alternativa, blocco con motivo chiaro:
+  // squadra, ruolo e cosa fare prima.
+  const roleCounts = (team, out, incoming) => {
     const counts = {};
     for (const player of team.roster) counts[player.role] = (counts[player.role] ?? 0) + 1;
-    for (const player of out) counts[player.role]--;
-    for (const player of incoming) counts[player.role] = (counts[player.role] ?? 0) + 1;
-    for (const item of correspondingReleases) {
-      if (item.teamId === team.id) counts[item.player.role]--;
+    if (out) {
+      for (const player of out) counts[player.role]--;
+      for (const player of incoming) counts[player.role] = (counts[player.role] ?? 0) + 1;
+      for (const item of correspondingReleases) {
+        if (item.teamId === team.id) counts[item.player.role]--;
+      }
     }
     return counts;
   };
   const minimums = Object.fromEntries(STARTER_SLOTS);
-  const fromCounts = roleCountsAfter(from, givePlayers, receivePlayers);
-  const toCounts = roleCountsAfter(to, receivePlayers, givePlayers);
-  if (Object.entries(minimums).some(([role, min]) => (fromCounts[role] ?? 0) < min || (toCounts[role] ?? 0) < min)) {
-    return { ok: false, reason: 'Lo scambio lascerebbe una squadra senza un ruolo da titolare' };
-  }
-  // Salary cap: entrambe le squadre devono stare sotto il tetto
-  // dopo lo scambio (o non peggiorare se già sopra in transizione).
   const projectedSalaries = (team, out, incoming) => [
     ...team.roster.filter((player) => !out.includes(player) && !releasedIds.has(player.id))
       .map((player) => player.contract?.salary ?? salaryFor(player)),
     ...incoming.map((player) => player.contract?.salary ?? salaryFor(player)),
   ];
-  const fromCap = checkSalaryCap(state, from, projectedSalaries(from, givePlayers, receivePlayers),
+  const replacementMoves = [];
+  const usedReplacementIds = new Set();
+  for (const [team, out, incoming] of [
+    [from, givePlayers, receivePlayers],
+    [to, receivePlayers, givePlayers],
+  ]) {
+    const before = roleCounts(team);
+    const after = roleCounts(team, out, incoming);
+    const sizeAfter = team.roster.length - out.length + incoming.length
+      - correspondingReleases.filter((item) => item.teamId === team.id).length;
+    const baseSalaries = projectedSalaries(team, out, incoming);
+    for (const [role, min] of Object.entries(minimums)) {
+      const missing = min - (after[role] ?? 0);
+      if (missing <= 0 || (after[role] ?? 0) >= (before[role] ?? 0)) continue;
+      for (let unit = 0; unit < missing; unit++) {
+        const planned = replacementMoves.filter((move) => move.teamId === team.id);
+        const plannedSalaries = planned.map((move) => move.salary);
+        const fits = (salary) => sizeAfter + planned.length < rosterLimit
+          && checkSalaryCap(state, team, [...baseSalaries, ...plannedSalaries, salary],
+            { incomingSalary: salary }).ok;
+        const practice = [...(team.practiceSquad ?? [])]
+          .filter((player) => player.role === role && !usedReplacementIds.has(player.id))
+          .sort((a, b) => effectiveOverall(b) - effectiveOverall(a))
+          .map((player) => ({
+            player, kind: 'practice',
+            salary: Math.round(Math.max(0.55, salaryFor(player) * 0.55) * 100) / 100,
+          }))
+          .find((candidate) => fits(candidate.salary));
+        const freeAgent = practice ?? [...(state.freeAgents ?? [])]
+          .filter((player) => player.role === role && !usedReplacementIds.has(player.id)
+            && !out.includes(player) && !incoming.includes(player))
+          .sort((a, b) => effectiveOverall(b) - effectiveOverall(a))
+          .map((player) => ({
+            player, kind: 'free-agent',
+            // In stagione si firma in practice e si promuove: il
+            // costo in rosa è quello da promozione, come sopra.
+            salary: Math.round(Math.max(0.55, salaryFor(player) * 0.55) * 100) / 100,
+          }))
+          .find((candidate) => fits(candidate.salary));
+        if (!freeAgent) {
+          const who = team.isUser ? 'La tua squadra' : teamLabel(state, team.id);
+          const hint = sizeAfter + planned.length >= rosterLimit
+            ? `rosa piena a ${rosterLimit}: taglia prima un esubero per fare posto a un sostituto`
+            : `nessun ${role} disponibile in practice squad o tra i free agent entro il salary cap: firma prima un sostituto o includi un ${role} nello scambio`;
+          return {
+            ok: false,
+            reason: `${who} resterebbe senza ${role} da titolare: ${hint}`,
+          };
+        }
+        usedReplacementIds.add(freeAgent.player.id);
+        replacementMoves.push({ teamId: team.id, role, ...freeAgent });
+      }
+    }
+  }
+  const replacementNote = replacementMoves.length
+    ? ` ${replacementMoves.map((move) => {
+      const team = state.teams.find((candidate) => candidate.id === move.teamId);
+      const name = `${move.player.name} (${move.role} ${move.player.overall})`;
+      if (team?.isUser) {
+        return move.kind === 'practice'
+          ? `Attenzione: resteresti senza ${move.role} da titolare, promuovi ${name} dalla practice squad prima della prossima partita`
+          : `Attenzione: resteresti senza ${move.role} da titolare, firma ${name} dai free agent (Mercato → Practice) e promuovilo prima della prossima partita`;
+      }
+      return move.kind === 'practice'
+        ? `${teamLabel(state, move.teamId)} promuoverebbe ${name} dalla practice squad per coprire il ruolo`
+        : `${teamLabel(state, move.teamId)} firmerebbe il free agent ${name} per coprire il ruolo`;
+    }).join('; ')}.`
+    : '';
+  // Salary cap: entrambe le squadre devono stare sotto il tetto
+  // dopo lo scambio (o non peggiorare se già sopra in transizione).
+  // Per le CPU conta anche il sostituto che firmano/promuovono in
+  // esecuzione; per l'utente no, perché la firma la decide lui
+  // (già verificato sopra che ci starebbe).
+  const cpuReplacementSalaries = (team) => (team.isUser ? []
+    : replacementMoves.filter((move) => move.teamId === team.id).map((move) => move.salary));
+  const fromCap = checkSalaryCap(state, from,
+    [...projectedSalaries(from, givePlayers, receivePlayers), ...cpuReplacementSalaries(from)],
     { incomingSalary: receivePlayers.length ? Math.max(...receivePlayers.map((p) => p.contract?.salary ?? salaryFor(p))) : null });
   if (!fromCap.ok) return { ok: false, reason: `${teamLabel(state, from.id)}: ${fromCap.reason}`, capCheck: fromCap };
-  const toCap = checkSalaryCap(state, to, projectedSalaries(to, receivePlayers, givePlayers),
+  const toCap = checkSalaryCap(state, to,
+    [...projectedSalaries(to, receivePlayers, givePlayers), ...cpuReplacementSalaries(to)],
     { incomingSalary: givePlayers.length ? Math.max(...givePlayers.map((p) => p.contract?.salary ?? salaryFor(p))) : null });
   if (!toCap.ok) return { ok: false, reason: `${teamLabel(state, to.id)}: ${toCap.reason}`, capCheck: toCap };
   // Freno anti-svendita: max 2 prime scelte cedute in 3 anni.
@@ -1684,9 +1763,10 @@ export function evaluateTrade(state, proposal) {
     reason: (accepted
       ? `${teamLabel(state, to.id)} accetta: offri ${giveValue}, chiedeva ${requiredValue} (${thresholdReason}).`
       : `${teamLabel(state, to.id)} rifiuta: offri ${giveValue}, servono ${requiredValue} (${thresholdReason}). Mancano ${round1(requiredValue - giveValue)} punti di valore.`)
-      + releaseNote,
+      + releaseNote + replacementNote,
     givePlayers, receivePlayers, givePicks, receivePicks,
-    correspondingReleases, capChecks: { from: fromCap, to: toCap },
+    correspondingReleases, replacementMoves,
+    capChecks: { from: fromCap, to: toCap },
   };
 }
 
@@ -1715,7 +1795,21 @@ function completedTradeBody(state, evaluation, from, to) {
     ? ` ${evaluation.correspondingReleases.map((item) =>
       `${teamLabel(state, item.teamId)} ha tagliato ${item.player.name} (${item.player.role} ${item.player.overall}) per fare posto`).join('; ')}.`
     : '';
-  return `Scambio concluso. ${exchange} ${values}${releases}`;
+  const replacements = evaluation.replacementMoves?.length
+    ? ` ${evaluation.replacementMoves.map((move) => {
+      const team = state.teams.find((candidate) => candidate.id === move.teamId);
+      const name = `${move.player.name} (${move.role} ${move.player.overall})`;
+      if (team?.isUser) {
+        return move.kind === 'practice'
+          ? `Resti senza ${move.role} da titolare: promuovi ${name} dalla practice squad prima della prossima partita`
+          : `Resti senza ${move.role} da titolare: firma ${name} dai free agent (Mercato → Practice) e promuovilo prima della prossima partita`;
+      }
+      return move.kind === 'practice'
+        ? `${teamLabel(state, move.teamId)} ha promosso ${name} dalla practice squad per coprire il ruolo`
+        : `${teamLabel(state, move.teamId)} ha firmato il free agent ${name} per coprire il ruolo`;
+    }).join('; ')}.`
+    : '';
+  return `Scambio concluso. ${exchange} ${values}${releases}${replacements}`;
 }
 
 export function executeTrade(state, proposal, { force = false } = {}) {
@@ -1754,6 +1848,25 @@ export function executeTrade(state, proposal, { force = false } = {}) {
   // Tagli corrispondenti CPU per fare posto a chi arriva.
   for (const item of evaluation.correspondingReleases ?? []) {
     cutPlayer(state, item.teamId, item.player.id);
+  }
+  // Sostituti per ruoli da titolare scoperti: le CPU si riparano
+  // subito (promozione practice o firma free agent a contratto
+  // annuale, bonus 10% come la manutenzione rose). Per l'utente
+  // nessuna firma automatica: l'avviso è nel messaggio concluso.
+  for (const move of evaluation.replacementMoves ?? []) {
+    const team = state.teams.find((candidate) => candidate.id === move.teamId);
+    if (!team || team.isUser) continue;
+    if (move.kind === 'practice') {
+      promotePracticePlayer(state, team.id, move.player.id);
+    } else {
+      state.freeAgents = state.freeAgents.filter((candidate) => candidate.id !== move.player.id);
+      move.player.contract = { salary: move.salary, yearsLeft: 1, type: 'veteran' };
+      move.player.morale = clamp((move.player.morale ?? 65) + 3, 5, 99);
+      move.player.moraleReason = 'Firmato per coprire un ruolo scoperto da uno scambio';
+      team.roster.push(move.player);
+      addLedger(state, team, `Bonus firma ${move.player.name}`,
+        -Math.round(move.salary * 0.1 * 100) / 100, 'mercato');
+    }
   }
   autoDepthChart(from, { onlyMissing: true });
   autoDepthChart(to, { onlyMissing: true });
