@@ -1632,34 +1632,58 @@ export function evaluateTrade(state, proposal) {
     + receivePicks.reduce((sum, p) => sum + pickValue(state, {
       ...p, protection: effectiveProtection(p, to, proposal.protectReceivePickId),
     }), 0));
-  // La CPU accetta se riceve almeno il valore che cede, con soglia
-  // secondo personalità e momento: ricostruzione ama le scelte,
-  // spendacciona paga un premio per prendersi il nome (prima la
-  // soglia era invertita: scontava quando cedeva lei la stella),
-  // difensiva si scalda per un difensore. Chi vince paga un po' di
-  // più per il giocatore pronto, chi perde preferisce le scelte.
-  let threshold = 1.03;
-  if (to.personality === 'ricostruzione') threshold = givePicks.length ? 0.96 : 1.08;
+  // Parità come base, in entrambe le direzioni: chi propone non
+  // paga più un premio automatico del 3% (prima l'utente doveva
+  // offrire 2-3 punti in più mentre le offerte CPU arrivavano pari
+  // o sotto, e venivano forzate all'accettazione). Restano solo
+  // premi/sconti dichiarati di personalità e contesto:
+  // ricostruzione ama le scelte, spendacciona paga per il nome e
+  // non svende la sua stella, difensiva si scalda per un difensore,
+  // chi vince cerca il giocatore pronto, chi perde le scelte.
+  let threshold = 1;
+  let thresholdReason = 'parità: basta offrire il valore chiesto';
+  if (to.personality === 'ricostruzione') {
+    threshold = givePicks.length ? 0.96 : 1.08;
+    thresholdReason = givePicks.length
+      ? 'ricostruzione: sconto se riceve scelte'
+      : 'ricostruzione: senza scelte chiede un premio';
+  }
   if (to.personality === 'spendacciona') {
-    threshold = givePlayers.some((p) => p.overall >= 84) ? 0.96
-      : receivePlayers.some((p) => p.overall >= 84) ? 1.08 : 1.04;
+    if (givePlayers.some((p) => p.overall >= 84)) {
+      threshold = 0.96;
+      thresholdReason = 'spendacciona: paga un premio per il nome';
+    } else if (receivePlayers.some((p) => p.overall >= 84)) {
+      threshold = 1.08;
+      thresholdReason = 'spendacciona: non svende la sua stella';
+    }
   }
   if (to.personality === 'difensiva'
-    && givePlayers.some((p) => ['DL', 'LB', 'CB', 'S'].includes(p.role))) threshold = 0.98;
+    && givePlayers.some((p) => ['DL', 'LB', 'CB', 'S'].includes(p.role))) {
+    threshold = 0.98;
+    thresholdReason = 'difensiva: sconto per un difensore';
+  }
   const played = (to.wins ?? 0) + (to.losses ?? 0) + (to.ties ?? 0);
-  if (played >= 6 && to.wins > to.losses && givePlayers.length) threshold -= 0.02;
-  if (played >= 6 && to.losses > to.wins && givePicks.length) threshold -= 0.02;
+  if (played >= 6 && to.wins > to.losses && givePlayers.length) {
+    threshold -= 0.02;
+    thresholdReason += '; in corsa playoff cerca il giocatore pronto';
+  }
+  if (played >= 6 && to.losses > to.wins && givePicks.length) {
+    threshold -= 0.02;
+    thresholdReason += '; stagione storta, preferisce le scelte';
+  }
   threshold = round1(threshold * 100) / 100;
-  const accepted = giveValue >= receiveValue * threshold;
+  const requiredValue = round1(receiveValue * threshold);
+  const accepted = giveValue >= requiredValue;
   const releaseNote = correspondingReleases.length
     ? ` ${correspondingReleases.map((item) =>
       `${teamLabel(state, item.teamId)} taglierebbe ${item.player.name} (${item.player.role} ${item.player.overall}) per fare posto`).join('; ')}.`
     : '';
   return {
     ok: true, accepted, giveValue, receiveValue, threshold,
+    requiredValue, thresholdReason,
     reason: (accepted
-      ? `${teamLabel(state, to.id)} accetta: valore offerto ${giveValue} contro ${receiveValue}.`
-      : `${teamLabel(state, to.id)} rifiuta: offri ${giveValue}, chiedi ${receiveValue}. Aggiungi una scelta o un giocatore.`)
+      ? `${teamLabel(state, to.id)} accetta: offri ${giveValue}, chiedeva ${requiredValue} (${thresholdReason}).`
+      : `${teamLabel(state, to.id)} rifiuta: offri ${giveValue}, servono ${requiredValue} (${thresholdReason}). Mancano ${round1(requiredValue - giveValue)} punti di valore.`)
       + releaseNote,
     givePlayers, receivePlayers, givePicks, receivePicks,
     correspondingReleases, capChecks: { from: fromCap, to: toCap },
@@ -1832,11 +1856,13 @@ function pickSubsets(picks, maxSize = 3) {
 // veterani), giocatore contro giocatore, giocatore + scelte.
 function buildOfferPackage(state, cpu, user, target, random) {
   const targetValue = playerTradeValue(target);
-  // Prezzo che la CPU è disposta a pagare: equo, con un piccolo
-  // premio se ha un bisogno vero o è spendacciona davanti al nome.
-  let ratio = random.range(0.94, 1.03);
-  if (cpu.personality === 'spendacciona' && target.overall >= 84) ratio += 0.04;
-  if (cpu.personality === 'ricostruzione' && target.age >= 30) ratio -= 0.03;
+  // Prezzo che la CPU è disposta a pagare: dalla parità in su, come
+  // per le proposte dell'utente. Piccolo premio se è spendacciona
+  // davanti al nome; in ricostruzione un veterano vale un filo meno,
+  // ma mai sotto il 98% del valore del giocatore chiesto.
+  let ratio = random.range(1, 1.04);
+  if (cpu.personality === 'spendacciona' && target.overall >= 84) ratio += 0.03;
+  if (cpu.personality === 'ricostruzione' && target.age >= 30) ratio = Math.max(0.98, ratio - 0.02);
   const desired = targetValue * ratio;
   const cpuPicks = teamPicks(state, cpu.id);
   const pickValues = new Map(cpuPicks.map((pick) => [pick.id, pickValue(state, pick)]));
@@ -1876,17 +1902,17 @@ function buildOfferPackage(state, cpu, user, target, random) {
   // delle offerte CPU (taratura su simulazioni in massa).
   const specialist = ['K', 'P', 'LS'].includes(target.role);
   const kindBonus = specialist
-    ? { scelte: 3.4, giocatore: 0, misto: 2.5 }
+    ? { scelte: 3.45, giocatore: 0, misto: 2.5 }
     : targetValue >= 34
-      ? { scelte: 2.0, giocatore: 2.2, misto: 0 }
+      ? { scelte: 2.05, giocatore: 2.2, misto: 0 }
       : cpu.personality === 'ricostruzione' || target.age >= 29
-        ? { scelte: 0.55, giocatore: 3.2, misto: 3.8 }
-        : { scelte: 0.55, giocatore: 2.6, misto: 3.2 };
+        ? { scelte: 0.6, giocatore: 3.2, misto: 3.8 }
+        : { scelte: 0.6, giocatore: 2.6, misto: 3.2 };
   const scored = [...pickOptions, ...playerOptions, ...mixedOptions]
     .map((option) => {
       // Guardrail anti-regalo e anti-svendita: fuori fascia, scartato.
       const offerRatio = option.value / targetValue;
-      if (offerRatio < 0.86 || offerRatio > 1.1) return null;
+      if (offerRatio < 0.95 || offerRatio > 1.08) return null;
       // Una 1ª scelta per un giocatore di rotazione non è realistica.
       if (targetValue < 26 && option.picks.some((pick) => pick.round === 1)) return null;
       let score = Math.abs(option.value - desired) + kindBonus[option.kind]

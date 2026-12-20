@@ -21,6 +21,10 @@ for (const label of ['Squadra', 'Salvataggio', 'App']) assert.match(settings, ne
 assert.match(market, /renderTabs\('Scambi'/);
 assert.match(market, /label: 'Proponi'/);
 assert.match(market, /preserveKey: 'market-trades'/, 'rifiutando un’offerta si resta nel sottotab');
+assert.match(market, /trade-team-select/, 'squadra scambi da menu raggruppato, niente 31 chip');
+assert.match(market, /trade-summary/, 'riepilogo pacchetti scambio sempre visibile');
+assert.match(market, /Pareggia/, 'aiuto a pareggiare il pacchetto con una scelta');
+assert.match(market, /trade-search/, 'ricerca giocatore nel builder scambi');
 assert.match(market, /renderTabs\('Rosa e practice'/);
 assert.match(market, /label: 'Firma'/);
 assert.match(market, /preserveKey: 'market-cuts'/);

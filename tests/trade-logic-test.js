@@ -225,6 +225,44 @@ assert.equal(Math.max(...state.teams.map((team) => estimatedPickPosition(state, 
   assert.match(blocked.reason, /Trade deadline passata/);
 }
 
+// Parita in entrambe le direzioni (2026-12-20): niente premio
+// automatico del 3% per chi propone. Una CPU equilibrata accetta
+// un pacchetto di pari valore; il rifiuto dice quanti punti mancano.
+{
+  const s = createCareer({ seed: 'scambi-parita' });
+  const cpu = s.teams.find((team) => !team.isUser
+    && !['ricostruzione', 'spendacciona', 'difensiva'].includes(team.personality))
+    ?? s.teams[1];
+  cpu.personality = 'equilibrata';
+  cpu.wins = 0; cpu.losses = 0; cpu.ties = 0;
+  const mine = [...s.teams[0].roster].filter((p) => p.role === 'WR')
+    .sort((a, b) => b.overall - a.overall)[1];
+  const theirs = [...cpu.roster].filter((p) => p.role === 'WR')
+    .sort((a, b) => Math.abs(playerTradeValue(a) - playerTradeValue(mine))
+      - Math.abs(playerTradeValue(b) - playerTradeValue(mine)))[0];
+  // Stesso valore esatto: deve accettare alla pari.
+  theirs.overall = mine.overall; theirs.potential = mine.potential;
+  theirs.age = mine.age; theirs.contract = { ...mine.contract };
+  const even = evaluateTrade(s, {
+    fromTeamId: 'user', toTeamId: cpu.id,
+    givePlayerIds: [mine.id], receivePlayerIds: [theirs.id],
+  });
+  assert.equal(even.threshold, 1, 'soglia base alla parita');
+  assert.equal(even.requiredValue, even.receiveValue, 'richiesto = valore chiesto');
+  assert.equal(even.accepted, true, `pari valore accettato: ${even.reason}`);
+  assert.match(even.thresholdReason, /parità/);
+  const surplus = [...s.teams[0].roster].filter((p) => p.role === 'WR' && p.id !== mine.id)
+    .sort((a, b) => a.overall - b.overall)[0];
+  cutPlayer(s, 'user', surplus.id); // posto in rosa per ricevere
+  const short = evaluateTrade(s, {
+    fromTeamId: 'user', toTeamId: cpu.id,
+    givePickIds: [teamPicks(s, 'user').find((pick) => pick.round === 7).id],
+    receivePlayerIds: [theirs.id],
+  });
+  assert.equal(short.accepted, false);
+  assert.match(short.reason, /Mancano [\d.]+ punti/);
+}
+
 // Massa offerte: tutta la rosa, tipi realistici, niente regali.
 {
   const kinds = {};
@@ -251,10 +289,10 @@ assert.equal(Math.max(...state.teams.map((team) => estimatedPickPosition(state, 
       ratios.push(offer.offerValue / offer.targetValue);
       const target = s.teams[0].roster.find((p) => p.id === offer.givePlayerIds[0]);
       targets.push(target);
-      assert.ok(offer.offerValue / offer.targetValue <= 1.1,
+      assert.ok(offer.offerValue / offer.targetValue <= 1.08,
         `offerta-regalo: ${offer.summary}`);
-      assert.ok(offer.offerValue / offer.targetValue >= 0.86,
-        `offerta-svendita: ${offer.summary}`);
+      assert.ok(offer.offerValue / offer.targetValue >= 0.95,
+        `offerta-sotto-parita: ${offer.summary}`);
     }
     // Accettare la prima offerta lascia rose valide.
     if (offers.length && i % 16 === 0) {
@@ -278,6 +316,8 @@ assert.equal(Math.max(...state.teams.map((team) => estimatedPickPosition(state, 
   assert.ok(targets.some((p) => p.overall >= 84), 'anche le stelle ricevono chiamate');
   assert.ok(targets.some((p) => p.overall < 70), 'anche la rotazione riceve chiamate');
   const medianRatio = [...ratios].sort((a, b) => a - b)[Math.floor(ratios.length / 2)];
+  assert.ok(medianRatio >= 1 && medianRatio <= 1.04,
+    `offerte CPU dalla parita in su, mediana ${medianRatio.toFixed(3)}`);
   console.log(`trade-logic-test PASS · offerte ${offerCount} su 80 tornate · tipi ${JSON.stringify(kinds)}`
     + ` · rapporto mediano ${medianRatio.toFixed(2)} · target sotto 78 ${(below78 * 100).toFixed(0)}%`);
 }
