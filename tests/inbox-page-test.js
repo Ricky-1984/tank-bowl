@@ -43,6 +43,27 @@ assert.equal(
   }),
   'Valle Lunga Coyotes – Tank Bowl FC\nRio Chiaro Flames – Monte Alto Eagles');
 
+// Vecchi messaggi con più infortunati/rientri: un giocatore per riga,
+// senza riscrivere il salvataggio.
+assert.equal(
+  inboxMessageBody({
+    id: 'infortuni-gara-1', kind: 'injuries',
+    body: 'A B (WR): dito fratturato, fuori circa 12 giorni. La formazione userà la migliore riserva disponibile. C D (LB): costole incrinate, fuori circa 9 giorni. La formazione userà la migliore riserva disponibile.',
+  }),
+  'A B (WR): dito fratturato, fuori circa 12 giorni.\nC D (LB): costole incrinate, fuori circa 9 giorni. La formazione userà la migliore riserva disponibile.');
+assert.equal(
+  inboxMessageBody({
+    id: 'gestione-2026-settimana-1', kind: 'management', title: 'Rapporto gestione · settimana 1',
+    body: 'Morale medio 70 · infortunati: A B (WR, fuori 12 giorni), C D (LB, fuori 9 giorni) · piano staff: equilibrato',
+  }),
+  'Morale medio 70\nInfortunati:\nA B (WR, fuori 12 giorni)\nC D (LB, fuori 9 giorni)\nPiano staff: equilibrato');
+assert.equal(
+  inboxMessageBody({
+    id: 'rientri-2026-09-09', kind: 'management',
+    body: 'A B (WR) è di nuovo disponibile da oggi. C D (LB) è di nuovo disponibile da oggi.',
+  }),
+  'A B (WR) è di nuovo disponibile da oggi.\nC D (LB) è di nuovo disponibile da oggi.');
+
 // Menu: Inbox subito sotto Home, badge nuovi messaggi, rotta dedicata
 // anche con id messaggio (ricerca globale).
 assert.match(app, /\['home', 'Home'.*\n  \['inbox', 'Inbox', '✉️', renderInbox\]/);
@@ -73,7 +94,7 @@ assert.doesNotMatch(css, /inbox-dialog|inbox-read-all/);
 
 // I messaggi mercato portano la data, come quelli stagione.
 assert.match(market, /date: state\.calendar\?\.date \?\? null/);
-assert.match(sw, /tank-bowl-v52/);
+assert.match(sw, /tank-bowl-v53/);
 assert.match(sw, /src\/ui\/pages\/inbox\.js/);
 
 console.log('inbox-page-test: PASS');

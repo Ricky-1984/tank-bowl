@@ -398,7 +398,8 @@ export function recordFixtureResult(state, fixture, result) {
       kind: 'injuries',
       fixtureId: fixture.id,
       title: userInjuries.length === 1 ? 'Un infortunio nella tua squadra' : `${userInjuries.length} infortuni nella tua squadra`,
-      body: userInjuries.map((injury) => `${injury.name} (${injury.role}): ${injury.label}, fuori circa ${injury.days ?? injury.weeks * 7} giorni. La formazione userà la migliore riserva disponibile.`).join(' '),
+      // Un infortunato per riga: l'Inbox rende i \n con pre-line.
+      body: `${userInjuries.map((injury) => `${injury.name} (${injury.role}): ${injury.label}, fuori circa ${injury.days ?? injury.weeks * 7} giorni.`).join('\n')}\nLa formazione userà la migliore riserva disponibile.`,
     });
   }
   if (fixture.homeId === state.userTeamId || fixture.awayId === state.userTeamId) {
@@ -798,9 +799,12 @@ function closeWeek(state, key, label) {
       id: `gestione-${key}`,
       kind: 'management',
       title: `Rapporto gestione · ${label}`,
-      body: `Morale medio ${Math.round(user.roster.reduce((sum, p) => sum + (p.morale ?? 65), 0) / Math.max(1, user.roster.length))} · `
-        + `${injured.length ? `infortunati: ${injured.slice(0, 4).map((p) => `${p.name} (${p.role}, ${injuryLabel(p)})`).join(', ')}` : 'nessun infortunato'} · `
-        + `piano staff: ${user.trainingPlan?.summary ?? 'da preparare'}`,
+      // Un infortunato per riga anche nel rapporto settimanale.
+      body: `Morale medio ${Math.round(user.roster.reduce((sum, p) => sum + (p.morale ?? 65), 0) / Math.max(1, user.roster.length))}\n`
+        + `${injured.length
+          ? `Infortunati:\n${injured.slice(0, 4).map((p) => `${p.name} (${p.role}, ${injuryLabel(p)})`).join('\n')}${injured.length > 4 ? `\ne altri ${injured.length - 4}` : ''}`
+          : 'Nessun infortunato.'}\n`
+        + `Piano staff: ${user.trainingPlan?.summary ?? 'da preparare'}`,
     });
   }
   if (state.phase === 'regular') {
@@ -958,22 +962,45 @@ export function advanceDay(state) {
   }
   refreshTrainingPlans(state);
   const training = applyTrainingDay(state, today);
-  for (const injury of training.trainingInjuries.filter((item) => item.teamId === state.userTeamId)) {
+  const userTrainingInjuries = training.trainingInjuries
+    .filter((item) => item.teamId === state.userTeamId);
+  if (userTrainingInjuries.length === 1) {
+    const injury = userTrainingInjuries[0];
     addInbox(state, {
       id: `infortunio-allenamento-${today}-${injury.playerId}`,
       kind: 'injuries',
       title: `Infortunio in allenamento: ${injury.name} (${injury.role})`,
       body: `${injury.name} (${injury.role}): fuori circa ${injury.days} giorni. Controlla il piano in Allenamento.`,
     });
+  } else if (userTrainingInjuries.length > 1) {
+    addInbox(state, {
+      id: `infortuni-allenamento-${today}`,
+      kind: 'injuries',
+      title: `${userTrainingInjuries.length} infortuni in allenamento`,
+      // Un infortunato per riga.
+      body: `${userTrainingInjuries.map((injury) =>
+        `${injury.name} (${injury.role}): fuori circa ${injury.days} giorni.`).join('\n')}\nControlla il piano in Allenamento.`,
+    });
   }
   state.calendar.date = addDays(today, 1);
   const recoveries = applyDailyRecovery(state, state.calendar.date);
-  for (const recovery of recoveries.filter((item) => item.teamId === state.userTeamId)) {
+  const userRecoveries = recoveries.filter((item) => item.teamId === state.userTeamId);
+  if (userRecoveries.length === 1) {
+    const recovery = userRecoveries[0];
     addInbox(state, {
       id: `rientro-${state.calendar.date}-${recovery.playerId}`,
       kind: 'management',
       title: `Rientro: ${recovery.name} (${recovery.role})`,
       body: `${recovery.name} (${recovery.role}) è di nuovo disponibile da oggi.`,
+    });
+  } else if (userRecoveries.length > 1) {
+    addInbox(state, {
+      id: `rientri-${state.calendar.date}`,
+      kind: 'management',
+      title: `${userRecoveries.length} giocatori di nuovo disponibili`,
+      // Un giocatore rientrato per riga.
+      body: userRecoveries.map((recovery) =>
+        `${recovery.name} (${recovery.role}) è di nuovo disponibile da oggi.`).join('\n'),
     });
   }
   syncPhaseTransitions(state);

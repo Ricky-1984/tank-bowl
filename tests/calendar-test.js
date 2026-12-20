@@ -153,4 +153,37 @@ assert.equal(recoveryMessage.title,
 assert.ok(recoveryMessage.body.startsWith(`${returning.name} (${returning.role})`),
   'ruolo nel corpo rientro');
 
+// Più rientri lo stesso giorno: un solo messaggio, un giocatore per riga.
+const multiRecoveryState = createCareer({ seed: 'rientri-multipli' });
+const returningPlayers = multiRecoveryState.teams[0].roster.slice(0, 2);
+for (const player of returningPlayers) {
+  player.injuryDays = 1;
+  player.injuredWeeks = 1;
+  player.injuryLabel = 'test';
+  player.injuryReturnDate = addDays(multiRecoveryState.calendar.date, 1);
+}
+advanceDay(multiRecoveryState);
+const multiRecoveryMessage = multiRecoveryState.inbox.find((message) =>
+  message.id.startsWith('rientri-'));
+assert.ok(multiRecoveryMessage, 'messaggio rientri multipli presente');
+assert.equal(multiRecoveryMessage.title, '2 giocatori di nuovo disponibili');
+assert.deepEqual(multiRecoveryMessage.body.split('\n'),
+  returningPlayers.map((player) => `${player.name} (${player.role}) è di nuovo disponibile da oggi.`),
+  'un rientrato per riga');
+assert.equal(multiRecoveryState.inbox.some((message) => message.id.startsWith('rientro-')), false,
+  'niente messaggi rientro singoli quando sono più di uno');
+
+// Più infortuni nella stessa partita: un infortunato per riga.
+const multiInjuryState = createCareer({ seed: 'inj10' });
+simulateFixture(multiInjuryState, nextUserFixture(multiInjuryState));
+const multiInjuryMessage = multiInjuryState.inbox.find((message) =>
+  message.id.startsWith('infortuni-'));
+assert.ok(multiInjuryMessage, 'messaggio infortuni partita presente');
+assert.match(multiInjuryMessage.title, /^2 infortuni/);
+const injuryLines = multiInjuryMessage.body.split('\n');
+assert.equal(injuryLines.length, 3, 'due infortunati più nota formazione, righe separate');
+assert.match(injuryLines[0], /\([A-Z]{1,3}\): .*fuori circa \d+ giorni\.$/);
+assert.match(injuryLines[1], /\([A-Z]{1,3}\): .*fuori circa \d+ giorni\.$/);
+assert.equal(injuryLines[2], 'La formazione userà la migliore riserva disponibile.');
+
 console.log('calendar-test: PASS');
