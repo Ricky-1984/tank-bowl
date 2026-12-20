@@ -12,8 +12,8 @@ import { seasonLeaders } from './hall-of-fame.js';
 const PLAYOFF_TEAMS = 14;
 const PLAYOFF_TEAMS_PER_CONFERENCE = 7;
 const CONFERENCES = [
-  { id: 'levante', label: 'Levante' },
-  { id: 'ponente', label: 'Ponente' },
+  { id: 'levante', label: 'East' },
+  { id: 'ponente', label: 'West' },
 ];
 const DIVISION_LABELS = { est: 'Est', nord: 'Nord', sud: 'Sud', ovest: 'Ovest' };
 const STAGE_ORDER = ['regular', 'wildcard', 'divisional', 'conference', 'final'];

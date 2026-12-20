@@ -12,8 +12,8 @@ import { teamRosterHref } from './roster.js';
 // solo standings(state) e i campi conference/division delle squadre:
 // eventuali export di raggruppamento del motore non sono un requisito.
 export const LEAGUE_CONFERENCES = [
-  { id: 'levante', label: 'Levante' },
-  { id: 'ponente', label: 'Ponente' },
+  { id: 'levante', label: 'East' },
+  { id: 'ponente', label: 'West' },
 ];
 export const LEAGUE_DIVISIONS = [
   { id: 'est', label: 'Est' },
@@ -206,6 +206,9 @@ function divisionsPanel(state, rows) {
   const panel = el('div', 'league-panel divisions-panel');
   panel.append(el('p', 'muted league-panel-note',
     'Otto Division da quattro: la prima è testa di serie 1–4 della sua Conference. Record V-P-N, pareggi compresi nella PCT.'));
+  // Due colonne verticali: una Conference per colonna, le sue
+  // quattro Division impilate dall'alto in basso.
+  const columns = el('div', 'divisions-columns');
   for (const conference of LEAGUE_CONFERENCES) {
     const section = el('section', 'league-conference-block');
     section.setAttribute('aria-label', `Division ${conference.label}`);
@@ -239,8 +242,9 @@ function divisionsPanel(state, rows) {
       grid.append(card);
     }
     section.append(grid);
-    panel.append(section);
+    columns.append(section);
   }
+  panel.append(columns);
   return panel;
 }
 
@@ -419,7 +423,7 @@ export function renderLeague(root, ctx) {
   const rows = leagueRows(state);
   root.append(el('h2', null, `Lega — stagione ${state.season}`));
   const intro = el('p', 'muted league-intro',
-    '32 squadre: Levante e Ponente, quattro Division ciascuna. 18 settimane con bye; ai playoff vanno 14 squadre, ' +
+    '32 squadre: East e West, quattro Division ciascuna. 18 settimane con bye; ai playoff vanno 14 squadre, ' +
     'sette per Conference, con bye alla n. 1 e reseeding ai Divisional. Tank Bowl in campo neutro. ' +
     'Tocca una squadra per rosa e schede. ');
   const hallLink = el('a', null, 'Albo d’oro');

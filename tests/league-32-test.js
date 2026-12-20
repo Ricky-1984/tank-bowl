@@ -65,10 +65,10 @@ assert.equal(LEAGUE_TEAMS_COUNT, 32);
 assert.equal(PLAYOFF_TEAMS_PER_CONFERENCE, 7);
 assert.equal(divisionKey(teams[0]), 'levante-est');
 assert.equal(divisionKey('ponente', 'sud'), 'ponente-sud');
-assert.equal(conferenceLabel('levante'), 'Levante');
-assert.equal(conferenceLabel(teams[16]), 'Ponente');
+assert.equal(conferenceLabel('levante'), 'East');
+assert.equal(conferenceLabel(teams[16]), 'West');
 assert.equal(divisionLabel('ovest'), 'Ovest');
-assert.equal(divisionLabel(teams[0]), 'Levante Est');
+assert.equal(divisionLabel(teams[0]), 'East Est');
 
 // --- Colori CPU: combinazioni varie e tutte distinte --------------
 assert.equal(CPU_TEAMS.length, 32);

@@ -9,7 +9,7 @@ import { generateLeagueNews } from '../../engine/news.js';
 import { stadiumEffects } from '../../engine/stadium.js';
 import { formatDate } from '../../engine/calendar.js';
 
-const CONFERENCE_LABELS = { levante: 'Levante', ponente: 'Ponente' };
+const CONFERENCE_LABELS = { levante: 'East', ponente: 'West' };
 const DIVISION_LABELS = { est: 'Est', nord: 'Nord', sud: 'Sud', ovest: 'Ovest' };
 const PLAYOFF_STAGE_LABELS = {
   wildcard: 'Playoff · Wild Card',

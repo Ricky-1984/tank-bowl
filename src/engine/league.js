@@ -45,7 +45,7 @@ export const PLAYOFF_TEAMS_PER_CONFERENCE = 7;
 export const LEAGUE_REGULAR_WEEKS = 18;
 export const LEAGUE_GAMES_PER_TEAM = 17;
 
-const CONFERENCE_LABELS = { levante: 'Levante', ponente: 'Ponente' };
+const CONFERENCE_LABELS = { levante: 'East', ponente: 'West' };
 const DIVISION_LABELS = { est: 'Est', nord: 'Nord', sud: 'Sud', ovest: 'Ovest' };
 
 // Accoppiamenti divisionali intra-conference, rotazione triennale:
@@ -167,7 +167,7 @@ export function conferenceLabel(conference) {
   return CONFERENCE_LABELS[key] ?? key ?? '';
 }
 
-// divisionLabel('est') -> 'Est'; divisionLabel(team) -> 'Levante Est'.
+// divisionLabel('est') -> 'Est'; divisionLabel(team) -> 'East Est'.
 export function divisionLabel(division) {
   if (typeof division === 'string') return DIVISION_LABELS[division] ?? division;
   if (division && typeof division === 'object') {

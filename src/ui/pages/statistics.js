@@ -63,16 +63,46 @@ export function teamStatistics(state) {
     || `${a.team.city ?? ''} ${a.team.name ?? ''}`.localeCompare(`${b.team.city ?? ''} ${b.team.name ?? ''}`));
 }
 
-function leaderList(rows) {
-  const list = el('ol', 'leader-list');
-  for (const row of rows) {
-    const item = el('li');
-    const link = el('a', null, row.player.name);
-    link.href = `#/giocatore/${row.player.id}`;
-    item.append(link, el('span', 'muted', ` · ${row.team.name} · `), el('strong', null, String(row.value)));
-    list.append(item);
+// Tabella leader (niente liste puntate/numerate): posizione,
+// giocatore, squadra con logo e colori accanto al nome, valore.
+function leaderTable(rows, categoryLabel) {
+  const wrap = el('div', 'leader-table-wrap');
+  const table = el('table', 'data-table leader-table');
+  const caption = el('caption', 'visually-hidden', `Classifica ${categoryLabel}`);
+  const head = el('thead');
+  const headRow = el('tr');
+  for (const [label, className] of [['#', 'numeric'], ['Giocatore', null], ['Squadra', null], ['Val.', 'numeric']]) {
+    const th = el('th', className, label);
+    th.scope = 'col';
+    if (label === 'Val.') th.setAttribute('aria-label', 'Valore');
+    headRow.append(th);
   }
-  return list;
+  head.append(headRow);
+  const body = el('tbody');
+  const numberFormat = new Intl.NumberFormat('it-IT');
+  rows.forEach((row, index) => {
+    const tr = el('tr');
+    tr.append(el('td', 'numeric leader-rank', String(index + 1)));
+    const playerCell = el('th');
+    playerCell.scope = 'row';
+    const playerLink = el('a', 'leader-player-link', row.player.name);
+    playerLink.href = `#/giocatore/${row.player.id}`;
+    playerCell.append(playerLink);
+    tr.append(playerCell);
+    const teamCell = el('td');
+    const teamLink = el('a', 'team-roster-link leader-team-link');
+    teamLink.href = `#/squadra/${encodeURIComponent(row.team.id)}`;
+    teamLink.setAttribute('aria-label',
+      `Vedi la rosa di ${`${row.team.city ?? ''} ${row.team.name ?? ''}`.trim()}`);
+    teamLink.append(teamBadge(row.team));
+    teamCell.append(teamLink);
+    tr.append(teamCell);
+    tr.append(el('td', 'numeric leader-value', numberFormat.format(row.value)));
+    body.append(tr);
+  });
+  table.append(caption, head, body);
+  wrap.append(table);
+  return wrap;
 }
 
 // Modale dettaglio: lista completa della categoria. <dialog> nativo con
@@ -124,7 +154,7 @@ function createDetailDialog() {
       opener = button;
       title.textContent = `${label} — classifica completa`;
       body.replaceChildren(rows.length
-        ? leaderList(rows)
+        ? leaderTable(rows, label)
         : el('p', 'muted', 'Nessuna statistica registrata.'));
       dialog.showModal();
       close.focus();
@@ -140,7 +170,7 @@ function leaderCard({ categoryLabel, leaders, detail, detailLabel, detailRows, e
   if (!leaders.length) {
     card.append(el('p', 'muted', emptyMessage));
   } else {
-    card.append(leaderList(leaders));
+    card.append(leaderTable(leaders, categoryLabel));
   }
   const button = el('button', 'button leader-detail-button', 'Dettaglio');
   button.type = 'button';

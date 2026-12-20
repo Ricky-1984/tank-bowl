@@ -7,8 +7,8 @@ import { standings } from '../../engine/season.js';
 import { el, teamBadge } from './team-badge.js';
 
 export const PLAYOFF_CONFERENCES = [
-  { id: 'levante', label: 'Levante' },
-  { id: 'ponente', label: 'Ponente' },
+  { id: 'levante', label: 'East' },
+  { id: 'ponente', label: 'West' },
 ];
 
 const WILDCARD_PAIRS = [[2, 7], [3, 6], [4, 5]];
@@ -83,7 +83,7 @@ function officialSeedsByConference(state) {
       if (grouped[conference]) grouped[conference].push(teamId);
     }
     if (PLAYOFF_CONFERENCES.every(({ id }) => grouped[id].length === 7)) return grouped;
-    // Ultimo fallback difensivo: contratto piatto Levante 1-7, Ponente 1-7.
+    // Ultimo fallback difensivo: contratto piatto East 1-7, West 1-7.
     return { levante: flat.slice(0, 7), ponente: flat.slice(7, 14) };
   }
   return null;
@@ -223,9 +223,9 @@ export function playoffBracket(state) {
     state,
     finalFixture,
     winnerSlot(state, conferences[0].conferenceFinal, seedsByConference.levante,
-      'Campione Levante', 'levante'),
+      'Campione East', 'levante'),
     winnerSlot(state, conferences[1].conferenceFinal, seedsByConference.ponente,
-      'Campione Ponente', 'ponente'),
+      'Campione West', 'ponente'),
     null,
   );
   final.neutral = true;

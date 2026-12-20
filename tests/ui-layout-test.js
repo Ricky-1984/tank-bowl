@@ -26,6 +26,16 @@ assert.match(league, /label: 'Playoff'/);
 assert.doesNotMatch(league, /continueButton|runContinue/);
 // Termini inglesizzati: niente conferenza/divisione in Lega e Home.
 assert.doesNotMatch(league + home, /conferenz|divisione|divisioni/i);
+// Conference inglesizzate East/West, niente Levante/Ponente in Lega/Home.
+assert.match(league, /label: 'East'/);
+assert.match(league, /label: 'West'/);
+assert.doesNotMatch(league + home, /Levante|Ponente/);
+// Division in due colonne verticali: una Conference per colonna,
+// quattro Division impilate; tab Conference invariato (griglia 2x16).
+assert.match(league, /'divisions-columns'/);
+assert.match(css, /\.divisions-columns \{\s*display: grid; grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);/);
+assert.match(css, /\.division-grid \{\s*display: grid; grid-template-columns: minmax\(0, 1fr\);/);
+assert.match(css, /\.conference-grid \{\s*display: grid; grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);/);
 // Home: card in griglia, due colonne desktop.
 assert.match(home, /home-grid/);
 assert.match(css, /@media \(min-width: 860px\) \{\s*\.home-grid \{ grid-template-columns: repeat\(2,/);

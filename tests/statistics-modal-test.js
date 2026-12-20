@@ -45,7 +45,13 @@ assert.match(css, /\.leader-grid \{ display: grid;/);
 assert.match(css, /@media \(min-width: 760px\) \{\s*\.leader-grid \{ grid-template-columns: repeat\(2,/);
 assert.match(css, /@media \(min-width: 1100px\) \{\s*\.leader-grid \{ grid-template-columns: repeat\(3,/);
 assert.match(css, /\.leader-dialog::backdrop/);
-// Numerazione lista: rientro sufficiente per posizioni a due cifre,
-// altrimenti "10." viene tagliato e si legge "0.".
-assert.match(css, /\.leader-list \{ margin: 0; padding-left: 2\.6rem;/);
+// Leader a tabella, niente liste puntate/numerate in Statistiche:
+// #, giocatore, squadra con logo (teamBadge) accanto al nome, valore.
+assert.doesNotMatch(page, /leader-list|el\('ol'/);
+assert.match(page, /function leaderTable\(rows, categoryLabel\)/);
+assert.match(page, /'data-table leader-table'/);
+assert.match(page, /teamLink\.append\(teamBadge\(row\.team\)\)/);
+assert.match(page, /\['#', 'numeric'\], \['Giocatore', null\], \['Squadra', null\], \['Val\.', 'numeric'\]/);
+assert.match(css, /\.leader-table \{/);
+assert.match(css, /\.leader-table \.team-badge \{/);
 console.log('statistics-modal-test: PASS');

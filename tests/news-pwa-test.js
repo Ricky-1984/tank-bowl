@@ -50,11 +50,11 @@ assert.deepEqual(generateLeagueNews({ teams: [] }), []);
   const standingsItem = generateLeagueNews(state, { limit: Number.POSITIVE_INFINITY })
     .find((item) => item.kind === 'standings');
   assert.ok(standingsItem, 'notizia classifiche presente');
-  assert.match(standingsItem.body, /Levante:/);
-  assert.match(standingsItem.body, /Ponente:/);
+  assert.match(standingsItem.body, /East:/);
+  assert.match(standingsItem.body, /West:/);
   assert.equal((standingsItem.body.match(/Confine playoff/g) ?? []).length, 2);
   assert.match(standingsItem.body, /\d+-\d+-\d+/, 'record V-P-N');
-  assert.match(standingsItem.body, /in Levante Est e \d+ª in Conference/);
+  assert.match(standingsItem.body, /in East Est e \d+ª in Conference/);
 
   const seedsByConference = {
     levante: teams.filter((team) => team.conference === 'levante').slice(0, 7).map((team) => team.id),
@@ -76,14 +76,14 @@ assert.deepEqual(generateLeagueNews({ teams: [] }), []);
   const playoffItem = generateLeagueNews(state, { limit: Number.POSITIVE_INFINITY })
     .find((item) => item.kind === 'playoffs');
   assert.ok(playoffItem, 'notizia playoff presente');
-  assert.match(playoffItem.title, /Divisional: sei n\. 1 Levante, bye Wild Card/);
+  assert.match(playoffItem.title, /Divisional: sei n\. 1 East, bye Wild Card/);
   assert.match(playoffItem.body, /14 qualificate, sette per Conference/);
   // Una testa di serie e una prossima partita per riga: niente
   // elenchi uniti da " · " o " | " nelle news.
-  assert.match(playoffItem.body, /Teste di serie Levante:\n1\. /);
+  assert.match(playoffItem.body, /Teste di serie East:\n1\. /);
   assert.match(playoffItem.body, /\n7\. /);
-  assert.match(playoffItem.body, /Teste di serie Ponente:\n1\. /);
-  assert.match(playoffItem.body, /Prossime partite:\nLevante: /);
+  assert.match(playoffItem.body, /Teste di serie West:\n1\. /);
+  assert.match(playoffItem.body, /Prossime partite:\nEast: /);
   assert.doesNotMatch(playoffItem.body, / · | \| /);
   assert.match(playoffItem.body, /reseeding/);
   // Risultati playoff: una partita per riga anche nelle news.
@@ -160,9 +160,9 @@ assert.deepEqual(generateLeagueNews({ teams: [] }), []);
   assert.ok(standingsItem.body.includes(`${table[0].team.city} ${table[0].team.name}`.trim()),
     'leader vero in classifica');
   assert.equal((standingsItem.body.match(/Confine playoff/g) ?? []).length, 2);
-  assert.match(standingsItem.body, /Levante:/);
-  assert.match(standingsItem.body, /Ponente:/);
-  assert.match(standingsItem.body, /La tua squadra è \d+ª in (Levante|Ponente) (Est|Nord|Sud|Ovest) e \d+ª in Conference \(\d+-\d+-\d+\)/);
+  assert.match(standingsItem.body, /East:/);
+  assert.match(standingsItem.body, /West:/);
+  assert.match(standingsItem.body, /La tua squadra è \d+ª in (East|West) (Est|Nord|Sud|Ovest) e \d+ª in Conference \(\d+-\d+-\d+\)/);
 
   const [topPasser] = seasonLeaders(state, 'passYards', 1, 'total');
   const leaders = news.find((item) => item.kind === 'leaders');
@@ -231,7 +231,7 @@ assert.deepEqual(generateLeagueNews({ teams: [] }), []);
   assert.equal(news[0].fixtureId, final.id);
   assert.ok(news[0].body.includes(`${final.score[0]}–${final.score[1]}`), 'punteggio finale vero');
   assert.match(news[0].body, /campo neutro/);
-  assert.match(news[0].body, /Campione (Levante|Ponente) da testa di serie n\. [1-7]/);
+  assert.match(news[0].body, /Campione (East|West) da testa di serie n\. [1-7]/);
   const champion = state.teams.find((team) => team.id === state.playoffs.championId);
   assert.ok(news[0].title.includes(champion.name), 'campione vero nel titolo');
 
