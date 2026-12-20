@@ -16,7 +16,7 @@ for (const label of ['Panoramica', 'Gestione', 'Lega']) assert.match(home, new R
 assert.doesNotMatch(home, /grid\.append\((card|management|marketCard|stadiumCard|inbox)\)/);
 
 assert.match(settings, /renderTabs\('Sezioni impostazioni'/);
-for (const label of ['Squadra', 'Salvataggio', 'App']) assert.match(settings, new RegExp(`label: '${label}'`));
+for (const label of ['Squadra', 'Salvataggio', 'Online']) assert.match(settings, new RegExp(`label: '${label}'`));
 
 assert.match(market, /renderTabs\('Scambi'/);
 assert.match(market, /label: 'Proponi'/);
