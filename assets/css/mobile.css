@@ -87,6 +87,19 @@
   .box-tab, .box-tabs-inner > .box-tab-list .box-tab {
     min-height: 44px; padding: .45rem .8rem; scroll-snap-align: start;
   }
+  /* Le tab management (Mercato, Home, sottotab Rosa/Practice/Firma)
+     hanno selettori più specifici in management.css (34px, a capo):
+     qui vanno ribattuti con la stessa specificità, altrimenti la
+     regola 44px sopra non le raggiunge. */
+  .management-tabs > .box-tab-list,
+  .management-subtabs > .box-tab-list {
+    flex-wrap: nowrap; overflow-x: auto;
+    -webkit-overflow-scrolling: touch; scrollbar-width: none;
+  }
+  .management-tabs > .box-tab-list .box-tab,
+  .management-subtabs > .box-tab-list .box-tab {
+    flex: 0 0 auto; min-height: 44px; padding: .45rem .8rem;
+  }
   .chip { min-height: 44px; }
   .chip-group {
     flex-wrap: nowrap; overflow-x: auto; padding-bottom: .3rem;
@@ -233,8 +246,14 @@
     gap: .45rem; align-items: center;
   }
   .score-main .score-team:last-child { text-align: right; align-items: flex-end; }
+  /* Nomi squadra interi: senza questo, overflow-wrap:anywhere
+     (style.css) spezza "Rockets"/"Knights" a metà parola. */
+  .score-main .team-badge {
+    overflow-wrap: normal; word-break: normal;
+    font-size: .92rem; gap: .3rem; padding-left: .35rem;
+  }
   .score-num { font-size: 1.6rem; }
-  .score-clock { font-size: .8rem; max-width: 5.2rem; }
+  .score-clock { font-size: .8rem; max-width: 4.6rem; }
   .score-quarters { width: 100%; font-size: .82rem; }
   .match-controls .chip { min-height: 48px; min-width: 3.4rem; }
 

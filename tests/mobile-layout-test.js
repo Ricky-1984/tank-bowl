@@ -16,7 +16,7 @@ const landingCss = read('assets/css/landing.css');
 assert.ok(game.indexOf('assets/css/mobile.css') > game.indexOf('assets/css/stadium.css'),
   'mobile.css caricato per ultimo, vince sulla cascata desktop');
 assert.match(game, /id="search-toggle"/, 'icona ricerca mobile in header');
-assert.match(sw, /tank-bowl-v72/, 'cache aggiornata');
+assert.match(sw, /tank-bowl-v73/, 'cache aggiornata');
 assert.match(sw, /assets\/css\/mobile\.css/, 'mobile.css in precache');
 assert.match(sw, /mobile-index\.js/, 'mobile-index in precache');
 
@@ -33,6 +33,16 @@ assert.match(css, /\.main-nav a\[data-page="lega"\] \{ display: none; \}/);
 assert.match(css, /body\.search-open \.global-search/, 'ricerca mobile a tutto schermo');
 assert.match(app, /setMobileSearch/, 'toggle ricerca mobile');
 assert.match(css, /\.box-tab[^{]*\{[^}]*min-height: 44px/, 'tab touch 44px');
+// Regressione verifica 2026-12-20: le tab management restavano a
+// 34px e su due righe per specificità di management.css.
+assert.match(css,
+  /\.management-tabs > \.box-tab-list \.box-tab,\s*\.management-subtabs > \.box-tab-list \.box-tab \{[^}]*min-height: 44px/,
+  'tab management touch 44px (specificità ribattuta)');
+assert.match(css,
+  /\.management-tabs > \.box-tab-list,\s*\.management-subtabs > \.box-tab-list \{[^}]*flex-wrap: nowrap/,
+  'tab management in una riga scorrevole');
+assert.match(css, /\.score-main \.team-badge \{[^}]*overflow-wrap: normal/,
+  'nomi squadra nel tabellone mai spezzati a metà parola');
 assert.match(css, /\.more-menu \{[^}]*grid-template-columns: repeat\(2/, 'Altro a griglia 2 colonne');
 assert.match(app, /closeMoreMenu/, 'Altro si chiude fuori/Esc');
 
