@@ -76,10 +76,10 @@ function statusLabel(row) {
   return '—';
 }
 
-function statusCell(row) {
+function statusCell(row, { tiebreakTooltip = true } = {}) {
   const label = statusLabel(row);
   const cell = el('span', 'playoff-status', label);
-  if (row.tiebreakReason) {
+  if (tiebreakTooltip && row.tiebreakReason) {
     // Icona info attiva (hover, focus e click), non solo glifo con
     // title nativo: il motivo del tiebreak deve aprirsi davvero.
     const teamName = `${row.team?.city ?? ''} ${row.team?.name ?? ''}`.replace(/\s+/g, ' ').trim();
@@ -251,7 +251,7 @@ function divisionsPanel(state, rows) {
 function conferencesPanel(state, rows) {
   const panel = el('div', 'league-panel conferences-panel');
   panel.append(el('p', 'muted league-panel-note',
-    'Sette qualificate per Conference: bye alla n. 1, Wild Card 2–7, 3–6 e 4–5. La linea sotto la 7ª è il confine playoff; ⓘ spiega il tiebreak.'));
+    'Sette qualificate per Conference: bye alla n. 1, Wild Card 2–7, 3–6 e 4–5. La linea sotto la 7ª è il confine playoff.'));
   const grid = el('div', 'conference-grid');
   for (const conference of LEAGUE_CONFERENCES) {
     const group = conferenceRows(rows, conference.id);
@@ -272,7 +272,9 @@ function conferencesPanel(state, rows) {
           formatPct(row),
           row.pointDiff > 0 ? `+${row.pointDiff}` : row.pointDiff,
           streakLabel(row),
-          statusCell(row),
+          // Niente icona ⓘ tiebreak in classifica Conference:
+          // occupava spazio in ogni riga senza servire.
+          statusCell(row, { tiebreakTooltip: false }),
         ],
       })),
       'standings-wrap conference-standings-wrap',

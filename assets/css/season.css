@@ -368,16 +368,9 @@
   width: min(240px, 72vw); white-space: normal;
   overflow-wrap: break-word; z-index: 60;
 }
-/* Stato è l'ultima colonna: tooltip allineato a destra, dentro card. */
-.conference-standings-wrap .playoff-status .info-tooltip-text {
-  left: auto; right: 0; transform: translateY(2px);
-}
-.conference-standings-wrap .playoff-status .info-tooltip:hover .info-tooltip-text,
-.conference-standings-wrap .playoff-status .info-tooltip:focus-within .info-tooltip-text,
-.conference-standings-wrap .playoff-status .info-tooltip.is-open .info-tooltip-text {
-  transform: translateY(0);
-}
-/* Sotto la card Division lo stato è a sinistra: tooltip verso destra. */
+/* In classifica Conference niente icona ⓘ tiebreak (occupava spazio
+   in ogni riga): resta solo sotto la vincitrice di Division, dove lo
+   stato è a sinistra e il tooltip si apre verso destra. */
 .division-card-status .playoff-status .info-tooltip-text {
   left: 0; transform: translateY(2px);
 }
@@ -387,8 +380,8 @@
   transform: translateY(0);
 }
 @media (min-width: 860px) {
-  /* Tabella Conference a layout fisso dentro la card: niente scroll
-     interno che tagli il tooltip tiebreak delle prime righe. */
+  /* Tabella Conference a layout fisso dentro la card, senza scroll
+     interno. */
   .conference-standings-wrap { overflow: visible; }
   .conferences-panel { overflow-x: clip; }
 }
@@ -422,8 +415,10 @@
   .conference-standings-wrap .season-table td:first-child { width: 5%; }
   .conference-standings-wrap .season-table th:nth-child(2),
   .conference-standings-wrap .season-table td:nth-child(2) { width: 28%; }
+  /* Div. più larga (Atlantic/Mountain non devono sovrapporsi a
+     V-P-N): spazio preso da Stato, senza più l'icona ⓘ tiebreak. */
   .conference-standings-wrap .season-table th:nth-child(3),
-  .conference-standings-wrap .season-table td:nth-child(3) { width: 9%; }
+  .conference-standings-wrap .season-table td:nth-child(3) { width: 13%; }
   .conference-standings-wrap .season-table th:nth-child(4),
   .conference-standings-wrap .season-table td:nth-child(4) { width: 11%; }
   .conference-standings-wrap .season-table th:nth-child(5),
@@ -434,7 +429,7 @@
   .conference-standings-wrap .season-table td:nth-child(7) { width: 6%; }
   .conference-standings-wrap .season-table th:nth-child(8),
   .conference-standings-wrap .season-table td:nth-child(8) {
-    width: 24%; font-size: .78rem; white-space: nowrap;
+    width: 20%; font-size: .78rem; white-space: nowrap;
   }
   .division-standings-wrap .season-table td.numeric,
   .division-standings-wrap .season-table th.numeric,
@@ -567,8 +562,10 @@
   .standings-wrap.conference-standings-wrap .season-table td:nth-child(1) { width: 5%; }
   .standings-wrap.conference-standings-wrap .season-table th:nth-child(2),
   .standings-wrap.conference-standings-wrap .season-table td:nth-child(2) { width: 28%; }
+  /* Div. 13%: Atlantic/Mountain interi, spazio preso da Stato
+     (niente più icona ⓘ tiebreak in classifica Conference). */
   .standings-wrap.conference-standings-wrap .season-table th:nth-child(3),
-  .standings-wrap.conference-standings-wrap .season-table td:nth-child(3) { width: 9%; }
+  .standings-wrap.conference-standings-wrap .season-table td:nth-child(3) { width: 13%; }
   .standings-wrap.conference-standings-wrap .season-table th:nth-child(4),
   .standings-wrap.conference-standings-wrap .season-table td:nth-child(4) { width: 11%; }
   .standings-wrap.conference-standings-wrap .season-table th:nth-child(5),
@@ -578,7 +575,7 @@
   .standings-wrap.conference-standings-wrap .season-table th:nth-child(7),
   .standings-wrap.conference-standings-wrap .season-table td:nth-child(7) { width: 6%; }
   .standings-wrap.conference-standings-wrap .season-table th:nth-child(8),
-  .standings-wrap.conference-standings-wrap .season-table td:nth-child(8) { width: 24%; }
+  .standings-wrap.conference-standings-wrap .season-table td:nth-child(8) { width: 20%; }
 }
 @media (min-width: 860px) {
   .conference-standings-wrap .team-badge {

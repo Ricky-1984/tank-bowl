@@ -39,6 +39,16 @@ assert.match(league, /'divisions-columns'/);
 assert.match(css, /\.divisions-columns \{\s*display: grid; grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);/);
 assert.match(css, /\.division-grid \{\s*display: grid; grid-template-columns: minmax\(0, 1fr\);/);
 assert.match(css, /\.conference-grid \{\s*display: grid; grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);/);
+// Classifica Conference senza icona ⓘ tiebreak accanto alle squadre
+// (occupava spazio in ogni riga); resta sotto la vincitrice Division.
+assert.match(league, /statusCell\(row, \{ tiebreakTooltip: false \}\)/,
+  'niente tooltip tiebreak in classifica Conference');
+assert.doesNotMatch(league, /ⓘ spiega il tiebreak/,
+  'nota Conference senza riferimento alla ⓘ rimossa');
+assert.match(league, /status\.append\(statusCell\(winner\)\)/,
+  'tooltip tiebreak resta per la vincitrice di Division');
+assert.doesNotMatch(css, /\.conference-standings-wrap \.playoff-status \.info-tooltip/,
+  'niente CSS tooltip tiebreak per la tabella Conference');
 // Home: card in griglia, due colonne desktop.
 assert.match(home, /home-grid/);
 assert.match(css, /@media \(min-width: 860px\) \{\s*\.home-grid \{ grid-template-columns: repeat\(2,/);
