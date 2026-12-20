@@ -234,9 +234,16 @@ assert.doesNotMatch(marketPage, /card\.append\(el\('p', null, offer\.summary\)\)
 assert.match(marketPage, /trade-pick-year/);
 assert.match(marketPage, /Draft \$\{year\}/);
 assert.match(marketPage, /a\.year - b\.year \|\| a\.round - b\.round/);
+// In Proponi una scelta per riga, niente chip ammucchiate per anno.
+assert.match(marketPage, /trade-pick-rows/);
+assert.match(marketPage, /trade-pick-row/);
+assert.doesNotMatch(marketPage, /trade-pick-chip/);
 const marketCss = readFileSync(new URL('../assets/css/market.css', import.meta.url), 'utf8');
 assert.match(marketCss, /\.market-offer-item \{/);
 assert.match(marketCss, /\.trade-pick-year \{/);
+assert.match(marketCss, /\.trade-pick-rows \{ display: grid;/);
+assert.match(marketCss, /\.trade-pick-row \{/);
+assert.doesNotMatch(marketCss, /\.trade-picks \{ display: flex; flex-wrap: wrap;/);
 assert.match(marketCss, /\.picks-table \.numeric \{ text-align: right; \}/);
 assert.match(marketCss, /\.picks-register-chips \{ display: flex; flex-wrap: wrap;/);
 const financePage = readFileSync(new URL('../src/ui/pages/finances.js', import.meta.url), 'utf8');

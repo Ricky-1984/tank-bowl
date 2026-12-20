@@ -1025,27 +1025,36 @@ function tradesPanel(ctx, team, refresh, status) {
           el('span', 'muted',
             `${yearPicks.length} ${yearPicks.length === 1 ? 'scelta' : 'scelte'}`),
         );
-        const chips = el('div', 'trade-picks');
+        // Una scelta per riga a tutta larghezza: le chip affiancate
+        // si ammucchiavano e con tante scelte non si leggevano.
+        const rows = el('div', 'trade-pick-rows');
         for (const pick of yearPicks) {
           const origin = pick.originalTeamId !== pick.ownerTeamId
-            ? ` (di ${teamLabel(state, pick.originalTeamId)})` : '';
-          const protection = pick.protection === 'top3' ? ' · protetta top-3' : '';
-          const chip = el('button', 'chip trade-pick-chip',
-            `${pick.round}ª scelta${origin}${protection} · ${pickValue(state, pick)}`);
-          chip.type = 'button';
-          chip.setAttribute('aria-pressed', String(side.pickIds.has(pick.id)));
-          chip.setAttribute('aria-label',
+            ? `Di ${teamLabel(state, pick.originalTeamId)}`
+            : (side.owner().isUser ? 'Tua' : 'Sua');
+          const row = el('button', 'trade-pick-row');
+          row.type = 'button';
+          row.setAttribute('aria-pressed', String(side.pickIds.has(pick.id)));
+          row.setAttribute('aria-label',
             `${pickLabel(state, pick)}, valore ${pickValue(state, pick)}`);
-          chip.addEventListener('click', () => {
+          row.append(
+            el('strong', 'trade-pick-round', `${pick.round}ª`),
+            el('span', 'trade-pick-origin', origin),
+          );
+          if (pick.protection === 'top3') {
+            row.append(el('span', 'trade-pick-protection', 'protetta top-3'));
+          }
+          row.append(el('strong', 'trade-pick-value', String(pickValue(state, pick))));
+          row.addEventListener('click', () => {
             if (side.pickIds.has(pick.id)) side.pickIds.delete(pick.id);
             else side.pickIds.add(pick.id);
-            chip.setAttribute('aria-pressed', String(side.pickIds.has(pick.id)));
+            row.setAttribute('aria-pressed', String(side.pickIds.has(pick.id)));
             renderProtection();
             updateSummary();
           });
-          chips.append(chip);
+          rows.append(row);
         }
-        group.append(heading, chips);
+        group.append(heading, rows);
         picksWrap.append(group);
       }
       renderProtection();
