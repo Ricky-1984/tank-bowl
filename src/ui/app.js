@@ -41,7 +41,7 @@ const PAGES = [
   ['cronologia', 'Cronologia', '🕘', renderCareerHistory],
   ['impostazioni', 'Impostazioni', '⚙️', renderSettings],
 ];
-const MOBILE_MAIN = ['home', 'rosa', 'partita', 'lega'];
+const MOBILE_MAIN = ['home', 'inbox', 'rosa', 'partita'];
 
 const loadedGame = await loadGameAsync();
 const savedGame = isCareerSetupComplete(loadedGame) ? loadedGame : null;
@@ -247,10 +247,19 @@ for (const page of PAGES) {
   nav.append(navLink(page));
   if (!MOBILE_MAIN.includes(page[0])) moreMenu.append(navLink(page));
 }
+function closeMoreMenu() {
+  closeMoreMenu();
+}
 moreButton.addEventListener('click', () => {
   const open = moreMenu.hidden;
   moreMenu.hidden = !open;
   moreButton.setAttribute('aria-expanded', String(open));
+});
+document.addEventListener('click', (event) => {
+  if (!moreMenu.hidden && !moreMenu.contains(event.target) && !moreButton.contains(event.target)) closeMoreMenu();
+});
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && !moreMenu.hidden) { closeMoreMenu(); moreButton.focus(); }
 });
 
 let lastRouteId = 'home';
@@ -535,6 +544,26 @@ document.addEventListener('keydown', (event) => {
     event.preventDefault();
     searchInput?.focus();
     searchInput?.select();
+  }
+});
+
+// Ricerca mobile: icona in header, pannello a tutto schermo
+// (stesso motore della ricerca desktop, niente Ctrl+K).
+const searchToggle = document.querySelector('#search-toggle');
+function setMobileSearch(open) {
+  document.body.classList.toggle('search-open', open);
+  searchToggle?.setAttribute('aria-expanded', String(open));
+  if (open) { searchInput?.focus(); renderSearch(); }
+  else closeSearch();
+}
+searchToggle?.addEventListener('click', () => {
+  setMobileSearch(!document.body.classList.contains('search-open'));
+});
+searchResults?.addEventListener('click', () => setMobileSearch(false));
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && document.body.classList.contains('search-open')) {
+    setMobileSearch(false);
+    searchToggle?.focus();
   }
 });
 

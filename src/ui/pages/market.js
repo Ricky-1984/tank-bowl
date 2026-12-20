@@ -638,6 +638,28 @@ function tradesPanel(ctx, team, refresh, status) {
     infoTooltip('Protezione scelte',
       'Protezione top-3 solo su una 1ª scelta futura: se cade nelle prime 3 resta a chi l’ha ceduta e l’altra riceve la 1ª dell’anno dopo senza protezione.'));
   builder.append(builderIntro);
+  // Passi mobile Proponi: 1 squadra, 2 Tu dai, 3 Loro danno,
+  // 4 riepilogo. Su desktop i passi sono nascosti e tutto resta
+  // visibile come prima (mobile.css).
+  builder.dataset.step = '1';
+  const stepNav = el('div', 'trade-step-nav');
+  stepNav.setAttribute('role', 'group');
+  stepNav.setAttribute('aria-label', 'Passi proposta scambio');
+  const stepButtons = [];
+  for (const [step, label] of [['1', '1 · Squadra'], ['2', '2 · Tu dai'], ['3', '3 · Loro danno'], ['4', '4 · Riepilogo']]) {
+    const button = el('button', 'chip trade-step-button', label);
+    button.type = 'button';
+    button.dataset.step = step;
+    button.setAttribute('aria-pressed', String(step === '1'));
+    button.addEventListener('click', () => {
+      builder.dataset.step = step;
+      for (const item of stepButtons) item.setAttribute('aria-pressed', String(item.dataset.step === step));
+      builder.scrollIntoView({ block: 'start' });
+    });
+    stepButtons.push(button);
+    stepNav.append(button);
+  }
+  builder.append(stepNav);
 
   const cpuTeams = state.teams.filter((candidate) => !candidate.isUser);
   let cpu = cpuTeams[0];

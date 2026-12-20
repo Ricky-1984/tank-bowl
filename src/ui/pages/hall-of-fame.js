@@ -2,6 +2,7 @@
 // categoria di ogni stagione. Le stagioni concluse arrivano dallo
 // snapshot archiviato; la corrente e calcolata in tempo reale.
 import { el } from '../components/team-badge.js';
+import { addMobileIndex } from '../components/mobile-index.js';
 import { captureTabSelections, clearPreservedTabSelections, renderTabs } from '../components/tabs.js';
 import { STAT_CATEGORIES, STAT_SCOPES } from '../../data/statistics.js';
 import { championCounts, hallOfFameSeasons } from '../../engine/hall-of-fame.js';
@@ -148,4 +149,5 @@ export function renderHallOfFame(root, ctx) {
   select.addEventListener('change', renderSelected);
   renderSelected();
   root.append(detail);
+  addMobileIndex(root, '.hall-titles > h3, .hall-detail h3');
 }

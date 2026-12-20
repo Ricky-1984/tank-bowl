@@ -5,6 +5,7 @@ import { el } from '../components/team-badge.js';
 import { formatDate } from '../../engine/calendar.js';
 
 let selectedMessageId = null;
+let mobileDetailOpen = false;
 
 // Corpo da mostrare: i messaggi vecchi con più partite (altri
 // risultati e semifinali) le univano con " · " su una sola riga; li
@@ -107,6 +108,7 @@ export function renderInbox(root, ctx, requestedMessageId = null) {
 
   if (requestedMessageId && messages.some((message) => message.id === requestedMessageId)) {
     selectedMessageId = requestedMessageId;
+    mobileDetailOpen = true;
   }
   let selected = messages.find((message) => message.id === selectedMessageId) ?? null;
   if (requestedMessageId && selected && !selected.read) {
@@ -121,7 +123,7 @@ export function renderInbox(root, ctx, requestedMessageId = null) {
       ? `${messages.length} messaggi${unread ? ` · ${unread} da leggere` : ' · tutti letti'}. Seleziona un titolo per aprirlo: verrà segnato automaticamente come letto.`
       : 'Nessun messaggio.'));
 
-  const layout = el('div', 'inbox-layout');
+  const layout = el('div', `inbox-layout${mobileDetailOpen && selected ? ' inbox-open' : ''}`);
   const listCard = el('section', 'card inbox-list-card');
   listCard.setAttribute('aria-labelledby', 'inbox-list-title');
   const listTitle = el('h3', null, 'Messaggi');
@@ -140,11 +142,15 @@ export function renderInbox(root, ctx, requestedMessageId = null) {
       detailCard.append(
         title,
         el('p', 'muted', messages.length
-          ? 'Scegli un titolo dall’elenco a sinistra per leggere il messaggio qui.'
-          : 'Quando arriveranno nuovi messaggi, li troverai nell’elenco a sinistra.'),
+          ? 'Scegli un titolo dall’elenco per leggere il messaggio qui.'
+          : 'Quando arriveranno nuovi messaggi, li troverai in questo elenco.'),
       );
       return;
     }
+    const back = el('button', 'button inbox-back', '← Messaggi');
+    back.type = 'button';
+    back.addEventListener('click', () => { mobileDetailOpen = false; ctx.refresh?.(); });
+    detailCard.append(back);
     const date = messageDate(selected);
     if (date) detailCard.append(el('p', 'inbox-detail-date', formatDate(date, { year: true })));
     const title = el('h3', null, selected.title);
@@ -186,6 +192,7 @@ export function renderInbox(root, ctx, requestedMessageId = null) {
         button.addEventListener('click', () => {
           selectedMessageId = message.id;
           selected = message;
+          mobileDetailOpen = true;
           if (!message.read) {
             message.read = true;
             ctx.save();

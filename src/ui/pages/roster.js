@@ -107,16 +107,47 @@ export function renderRoster(root, ctx, teamId = null) {
     const count = team.roster.filter((player) => player.role === role).length;
     addChip(role, `${role} (${count})`, `Mostra ${ROLE_LABELS[role] ?? role}, ${count} giocatori`);
   }
+  // Controlli mobile: ricerca nome e menu ordinamento (le
+  // intestazioni tabella restano per il desktop). Nascosti su
+  // desktop da mobile.css.
+  let rosterQuery = '';
+  const mobileControls = el('div', 'roster-mobile-controls');
+  const searchLabel = el('label', 'roster-mobile-search');
+  searchLabel.append(el('span', null, 'Cerca giocatore'));
+  const searchInput = el('input');
+  searchInput.type = 'search';
+  searchInput.placeholder = 'Nome o ruolo…';
+  searchInput.setAttribute('aria-label', 'Cerca giocatore per nome o ruolo');
+  searchInput.addEventListener('input', () => { rosterQuery = searchInput.value; renderRows(); });
+  searchLabel.append(searchInput);
+  const sortLabel = el('label', 'roster-mobile-sort');
+  sortLabel.append(el('span', null, 'Ordina per'));
+  const sortSelect = el('select');
+  sortSelect.setAttribute('aria-label', 'Ordina giocatori');
+  for (const column of ROSTER_COLUMNS) {
+    const option = el('option', null, column.label);
+    option.value = column.key;
+    sortSelect.append(option);
+  }
+  sortSelect.value = 'overall';
+  sortLabel.append(sortSelect);
+  mobileControls.append(searchLabel, sortLabel);
   const status = el('p', 'muted roster-status');
   status.setAttribute('role', 'status');
   status.setAttribute('aria-live', 'polite');
-  filterWrap.append(chips, status);
+  filterWrap.append(chips, mobileControls, status);
   root.append(filterWrap);
 
   // Colonne ordinabili: click/tocco o Invio/Spazio sull'intestazione
   // alterna crescente/decrescente; aria-sort sta solo sulla colonna attiva.
   let sortKey = 'overall';
   let sortDirection = 'desc';
+  sortSelect.addEventListener('change', () => {
+    sortKey = sortSelect.value;
+    sortDirection = ['overall', 'morale', 'form', 'condition'].includes(sortKey) ? 'desc' : 'asc';
+    updateHeaders();
+    renderRows();
+  });
   const table = el('table', 'data-table roster-table');
   const caption = el('caption', 'visually-hidden', `Giocatori della rosa ${team.city} ${team.name}, colonne ordinabili`);
   const head = el('thead');
@@ -170,8 +201,10 @@ export function renderRoster(root, ctx, teamId = null) {
 
   function renderRows() {
     const role = selectedRole;
+    const query = rosterQuery.trim().toLocaleLowerCase('it-IT');
     const players = sortPlayers(
-      team.roster.filter((player) => role === 'all' || player.role === role),
+      team.roster.filter((player) => (role === 'all' || player.role === role)
+        && (!query || `${player.name} ${player.role}`.toLocaleLowerCase('it-IT').includes(query))),
       sortKey, sortDirection);
     body.replaceChildren();
     for (const player of players) {

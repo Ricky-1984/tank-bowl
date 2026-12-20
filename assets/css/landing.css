@@ -254,3 +254,15 @@ p { margin: 0 0 0.8rem; }
 @media (max-width: 900px) {
   .shot-grid { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* Mobile landing: nav compatta, CTA subito raggiungibile. */
+@media (max-width: 859px) {
+  header nav { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  header nav a { flex: 0 0 auto; min-height: 44px; display: inline-flex; align-items: center; }
+  .hero { padding-block: 1.2rem .6rem; }
+  .hero-facts { gap: .45rem; }
+  .hero-facts li { min-height: 40px; display: inline-flex; align-items: center; }
+  .choice-card .button, #play-link { min-height: 52px; width: 100%; justify-content: center; }
+  .shot-card img { border-radius: .5rem; }
+  body { padding-bottom: env(safe-area-inset-bottom); }
+}

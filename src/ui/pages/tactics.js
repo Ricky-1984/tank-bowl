@@ -373,7 +373,7 @@ function savedFormationsCard(ctx, team, locked, status) {
   const card = el('section', 'card tactic-card playbook-saved');
   card.append(el('h3', null, 'Formazioni salvate'));
   card.append(el('p', 'muted',
-    `Fotografia di piano gara, pacchetti e matchup, richiamabile con un click. Massimo ${MAX_SAVED_FORMATIONS}.`));
+    `Fotografia di piano gara, pacchetti e matchup, richiamabile con un tocco. Massimo ${MAX_SAVED_FORMATIONS}.`));
   const list = el('div', 'playbook-saved-list');
   const renderList = () => {
     list.replaceChildren();

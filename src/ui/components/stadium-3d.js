@@ -54,7 +54,7 @@ export function createStadium3dView({ fallback = null, className = '' } = {}) {
   const loading = el('p', 'stadium-3d-loading', 'Carico la vista 3D…');
   stage.append(loading);
   const overlay = el('div', 'stadium-3d-overlay');
-  const hint = el('span', 'stadium-3d-hint', 'Trascina · rotella zoom');
+  const hint = el('span', 'stadium-3d-hint', 'Trascina · pizzica o rotella per zoom');
   const reset = el('button', 'button stadium-3d-reset', 'Vista iniziale');
   reset.type = 'button';
   overlay.append(hint, reset);
