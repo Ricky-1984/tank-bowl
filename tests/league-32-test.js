@@ -334,7 +334,7 @@ for (let season = 2028; season < 2038; season++) {
   ]);
   const rows = rankDivision(state, 'levante', 'est');
   assert.equal(rows[0].teamId, 'levante-est-1', 'record divisionale 2-1 vs 1-1');
-  assert.equal(rows[0].tiebreakReason, 'Record in division');
+  assert.equal(rows[0].tiebreakReason, 'Record in Division');
 }
 // Tre squadre a pari record: sweep negli scontri diretti.
 {
@@ -397,7 +397,7 @@ for (let season = 2028; season < 2038; season++) {
   const a = conferenceRow(state, 'levante', 'levante-est-2');
   const b = conferenceRow(state, 'levante', 'levante-nord-2');
   assert.equal(a.seed, 5);
-  assert.equal(a.tiebreakReason, 'Record in conference');
+  assert.equal(a.tiebreakReason, 'Record in Conference');
   assert.ok(a.conferenceRank < b.conferenceRank);
 }
 // Wild card: avversari comuni (minimo 4) a pari record conference.
@@ -458,7 +458,7 @@ for (let season = 2028; season < 2038; season++) {
   const a = conferenceRow(state, 'levante', 'levante-est-2');
   const b = conferenceRow(state, 'levante', 'levante-nord-2');
   assert.equal(a.seed, 5);
-  assert.equal(a.tiebreakReason, 'Classifica combinata punti in conference');
+  assert.equal(a.tiebreakReason, 'Classifica combinata punti in Conference');
   assert.ok(a.conferenceRank < b.conferenceRank);
 }
 // Wild card 3+: riduzione alla migliore di ogni division.

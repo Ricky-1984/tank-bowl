@@ -519,8 +519,8 @@ export function applySeasonPrizes(state, standingsRows) {
     const prize = roundMoney(16 - index * (14 / Math.max(1, standingsRows.length - 1)));
     addLedger(state, team, `Premio piazzamento ${index + 1}°`, prize, 'premi');
     // Bonus sponsor playoff per le 14 squadre qualificate vere
-    // (seed per conferenza), non per le prime 14 della classifica
-    // lega: una vincitrice di divisione può stare sotto una wild card.
+    // (seed per Conference), non per le prime 14 della classifica
+    // lega: una vincitrice di Division può stare sotto una wild card.
     if ((state.playoffs?.seeds ?? []).includes(team.id)) {
       addLedger(state, team, `Bonus playoff ${team.finance.sponsor.name}`,
         team.finance.sponsor.playoffBonus ?? 0, 'sponsor');

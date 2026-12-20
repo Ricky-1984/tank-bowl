@@ -66,7 +66,7 @@ export function openNewCareerDialog({
       <header class="new-career-header">
         <div>
           <h2 id="new-career-title">Crea la tua squadra</h2>
-          <p id="new-career-description" class="muted">Scegli nome, logo e colori: potrai cambiarli in seguito. Conference e divisione ti vengono assegnate a sorte all'avvio e restano fisse per tutta la carriera. Il salary cap è obbligatorio: 130 M€.</p>
+          <p id="new-career-description" class="muted">Scegli nome, logo e colori: potrai cambiarli in seguito. Conference e Division ti vengono assegnate a sorte all'avvio e restano fisse per tutta la carriera. Il salary cap è obbligatorio: 130 M€.</p>
           ${warning ? '<p class="new-career-warning"></p>' : ''}
         </div>
         <section class="new-career-preview" aria-label="Anteprima squadra">
@@ -97,9 +97,9 @@ export function openNewCareerDialog({
       </div>
 
       <fieldset class="new-career-field new-career-league-field" aria-describedby="new-career-league-help">
-        <legend>Conference e divisione</legend>
+        <legend>Conference e Division</legend>
         <p class="new-career-league-random"><strong>Posizione casuale, fissa per tutta la carriera</strong></p>
-        <p id="new-career-league-help" class="muted new-career-help">All'avvio vieni assegnato a sorte a uno dei 32 slot della lega (conference Levante o Ponente, divisione Est, Nord, Sud o Ovest) e resti lì: niente scelta e niente rimescolamenti a nuova stagione. Ai playoff vanno 14 squadre, 7 per conference.</p>
+        <p id="new-career-league-help" class="muted new-career-help">All'avvio vieni assegnato a sorte a uno dei 32 slot della lega (Conference Levante o Ponente, Division Est, Nord, Sud o Ovest) e resti lì: niente scelta e niente rimescolamenti a nuova stagione. Ai playoff vanno 14 squadre, 7 per Conference.</p>
       </fieldset>
 
       <fieldset class="new-career-field new-career-cap-field" aria-describedby="new-career-cap-help">

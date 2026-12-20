@@ -77,7 +77,7 @@ if (pickTrade.accepted) {
 }
 
 // Ordine draft NFL: 18 non-playoff (peggiore prima, SOS a pari
-// record), poi eliminate Wild Card/Divisional/conferenza, perdente
+// record), poi eliminate Wild Card/Divisional/Conference, perdente
 // finale e campione ultimo.
 {
   const ids = state.teams.map((team) => team.id);
@@ -107,7 +107,7 @@ if (pickTrade.accepted) {
   assert.ok(order.slice(24, 28).every((id) => ids.slice(4, 8).includes(id)),
     'scelte 25-28 alle eliminate Divisional');
   assert.ok(order.slice(28, 30).every((id) => ids.slice(2, 4).includes(id)),
-    'scelte 29-30 alle perdenti finali di conferenza');
+    'scelte 29-30 alle perdenti Conference Finals');
   assert.equal(order[30], ids[1], 'perdente finale sceglie 31ª');
   assert.equal(order[31], ids[0], 'campione sceglie ultimo');
   state.playoffs = savedPlayoffs;

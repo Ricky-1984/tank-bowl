@@ -440,7 +440,7 @@ export function supplementFreeAgents(state, { minPerRole = null, practicePool = 
 // ---------- Ordine draft NFL ----------
 // Prime 18 scelte alle non-playoff (peggiore -> migliore, a pari
 // record chi ha avuto il calendario più debole sceglie prima), poi
-// eliminate Wild Card, Divisional, finali di conferenza, perdente
+// eliminate Wild Card, Divisional, Conference Finals, perdente
 // della finale e campione per ultimo. Dentro ogni gruppo conta il
 // record (e la strength of schedule se la riga la porta).
 const PLAYOFF_ELIMINATION_ORDER = ['wildcard', 'divisional', 'conference', 'final'];
@@ -1774,8 +1774,8 @@ export function executeTrade(state, proposal, { force = false } = {}) {
       body: completedBody,
     });
   } else {
-    // Scambi tra CPU: notizia breve solo se tocca la tua divisione o
-    // conferenza, oppure muove una stella / una 1ª scelta. Il resto
+    // Scambi tra CPU: notizia breve solo se tocca la tua Division o
+    // Conference, oppure muove una stella / una 1ª scelta. Il resto
     // della lega non deve inondare l'inbox.
     const userTeam = state.teams.find((team) => team.id === state.userTeamId);
     const nearUser = Boolean(userTeam) && [from, to].some((team) =>

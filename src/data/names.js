@@ -218,7 +218,7 @@ export const LAST_NAMES = [
   'Zajac', 'Zakharov', 'Zeman', 'Zeng', 'Zhang', 'Zhdanov', 'Zheng', 'Zhong',
   'Zhou', 'Zhu', 'Zhukov', 'Zuev',
 ];
-// Struttura della lega a 32 squadre: 2 conference x 4 divisioni
+// Struttura della lega a 32 squadre: 2 conference x 4 Division
 // x 4 squadre. Gli id sono stabili e salvati nello stato; le
 // etichette sono solo per la UI.
 export const CONFERENCES = ['levante', 'ponente'];
@@ -229,7 +229,7 @@ export const conferenceLabel = (conference) => CONFERENCE_LABELS[conference] ?? 
 export const divisionLabel = (division) => DIVISION_LABELS[division] ?? division;
 
 // 32 slot template della lega, raggruppati per conference e
-// divisione (4 per divisione). Alla creazione della carriera la
+// Division (4 per Division). Alla creazione della carriera la
 // squadra utente sostituisce uno slot assegnato a sorte tra tutti
 // i 32 e resta lì, quindi in partita le CPU sono 31.
 export const CPU_TEAMS = [

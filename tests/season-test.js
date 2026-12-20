@@ -14,7 +14,7 @@ import { formatWinPercentage } from '../src/ui/pages/league.js';
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 
 // Calendario NFL: 32 squadre, 272 partite, 17 a squadra in 18
-// settimane con bye, 8/9 in casa, settimana 18 di divisione.
+// settimane con bye, 8/9 in casa, settimana 18 di Division.
 {
   const state = createCareer({ seed: 'calendario-32' });
   const schedule = state.schedule;
@@ -35,7 +35,7 @@ const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf
   assert.ok(schedule.filter((f) => f.round === 18).every((f) => {
     const home = byId.get(f.homeId); const away = byId.get(f.awayId);
     return home.conference === away.conference && home.division === away.division;
-  }), 'settimana 18 sole divisioni');
+  }), 'settimana 18 sole Division');
   // Posizione utente casuale all'avvio e fissa: stesso seed stesso
   // slot, seed diversi coprono più slot.
   const slots = new Set();
@@ -141,7 +141,7 @@ for (let i = 0; i < seasons; i++) {
   const state = createCareer({ seed: `stagione-${i}` });
   simulateSeason(state);
   assert.equal(state.phase, 'season-end');
-  assert.equal(state.schedule.length, 285, '272 regular + 6 Wild Card + 4 Divisional + 2 finali conferenza + finale');
+  assert.equal(state.schedule.length, 285, '272 regular + 6 Wild Card + 4 Divisional + 2 Conference Finals + finale');
   assert.ok(state.schedule.every((fixture) => fixture.played && fixture.boxScore));
   const table = standings(state);
   const tiedGames = state.schedule.filter((f) => f.stage === 'regular' && !f.winnerId).length;
@@ -155,7 +155,7 @@ for (let i = 0; i < seasons; i++) {
     assert.equal(state.playoffs.seedsByConference[conference].length, 7);
     const divisionWinners = table.filter((row) => row.conference === conference && row.divisionRank === 1).map((row) => row.teamId);
     assert.deepEqual(new Set(state.playoffs.seedsByConference[conference].slice(0, 4)), new Set(divisionWinners),
-      `${conference}: seed 1-4 vincitrici divisione`);
+      `${conference}: seed 1-4 vincitrici Division`);
   }
   const wildcard = state.schedule.filter((fixture) => fixture.stage === 'wildcard');
   assert.deepEqual(wildcard.map((f) => [f.conference, f.homeSeed, f.awaySeed]), [
@@ -228,7 +228,7 @@ assert.doesNotMatch(home, /continueButton|runContinue/);
 assert.match(app, /header-continue/);
 assert.doesNotMatch(home, /Segna tutti|Segna come letto/);
 assert.match(app, /\['inbox', 'Inbox'/);
-assert.match(league, /Divisioni, conferenze, calendario e playoff/);
+assert.match(league, /Division, Conference, calendario e playoff/);
 assert.equal(formatWinPercentage(12, 5), '.706');
 assert.equal(formatWinPercentage(17, 0), '1.000');
 assert.equal(formatWinPercentage(0, 17), '.000');

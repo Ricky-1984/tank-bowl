@@ -7,8 +7,8 @@ import { standings } from '../../engine/season.js';
 import { formatDate } from '../../engine/calendar.js';
 import { teamRosterHref } from './roster.js';
 
-// Lega a 32: due conferenze da 16, quattro divisioni da quattro per
-// conferenza e sette qualificate playoff per conferenza. La UI usa
+// Lega a 32: due Conference da 16, quattro Division da quattro per
+// Conference e sette qualificate playoff per Conference. La UI usa
 // solo standings(state) e i campi conference/division delle squadre:
 // eventuali export di raggruppamento del motore non sono un requisito.
 export const LEAGUE_CONFERENCES = [
@@ -68,9 +68,9 @@ function statusLabel(row) {
     return row.seed ? `Fuori · n. ${row.seed}` : 'Fuori';
   }
   if (row.seed === 1) return 'Bye n. 1';
-  if (row.seed && row.divisionRank === 1) return `Divisione n. ${row.seed}`;
+  if (row.seed && row.divisionRank === 1) return `Division n. ${row.seed}`;
   if (row.seed) return `Wild Card n. ${row.seed}`;
-  if (status.includes('division')) return 'Divisione';
+  if (status.includes('division')) return 'Division';
   if (status.includes('wild')) return 'Wild Card';
   if (status.includes('playoff') || status.includes('clinched') || status === 'in') return 'Playoff';
   return '—';
@@ -205,11 +205,11 @@ function rowClass(state, row, extra = '') {
 function divisionsPanel(state, rows) {
   const panel = el('div', 'league-panel divisions-panel');
   panel.append(el('p', 'muted league-panel-note',
-    'Otto divisioni da quattro: la prima è testa di serie 1–4 della sua conferenza. Record V-P-N, pareggi compresi nella PCT.'));
+    'Otto Division da quattro: la prima è testa di serie 1–4 della sua Conference. Record V-P-N, pareggi compresi nella PCT.'));
   for (const conference of LEAGUE_CONFERENCES) {
     const section = el('section', 'league-conference-block');
-    section.setAttribute('aria-label', `Divisioni ${conference.label}`);
-    section.append(el('h3', null, `Conferenza ${conference.label}`));
+    section.setAttribute('aria-label', `Division ${conference.label}`);
+    section.append(el('h3', null, `Conference ${conference.label}`));
     const grid = el('div', 'division-grid');
     for (const division of LEAGUE_DIVISIONS) {
       const group = divisionRows(rows, conference.id, division.id);
@@ -247,13 +247,13 @@ function divisionsPanel(state, rows) {
 function conferencesPanel(state, rows) {
   const panel = el('div', 'league-panel conferences-panel');
   panel.append(el('p', 'muted league-panel-note',
-    'Sette qualificate per conferenza: bye alla n. 1, Wild Card 2–7, 3–6 e 4–5. La linea sotto la 7ª è il confine playoff; ⓘ spiega il tiebreak.'));
+    'Sette qualificate per Conference: bye alla n. 1, Wild Card 2–7, 3–6 e 4–5. La linea sotto la 7ª è il confine playoff; ⓘ spiega il tiebreak.'));
   const grid = el('div', 'conference-grid');
   for (const conference of LEAGUE_CONFERENCES) {
     const group = conferenceRows(rows, conference.id);
     const card = el('article', 'card conference-card');
     card.append(table(
-      `Conferenza ${conference.label}`,
+      `Conference ${conference.label}`,
       ['#', 'Squadra', 'Div.',
         { label: 'V-P-N', description: 'Vittorie, sconfitte e pareggi' },
         { label: 'PCT', description: 'Percentuale vittorie, pareggio vale mezza vittoria' },
@@ -288,7 +288,7 @@ function fixtureContext(state, fixture) {
   }
   if (home.conference && away.conference) {
     return home.conference === away.conference
-      ? `Conferenza ${conferenceLabel(home.conference)}`
+      ? `Conference ${conferenceLabel(home.conference)}`
       : `${conferenceLabel(home.conference)}–${conferenceLabel(away.conference)}`;
   }
   return '';
@@ -322,14 +322,14 @@ function calendarPanel(state) {
   const user = state.teams.find((team) => team.id === state.userTeamId);
   const userDivision = user?.conference && user?.division
     ? `${conferenceLabel(user.conference)} ${divisionLabel(user.division)}`
-    : 'la tua divisione';
+    : 'la tua Division';
 
   const controls = el('div', 'league-calendar-controls');
   const weekLabel = el('label', 'round-select', 'Settimana');
   const weekSelect = document.createElement('select');
   weekSelect.name = 'week';
   for (let week = 1; week <= 18; week++) {
-    const option = el('option', null, `Settimana ${week}${week === 18 ? ' · sole divisioni' : ''}`);
+    const option = el('option', null, `Settimana ${week}${week === 18 ? ' · sole Division' : ''}`);
     option.value = String(week);
     weekSelect.append(option);
   }
@@ -419,8 +419,8 @@ export function renderLeague(root, ctx) {
   const rows = leagueRows(state);
   root.append(el('h2', null, `Lega — stagione ${state.season}`));
   const intro = el('p', 'muted league-intro',
-    '32 squadre: Levante e Ponente, quattro divisioni ciascuna. 18 settimane con bye; ai playoff vanno 14 squadre, ' +
-    'sette per conferenza, con bye alla n. 1 e reseeding ai Divisional. Tank Bowl in campo neutro. ' +
+    '32 squadre: Levante e Ponente, quattro Division ciascuna. 18 settimane con bye; ai playoff vanno 14 squadre, ' +
+    'sette per Conference, con bye alla n. 1 e reseeding ai Divisional. Tank Bowl in campo neutro. ' +
     'Tocca una squadra per rosa e schede. ');
   const hallLink = el('a', null, 'Albo d’oro');
   hallLink.href = '#/albo';
@@ -429,9 +429,9 @@ export function renderLeague(root, ctx) {
 
   const playoffsStarted = ['wildcard', 'divisional', 'conference', 'final', 'season-end']
     .includes(state.phase);
-  root.append(renderTabs('Divisioni, conferenze, calendario e playoff', [
-    { label: 'Divisioni', content: divisionsPanel(state, rows) },
-    { label: 'Conferenze', content: conferencesPanel(state, rows) },
+  root.append(renderTabs('Division, Conference, calendario e playoff', [
+    { label: 'Division', content: divisionsPanel(state, rows) },
+    { label: 'Conference', content: conferencesPanel(state, rows) },
     { label: 'Calendario', content: calendarPanel(state) },
     {
       label: 'Playoff',

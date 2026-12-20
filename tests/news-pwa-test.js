@@ -18,7 +18,7 @@ assert.deepEqual(generateLeagueNews(null), []);
 assert.deepEqual(generateLeagueNews({}), []);
 assert.deepEqual(generateLeagueNews({ teams: [] }), []);
 
-// News lega32 sintetiche: confini 7ª/8ª per conferenza, record
+// News lega32 sintetiche: confini 7ª/8ª per Conference, record
 // V-P-N con pareggio, 14 seed e reseeding Divisional.
 {
   const conferences = ['levante', 'ponente'];
@@ -54,7 +54,7 @@ assert.deepEqual(generateLeagueNews({ teams: [] }), []);
   assert.match(standingsItem.body, /Ponente:/);
   assert.equal((standingsItem.body.match(/Confine playoff/g) ?? []).length, 2);
   assert.match(standingsItem.body, /\d+-\d+-\d+/, 'record V-P-N');
-  assert.match(standingsItem.body, /in Levante Est e \d+ª in conferenza/);
+  assert.match(standingsItem.body, /in Levante Est e \d+ª in Conference/);
 
   const seedsByConference = {
     levante: teams.filter((team) => team.conference === 'levante').slice(0, 7).map((team) => team.id),
@@ -77,7 +77,7 @@ assert.deepEqual(generateLeagueNews({ teams: [] }), []);
     .find((item) => item.kind === 'playoffs');
   assert.ok(playoffItem, 'notizia playoff presente');
   assert.match(playoffItem.title, /Divisional: sei n\. 1 Levante, bye Wild Card/);
-  assert.match(playoffItem.body, /14 qualificate, sette per conferenza/);
+  assert.match(playoffItem.body, /14 qualificate, sette per Conference/);
   assert.match(playoffItem.body, /Levante: 1\./);
   assert.match(playoffItem.body, /Ponente: 1\./);
   assert.match(playoffItem.body, /reseeding/);
@@ -92,7 +92,7 @@ assert.deepEqual(generateLeagueNews({ teams: [] }), []);
   assert.equal(news[0].kind, 'season');
   assert.match(news[0].title, /Stagione 2026 al via/);
   assert.match(news[0].body, /32 squadre/);
-  assert.match(news[0].body, /14 ai playoff, 7 per conferenza, bye alla n\. 1/);
+  assert.match(news[0].body, /14 ai playoff, 7 per Conference, bye alla n\. 1/);
   assert.ok(news[0].fixtureId, 'prima partita utente collegata');
   assert.deepEqual(generateLeagueNews(state, { limit: 0 }), []);
 }
@@ -149,7 +149,7 @@ assert.deepEqual(generateLeagueNews({ teams: [] }), []);
   assert.equal((standingsItem.body.match(/Confine playoff/g) ?? []).length, 2);
   assert.match(standingsItem.body, /Levante:/);
   assert.match(standingsItem.body, /Ponente:/);
-  assert.match(standingsItem.body, /La tua squadra è \d+ª in (Levante|Ponente) (Est|Nord|Sud|Ovest) e \d+ª in conferenza \(\d+-\d+-\d+\)/);
+  assert.match(standingsItem.body, /La tua squadra è \d+ª in (Levante|Ponente) (Est|Nord|Sud|Ovest) e \d+ª in Conference \(\d+-\d+-\d+\)/);
 
   const [topPasser] = seasonLeaders(state, 'passYards', 1, 'total');
   const leaders = news.find((item) => item.kind === 'leaders');

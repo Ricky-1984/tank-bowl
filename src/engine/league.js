@@ -638,11 +638,11 @@ function tiebreakSteps(ctx, procedure, candidateCount) {
   // Nessuna partita in division/conference = percentuale 0, come
   // da record ufficiale (non passo saltato).
   const divisionPct = {
-    label: 'Record in division',
+    label: 'Record in Division',
     metric: (teamId) => record(teamId).divisionPct,
   };
   const conferencePct = {
-    label: 'Record in conference',
+    label: 'Record in Conference',
     metric: (teamId) => record(teamId).conferencePct,
   };
   const commonPct = (minimum) => ({
@@ -661,7 +661,7 @@ function tiebreakSteps(ctx, procedure, candidateCount) {
     metric: (teamId) => ctx.strengthOfSchedule.get(teamId),
   };
   const combinedConference = {
-    label: 'Classifica combinata punti in conference',
+    label: 'Classifica combinata punti in Conference',
     metric: (teamId) => -ctx.combinedRank.conference.get(teamId),
   };
   const combinedLeague = {
@@ -678,7 +678,7 @@ function tiebreakSteps(ctx, procedure, candidateCount) {
     },
   };
   const netPointsConference = {
-    label: 'Differenza punti in conference',
+    label: 'Differenza punti in Conference',
     metric: (teamId) => record(teamId).games
       .filter((game) => game.conferenceGame)
       .reduce((sum, game) => sum + game.pointsFor - game.pointsAgainst, 0),
@@ -787,7 +787,7 @@ function selectBest(ctx, candidateIds, procedure) {
     if (reduced.length === 1) {
       return {
         teamId: reduced[0],
-        reason: 'Migliore della propria division tra le squadre a pari record',
+        reason: 'Migliore della propria Division tra le squadre a pari record',
       };
     }
     if (reduced.length < candidates.length) {
@@ -865,7 +865,7 @@ function rankCandidates(ctx, teamIds, procedure) {
 }
 
 const PLAYOFF_STATUS_LABELS = {
-  'division-champion': 'Campione di division',
+  'division-champion': 'Campione di Division',
   'wild-card': 'Wild card',
   out: 'Fuori dai playoff',
 };

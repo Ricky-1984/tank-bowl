@@ -36,7 +36,7 @@ function phaseText(state) {
     regular: 'Stagione regolare: offerte martedì con scadenza venerdì, trade deadline martedì dopo la settimana 9',
     wildcard: 'Playoff: trade deadline passata, practice squad gestibile fino a fine stagione',
     divisional: 'Playoff: trade deadline passata, practice squad gestibile fino a fine stagione',
-    conference: 'Finali di conferenza: trade deadline passata, practice squad gestibile fino a fine stagione',
+    conference: 'Conference Finals: trade deadline passata, practice squad gestibile fino a fine stagione',
     final: 'Settimana di riposo e finale: trade deadline passata',
     'season-end': 'Stagione finita: Continua in alto apre l’offseason',
     'offseason-draft': `Draft ${state.season}: 7 round, ordine NFL per record ed eliminazioni playoff`,
@@ -498,7 +498,7 @@ function tradesPanel(ctx, team, refresh, status) {
     difensiva: 'Difensiva', equilibrata: 'Equilibrata',
   };
 
-  // Squadra da un menu raggruppato per conferenza/divisione: 31 chip
+  // Squadra da un menu raggruppato per Conference/Division: 31 chip
   // occupavano mezza pagina e non dicevano nulla sulla squadra.
   const toolbar = el('div', 'trade-toolbar');
   const teamField = el('label', 'trade-team-field');

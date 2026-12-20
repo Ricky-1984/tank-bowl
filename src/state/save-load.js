@@ -65,8 +65,8 @@ export function refreshCpuTeamColors(state) {
 }
 
 // Validazione strutturale del solo formato corrente: version 5,
-// leagueFormat 32, 32 squadre con conference/divisione valide e
-// bilanciate (16 per conference, 4 per divisione), una sola
+// leagueFormat 32, 32 squadre con conference/Division valide e
+// bilanciate (16 per conference, 4 per Division), una sola
 // squadra utente. Tutto il resto (vecchi salvataggi inclusi) è
 // rifiutato.
 export function validateSave(state) {
@@ -93,7 +93,7 @@ export function validateSave(state) {
 }
 
 // Una carriera esiste solo dopo la maschera iniziale (nome, logo,
-// colori, conference/divisione). Lo stato provvisorio ha
+// colori, conference/Division). Lo stato provvisorio ha
 // setupComplete=false e non deve essere salvato come carriera.
 export function isCareerSetupComplete(state) {
   return Boolean(state) && state.setupComplete !== false;

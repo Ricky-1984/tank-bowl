@@ -40,7 +40,7 @@ export const STAGE_LABELS = {
   regular: 'Stagione regolare',
   wildcard: 'Playoff · Wild Card',
   divisional: 'Playoff · Divisional',
-  conference: 'Playoff · Finali di conferenza',
+  conference: 'Playoff · Conference Finals',
   final: 'Tank Bowl · Finale',
 };
 
@@ -66,7 +66,7 @@ function makeFixture(season, stage, round, index, homeId, awayId, extra = {}) {
 }
 
 // Calendario NFL a 32 squadre: formula avversari, rotazioni, bye e
-// settimana 18 di divisione da league.js; qui assegniamo ID e slot.
+// settimana 18 di Division da league.js; qui assegniamo ID e slot.
 export function createSchedule(teams, season = 2026, options = {}) {
   const base = createLeagueSchedule(teams, season, options);
   const fixtures = base.map((fixture, index) => makeFixture(
@@ -139,7 +139,7 @@ export function computeRecords(state, { includePlayoffs = false } = {}) {
   return records;
 }
 
-// Classifiche NFL: divisioni, conferenze, seed e tiebreaker
+// Classifiche NFL: Division, Conference, seed e tiebreaker
 // integrali sono in league.js. standings() resta la vista lega
 // usata da premi, archivio e UI esistenti.
 export function standings(state) {
@@ -667,9 +667,9 @@ function setupConferenceFinals(state) {
   });
   state.schedule.push(...fixtures);
   addInbox(state, {
-    id: `finali-conferenza-${state.season}`,
+    id: `finali-Conference-${state.season}`,
     kind: 'playoffs',
-    title: 'Finali di conferenza pronte',
+    title: 'Conference Finals pronte',
     body: fixtures.map((fixture) =>
       `${conferenceLabel(fixture.conference)} · n. ${fixture.homeSeed} ${teamLabel(state, fixture.homeId)} – n. ${fixture.awaySeed} ${teamLabel(state, fixture.awayId)}`).join('\n'),
   });
@@ -819,7 +819,7 @@ function closeWeek(state, key, label) {
       addInbox(state, {
         id: `scambi-cpu-${key}`,
         kind: 'market',
-        title: 'Movimenti nella tua divisione',
+        title: 'Movimenti nella tua Division',
         body: divisionTrades.map((trade) => trade.summary).join('\n'),
       });
     }
@@ -1020,7 +1020,7 @@ export function advanceDay(state) {
         id: `giornata-${state.season}-${state.week}`,
         kind: 'week',
         title: `Giornata ${state.week} pronta`,
-        body: 'Partite domenica e posticipo lunedì in prima TV. Controlla piano, divisione e avversaria.',
+        body: 'Partite domenica e posticipo lunedì in prima TV. Controlla piano, Division e avversaria.',
       });
     }
   }
@@ -1245,7 +1245,7 @@ export function startSeason(state) {
     id: `inizio-${state.season}`,
     kind: 'season',
     title: `Stagione ${state.season} al via`,
-    body: `Preparazione da ${formatDate(state.calendar.date)}: 32 squadre, 17 partite in 18 settimane con bye (il tuo alla settimana ${state.byeWeeks[state.userTeamId]}), playoff a 14 con 7 qualificate per conferenza. Avanzamento un giorno alla volta.`,
+    body: `Preparazione da ${formatDate(state.calendar.date)}: 32 squadre, 17 partite in 18 settimane con bye (il tuo alla settimana ${state.byeWeeks[state.userTeamId]}), playoff a 14 con 7 qualificate per Conference. Avanzamento un giorno alla volta.`,
   });
   return state;
 }

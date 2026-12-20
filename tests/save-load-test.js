@@ -95,7 +95,7 @@ assert.throws(() => importSave('{"teams":[]}'), /non valido/);
 assert.throws(() => exportSave({ ...state, version: 4 }), /non valido/);
 assert.equal(saveGame({ ...state, version: 4 }, fakeStorage()), false);
 
-// Struttura: conference/divisione sbilanciate o assenti rifiutate.
+// Struttura: conference/Division sbilanciate o assenti rifiutate.
 const unbalanced = JSON.parse(JSON.stringify(state));
 unbalanced.teams[1].division = unbalanced.teams[1].division === 'est' ? 'nord' : 'est';
 assert.equal(validateSave(unbalanced), false);

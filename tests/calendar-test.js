@@ -35,7 +35,7 @@ for (let round = 1; round <= 18; round++) {
     assert.ok(fixtures.every((fixture) => {
       const home = byId.get(fixture.homeId); const away = byId.get(fixture.awayId);
       return home.conference === away.conference && home.division === away.division;
-    }), 'settimana 18: sole sfide di divisione');
+    }), 'settimana 18: sole sfide di Division');
   }
 }
 for (const team of state.teams) {

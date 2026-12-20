@@ -57,7 +57,7 @@ export function roundSunday(season, round) {
 }
 
 // Date playoff NFL: Wild Card sabato/domenica/lunedì, Divisional
-// sabato/domenica, finali di conferenza domenica, settimana di
+// sabato/domenica, Conference Finals domenica, settimana di
 // riposo e Tank Bowl neutro la domenica successiva (settimana 23).
 export function playoffDate(season, stage, index = 0) {
   const lastSunday = roundSunday(season, 18);
@@ -80,7 +80,7 @@ export function finalDate(season) {
 
 // Assegna data/ora/prima TV alle 272 partite regolari: domenica in
 // finestre 15:00/18:00/20:45 e 1 lunedì 20:45 in prima TV per le
-// settimane 1-17; settimana 18 tutta domenica, sole divisioni.
+// settimane 1-17; settimana 18 tutta domenica, sole Division.
 // Rotazione equa del lunedì: greedy deterministico che minimizza
 // posticipi totali, in casa/fuori e lunedì consecutivi.
 export function assignRegularSlots(fixtures, season) {

@@ -53,7 +53,7 @@ const forced = userTeam(createCareer({
 }));
 assert.equal(forced.slot, team.slot, 'conference/division ignorate: resta lo slot casuale');
 // Distribuzione su molti seed: entrambe le conference, tutte le
-// divisioni e (quasi) tutti gli slot vengono coperti.
+// Division e (quasi) tutti gli slot vengono coperti.
 {
   const conferences = new Map(); const divisions = new Map(); const slots = new Set();
   for (let i = 0; i < 320; i++) {
@@ -134,7 +134,7 @@ assert.match(dialog, /aria-checked/);
 assert.match(dialog, /if \(result\.errors\.teamName\) nameInput\.focus\(\)/);
 assert.match(dialog, /if \(!allowCancel\) event\.preventDefault\(\)/);
 assert.match(dialog, /opener\?\.isConnected\) opener\.focus\(\)/);
-// Niente scelta cap libero/cap né conference/divisione: cap
+// Niente scelta cap libero/cap né conference/Division: cap
 // obbligatorio e posizione casuale fissa spiegati in maschera.
 assert.doesNotMatch(dialog, /data-salary-cap-mode/);
 assert.match(dialog, /Salary cap obbligatorio: 130 M€/);

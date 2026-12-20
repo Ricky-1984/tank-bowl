@@ -100,7 +100,7 @@
 /* Fine partita: completa giornata al posto di Gioca partita. */
 
 /* Tabellone playoff: Wild Card -> Divisional -> finali di
-   conferenza -> Tank Bowl/campione. Desktop affiancate, mobile
+   Conference -> Tank Bowl/campione. Desktop affiancate, mobile
    scorrevole con snap. */
 .playoff-panel { margin-bottom: 0; }
 .playoff-panel > h3 { margin-top: 0; }
@@ -285,7 +285,7 @@
   }
 }
 
-/* Lega a 32 desktop anti-scroll: divisioni 4x2, conferenze 2x16,
+/* Lega a 32 desktop anti-scroll: Division 4x2, Conference 2x16,
    calendario a due colonne e bracket per stage con gruppi Levante/
    Ponente. Le tabelle restano dentro le card, senza scroll pagina
    per confrontare seed e confine playoff. */
@@ -335,7 +335,7 @@
 .conference-standings-wrap .playoff-status .info-tooltip.is-open .info-tooltip-text {
   transform: translateY(0);
 }
-/* Sotto la card divisione lo stato è a sinistra: tooltip verso destra. */
+/* Sotto la card Division lo stato è a sinistra: tooltip verso destra. */
 .division-card-status .playoff-status .info-tooltip-text {
   left: 0; transform: translateY(2px);
 }
@@ -355,7 +355,7 @@
   }
 }
 @media (min-width: 860px) {
-  /* Tabella conferenza a layout fisso dentro la card: niente scroll
+  /* Tabella Conference a layout fisso dentro la card: niente scroll
      interno che tagli il tooltip tiebreak delle prime righe. */
   .conference-standings-wrap { overflow: visible; }
   .conferences-panel { overflow-x: clip; }
@@ -441,7 +441,7 @@
 .league-fixture-list a { min-height: 32px; }
 .fixture-empty { color: var(--muted); font-style: italic; }
 
-/* Home: sintesi divisione utente in quattro righe. */
+/* Home: sintesi Division utente in quattro righe. */
 .home-playoff-path { font-weight: 750; }
 .home-division-card > h3 { margin-top: 0; }
 .home-division-list { list-style: none; margin: 0; padding: 0; display: grid; }
@@ -462,7 +462,7 @@
 .home-division-user { background: var(--bg); font-weight: 800; }
 .home-division-playoff { box-shadow: inset 4px 0 0 var(--accent); }
 
-/* Bracket 14 squadre: colonne stage, gruppi conferenza compatti. */
+/* Bracket 14 squadre: colonne stage, gruppi Conference compatti. */
 .playoff-panel > p { margin-block: .35rem .55rem; }
 .bracket-bye-line { font-weight: 750; }
 .bracket-column { gap: .55rem; }
@@ -500,7 +500,7 @@
 }
 
 
-/* Rifinitura screenshot lega32: nomi interi nelle divisioni,
+/* Rifinitura screenshot lega32: nomi interi nelle Division,
    bracket senza nomi spezzati su due righe. */
 @media (min-width: 860px) {
   .division-standings-wrap .team-badge { white-space: normal; }

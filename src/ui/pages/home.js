@@ -14,7 +14,7 @@ const DIVISION_LABELS = { est: 'Est', nord: 'Nord', sud: 'Sud', ovest: 'Ovest' }
 const PLAYOFF_STAGE_LABELS = {
   wildcard: 'Playoff · Wild Card',
   divisional: 'Playoff · Divisional',
-  conference: 'Playoff · Finali di conferenza',
+  conference: 'Playoff · Conference Finals',
   final: 'Tank Bowl · Finale',
 };
 
@@ -107,7 +107,7 @@ function playoffPathLabel(state, userRow, conferenceRows) {
     return `${seedWord} n. ${userRow.seed} ${CONFERENCE_LABELS[userRow.conference] ?? ''}: Wild Card ${venue} contro la n. ${opponentSeed}${opponent ? ` (${`${opponent.team.city ?? ''} ${opponent.team.name ?? ''}`.trim()})` : ''}.`;
   }
   const cutline = conferenceRows.find((row) => row.conferenceRank === 7);
-  return `Fuori dai playoff ora: ${userRow.conferenceRank}° in conferenza${cutline ? `, confine alla n. 7 ${`${cutline.team.city ?? ''} ${cutline.team.name ?? ''}`.trim()} (${recordLabel(cutline)})` : ''}.`;
+  return `Fuori dai playoff ora: ${userRow.conferenceRank}° in Conference${cutline ? `, confine alla n. 7 ${`${cutline.team.city ?? ''} ${cutline.team.name ?? ''}`.trim()} (${recordLabel(cutline)})` : ''}.`;
 }
 
 function nextLeagueStep(state, calendar) {
@@ -156,7 +156,7 @@ export function renderHome(root, ctx) {
   card.append(el('p', null,
     `Stagione ${state.season} · ${phaseLabel(state)} · record ${recordLabel(userRow)} (V-P-N) · ` +
     `${userRow.divisionRank}° ${CONFERENCE_LABELS[userRow.conference] ?? ''} ${DIVISION_LABELS[userRow.division] ?? ''} · ` +
-    `${userRow.conferenceRank}° in conferenza${userRow.seed ? ` · seed ${state.phase === 'regular' ? 'provvisorio ' : ''}n. ${userRow.seed}` : ''}.`));
+    `${userRow.conferenceRank}° in Conference${userRow.seed ? ` · seed ${state.phase === 'regular' ? 'provvisorio ' : ''}n. ${userRow.seed}` : ''}.`));
   card.append(el('p', 'home-playoff-path',
     playoffPathLabel(state, userRow, league.conferenceRows)));
   if (state.phase === 'season-end') {
@@ -190,11 +190,11 @@ export function renderHome(root, ctx) {
   card.append(actions);
   overviewCards.push(card);
 
-  // Sintesi divisione utente: quattro righe compatte, seed e stato
+  // Sintesi Division utente: quattro righe compatte, seed e stato
   // playoff senza aprire Lega. Dettagli e tiebreak nella pagina Lega.
   const divisionCard = el('section', 'card home-division-card');
   divisionCard.append(el('h3', null,
-    `Divisione ${CONFERENCE_LABELS[userRow.conference] ?? ''} ${DIVISION_LABELS[userRow.division] ?? ''}`.trim()));
+    `Division ${CONFERENCE_LABELS[userRow.conference] ?? ''} ${DIVISION_LABELS[userRow.division] ?? ''}`.trim()));
   const divisionList = el('ol', 'home-division-list');
   for (const row of league.divisionRows) {
     const item = el('li', [
@@ -212,7 +212,7 @@ export function renderHome(root, ctx) {
   }
   divisionCard.append(divisionList);
   divisionCard.append(el('p', 'muted',
-    `${userRow.divisionRank}° in divisione · ${userRow.conferenceRank}° in conferenza · ${playoffPathLabel(state, userRow, league.conferenceRows)}`));
+    `${userRow.divisionRank}° in Division · ${userRow.conferenceRank}° in Conference · ${playoffPathLabel(state, userRow, league.conferenceRows)}`));
   const divisionActions = el('div', 'action-row');
   const divisionLink = el('a', 'button', 'Classifiche');
   divisionLink.href = '#/lega';

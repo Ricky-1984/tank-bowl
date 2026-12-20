@@ -87,7 +87,7 @@ const userTeam = (state) => state.teams.find((team) => team.id === state.userTea
 }
 
 // Stagione completa: 23 chiusure settimanali e 23 rate (18 regular
-// + Wild Card, Divisional, finali di conferenza, riposo, finale),
+// + Wild Card, Divisional, Conference Finals, riposo, finale),
 // anche se l'utente non era finalista: l'ultima chiusura avviene
 // aprendo l'offseason. Totale TV annuo = 84 M€, non 84 x 23/22.
 {

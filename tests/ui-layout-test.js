@@ -17,13 +17,15 @@ assert.doesNotMatch(match, /continueButton|match-complete/);
 assert.match(match, /score-record/);
 assert.match(match, /computeRecords\(state\)/);
 assert.match(match, /vittorie, .* sconfitte.*pareggi.* in stagione/);
-// Lega: tab Divisioni/Conferenze/Calendario/Playoff, niente gioca/continua.
-assert.match(league, /renderTabs\('Divisioni, conferenze, calendario e playoff'/);
-assert.match(league, /label: 'Divisioni'/);
-assert.match(league, /label: 'Conferenze'/);
+// Lega: tab Division/Conference/Calendario/Playoff, niente gioca/continua.
+assert.match(league, /renderTabs\('Division, Conference, calendario e playoff'/);
+assert.match(league, /label: 'Division'/);
+assert.match(league, /label: 'Conference'/);
 assert.match(league, /label: 'Calendario'/);
 assert.match(league, /label: 'Playoff'/);
 assert.doesNotMatch(league, /continueButton|runContinue/);
+// Termini inglesizzati: niente conferenza/divisione in Lega e Home.
+assert.doesNotMatch(league + home, /conferenz|divisione|divisioni/i);
 // Home: card in griglia, due colonne desktop.
 assert.match(home, /home-grid/);
 assert.match(css, /@media \(min-width: 860px\) \{\s*\.home-grid \{ grid-template-columns: repeat\(2,/);

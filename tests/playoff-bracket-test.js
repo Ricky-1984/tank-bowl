@@ -1,6 +1,6 @@
-// Tabellone playoff lega32: 14 qualificate, sette per conferenza,
+// Tabellone playoff lega32: 14 qualificate, sette per Conference,
 // bye alla n. 1, Wild Card 2-7/3-6/4-5, Divisional con reseeding,
-// finali di conferenza e Tank Bowl neutro.
+// Conference Finals e Tank Bowl neutro.
 // Esegui: node tests/playoff-bracket-test.js
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -58,7 +58,7 @@ const seedsByConference = {
   ponente: Array.from({ length: 7 }, (_, index) => `ponente-${index + 1}`),
 };
 
-// Anteprima: sette provvisorie per conferenza dai soli standings +
+// Anteprima: sette provvisorie per Conference dai soli standings +
 // campi squadra, bye e accoppiamenti Wild Card corretti.
 {
   const state = baseState();
@@ -122,7 +122,7 @@ const seedsByConference = {
     'reseeding Ponente',
   );
 
-  // Divisional e finali di conferenza giocate: finale neutra tra
+  // Divisional e Conference Finals giocate: finale neutra tra
   // campione Levante n. 7 e campione Ponente n. 2.
   state.phase = 'final';
   state.schedule.push(
@@ -176,7 +176,7 @@ const seedsByConference = {
   assert.deepEqual(bracket.seedsByConference, seedsByConference);
 }
 
-// UI: tab Lega Divisioni/Conferenze/Calendario/Playoff, Playoff
+// UI: tab Lega Division/Conference/Calendario/Playoff, Playoff
 // aperto a playoff iniziati; bracket accessibile e CSS anti-scroll.
 const [league, home, component, css] = await Promise.all([
   readFile(new URL('../src/ui/pages/league.js', import.meta.url), 'utf8'),
@@ -184,7 +184,7 @@ const [league, home, component, css] = await Promise.all([
   readFile(new URL('../src/ui/components/playoff-bracket.js', import.meta.url), 'utf8'),
   readFile(new URL('../assets/css/season.css', import.meta.url), 'utf8'),
 ]);
-for (const label of ['Divisioni', 'Conferenze', 'Calendario', 'Playoff']) {
+for (const label of ['Division', 'Conference', 'Calendario', 'Playoff']) {
   assert.match(league, new RegExp(`label: '${label}'`));
 }
 assert.match(league, /initialIndex: playoffsStarted \? 3 : 0/);
@@ -195,7 +195,7 @@ assert.match(league, /playoff-cutline-row/);
 assert.match(home, /seed provvisorio/);
 assert.match(home, /bye Wild Card/);
 assert.match(home, /home-division-list/);
-assert.match(component, /14 qualificate, sette per conferenza/);
+assert.match(component, /14 qualificate, sette per Conference/);
 assert.match(component, /Tank Bowl · campo neutro/);
 assert.match(component, /#\/partita\/\$\{match\.fixtureId\}/);
 assert.match(component, /aria-label', 'Tabellone playoff scorrevole'/);

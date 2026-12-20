@@ -46,7 +46,7 @@ function teamOf(state, teamId) {
   return (state.teams ?? []).find((candidate) => candidate.id === teamId) ?? null;
 }
 
-// Seed playoff a 14: sette per conferenza. seedsByConference è il
+// Seed playoff a 14: sette per Conference. seedsByConference è il
 // contratto; la lista piatta resta un fallback raggruppato per team.
 function seedsByConference(state) {
   const byConference = state.playoffs?.seedsByConference;
@@ -96,7 +96,7 @@ function recordFor(state, teamId, computeRecords) {
 
 // Archivio completo di una stagione conclusa. standingsRows e
 // computeRecords arrivano da season.js per evitare import circolari.
-// Snapshot lega32: seed/conferenza/divisione di campione, finalista
+// Snapshot lega32: seed/Conference/Division di campione, finalista
 // e utente, 14 qualificate e record/classifica con pareggi V-P-N.
 export function buildSeasonArchive(state, { standingsRows = [], computeRecords = null } = {}) {
   const final = (state.schedule ?? []).find((fixture) => fixture.stage === 'final' && fixture.played) ?? null;

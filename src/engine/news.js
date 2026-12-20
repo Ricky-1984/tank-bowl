@@ -7,7 +7,7 @@
 import { STAGE_LABELS, standings } from './season.js';
 import { seasonLeaders } from './hall-of-fame.js';
 
-// Contratto lega a 32: 14 playoff, sette per conferenza, bye alla
+// Contratto lega a 32: 14 playoff, sette per Conference, bye alla
 // n. 1. Costanti locali: le news non dipendono da export incerti.
 const PLAYOFF_TEAMS = 14;
 const PLAYOFF_TEAMS_PER_CONFERENCE = 7;
@@ -22,7 +22,7 @@ const STAGE_LABEL_FALLBACKS = {
   regular: 'Stagione regolare',
   wildcard: 'Playoff · Wild Card',
   divisional: 'Playoff · Divisional',
-  conference: 'Playoff · Finali di conferenza',
+  conference: 'Playoff · Conference Finals',
   final: 'Tank Bowl · Finale',
 };
 
@@ -171,7 +171,7 @@ function championNews(state, played) {
 }
 
 // Playoff in corso: 14 teste di serie registrate (sette per
-// conferenza) e prossime partite. Se c'è già un campione, basta la
+// Conference) e prossime partite. Se c'è già un campione, basta la
 // notizia campione.
 function playoffNews(state) {
   const seeds = seedsByConference(state);
@@ -212,7 +212,7 @@ function playoffNews(state) {
     kind: 'playoffs',
     title: `${stageLabel(state.phase)}: ${userTitle}`,
     body: [
-      `14 qualificate, sette per conferenza. Teste di serie — ${seedLists}.`,
+      `14 qualificate, sette per Conference. Teste di serie — ${seedLists}.`,
       state.phase === 'divisional'
         ? 'Divisional con reseeding: la n. 1 riceve la peggiore vincente Wild Card rimasta.'
         : '',
@@ -355,8 +355,8 @@ function resultsNews(state, played) {
   };
 }
 
-// Classifica per conferenza: n. 1, confine playoff 7ª/8ª e posizione
-// utente in divisione/conferenza. Solo con almeno una partita di
+// Classifica per Conference: n. 1, confine playoff 7ª/8ª e posizione
+// utente in Division/Conference. Solo con almeno una partita di
 // regular giocata: a zero partite l'ordine non è una notizia.
 function standingsNews(state, played) {
   const regularPlayed = played.filter((fixture) => fixture.stage === 'regular').length;
@@ -391,7 +391,7 @@ function standingsNews(state, played) {
         : `seed provvisorio n. ${userRow.seed}${userRow.seed === 1 ? ' con bye' : ''}`
       : 'fuori dalla zona playoff';
     parts.push(
-      `La tua squadra è ${userRow.divisionRank}ª in ${division} e ${userRow.conferenceRank}ª in conferenza ` +
+      `La tua squadra è ${userRow.divisionRank}ª in ${division} e ${userRow.conferenceRank}ª in Conference ` +
       `(${recordLabel(userRow)})${streak}: ${seedText}.`,
     );
     if (userRow.tiebreakReason) parts.push(`Tiebreak: ${userRow.tiebreakReason}.`);
@@ -461,8 +461,8 @@ function seasonStartNews(state) {
     kind: 'season',
     title: `Stagione ${state.season} al via`,
     body: [
-      `${(state.teams ?? []).length} squadre in due conferenze e otto divisioni: ` +
-        `${PLAYOFF_TEAMS} ai playoff, ${PLAYOFF_TEAMS_PER_CONFERENCE} per conferenza, bye alla n. 1.`,
+      `${(state.teams ?? []).length} squadre in due Conference e otto Division: ` +
+        `${PLAYOFF_TEAMS} ai playoff, ${PLAYOFF_TEAMS_PER_CONFERENCE} per Conference, bye alla n. 1.`,
       user ? `La tua squadra: ${teamLabel(state, user.id)}${userDivision}.` : '',
       firstFixture
         ? `Prima partita: ${teamLabel(state, firstFixture.homeId)} – ${teamLabel(state, firstFixture.awayId)} (settimana ${firstFixture.round ?? firstFixture.week}).`

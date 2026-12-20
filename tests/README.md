@@ -22,7 +22,7 @@ Test automatici con Node, senza dipendenze: `node tests/match-engine-test.js` si
 - `training-focus-test.js`: argomenti allenamento per reparto, piano staff, modelli, migrazione vecchi focus, effetti rating bilanciati e UI colonne.
 - `salary-cap-test.js`: salary cap obbligatorio 130, gradini introiti/cap e news, controlli firme/rinnovi/scambi/promozioni, rientro preseason, prezzi adattati, slot casuale invariato e massa breve.
 - `save-load-test.js`: salvataggio lega a 32 (version 5), IndexedDB async con fallback localStorage, mirror settings tema, vecchi salvataggi scartati.
-- `new-career-dialog-test.js`: maschera senza scelta cap/conference/divisione, posizione casuale dal seed (distribuzione su 320 seed), cap obbligatorio.
+- `new-career-dialog-test.js`: maschera senza scelta cap/conference/Division, posizione casuale dal seed (distribuzione su 320 seed), cap obbligatorio.
 - `inbox-page-test.js`: menu Inbox sotto Home con badge, titoli raggruppati per data, corpo a destra, apertura con lettura automatica e niente segna-tutti.
 - `trade-logic-test.js`: valori scambio giocatori/scelte, giocatore per sole scelte con taglio corrispondente, protezione top-3 bilaterale, spendacciona e massa offerte CPU su tutta la rosa senza regali.
 - `message-dialog-test.js`: niente alert/confirm/prompt nativi in gioco e landing; conferme in modale Tank Bowl condivisa con precache PWA.

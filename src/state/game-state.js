@@ -1,4 +1,4 @@
-// Stato carriera: lega da 32 squadre (2 conference x 4 divisioni
+// Stato carriera: lega da 32 squadre (2 conference x 4 Division
 // x 4 squadre), squadra utente, impostazioni. L'utente sostituisce
 // uno slot template assegnato a sorte tra tutti i 32 all'avvio
 // carriera e resta lì per sempre: 31 CPU. Salary cap obbligatorio
@@ -101,7 +101,7 @@ export function createCareer({
     inbox: [{
       id: 'benvenuto',
       title: 'Benvenuto in Tank Bowl',
-      body: `Lega da 32 squadre: posizione assegnata a sorte all'avvio e fissa per tutta la carriera, conference ${conferenceLabel(userConference)}, divisione ${divisionLabel(userDivision)}. `
+      body: `Lega da 32 squadre: posizione assegnata a sorte all'avvio e fissa per tutta la carriera, Conference ${conferenceLabel(userConference)}, Division ${divisionLabel(userDivision)}. `
         + 'Regular season da 17 partite in 18 settimane (un turno di riposo) e playoff a 14 squadre. '
         + 'Salary cap obbligatorio di 130 M€ sui 53 contratti più cari e practice squad fino a 10 giocatori. '
         + 'Gestisci formazione, allenamento, scambi e finanze; in offseason draft, free agency unica e tagli 60 → 53.',

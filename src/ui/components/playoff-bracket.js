@@ -1,6 +1,6 @@
 // Tabellone playoff a 14 squadre: sette teste di serie per
-// conferenza, bye alla n. 1, Wild Card 2-7 / 3-6 / 4-5,
-// Divisional con reseeding, finali di conferenza e Tank Bowl
+// Conference, bye alla n. 1, Wild Card 2-7 / 3-6 / 4-5,
+// Divisional con reseeding, Conference Finals e Tank Bowl
 // neutro. Prima dei playoff mostra le teste di serie provvisorie
 // ricavate da standings(state), senza dipendere da export extra.
 import { standings } from '../../engine/season.js';
@@ -90,7 +90,7 @@ function officialSeedsByConference(state) {
 }
 
 // Anteprima: seed/rank di standings se presenti, altrimenti ordine
-// della classifica dentro ciascuna conferenza.
+// della classifica dentro ciascuna Conference.
 function projectedSeedsByConference(state) {
   const rows = standings(state).map((row, index) => {
     const team = row.team ?? teamOf(state, row.teamId);
@@ -253,7 +253,7 @@ export function playoffBracket(state) {
     columns: [
       { stage: 'wildcard', title: 'Wild Card', matches: conferences.flatMap((item) => item.wildcard) },
       { stage: 'divisional', title: 'Divisional', matches: conferences.flatMap((item) => item.divisional) },
-      { stage: 'conference', title: 'Finali di conferenza', matches: conferences.map((item) => item.conferenceFinal) },
+      { stage: 'conference', title: 'Conference Finals', matches: conferences.map((item) => item.conferenceFinal) },
       { stage: 'final', title: 'Tank Bowl · Finale', matches: [final] },
     ],
   };
@@ -328,8 +328,8 @@ export function renderPlayoffBracket(state, rosterHref) {
   const panel = el('section', 'card playoff-panel');
   panel.append(el('h3', null, 'Tabellone playoff'));
   panel.append(el('p', 'muted', bracket.projected
-    ? 'Anteprima in base alla classifica attuale: 14 qualificate, sette per conferenza. Bye alla n. 1; Wild Card 2–7, 3–6 e 4–5. Le teste di serie diventano ufficiali a fine stagione regolare.'
-    : 'Avanzamento playoff: Wild Card, Divisional con reseeding, finali di conferenza e Tank Bowl in campo neutro (incassi e costi divisi a metà). Tocca una squadra per la rosa o un risultato per il box score.'));
+    ? 'Anteprima in base alla classifica attuale: 14 qualificate, sette per Conference. Bye alla n. 1; Wild Card 2–7, 3–6 e 4–5. Le teste di serie diventano ufficiali a fine stagione regolare.'
+    : 'Avanzamento playoff: Wild Card, Divisional con reseeding, Conference Finals e Tank Bowl in campo neutro (incassi e costi divisi a metà). Tocca una squadra per la rosa o un risultato per il box score.'));
 
   const byeLine = el('p', 'bracket-bye-line');
   byeLine.append(el('strong', null, 'Bye Wild Card: '));
@@ -350,7 +350,7 @@ export function renderPlayoffBracket(state, rosterHref) {
     stageColumn(state, 'divisional', 'Divisional',
       bracket.conferences.map((conference) => ({ label: conference.label, matches: conference.divisional })),
       rosterHref),
-    stageColumn(state, 'conference', 'Finali di conferenza',
+    stageColumn(state, 'conference', 'Conference Finals',
       bracket.conferences.map((conference) => ({ label: conference.label, matches: [conference.conferenceFinal] })),
       rosterHref),
   );

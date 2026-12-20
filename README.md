@@ -1,6 +1,6 @@
 # Tank Bowl
 
-Manageriale testuale di football americano stile Hattrick: lega finta da 32 squadre in 2 conferenze e 8 divisioni, rosa da 53, draft da 7 round, cronaca play-by-play. Nessun nome o marchio NFL.
+Manageriale testuale di football americano stile Hattrick: lega finta da 32 squadre in 2 Conference e 8 Division, rosa da 53, draft da 7 round, cronaca play-by-play. Nessun nome o marchio NFL.
 
 ## Stato
 Branch `frizz/lega-32`: nuova lega a 32 squadre stile NFL, vecchi salvataggi non compatibili. Stadio editor visuale dall'alto (4 lati + 4 angoli, nessuna/scoperta/coperta/doppio anello, servizi bar/ristorante/negozio per settore, preset anche due tribune altissime, catino chiuso con tetto), strutture livelli 0-5 (comfort, parcheggi, maxi schermo, centro allenamento, centro medico), cantieri con costo/durata/rata settimanale e capienza ridotta durante i lavori, nome personalizzato o naming sponsor. Effetti reali: capienza e domanda biglietti, incassi servizi/merch, manutenzione, atmosfera e vantaggio campo. Rifinitura: notizie lega in Home da dati veri, Statistiche Giocatori/Squadre/Record carriera, PWA installabile e offline (manifest + service worker, pulsante in Impostazioni). Pubblicazione rimandata: prima test locali.

@@ -14,7 +14,7 @@ import { STAT_CATEGORIES } from '../src/data/statistics.js';
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 
-// Archivio lega32 sintetico: 14 seed, conferenza/divisione e
+// Archivio lega32 sintetico: 14 seed, Conference/Division e
 // record/classifica V-P-N anche con pareggi.
 {
   const conferences = ['levante', 'ponente'];
