@@ -48,6 +48,65 @@ const SECTOR_BY_ID = new Map(SECTORS.map((sector) => [sector.id, sector]));
 const TYPE_IDS = new Set(SECTOR_TYPES.map((type) => type.id));
 const SERVICE_IDS = new Set(SERVICES.map((service) => service.id));
 
+// Personalizzazione puramente estetica della vista 3D: gratuita,
+// immediata e fuori da effetti, stime, cantieri e manutenzione.
+export const APPEARANCE_OPTIONS = {
+  style: [
+    { id: 'modern', label: 'Moderno' },
+    { id: 'classic', label: 'Classico' },
+    { id: 'industrial', label: 'Industriale' },
+    { id: 'futuristic', label: 'Futuristico' },
+  ],
+  seatPattern: [
+    { id: 'uniform', label: 'Uniforme' },
+    { id: 'stripes', label: 'Strisce' },
+    { id: 'checker', label: 'Scacchi' },
+    { id: 'gradient', label: 'Gradiente' },
+  ],
+  roofColor: [
+    { id: 'accent', label: 'Accento squadra' },
+    { id: 'team', label: 'Colore squadra' },
+    { id: 'light', label: 'Chiara' },
+    { id: 'dark', label: 'Scura' },
+  ],
+  fieldPattern: [
+    { id: 'vertical', label: 'Strisce verticali' },
+    { id: 'horizontal', label: 'Strisce orizzontali' },
+    { id: 'checker', label: 'Scacchi' },
+  ],
+  endZones: [
+    { id: 'team', label: 'Colori squadra' },
+    { id: 'inverse', label: 'Invertite' },
+    { id: 'neutral', label: 'Neutre' },
+  ],
+  scene: [
+    { id: 'day', label: 'Giorno' },
+    { id: 'sunset', label: 'Tramonto' },
+    { id: 'night', label: 'Notte' },
+  ],
+};
+
+export const DEFAULT_APPEARANCE = Object.freeze({
+  style: 'modern',
+  seatPattern: 'stripes',
+  roofColor: 'light',
+  fieldPattern: 'vertical',
+  endZones: 'team',
+  scene: 'day',
+  midfieldLogo: true,
+  banners: true,
+});
+
+export function normalizeAppearance(input) {
+  const appearance = { ...DEFAULT_APPEARANCE };
+  for (const [key, options] of Object.entries(APPEARANCE_OPTIONS)) {
+    if (options.some((option) => option.id === input?.[key])) appearance[key] = input[key];
+  }
+  if (typeof input?.midfieldLogo === 'boolean') appearance.midfieldLogo = input.midfieldLogo;
+  if (typeof input?.banners === 'boolean') appearance.banners = input.banners;
+  return appearance;
+}
+
 // Capienze per settore: default tutto scoperto = 4×9.500 + 4×4.000.
 const CAPACITY = {
   side: { none: 0, open: 9500, covered: 11500, double: 17000 },
@@ -128,6 +187,7 @@ export function defaultStadium(team, seed) {
     naming: { offerId: null, annual: 0 },
     sectors,
     facilities,
+    appearance: { ...DEFAULT_APPEARANCE },
     project: null,
   };
 }
@@ -156,6 +216,7 @@ export function ensureStadium(state, team) {
   }
   stadium.sectors = normalizeSectors(stadium.sectors ?? fallback.sectors);
   stadium.facilities = normalizeFacilities(stadium.facilities ?? fallback.facilities);
+  stadium.appearance = normalizeAppearance(stadium.appearance);
   if (stadium.project) {
     const project = stadium.project;
     const weeksLeft = Math.round(Number(project.weeksLeft));
@@ -473,4 +534,20 @@ export function chooseNaming(state, team, offerId) {
   stadium.naming = { offerId: offer.id, annual: offer.annual };
   stadium.name = `${offer.name} Stadium`;
   return true;
+}
+
+// Applica subito una scelta estetica: nessun costo, nessun
+// cantiere e nessun effetto su atmosfera/incassi/vantaggio casa.
+export function setStadiumAppearance(state, team, patch) {
+  const stadium = ensureStadium(state, team);
+  if (!stadium) return null;
+  stadium.appearance = normalizeAppearance({ ...stadium.appearance, ...(patch ?? {}) });
+  return stadium.appearance;
+}
+
+export function resetStadiumAppearance(state, team) {
+  const stadium = ensureStadium(state, team);
+  if (!stadium) return null;
+  stadium.appearance = { ...DEFAULT_APPEARANCE };
+  return stadium.appearance;
 }

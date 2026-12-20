@@ -3,7 +3,7 @@
 // La registrazione avviene in src/ui/app.js; qui solo cache.
 // A ogni deploy con JS/CSS cambiati va alzata la versione cache,
 // perché gli asset sono cache-first (la navigazione è network-first).
-const CACHE_NAME = 'tank-bowl-v70';
+const CACHE_NAME = 'tank-bowl-v71';
 
 const PRECACHE_URLS = [
   './',
@@ -40,6 +40,7 @@ const PRECACHE_URLS = [
   './src/engine/scouting.js',
   './src/engine/season.js',
   './src/engine/stadium.js',
+  './src/engine/stadium-visual.js',
   './src/engine/team-generator.js',
   './src/state/game-state.js',
   './src/state/save-load.js',
@@ -52,6 +53,7 @@ const PRECACHE_URLS = [
   './src/ui/components/new-career-dialog.js',
   './src/ui/components/player-avatar.js',
   './src/ui/components/player-compare.js',
+  './src/ui/components/stadium-3d.js',
   './src/ui/components/playoff-bracket.js',
   './src/ui/components/renewal-dialog.js',
   './src/ui/components/tabs.js',
@@ -131,6 +133,8 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  // Three.js vendor non è in precache: si scarica solo aprendo Stadio
+  // e poi resta in runtime cache per le visite successive/offline.
   // Asset statici same-origin (JS, CSS, manifest, icona):
   // cache-first, con riempimento runtime alla prima richiesta.
   event.respondWith((async () => {

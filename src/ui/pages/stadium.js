@@ -5,13 +5,19 @@
 import { el } from '../components/team-badge.js';
 import { renderTabs } from '../components/tabs.js';
 import { showConfirmDialog } from '../components/message-dialog.js';
+import { createStadium3dView } from '../components/stadium-3d.js';
 import { userTeam } from '../../state/game-state.js';
 import { formatMoney } from '../../engine/finances.js';
 import {
-  FACILITIES, NAMING_OFFERS, SECTORS, SECTOR_TYPES, SERVICES,
-  chooseNaming, ensureStadium, estimateProject, sectorCapacity,
-  setStadiumName, stadiumEffects, startStadiumProject,
+  APPEARANCE_OPTIONS, FACILITIES, NAMING_OFFERS, SECTORS, SECTOR_TYPES, SERVICES,
+  chooseNaming, ensureStadium, estimateProject, resetStadiumAppearance, sectorCapacity,
+  setStadiumAppearance, setStadiumName, stadiumEffects, startStadiumProject,
 } from '../../engine/stadium.js';
+
+// Preferenza di presentazione per la sessione: sopravvive ai
+// ridisegni della pagina, non entra nel salvataggio carriera.
+let overviewViewMode = '3d';
+let editorViewMode = 'plan';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 // Pianta dall'alto: anello di 8 settori attorno al campo.
@@ -175,6 +181,52 @@ export function renderStadium(root, ctx) {
     }
   };
 
+  // --- Viste 3D: Panoramica, anteprima bozza Editor, Aspetto ---
+  const overview3d = createStadium3dView({
+    fallback: () => stadiumPlan(team, stadium.sectors),
+  });
+  const editor3d = createStadium3dView({
+    fallback: () => stadiumPlan(team, draft.sectors),
+  });
+  const appearance3d = createStadium3dView({
+    className: 'is-large',
+    fallback: () => stadiumPlan(team, stadium.sectors),
+  });
+  const overviewDescription = el('p', 'visually-hidden stadium-3d-description');
+  const editorDescription = el('p', 'visually-hidden stadium-3d-description');
+  const appearanceDescription = el('p', 'visually-hidden stadium-3d-description');
+  function updateCurrent3dViews() {
+    const args = { team, stadium, project: stadium.project };
+    overviewDescription.textContent = overview3d.update(args).description;
+    appearanceDescription.textContent = appearance3d.update(args).description;
+  }
+  function updateEditor3dView() {
+    editorDescription.textContent = editor3d.update({
+      team, stadium, sectors: draft.sectors, facilities: draft.facilities, draft: true,
+    }).description;
+  }
+  function viewToggle(label, modes, current, onChange) {
+    const group = el('div', 'chip-group stadium-view-toggle');
+    group.setAttribute('role', 'group');
+    group.setAttribute('aria-label', label);
+    const buttons = modes.map(([mode, text]) => {
+      const button = el('button', 'chip market-chip', text);
+      button.type = 'button';
+      button.dataset.viewMode = mode;
+      button.setAttribute('aria-pressed', String(mode === current));
+      button.addEventListener('click', () => {
+        for (const item of buttons) {
+          item.setAttribute('aria-pressed', String(item.dataset.viewMode === mode));
+        }
+        onChange(mode);
+      });
+      group.append(button);
+      return button;
+    });
+    return group;
+  }
+  updateCurrent3dViews();
+
   // --- Riepilogo bozza condiviso (Editor + Servizi) ---
   const summaryHosts = [];
   const confirmButtons = [];
@@ -212,6 +264,7 @@ export function renderStadium(root, ctx) {
     for (const host of summaryHosts) renderSummary(host);
     renderEditorBody();
     renderFacilities();
+    updateEditor3dView();
   }
 
   async function confirmWorks(event) {
@@ -360,10 +413,21 @@ export function renderStadium(root, ctx) {
   function overviewPanel() {
     const wrap = el('div', 'management-panel');
     const grid = el('div', 'management-grid stadium-overview-grid');
-    const planCard = el('section', 'card');
-    planCard.append(el('h4', null, stadium.name));
-    planCard.append(stadiumPlan(team, stadium.sectors));
-    planCard.append(legend());
+    const planCard = el('section', 'card stadium-view-card');
+    const planHeader = el('div', 'stadium-view-header');
+    planHeader.append(el('h4', null, stadium.name));
+    const viewHost = el('div', 'stadium-view-host');
+    const showOverviewMode = (mode) => {
+      overviewViewMode = mode;
+      viewHost.replaceChildren(mode === '3d'
+        ? overview3d.element
+        : stadiumPlan(team, stadium.sectors));
+      overviewDescription.hidden = mode !== '3d';
+    };
+    planHeader.append(viewToggle('Vista stadio', [['3d', '3D'], ['plan', 'Pianta']],
+      overviewViewMode, showOverviewMode));
+    planCard.append(planHeader, viewHost, overviewDescription, legend());
+    showOverviewMode(overviewViewMode);
     grid.append(planCard);
 
     const effectsCard = el('section', 'card');
@@ -402,11 +466,27 @@ export function renderStadium(root, ctx) {
   function renderEditorBody() {
     editorBody.replaceChildren();
     const grid = el('div', 'management-grid stadium-editor-grid');
-    const planCard = el('section', 'card');
-    planCard.append(el('h4', null, 'Pianta'));
-    planCard.append(el('p', 'muted', 'Tocca un settore nella pianta o nell’elenco per cambiare tribuna e servizi.'));
-    planCard.append(stadiumPlan(team, draft.sectors, { interactive: true, onSector: openSectorDialog }));
-    planCard.append(legend());
+    const planCard = el('section', 'card stadium-view-card');
+    const planHeader = el('div', 'stadium-view-header');
+    planHeader.append(el('h4', null, editorViewMode === '3d' ? 'Anteprima 3D' : 'Pianta'));
+    const viewHost = el('div', 'stadium-view-host');
+    const showEditorMode = (mode) => {
+      editorViewMode = mode;
+      planHeader.querySelector('h4').textContent = mode === '3d' ? 'Anteprima 3D' : 'Pianta';
+      viewHost.replaceChildren(mode === '3d'
+        ? editor3d.element
+        : stadiumPlan(team, draft.sectors, { interactive: true, onSector: openSectorDialog }));
+      editorDescription.hidden = mode !== '3d';
+      if (mode === '3d') updateEditor3dView();
+    };
+    planHeader.append(viewToggle('Vista editor stadio',
+      [['plan', 'Pianta'], ['3d', 'Anteprima 3D']], editorViewMode, showEditorMode));
+    planCard.append(planHeader);
+    planCard.append(el('p', 'muted',
+      'Tocca un settore nella pianta o nell’elenco per cambiare tribuna e servizi. ' +
+      'L’anteprima 3D mostra subito la bozza, settori modificati evidenziati.'));
+    planCard.append(viewHost, editorDescription, legend());
+    showEditorMode(editorViewMode);
     grid.append(planCard);
 
     const listCard = el('section', 'card');
@@ -528,6 +608,97 @@ export function renderStadium(root, ctx) {
     return wrap;
   }
 
+  // --- Aspetto: personalizzazione gratuita, zero effetti ---
+  function appearancePanel() {
+    const wrap = el('div', 'management-panel');
+    const grid = el('div', 'stadium-appearance-grid');
+    const previewCard = el('section', 'card stadium-view-card');
+    previewCard.append(el('h4', null, 'Anteprima'));
+    previewCard.append(appearance3d.element, appearanceDescription);
+    previewCard.append(el('p', 'muted',
+      'Solo estetica: gratis, immediata e senza effetti su atmosfera, domanda, incassi o vantaggio casa.'));
+    grid.append(previewCard);
+
+    const controlsCard = el('section', 'card stadium-appearance-controls');
+    controlsCard.append(el('h4', null, 'Personalizza'));
+    const groups = [
+      ['style', 'Stile architettonico'],
+      ['seatPattern', 'Motivo dei sedili'],
+      ['roofColor', 'Copertura e facciata'],
+      ['fieldPattern', 'Campo'],
+      ['endZones', 'End zone'],
+      ['scene', 'Scena'],
+    ];
+    const syncControls = () => {
+      for (const button of controlsCard.querySelectorAll('[data-appearance-key]')) {
+        const key = button.dataset.appearanceKey;
+        button.setAttribute('aria-pressed',
+          String(stadium.appearance[key] === button.dataset.appearanceValue));
+      }
+      for (const input of controlsCard.querySelectorAll('[data-appearance-toggle]')) {
+        input.checked = Boolean(stadium.appearance[input.dataset.appearanceToggle]);
+      }
+    };
+    const applyAppearance = (patch, message) => {
+      setStadiumAppearance(state, team, patch);
+      ctx.save();
+      syncControls();
+      updateCurrent3dViews();
+      updateEditor3dView();
+      status.textContent = message;
+    };
+    for (const [key, label] of groups) {
+      const group = el('div', 'stadium-appearance-group');
+      group.append(el('h5', null, label));
+      const chips = el('div', 'chip-group');
+      chips.setAttribute('role', 'group');
+      chips.setAttribute('aria-label', label);
+      for (const option of APPEARANCE_OPTIONS[key]) {
+        const chip = el('button', 'chip market-chip', option.label);
+        chip.type = 'button';
+        chip.dataset.appearanceKey = key;
+        chip.dataset.appearanceValue = option.id;
+        chip.addEventListener('click', () => applyAppearance(
+          { [key]: option.id },
+          `Aspetto aggiornato: ${label.toLowerCase()} ${option.label.toLowerCase()}. Nessun costo, nessun effetto sul gioco.`,
+        ));
+        chips.append(chip);
+      }
+      group.append(chips);
+      controlsCard.append(group);
+    }
+    const toggles = el('div', 'stadium-appearance-group');
+    toggles.append(el('h5', null, 'Dettagli'));
+    for (const [key, label] of [['midfieldLogo', 'Logo a centrocampo'], ['banners', 'Bandiere e banner']]) {
+      const row = el('label', 'stadium-option stadium-appearance-toggle');
+      const input = el('input');
+      input.type = 'checkbox';
+      input.dataset.appearanceToggle = key;
+      input.addEventListener('change', () => applyAppearance(
+        { [key]: input.checked },
+        `Aspetto aggiornato: ${label.toLowerCase()} ${input.checked ? 'attivo' : 'spento'}.`,
+      ));
+      row.append(input, el('span', null, label));
+      toggles.append(row);
+    }
+    controlsCard.append(toggles);
+    const reset = el('button', 'button', 'Ripristina aspetto');
+    reset.type = 'button';
+    reset.addEventListener('click', () => {
+      resetStadiumAppearance(state, team);
+      ctx.save();
+      syncControls();
+      updateCurrent3dViews();
+      updateEditor3dView();
+      status.textContent = 'Aspetto ripristinato: stile moderno, scena diurna, logo e bandiere attivi.';
+    });
+    controlsCard.append(reset);
+    syncControls();
+    grid.append(controlsCard);
+    wrap.append(grid);
+    return wrap;
+  }
+
   // --- Nome ---
   function namingPanel() {
     const wrap = el('div', 'management-panel');
@@ -605,6 +776,7 @@ export function renderStadium(root, ctx) {
     { label: 'Panoramica', content: overviewPanel() },
     { label: 'Editor', content: editorPanel() },
     { label: 'Servizi', content: servicesPanel() },
+    { label: 'Aspetto', content: appearancePanel() },
     { label: 'Nome', content: namingPanel() },
   ], 'management-tabs stadium-tabs'));
   root.append(dialog);

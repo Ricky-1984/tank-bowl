@@ -1,13 +1,15 @@
 // Test fase 5 stadio: default, validazione angoli, atmosfera
 // catino vs due tribune, stima/cantiere, naming, range effetti.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import {
-  FACILITIES, NAMING_OFFERS, SECTORS, SECTOR_TYPES, SERVICES,
-  advanceStadiumProjects, chooseNaming, defaultStadium, ensureStadium,
-  ensureStadiums, estimateProject, sectorCapacity, setStadiumName,
+  APPEARANCE_OPTIONS, DEFAULT_APPEARANCE, FACILITIES, NAMING_OFFERS, SECTORS,
+  SECTOR_TYPES, SERVICES, advanceStadiumProjects, chooseNaming, defaultStadium,
+  ensureStadium, ensureStadiums, estimateProject, normalizeAppearance,
+  resetStadiumAppearance, sectorCapacity, setStadiumAppearance, setStadiumName,
   stadiumCapacity, stadiumEffects, startStadiumProject, validateStadium,
 } from '../src/engine/stadium.js';
+import { deriveStadiumVisualModel } from '../src/engine/stadium-visual.js';
 
 assert.equal(SECTORS.length, 8);
 assert.equal(SECTORS.filter((s) => s.kind === 'corner').length, 4);
@@ -183,7 +185,7 @@ assert.equal(chooseNaming(state, team, 'inesistente'), false);
 // UI/CSS: tab, pianta interattiva accessibile, preset, bozza.
 const page = readFileSync(new URL('../src/ui/pages/stadium.js', import.meta.url), 'utf8');
 assert.match(page, /export function renderStadium/);
-for (const label of ['Panoramica', 'Editor', 'Servizi', 'Nome',
+for (const label of ['Panoramica', 'Editor', 'Servizi', 'Aspetto', 'Nome', 'Anteprima 3D', 'Ripristina aspetto',
   'Conferma lavori', 'Annulla modifiche', 'Catino chiuso', 'Due tribune altissime']) {
   assert.ok(page.includes(label), `UI contiene ${label}`);
 }
@@ -201,3 +203,83 @@ console.log(
   `stadium-test PASS · default ${defaultCapacity} posti, atmosfera catino ${bowl.atmosphere} ` +
   `vs due tribune ${twoStands.atmosphere}, vantaggio casa default ${base.homeAdvantage}`,
 );
+
+
+// Aspetto 3D: default, normalizzazione, vecchi salvataggi, zero effetti.
+assert.deepEqual(userStadium.appearance, DEFAULT_APPEARANCE);
+assert.deepEqual(normalizeAppearance({ style: 'bogus', scene: 'night', banners: false }),
+  { ...DEFAULT_APPEARANCE, scene: 'night', banners: false });
+assert.deepEqual(Object.keys(APPEARANCE_OPTIONS),
+  ['style', 'seatPattern', 'roofColor', 'fieldPattern', 'endZones', 'scene']);
+const appearanceTeam = { ...user, color: '#0e7c86', accent: '#ffc21c', logo: '🦈',
+  stadium: stadiumWith(() => 'covered', 3) };
+delete appearanceTeam.stadium.appearance;
+ensureStadium(state, appearanceTeam);
+assert.deepEqual(appearanceTeam.stadium.appearance, DEFAULT_APPEARANCE,
+  'vecchio salvataggio senza aspetto riceve i default');
+const effectsBefore = stadiumEffects(state, appearanceTeam);
+const estimateBefore = estimateProject(appearanceTeam.stadium,
+  appearanceTeam.stadium.sectors, appearanceTeam.stadium.facilities);
+setStadiumAppearance(state, appearanceTeam, {
+  style: 'futuristic', seatPattern: 'checker', roofColor: 'dark',
+  fieldPattern: 'horizontal', endZones: 'inverse', scene: 'night',
+  midfieldLogo: false, banners: false,
+});
+assert.equal(appearanceTeam.stadium.appearance.style, 'futuristic');
+assert.deepEqual(stadiumEffects(state, appearanceTeam), effectsBefore,
+  'aspetto senza effetti su atmosfera/incassi/manutenzione');
+assert.deepEqual(estimateProject(appearanceTeam.stadium,
+  appearanceTeam.stadium.sectors, appearanceTeam.stadium.facilities), estimateBefore,
+  'aspetto fuori da stime e cantieri');
+assert.equal(appearanceTeam.stadium.project, null, 'aspetto immediato, niente cantiere');
+resetStadiumAppearance(state, appearanceTeam);
+assert.deepEqual(appearanceTeam.stadium.appearance, DEFAULT_APPEARANCE);
+
+// Modello visivo: configurazione mista fedele, bozza e cantiere evidenziati.
+const mixed = stadiumWith((sector) => ({
+  nord: 'double', sud: 'covered', est: 'open', ovest: 'double',
+  'nord-est': 'covered', 'nord-ovest': 'double', 'sud-est': 'covered', 'sud-ovest': 'none',
+}[sector.id]), 4);
+mixed.sectors.nord.services = ['bar', 'restaurant', 'shop'];
+const mixedModel = deriveStadiumVisualModel({ team: appearanceTeam, stadium: mixed });
+assert.deepEqual(mixedModel.sectors.map((sector) => sector.type),
+  ['double', 'covered', 'open', 'double', 'covered', 'double', 'covered', 'none']);
+assert.deepEqual(mixedModel.sectors[0].services, ['bar', 'restaurant', 'shop']);
+assert.equal(mixedModel.facilities.screen, 4);
+assert.match(mixedModel.description, /Nord doppio anello/);
+assert.match(mixedModel.description, /Sud-Ovest nessuna tribuna/);
+const draftSectorsVisual = structuredClone(mixed.sectors);
+draftSectorsVisual.est = { type: 'double', services: ['shop'] };
+const draftModel = deriveStadiumVisualModel({
+  team: appearanceTeam, stadium: mixed, sectors: draftSectorsVisual, draft: true,
+});
+assert.equal(draftModel.sectors.find((sector) => sector.id === 'est').changed, true);
+assert.equal(draftModel.sectors.find((sector) => sector.id === 'nord').changed, false);
+const projectModel = deriveStadiumVisualModel({
+  team: appearanceTeam, stadium: mixed,
+  project: { label: 'Ampliamento', weeksLeft: 3, totalWeeks: 6,
+    pending: { sectors: draftSectorsVisual, facilities: mixed.facilities } },
+});
+assert.equal(projectModel.sectors.find((sector) => sector.id === 'est').changed, true);
+assert.match(projectModel.description, /cantiere in corso/);
+
+// Renderer: Three.js vendor locale lazy, niente CDN, fallback pianta.
+const renderer = readFileSync(new URL('../src/ui/components/stadium-3d.js', import.meta.url), 'utf8');
+assert.match(renderer, /import\('\.\.\/\.\.\/\.\.\/assets\/vendor\/three\.module\.min\.js'\)/);
+assert.doesNotMatch(renderer, /https?:\/\//, 'niente CDN a runtime');
+assert.match(renderer, /IntersectionObserver/, 'carica solo quando la vista è visibile');
+assert.match(renderer, /preserveDrawingBuffer: true/);
+assert.match(renderer, /showFallback/);
+assert.match(page, /createStadium3dView/);
+assert.match(page, /label: 'Aspetto'/);
+for (const vendor of ['three.module.min.js', 'three.core.min.js']) {
+  const path = new URL(`../assets/vendor/${vendor}`, import.meta.url);
+  assert.ok(statSync(path).size > 100000, `${vendor} presente nel repo`);
+  assert.match(readFileSync(path, 'utf8').slice(0, 200), /SPDX-License-Identifier: MIT/);
+}
+const sw = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
+assert.match(sw, /tank-bowl-v71/);
+assert.ok(sw.includes("'./src/ui/components/stadium-3d.js'"));
+assert.ok(sw.includes("'./src/engine/stadium-visual.js'"));
+assert.doesNotMatch(sw, /assets\/vendor\/three/, 'vendor fuori precache, runtime cache');
+console.log('stadium-3d appearance/visual PASS');
