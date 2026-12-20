@@ -27,7 +27,7 @@ assert.match(page, /assets\/css\/landing\.css/);
 assert.match(page, /src\/ui\/landing\.js/);
 
 // Informazioni base sul gioco
-for (const info of ['53 giocatori', 'draft', 'prima TV', 'playoff', 'senza account', 'solo online']) {
+for (const info of ['32 squadre', '53 giocatori', 'draft', 'prima TV', 'playoff', 'senza account', 'solo online', 'Conference East', 'Atlantic']) {
   assert.ok(page.toLowerCase().includes(info.toLowerCase()), `info presente: ${info}`);
 }
 
@@ -50,7 +50,7 @@ assert.match(js, /display-mode: standalone/, 'riconosce app installata');
 assert.ok(sw.includes("'./index.html'"), 'precache pagina iniziale (root)');
 assert.ok(sw.includes("'./gioco.html'"), 'precache gioco');
 assert.ok(sw.includes("'./assets/css/landing.css'"), 'precache css landing');
-assert.match(sw, /tank-bowl-v69/);
+assert.match(sw, /tank-bowl-v70/);
 
 // Immagini reali del gioco e grafica neutra palla/pali
 for (const shot of ['screenshot-home', 'screenshot-lega', 'screenshot-stadio']) {
@@ -91,3 +91,6 @@ assert.match(settings, /solo online/, 'Impostazioni dichiara il solo online');
 assert.doesNotMatch(app, /beforeinstallprompt/, 'niente cattura prompt installazione nel gioco');
 
 console.log('landing-test: PASS');
+
+// Niente residui del vecchio campionato a 10 squadre
+assert.doesNotMatch(page, /Levante|Ponente|10 squadre|prossimo evento/, 'landing allineata alla lega a 32');
