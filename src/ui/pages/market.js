@@ -504,6 +504,66 @@ function tradesPanel(ctx, team, refresh, status) {
   const state = ctx.state;
   const wrap = el('div', 'management-panel');
   const offers = generateTradeOffers(state);
+  const playerById = (id) => state.teams.flatMap((item) => item.roster)
+    .find((player) => player.id === id) ?? null;
+  const pickById = (id) => state.market.picks.find((pick) => pick.id === id) ?? null;
+  // Scelte sempre in ordine leggibile: anno, round, valore.
+  const sortedPicks = (picks) => [...picks].sort((a, b) =>
+    a.year - b.year || a.round - b.round || pickValue(state, b) - pickValue(state, a));
+  // Offerta ricevuta a righe: cosa ricevi e cosa dai, un giocatore
+  // o una scelta per riga col suo valore, totale per lato. La riga
+  // unica di testo costringeva a rileggere tutto per capire il pacchetto.
+  function offerSide(title, total, playerIds, pickIds) {
+    const side = el('section', 'market-offer-side');
+    const heading = el('div', 'market-offer-side-heading');
+    heading.append(el('h6', null, title),
+      el('strong', null, total != null ? String(total) : ''));
+    side.append(heading);
+    const list = el('ul', 'market-offer-items');
+    for (const id of playerIds ?? []) {
+      const player = playerById(id);
+      if (!player) continue;
+      const row = el('li', 'market-offer-item');
+      row.append(
+        el('span', null, `${player.name} · ${player.role} ${player.overall}`),
+        el('strong', null, String(playerTradeValue(player))),
+      );
+      list.append(row);
+    }
+    const picks = sortedPicks((pickIds ?? []).map(pickById).filter(Boolean));
+    for (const pick of picks) {
+      const row = el('li', 'market-offer-item');
+      row.append(
+        el('span', null, pickLabel(state, pick)),
+        el('strong', null, String(pickValue(state, pick))),
+      );
+      list.append(row);
+    }
+    if (!list.children.length) {
+      list.append(el('li', 'market-offer-item muted', 'Niente'));
+    }
+    side.append(list);
+    return side;
+  }
+  function offerLines(offer) {
+    const lines = [`${teamLabel(state, offer.fromTeamId)} offre:`];
+    for (const id of offer.receivePlayerIds ?? []) {
+      const player = playerById(id);
+      if (player) lines.push(`· ${player.name} (${player.role} ${player.overall})`);
+    }
+    for (const pick of sortedPicks((offer.receivePickIds ?? []).map(pickById).filter(Boolean))) {
+      lines.push(`· ${pickLabel(state, pick)}`);
+    }
+    lines.push('In cambio di:');
+    for (const id of offer.givePlayerIds ?? []) {
+      const player = playerById(id);
+      if (player) lines.push(`· ${player.name} (${player.role} ${player.overall})`);
+    }
+    for (const pick of sortedPicks((offer.givePickIds ?? []).map(pickById).filter(Boolean))) {
+      lines.push(`· ${pickLabel(state, pick)}`);
+    }
+    return lines.join('\n');
+  }
   let offersCard = null;
   if (offers.length) {
     offersCard = el('section', 'card');
@@ -511,18 +571,26 @@ function tradesPanel(ctx, team, refresh, status) {
     const grid = el('div', 'management-grid');
     for (const offer of offers) {
       const card = el('section', 'card market-offer');
-      card.append(el('p', null, offer.summary));
+      card.append(el('h5', 'market-offer-team',
+        `${teamLabel(state, offer.fromTeamId)} ti offre`));
+      const sides = el('div', 'market-offer-sides');
+      sides.append(
+        offerSide('Ricevi', offer.offerValue, offer.receivePlayerIds, offer.receivePickIds),
+        offerSide('Dai', offer.targetValue, offer.givePlayerIds, offer.givePickIds),
+      );
+      card.append(sides);
+      const releaseNote = offer.summary?.match(/\(([^)]*taglierebbe[^)]*)\)\.?$/)?.[1];
+      if (releaseNote) card.append(el('p', 'muted market-offer-note', releaseNote));
       if (offer.offerValue != null && offer.targetValue != null) {
         const diff = Math.round((offer.offerValue - offer.targetValue) * 10) / 10;
-        card.append(el('p', 'muted',
-          `Valore offerto ${offer.offerValue} · tuo giocatore ${offer.targetValue} · `
-          + (diff >= 0 ? `+${diff} a tuo favore` : `${diff} a tuo sfavore`)));
+        card.append(el('p', 'muted market-offer-note',
+          diff >= 0 ? `+${diff} a tuo favore` : `${diff} a tuo sfavore`));
       }
       if (!offer.receivePlayerIds?.length) {
         card.append(el('p', 'muted',
           `Sole scelte: resteresti a ${team.roster.length - 1} in rosa, poi firma un free agent o promuovi dalla practice squad.`));
       }
-      card.append(el('p', 'muted', offer.expiresDate ? `Scade venerdì ${formatDateShort(offer.expiresDate)}` : 'Offerta senza scadenza registrata'));
+      card.append(el('p', 'muted market-offer-note', offer.expiresDate ? `Scade ${formatDateShort(offer.expiresDate)}` : 'Offerta senza scadenza registrata'));
       const actions = el('div', 'action-row');
       const accept = el('button', 'button primary', 'Accetta');
       accept.type = 'button';
@@ -530,7 +598,7 @@ function tradesPanel(ctx, team, refresh, status) {
       accept.addEventListener('click', async () => {
         if (!await showConfirmDialog({
           title: 'Accettare questa offerta?',
-          message: offer.summary,
+          message: offerLines(offer),
           confirmLabel: 'Accetta offerta',
           opener: accept,
         })) return;
@@ -553,7 +621,7 @@ function tradesPanel(ctx, team, refresh, status) {
       actions.append(accept, reject);
       if (offer.givePlayerIds?.length && offer.receivePlayerIds?.length) {
         actions.append(compareButton(ctx, offer.givePlayerIds[0], offer.receivePlayerIds[0],
-          'Confronta i giocatori'));
+          'Confronta'));
       }
       card.append(actions);
       grid.append(card);
@@ -659,10 +727,6 @@ function tradesPanel(ctx, team, refresh, status) {
     };
   }
 
-  const playerById = (id) => state.teams.flatMap((item) => item.roster)
-    .find((player) => player.id === id) ?? null;
-  const pickById = (id) => state.market.picks.find((pick) => pick.id === id) ?? null;
-
   function packageItems(playerId, pickIds, protect, ownerId) {
     const items = [];
     const player = playerId ? playerById(playerId) : null;
@@ -672,9 +736,7 @@ function tradesPanel(ctx, team, refresh, status) {
         value: playerTradeValue(player),
       });
     }
-    for (const id of pickIds) {
-      const pick = pickById(id);
-      if (!pick) continue;
+    for (const pick of sortedPicks([...pickIds].map(pickById).filter(Boolean))) {
       const protection = protect && pick.round === 1 && pick.year > state.season
         && pick.originalTeamId === ownerId ? 'top3' : pick.protection ?? null;
       items.push({
@@ -688,12 +750,19 @@ function tradesPanel(ctx, team, refresh, status) {
   function renderPackage(box, title, playerId, pickIds, protect, ownerId) {
     const items = packageItems(playerId, pickIds, protect, ownerId);
     const total = items.reduce((sum, item) => sum + item.value, 0);
+    const list = el('div', 'trade-package-items');
+    if (!items.length) {
+      list.append(el('small', 'muted', 'Niente ancora: scegli un giocatore o una scelta.'));
+    }
+    for (const item of items) {
+      const row = el('small', 'trade-package-item');
+      row.append(el('span', null, item.label), el('strong', null, String(item.value)));
+      list.append(row);
+    }
     box.replaceChildren(
       el('span', 'trade-package-title', title),
       el('strong', 'trade-package-total', items.length ? String(Math.round(total * 10) / 10) : '0'),
-      el('small', 'muted', items.length
-        ? items.map((item) => `${item.label} (${item.value})`).join(' + ')
-        : 'Niente ancora: scegli un giocatore o una scelta.'),
+      list,
     );
     return total;
   }
@@ -861,7 +930,7 @@ function tradesPanel(ctx, team, refresh, status) {
     list.setAttribute('role', 'group');
     list.setAttribute('aria-label', `Giocatori: ${side.title()}`);
     const picksTitle = el('h6', 'trade-picks-title', 'Scelte');
-    const picksWrap = el('div', 'trade-picks');
+    const picksWrap = el('div', 'trade-pick-years');
     const protectWrap = el('div', 'trade-protect-wrap');
     card.append(heading, controls, list, picksTitle, picksWrap, protectWrap);
     side.dom = { card, heading, list, picksWrap, protectWrap, search, roleSelect, sortSelect };
@@ -936,23 +1005,48 @@ function tradesPanel(ctx, team, refresh, status) {
 
     function renderPicks() {
       picksWrap.replaceChildren();
-      const picks = teamPicks(state, side.owner().id);
+      // Raggruppate per anno con intestazione propria e ordinate
+      // round/valore: in un unico mucchio di chip sembravano messe
+      // a caso, soprattutto con tante scelte nello stesso round.
+      const picks = sortedPicks(teamPicks(state, side.owner().id));
       if (!picks.length) {
         picksWrap.append(el('p', 'muted trade-empty', 'Nessuna scelta disponibile.'));
       }
+      const byYear = new Map();
       for (const pick of picks) {
-        const chip = el('button', 'chip trade-pick-chip',
-          `${pickLabel(state, pick)} · ${pickValue(state, pick)}`);
-        chip.type = 'button';
-        chip.setAttribute('aria-pressed', String(side.pickIds.has(pick.id)));
-        chip.addEventListener('click', () => {
-          if (side.pickIds.has(pick.id)) side.pickIds.delete(pick.id);
-          else side.pickIds.add(pick.id);
+        if (!byYear.has(pick.year)) byYear.set(pick.year, []);
+        byYear.get(pick.year).push(pick);
+      }
+      for (const [year, yearPicks] of byYear) {
+        const group = el('section', 'trade-pick-year');
+        const heading = el('div', 'trade-pick-year-heading');
+        heading.append(
+          el('h6', null, `Draft ${year}`),
+          el('span', 'muted',
+            `${yearPicks.length} ${yearPicks.length === 1 ? 'scelta' : 'scelte'}`),
+        );
+        const chips = el('div', 'trade-picks');
+        for (const pick of yearPicks) {
+          const origin = pick.originalTeamId !== pick.ownerTeamId
+            ? ` (di ${teamLabel(state, pick.originalTeamId)})` : '';
+          const protection = pick.protection === 'top3' ? ' · protetta top-3' : '';
+          const chip = el('button', 'chip trade-pick-chip',
+            `${pick.round}ª scelta${origin}${protection} · ${pickValue(state, pick)}`);
+          chip.type = 'button';
           chip.setAttribute('aria-pressed', String(side.pickIds.has(pick.id)));
-          renderProtection();
-          updateSummary();
-        });
-        picksWrap.append(chip);
+          chip.setAttribute('aria-label',
+            `${pickLabel(state, pick)}, valore ${pickValue(state, pick)}`);
+          chip.addEventListener('click', () => {
+            if (side.pickIds.has(pick.id)) side.pickIds.delete(pick.id);
+            else side.pickIds.add(pick.id);
+            chip.setAttribute('aria-pressed', String(side.pickIds.has(pick.id)));
+            renderProtection();
+            updateSummary();
+          });
+          chips.append(chip);
+        }
+        group.append(heading, chips);
+        picksWrap.append(group);
       }
       renderProtection();
     }

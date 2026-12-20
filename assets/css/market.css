@@ -52,6 +52,32 @@
 .market-row-action { flex: 0 0 auto; min-height: 48px; }
 .market-row-actions { flex: 0 0 auto; margin: 0; }
 .market-offer { margin: 0; }
+/* Offerta ricevuta a righe: Ricevi/Dai separati, un giocatore o
+   una scelta per riga col valore a destra, totale per lato. */
+.market-offer-team { margin: 0 0 .55rem; font-size: 1.02rem; }
+.market-offer-sides { display: grid; gap: .55rem; }
+.market-offer-side {
+  padding: .5rem .65rem; border: 1px solid var(--border);
+  border-radius: 12px; background: var(--bg);
+}
+.market-offer-side-heading {
+  display: flex; align-items: baseline; justify-content: space-between;
+  gap: .8rem; margin-bottom: .35rem;
+}
+.market-offer-side-heading h6 {
+  margin: 0; color: var(--muted); font-size: .85rem; font-weight: 850;
+  text-transform: uppercase; letter-spacing: .04em;
+}
+.market-offer-side-heading strong {
+  font-size: 1.15rem; font-variant-numeric: tabular-nums;
+}
+.market-offer-items { display: grid; gap: .25rem; margin: 0; padding: 0; list-style: none; }
+.market-offer-item {
+  display: flex; align-items: baseline; justify-content: space-between;
+  gap: .8rem; overflow-wrap: anywhere;
+}
+.market-offer-item strong { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.market-offer-note { margin: .5rem 0 0; }
 .market-picker h5 { margin: 0 0 .5rem; font-size: 1rem; }
 .market-picker-list { max-height: 20rem; }
 .market-picker-row {
@@ -309,6 +335,19 @@
 .trade-player-role { font-weight: 850; }
 .trade-empty { margin: .3rem 0; }
 .trade-picks-title { margin: .75rem 0 .4rem; font-size: .95rem; }
+/* Scelte divise per anno: intestazione Draft anno + conteggio,
+   chip ordinate round/valore dentro ogni gruppo. */
+.trade-pick-years { display: grid; gap: .65rem; }
+.trade-pick-year {
+  padding: .5rem .6rem; border: 1px solid var(--border);
+  border-radius: 12px; background: var(--bg);
+}
+.trade-pick-year-heading {
+  display: flex; align-items: baseline; justify-content: space-between;
+  gap: .8rem; margin-bottom: .45rem;
+}
+.trade-pick-year-heading h6 { margin: 0; font-size: .92rem; font-weight: 850; }
+.trade-pick-year-heading span { font-size: .85rem; }
 .trade-picks { display: flex; flex-wrap: wrap; gap: .4rem; }
 .trade-pick-chip { min-height: 36px; padding: .3rem .65rem; cursor: pointer; font-size: .9rem; }
 .trade-pick-chip[aria-pressed="true"] {
@@ -331,6 +370,11 @@
   font-variant-numeric: tabular-nums;
 }
 .trade-package small { display: block; overflow-wrap: anywhere; }
+.trade-package-items { display: grid; gap: .2rem; }
+.trade-package-item {
+  display: flex; align-items: baseline; justify-content: space-between; gap: .8rem;
+}
+.trade-package-item strong { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .trade-balance { text-align: center; padding-top: .35rem; }
 .trade-balance-text { font-variant-numeric: tabular-nums; }
 .trade-meter {

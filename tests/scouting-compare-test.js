@@ -82,7 +82,7 @@ assert.match(tactics, /Squadra da scoutare/, 'selettore squadra CPU');
 assert.match(tactics, /opponentScoutingHistory/, 'storico dal motore');
 const market = read('src/ui/pages/market.js');
 assert.match(market, /Confronta i due giocatori affiancati/, 'confronto nel builder scambi');
-assert.match(market, /Confronta i giocatori/, 'confronto nelle offerte');
+assert.match(market, /'Confronta'\)/, 'confronto nelle offerte, label corta che non si taglia');
 assert.match(read('src/ui/pages/player.js'), /Confronta con un altro giocatore/);
 assert.match(read('src/ui/pages/roster.js'), /Confronta giocatori/);
 assert.match(read('src/ui/components/renewal-dialog.js'), /migliore alternativa del ruolo/);

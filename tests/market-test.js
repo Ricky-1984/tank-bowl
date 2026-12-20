@@ -225,7 +225,18 @@ assert.match(marketPage, /Una riga per scelta/);
 assert.match(marketPage, /picks-register-chip/);
 assert.doesNotMatch(marketPage,
   /owned\.map\(\(pick\) => `\$\{pickLabel\(state, pick\)\} · valore/);
+// Offerte ricevute a righe (Ricevi/Dai, una voce per riga) e
+// scelte in Proponi divise per anno, ordinate round/valore.
+assert.match(marketPage, /market-offer-side/);
+assert.match(marketPage, /offerSide\('Ricevi'/);
+assert.match(marketPage, /offerSide\('Dai'/);
+assert.doesNotMatch(marketPage, /card\.append\(el\('p', null, offer\.summary\)\)/);
+assert.match(marketPage, /trade-pick-year/);
+assert.match(marketPage, /Draft \$\{year\}/);
+assert.match(marketPage, /a\.year - b\.year \|\| a\.round - b\.round/);
 const marketCss = readFileSync(new URL('../assets/css/market.css', import.meta.url), 'utf8');
+assert.match(marketCss, /\.market-offer-item \{/);
+assert.match(marketCss, /\.trade-pick-year \{/);
 assert.match(marketCss, /\.picks-table \.numeric \{ text-align: right; \}/);
 assert.match(marketCss, /\.picks-register-chips \{ display: flex; flex-wrap: wrap;/);
 const financePage = readFileSync(new URL('../src/ui/pages/finances.js', import.meta.url), 'utf8');

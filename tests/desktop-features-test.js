@@ -90,17 +90,14 @@ const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf
   assert.match(seasonCss, /\.conference-standings-wrap \{ overflow: visible; \}/,
     'tooltip tiebreak non tagliato dalla tabella Conference');
   // Il motivo tiebreak lungo non deve ereditare nowrap dallo stato
-  // playoff: testo a capo in un riquadro contenuto. Le Division sono
-  // in due colonne verticali larghe, stato a sinistra: il tooltip si
-  // apre verso destra dentro la card.
+  // playoff: testo a capo in un riquadro contenuto, ultima card
+  // Division ancorata a destra per non uscire dallo schermo.
   assert.match(seasonCss,
     /\.playoff-status \.info-tooltip-text \{[^}]*width: min\(240px, 72vw\); white-space: normal;/,
     'tooltip tiebreak a capo e contenuto');
   assert.match(seasonCss,
-    /\.division-card-status \.playoff-status \.info-tooltip-text \{\s*left: 0;/,
-    'tooltip Division dentro la card');
-  assert.match(seasonCss, /\.divisions-columns \{/,
-    'Division in due colonne verticali');
+    /\.division-card:last-child \.division-card-status \.info-tooltip-text \{[^}]*right: 0;/,
+    'tooltip ultima Division dentro lo schermo');
   const css = read('assets/css/style.css');
   assert.match(css, /\.global-search \{ display: none; \}/, 'ricerca nascosta fuori desktop');
   assert.match(css, /@media \(min-width: 860px\) \{[\s\S]*?\.global-search \{/, 'ricerca desktop');
