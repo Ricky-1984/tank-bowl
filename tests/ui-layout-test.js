@@ -30,6 +30,9 @@ assert.doesNotMatch(league + home, /conferenz|divisione|divisioni/i);
 assert.match(league, /label: 'East'/);
 assert.match(league, /label: 'West'/);
 assert.doesNotMatch(league + home, /Levante|Ponente/);
+// Division rinominate Atlantic/Central/Pacific/Mountain, niente Est/Nord/Sud/Ovest come label.
+for (const label of ['Atlantic','Central','Pacific','Mountain']) assert.match(league, new RegExp(`label: '${label}'`));
+assert.doesNotMatch(league + home, /label: '(Est|Nord|Sud|Ovest)'|est: 'Est'|nord: 'Nord'|sud: 'Sud'|ovest: 'Ovest'/);
 // Division in due colonne verticali: una Conference per colonna,
 // quattro Division impilate; tab Conference invariato (griglia 2x16).
 assert.match(league, /'divisions-columns'/);

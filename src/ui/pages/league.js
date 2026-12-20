@@ -16,10 +16,10 @@ export const LEAGUE_CONFERENCES = [
   { id: 'ponente', label: 'West' },
 ];
 export const LEAGUE_DIVISIONS = [
-  { id: 'est', label: 'Est' },
-  { id: 'nord', label: 'Nord' },
-  { id: 'sud', label: 'Sud' },
-  { id: 'ovest', label: 'Ovest' },
+  { id: 'est', label: 'Atlantic' },
+  { id: 'nord', label: 'Central' },
+  { id: 'sud', label: 'Pacific' },
+  { id: 'ovest', label: 'Mountain' },
 ];
 
 const conferenceLabel = (id) =>

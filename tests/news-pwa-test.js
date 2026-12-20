@@ -54,7 +54,7 @@ assert.deepEqual(generateLeagueNews({ teams: [] }), []);
   assert.match(standingsItem.body, /West:/);
   assert.equal((standingsItem.body.match(/Confine playoff/g) ?? []).length, 2);
   assert.match(standingsItem.body, /\d+-\d+-\d+/, 'record V-P-N');
-  assert.match(standingsItem.body, /in East Est e \d+ª in Conference/);
+  assert.match(standingsItem.body, /in East Atlantic e \d+ª in Conference/);
 
   const seedsByConference = {
     levante: teams.filter((team) => team.conference === 'levante').slice(0, 7).map((team) => team.id),
@@ -162,7 +162,7 @@ assert.deepEqual(generateLeagueNews({ teams: [] }), []);
   assert.equal((standingsItem.body.match(/Confine playoff/g) ?? []).length, 2);
   assert.match(standingsItem.body, /East:/);
   assert.match(standingsItem.body, /West:/);
-  assert.match(standingsItem.body, /La tua squadra è \d+ª in (East|West) (Est|Nord|Sud|Ovest) e \d+ª in Conference \(\d+-\d+-\d+\)/);
+  assert.match(standingsItem.body, /La tua squadra è \d+ª in (East|West) (Atlantic|Central|Pacific|Mountain) e \d+ª in Conference \(\d+-\d+-\d+\)/);
 
   const [topPasser] = seasonLeaders(state, 'passYards', 1, 'total');
   const leaders = news.find((item) => item.kind === 'leaders');

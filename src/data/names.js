@@ -224,7 +224,7 @@ export const LAST_NAMES = [
 export const CONFERENCES = ['levante', 'ponente'];
 export const DIVISIONS = ['est', 'nord', 'sud', 'ovest'];
 export const CONFERENCE_LABELS = { levante: 'East', ponente: 'West' };
-export const DIVISION_LABELS = { est: 'Est', nord: 'Nord', sud: 'Sud', ovest: 'Ovest' };
+export const DIVISION_LABELS = { est: 'Atlantic', nord: 'Central', sud: 'Pacific', ovest: 'Mountain' };
 export const conferenceLabel = (conference) => CONFERENCE_LABELS[conference] ?? conference;
 export const divisionLabel = (division) => DIVISION_LABELS[division] ?? division;
 
@@ -233,42 +233,42 @@ export const divisionLabel = (division) => DIVISION_LABELS[division] ?? division
 // squadra utente sostituisce uno slot assegnato a sorte tra tutti
 // i 32 e resta lì, quindi in partita le CPU sono 31.
 export const CPU_TEAMS = [
-  // East · Est
+  // East · Atlantic
   { city: 'Porto Azzurro', name: 'Waves', color: '#00acc1', accent: '#ff7043', logo: '🌊', personality: 'equilibrata', conference: 'levante', division: 'est' },
   { city: 'Città Alta', name: 'Rockets', color: '#2962ff', accent: '#ff1744', logo: '🚀', personality: 'passaggio', conference: 'levante', division: 'est' },
   { city: 'Rio Chiaro', name: 'Flames', color: '#d32f2f', accent: '#ffb300', logo: '🔥', personality: 'verticale', conference: 'levante', division: 'est' },
   { city: 'Alba Serena', name: 'Suns', color: '#f59e0b', accent: '#6d28d9', logo: '☀️', personality: 'aggressiva', conference: 'levante', division: 'est' },
-  // East · Nord
+  // East · Central
   { city: 'Monte Ferro', name: 'Legions', color: '#a4133c', accent: '#d4a017', logo: '🛡️', personality: 'difensiva', conference: 'levante', division: 'nord' },
   { city: 'Monte Alto', name: 'Eagles', color: '#673ab7', accent: '#c0ca33', logo: '🦅', personality: 'spendacciona', conference: 'levante', division: 'nord' },
   { city: 'Rocca Fredda', name: 'Frost', color: '#039be5', accent: '#b3e5fc', logo: '❄️', personality: 'difensiva', conference: 'levante', division: 'nord' },
   { city: 'Passo Lungo', name: 'Stags', color: '#6d4c41', accent: '#ffcc80', logo: '🦌', personality: 'corsa', conference: 'levante', division: 'nord' },
-  // East · Sud
+  // East · Pacific
   { city: 'Piana Verde', name: 'Bulls', color: '#2e7d32', accent: '#ffee58', logo: '🐂', personality: 'fisica', conference: 'levante', division: 'sud' },
   { city: 'Valle Lunga', name: 'Coyotes', color: '#b08968', accent: '#00bfa5', logo: '🐺', personality: 'corsa', conference: 'levante', division: 'sud' },
   { city: 'Campo Largo', name: 'Stallions', color: '#ad1457', accent: '#f8bbd0', logo: '🐴', personality: 'fisica', conference: 'levante', division: 'sud' },
   { city: 'Olmo Grande', name: 'Oaks', color: '#558b2f', accent: '#dcedc8', logo: '🌲', personality: 'equilibrata', conference: 'levante', division: 'sud' },
-  // East · Ovest
+  // East · Mountain
   { city: 'Lago Nero', name: 'Sharks', color: '#004d5a', accent: '#64ffda', logo: '🦈', personality: 'aggressiva', conference: 'levante', division: 'ovest' },
   { city: 'Costa Lunga', name: 'Anchors', color: '#0d47a1', accent: '#ffffff', logo: '⚓', personality: 'ricostruzione', conference: 'levante', division: 'ovest' },
   { city: 'Baia Serena', name: 'Navigators', color: '#00796b', accent: '#ffca28', logo: '🧭', personality: 'passaggio', conference: 'levante', division: 'ovest' },
   { city: 'Porto Vecchio', name: 'Corsairs', color: '#212121', accent: '#e53935', logo: '🏴', personality: 'aggressiva', conference: 'levante', division: 'ovest' },
-  // West · Est
+  // West · Atlantic
   { city: 'Abisso Blu', name: 'Kraken', color: '#1a237e', accent: '#26c6da', logo: '🐙', personality: 'difensiva', conference: 'ponente', division: 'est' },
   { city: 'Isola Lunga', name: 'Palms', color: '#00a152', accent: '#ff80ab', logo: '🌴', personality: 'equilibrata', conference: 'ponente', division: 'est' },
   { city: 'Duna Rossa', name: 'Dragons', color: '#e64a19', accent: '#fff176', logo: '🐉', personality: 'verticale', conference: 'ponente', division: 'est' },
   { city: 'Faro Alto', name: 'Comets', color: '#7986cb', accent: '#311b92', logo: '☄️', personality: 'passaggio', conference: 'ponente', division: 'est' },
-  // West · Nord
+  // West · Central
   { city: 'Cresta Alta', name: 'Gorillas', color: '#6d7c85', accent: '#aed581', logo: '🦍', personality: 'fisica', conference: 'ponente', division: 'nord' },
   { city: 'Bosco Scuro', name: 'Owls', color: '#4a148c', accent: '#ffb74d', logo: '🦉', personality: 'difensiva', conference: 'ponente', division: 'nord' },
   { city: 'Neve Alta', name: 'Bison', color: '#4e342e', accent: '#bcaaa4', logo: '🦬', personality: 'corsa', conference: 'ponente', division: 'nord' },
   { city: 'Pietra Viva', name: 'Miners', color: '#c49002', accent: '#37474f', logo: '⛏️', personality: 'ricostruzione', conference: 'ponente', division: 'nord' },
-  // West · Sud
+  // West · Pacific
   { city: 'Terra Calda', name: 'Rhinos', color: '#9b5de5', accent: '#00f5d4', logo: '🦏', personality: 'fisica', conference: 'ponente', division: 'sud' },
   { city: 'Fiume Largo', name: 'Hippos', color: '#90a4ae', accent: '#ff8a65', logo: '🦛', personality: 'equilibrata', conference: 'ponente', division: 'sud' },
   { city: 'Collina Bassa', name: 'Foxes', color: '#ef6c00', accent: '#212121', logo: '🦊', personality: 'aggressiva', conference: 'ponente', division: 'sud' },
   { city: 'Vigna Alta', name: 'Maples', color: '#b71c1c', accent: '#fb8c00', logo: '🍁', personality: 'corsa', conference: 'ponente', division: 'sud' },
-  // West · Ovest
+  // West · Mountain
   { city: 'Capo Vento', name: 'Storm', color: '#263238', accent: '#00e5ff', logo: '⚡', personality: 'aggressiva', conference: 'ponente', division: 'ovest' },
   { city: 'Vulcano Alto', name: 'Magma', color: '#641220', accent: '#ff5722', logo: '🌋', personality: 'verticale', conference: 'ponente', division: 'ovest' },
   { city: 'Corona Alta', name: 'Royals', color: '#8e24aa', accent: '#ffd740', logo: '👑', personality: 'spendacciona', conference: 'ponente', division: 'ovest' },

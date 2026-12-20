@@ -15,7 +15,7 @@ const CONFERENCES = [
   { id: 'levante', label: 'East' },
   { id: 'ponente', label: 'West' },
 ];
-const DIVISION_LABELS = { est: 'Est', nord: 'Nord', sud: 'Sud', ovest: 'Ovest' };
+const DIVISION_LABELS = { est: 'Atlantic', nord: 'Central', sud: 'Pacific', ovest: 'Mountain' };
 const STAGE_ORDER = ['regular', 'wildcard', 'divisional', 'conference', 'final'];
 const PLAYOFF_PHASES = ['wildcard', 'divisional', 'conference', 'final'];
 const STAGE_LABEL_FALLBACKS = {

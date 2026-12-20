@@ -10,7 +10,7 @@ import { stadiumEffects } from '../../engine/stadium.js';
 import { formatDate } from '../../engine/calendar.js';
 
 const CONFERENCE_LABELS = { levante: 'East', ponente: 'West' };
-const DIVISION_LABELS = { est: 'Est', nord: 'Nord', sud: 'Sud', ovest: 'Ovest' };
+const DIVISION_LABELS = { est: 'Atlantic', nord: 'Central', sud: 'Pacific', ovest: 'Mountain' };
 const PLAYOFF_STAGE_LABELS = {
   wildcard: 'Playoff · Wild Card',
   divisional: 'Playoff · Divisional',

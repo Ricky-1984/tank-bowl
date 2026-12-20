@@ -99,7 +99,7 @@ export function openNewCareerDialog({
       <fieldset class="new-career-field new-career-league-field" aria-describedby="new-career-league-help">
         <legend>Conference e Division</legend>
         <p class="new-career-league-random"><strong>Posizione casuale, fissa per tutta la carriera</strong></p>
-        <p id="new-career-league-help" class="muted new-career-help">All'avvio vieni assegnato a sorte a uno dei 32 slot della lega (Conference East o West, Division Est, Nord, Sud o Ovest) e resti lì: niente scelta e niente rimescolamenti a nuova stagione. Ai playoff vanno 14 squadre, 7 per Conference.</p>
+        <p id="new-career-league-help" class="muted new-career-help">All'avvio vieni assegnato a sorte a uno dei 32 slot della lega (Conference East o West, Division Atlantic, Central, Pacific o Mountain) e resti lì: niente scelta e niente rimescolamenti a nuova stagione. Ai playoff vanno 14 squadre, 7 per Conference.</p>
       </fieldset>
 
       <fieldset class="new-career-field new-career-cap-field" aria-describedby="new-career-cap-help">

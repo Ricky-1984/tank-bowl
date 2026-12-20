@@ -67,8 +67,10 @@ assert.equal(divisionKey(teams[0]), 'levante-est');
 assert.equal(divisionKey('ponente', 'sud'), 'ponente-sud');
 assert.equal(conferenceLabel('levante'), 'East');
 assert.equal(conferenceLabel(teams[16]), 'West');
-assert.equal(divisionLabel('ovest'), 'Ovest');
-assert.equal(divisionLabel(teams[0]), 'East Est');
+assert.equal(divisionLabel('ovest'), 'Mountain');
+assert.equal(divisionLabel(teams[0]), 'East Atlantic');
+assert.equal(divisionLabel('nord'), 'Central');
+assert.equal(divisionLabel('sud'), 'Pacific');
 
 // --- Colori CPU: combinazioni varie e tutte distinte --------------
 assert.equal(CPU_TEAMS.length, 32);
