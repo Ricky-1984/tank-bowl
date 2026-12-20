@@ -4,11 +4,12 @@ import { readFile } from 'node:fs/promises';
 import { groupInboxMessages, inboxMessageBody } from '../src/ui/pages/inbox.js';
 
 const read = (path) => readFile(new URL(path, import.meta.url), 'utf8');
-const [app, home, inbox, css, styleCss, market, search, sw] = await Promise.all([
+const [app, home, inbox, css, styleCss, market, search, sw, season] = await Promise.all([
   read('../src/ui/app.js'), read('../src/ui/pages/home.js'),
   read('../src/ui/pages/inbox.js'), read('../assets/css/season.css'),
   read('../assets/css/style.css'), read('../src/engine/market.js'),
   read('../src/engine/global-search.js'), read('../service-worker.js'),
+  read('../src/engine/season.js'),
 ]);
 
 // Raggruppamento per data: più recenti prima, ordine inbox conservato
@@ -57,6 +58,21 @@ assert.equal(
     body: 'Morale medio 70 · infortunati: A B (WR, fuori 12 giorni), C D (LB, fuori 9 giorni) · piano staff: equilibrato',
   }),
   'Morale medio 70\nInfortunati:\nA B (WR, fuori 12 giorni)\nC D (LB, fuori 9 giorni)\nPiano staff: equilibrato');
+// Vecchio Rapporto disponibilità: un giocatore per riga, senza
+// spezzare il "· rientro ..." dentro la riga del singolo giocatore.
+assert.equal(
+  inboxMessageBody({
+    id: 'disponibilita-2028-8-2028-10-21', kind: 'management', title: 'Rapporto disponibilità',
+    body: 'Dallas Wells: fuori 27 giorni · rientro ven 17 nov · Drake Porcu: fuori 2 giorni · rientro lun 23 ott',
+  }),
+  'Dallas Wells: fuori 27 giorni · rientro ven 17 nov\nDrake Porcu: fuori 2 giorni · rientro lun 23 ott');
+assert.equal(
+  inboxMessageBody({
+    id: 'disponibilita-2028-8-2028-10-21', kind: 'management', title: 'Rapporto disponibilità',
+    body: 'Dallas Wells: fuori 27 giorni · rientro ven 17 nov\nDrake Porcu: fuori 2 giorni · rientro lun 23 ott',
+  }),
+  'Dallas Wells: fuori 27 giorni · rientro ven 17 nov\nDrake Porcu: fuori 2 giorni · rientro lun 23 ott',
+  'i nuovi messaggi già a righe restano invariati');
 assert.equal(
   inboxMessageBody({
     id: 'rientri-2026-09-09', kind: 'management',
@@ -94,7 +110,9 @@ assert.doesNotMatch(css, /inbox-dialog|inbox-read-all/);
 
 // I messaggi mercato portano la data, come quelli stagione.
 assert.match(market, /date: state\.calendar\?\.date \?\? null/);
-assert.match(sw, /tank-bowl-v57/);
+assert.match(sw, /tank-bowl-v59/);
+// I nuovi Rapporti disponibilità nascono già un giocatore per riga.
+assert.match(season, /Rapporto disponibilità',[\s\S]*?join\('\\n'\)/);
 assert.match(sw, /src\/ui\/pages\/inbox\.js/);
 
 console.log('inbox-page-test: PASS');

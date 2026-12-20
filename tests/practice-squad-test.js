@@ -161,4 +161,33 @@ assert.match(marketPage, /Vai a Rosa e practice/);
 assert.match(marketPage, /Tutti possono andare in practice squad, a qualsiasi età/);
 assert.doesNotMatch(marketPage, /player\.age <= 26|max 26 anni/);
 
+// Ordinamenti free agent practice/free agency: overall, potenziale,
+// età, rookie prima, costo, nome; filtro Solo rookie e badge Rookie.
+const { sortFreeAgents, isRookieFreeAgent } = await import('../src/ui/pages/market.js');
+const pool = [
+  { name: 'Veterano', overall: 70, potential: 71, age: 26, contract: { type: 'veteran' } },
+  { name: 'Rookie B', overall: 70, potential: 74, age: 22, contract: { type: 'rookie' } },
+  { name: 'Giovane', overall: 65, potential: 80, age: 21, contract: { type: 'veteran' } },
+  { name: 'Rookie A', overall: 68, potential: 72, age: 23, contract: { type: 'rookie' } },
+];
+const names = (list) => list.map((player) => player.name);
+assert.deepEqual(names(sortFreeAgents(pool, 'overall')),
+  ['Rookie B', 'Veterano', 'Rookie A', 'Giovane'],
+  'overall: a pari overall potenziale più alto prima');
+assert.deepEqual(names(sortFreeAgents(pool, 'potenziale')),
+  ['Giovane', 'Rookie B', 'Rookie A', 'Veterano']);
+assert.deepEqual(names(sortFreeAgents(pool, 'eta')),
+  ['Giovane', 'Rookie B', 'Rookie A', 'Veterano']);
+assert.deepEqual(names(sortFreeAgents(pool, 'rookie')),
+  ['Rookie B', 'Rookie A', 'Veterano', 'Giovane'], 'rookie prima, poi overall');
+assert.deepEqual(names(sortFreeAgents(pool, 'costo',
+  (player) => ({ Veterano: 0.6, 'Rookie B': 0.4, Giovane: 0.5, 'Rookie A': 0.4 }[player.name]))),
+['Rookie B', 'Rookie A', 'Giovane', 'Veterano'], 'costo basso, a pari costo overall');
+assert.deepEqual(names(sortFreeAgents(pool, 'nome')),
+  ['Giovane', 'Rookie A', 'Rookie B', 'Veterano']);
+assert.equal(pool.filter(isRookieFreeAgent).length, 2, 'filtro Solo rookie');
+assert.match(marketPage, /Solo rookie \(/);
+assert.match(marketPage, /rookie-badge/);
+assert.match(marketPage, /Ordina free agent/);
+
 console.log('practice-squad-test PASS · firma/promozione/taglio/offerte CPU in stagione');

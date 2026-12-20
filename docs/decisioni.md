@@ -72,3 +72,5 @@
 - 2026-12-20: su richiesta Riccardo termini di lega inglesizzati in UI e testi: Conference e Division (tab Lega, Conference Finals, messaggi, landing); nomi Levante/Ponente ed Est/Nord/Sud/Ovest invariati.
 
 - 2026-12-20: scambio che scopre un ruolo da titolare su segnalazione Riccardo (unico LS per una 6ª scelta pari valore, bloccato da "senza un ruolo da titolare"): ora passa se esiste un sostituto in practice squad o tra i free agent con posto in rosa e spazio cap, dichiarato nel verdetto e nel messaggio concluso; le CPU promuovono/firmano subito, l'utente sceglie lui (mai firme silenziose). Senza alternativa blocco chiaro con squadra, ruolo e rimedio.
+
+- 2026-12-20: liste free agent ordinabili su richiesta Riccardo ("Aggiungi filtri per ordinarli in vari modi"): in Mercato -> Rosa e practice -> Firma e in Free agency, menu Ordina per Overall/Potenziale/Più giovani/Rookie prima/Costo basso/Nome (costo = contratto practice nella prima, richiesta da rosa nella seconda), interruttore Solo rookie con conteggio e badge Rookie in riga; a pari overall decide il potenziale. Scelta ricordata dopo le firme/refresh.

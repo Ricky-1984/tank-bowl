@@ -78,6 +78,85 @@ function searchBox(label, onInput) {
   return wrap;
 }
 
+// Ordinamenti liste free agent (Firma practice e Free agency):
+// a pari merito decidono potenziale/età e infine il nome, così
+// l'ordine è stabile e i rookie non restano sepolti dai veterani.
+export const FREE_AGENT_SORT_OPTIONS = [
+  ['overall', 'Overall'],
+  ['potenziale', 'Potenziale'],
+  ['eta', 'Più giovani'],
+  ['rookie', 'Rookie prima'],
+  ['costo', 'Costo basso'],
+  ['nome', 'Nome'],
+];
+
+export function isRookieFreeAgent(player) {
+  return player.contract?.type === 'rookie';
+}
+
+export function sortFreeAgents(players, sort = 'overall', costOf = () => 0) {
+  const byName = (a, b) => a.name.localeCompare(b.name, 'it');
+  const sorters = {
+    overall: (a, b) => b.overall - a.overall || b.potential - a.potential
+      || a.age - b.age || byName(a, b),
+    potenziale: (a, b) => b.potential - a.potential || b.overall - a.overall
+      || a.age - b.age || byName(a, b),
+    eta: (a, b) => a.age - b.age || b.potential - a.potential
+      || b.overall - a.overall || byName(a, b),
+    rookie: (a, b) => Number(isRookieFreeAgent(b)) - Number(isRookieFreeAgent(a))
+      || b.overall - a.overall || b.potential - a.potential || byName(a, b),
+    costo: (a, b) => costOf(a) - costOf(b) || b.overall - a.overall || byName(a, b),
+    nome: byName,
+  };
+  return [...players].sort(sorters[sort] ?? sorters.overall);
+}
+
+// Scelta ordinamento/filtro rookie ricordata tra un refresh e
+// l'altro (dopo una firma la pagina si ridisegna): niente reset.
+const freeAgentViews = new Map();
+function freeAgentView(key) {
+  if (!freeAgentViews.has(key)) {
+    freeAgentViews.set(key, { sort: 'overall', rookieOnly: false });
+  }
+  return freeAgentViews.get(key);
+}
+
+function freeAgentSortControls(view, rookieCount, onChange) {
+  const wrap = el('div', 'market-sort-controls');
+  const sortLabel = el('label', 'market-sort');
+  sortLabel.append(el('span', null, 'Ordina per'));
+  const sort = el('select');
+  sort.setAttribute('aria-label', 'Ordina free agent');
+  for (const [value, label] of FREE_AGENT_SORT_OPTIONS) {
+    const option = el('option', null, label);
+    option.value = value;
+    sort.append(option);
+  }
+  sort.value = view.sort;
+  sort.addEventListener('change', () => { view.sort = sort.value; onChange(); });
+  sortLabel.append(sort);
+  const rookieToggle = el('button', 'chip market-chip market-rookie-toggle',
+    `Solo rookie (${rookieCount})`);
+  rookieToggle.type = 'button';
+  rookieToggle.setAttribute('aria-pressed', String(view.rookieOnly));
+  rookieToggle.addEventListener('click', () => {
+    view.rookieOnly = !view.rookieOnly;
+    rookieToggle.setAttribute('aria-pressed', String(view.rookieOnly));
+    onChange();
+  });
+  wrap.append(sortLabel, rookieToggle);
+  return wrap;
+}
+
+function freeAgentNameLine(player) {
+  const line = el('strong', null,
+    `${player.name} · ${player.role} · overall ${player.overall} · ${player.age} anni`);
+  if (isRookieFreeAgent(player)) {
+    line.append(el('span', 'rookie-badge', 'Rookie'));
+  }
+  return line;
+}
+
 function listDialog(titleText, buildBody) {
   const dialog = el('dialog', 'management-dialog market-dialog');
   const header = el('div', 'management-dialog-header');
@@ -377,20 +456,25 @@ function freeAgencyPanel(ctx, team, refresh, status) {
 
   let roleFilter = 'Tutti';
   let query = '';
+  const view = freeAgentView('free-agency');
   const listWrap = el('div', 'market-list market-scroll-list');
   listWrap.setAttribute('aria-label', 'Free agent disponibili');
+  const resultCount = el('p', 'muted market-result-count');
   function renderList() {
     listWrap.replaceChildren();
-    const available = [...state.freeAgents]
-      .sort((a, b) => b.overall - a.overall)
+    const available = sortFreeAgents(state.freeAgents
       .filter((player) => roleFilter === 'Tutti' || player.role === roleFilter)
-      .filter((player) => !query || player.name.toLowerCase().includes(query));
+      .filter((player) => !view.rookieOnly || isRookieFreeAgent(player))
+      .filter((player) => !query || player.name.toLowerCase().includes(query)),
+    view.sort, (player) => freeAgentAskingPrice(player, state));
+    resultCount.textContent = `${available.length} free agent`
+      + (view.rookieOnly ? ' rookie' : '');
     if (!available.length) listWrap.append(el('p', 'muted', 'Nessun free agent con questi filtri.'));
     for (const player of available) {
       const row = el('article', 'card market-row');
       const text = el('div', 'market-row-text');
       text.append(
-        el('strong', null, `${player.name} · ${player.role} · overall ${player.overall} · ${player.age} anni`),
+        freeAgentNameLine(player),
         el('small', null, `Potenziale ${player.potential} · ${player.personality} · chiede ${formatMoney(freeAgentAskingPrice(player, state))}/anno`),
       );
       const sign = el('button', 'button primary market-row-action', 'Firma');
@@ -409,7 +493,9 @@ function freeAgencyPanel(ctx, team, refresh, status) {
   const filters = el('div', 'market-filters');
   filters.append(searchBox('Cerca free agent', (value) => { query = value; renderList(); }));
   filters.append(roleChips((role) => { roleFilter = role; renderList(); }));
-  wrap.append(filters, listWrap);
+  filters.append(freeAgentSortControls(view,
+    state.freeAgents.filter(isRookieFreeAgent).length, renderList));
+  wrap.append(filters, resultCount, listWrap);
   renderList();
   return wrap;
 }
@@ -965,20 +1051,25 @@ function practiceSigningCard(ctx, team, refresh, status) {
     'oppure rubato da una CPU con indennizzo, se accetti l’offerta.'));
   let roleFilter = 'Tutti';
   let query = '';
+  const view = freeAgentView('practice');
   const listWrap = el('div', 'market-list market-scroll-list');
   listWrap.setAttribute('aria-label', 'Free agent firmabili in practice squad');
+  const resultCount = el('p', 'muted market-result-count');
   function renderList() {
     listWrap.replaceChildren();
-    const available = [...state.freeAgents]
-      .sort((a, b) => b.overall - a.overall)
+    const available = sortFreeAgents(state.freeAgents
       .filter((player) => roleFilter === 'Tutti' || player.role === roleFilter)
-      .filter((player) => !query || player.name.toLowerCase().includes(query));
+      .filter((player) => !view.rookieOnly || isRookieFreeAgent(player))
+      .filter((player) => !query || player.name.toLowerCase().includes(query)),
+    view.sort, (player) => practiceContractSalary(player, state));
+    resultCount.textContent = `${available.length} free agent`
+      + (view.rookieOnly ? ' rookie' : '');
     if (!available.length) listWrap.append(el('p', 'muted', 'Nessun free agent con questi filtri.'));
     for (const player of available) {
       const row = el('article', 'card market-row');
       const text = el('div', 'market-row-text');
       text.append(
-        el('strong', null, `${player.name} · ${player.role} · overall ${player.overall} · ${player.age} anni`),
+        freeAgentNameLine(player),
         el('small', null, `Potenziale ${player.potential} · ${player.personality} · practice ${formatMoney(practiceContractSalary(player, state))}/anno (richiesta rosa ${formatMoney(freeAgentAskingPrice(player, state))}/anno) · practice fuori dal cap`),
       );
       const sign = el('button', 'button primary market-row-action', 'Firma in practice');
@@ -997,7 +1088,9 @@ function practiceSigningCard(ctx, team, refresh, status) {
   const filters = el('div', 'market-filters');
   filters.append(searchBox('Cerca free agent', (value) => { query = value; renderList(); }));
   filters.append(roleChips((role) => { roleFilter = role; renderList(); }));
-  card.append(filters, listWrap);
+  filters.append(freeAgentSortControls(view,
+    state.freeAgents.filter(isRookieFreeAgent).length, renderList));
+  card.append(filters, resultCount, listWrap);
   renderList();
   return card;
 }
