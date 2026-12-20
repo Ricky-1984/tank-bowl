@@ -177,12 +177,14 @@ function playoffNews(state) {
   const seeds = seedsByConference(state);
   if (!seeds || state.playoffs?.championId) return null;
   if (!PLAYOFF_PHASES.includes(state.phase)) return null;
+  // Una testa di serie per riga, come le partite: niente elenchi
+  // uniti da " · " nelle news (la Home rende i \n con pre-line).
   const seedLists = CONFERENCES.map(({ id, label }) => {
     const list = seeds[id]
       .map((teamId, index) => `${index + 1}. ${teamLabel(state, teamId)}`)
-      .join(' · ');
-    return `${label}: ${list}`;
-  }).join(' | ');
+      .join('\n');
+    return `Teste di serie ${label}:\n${list}`;
+  }).join('\n');
   const userConference = CONFERENCES
     .find(({ id }) => seeds[id].includes(state.userTeamId)) ?? null;
   const userSeed = userConference
@@ -212,12 +214,12 @@ function playoffNews(state) {
     kind: 'playoffs',
     title: `${stageLabel(state.phase)}: ${userTitle}`,
     body: [
-      `14 qualificate, sette per Conference. Teste di serie — ${seedLists}.`,
+      `14 qualificate, sette per Conference.\n${seedLists}`,
       state.phase === 'divisional'
         ? 'Divisional con reseeding: la n. 1 riceve la peggiore vincente Wild Card rimasta.'
         : '',
-      upcoming.length ? `Prossime partite: ${upcoming.join(' · ')}.` : '',
-    ].filter(Boolean).join(' '),
+      upcoming.length ? `Prossime partite:\n${upcoming.join('\n')}` : '',
+    ].filter(Boolean).join('\n'),
   };
 }
 
@@ -337,10 +339,11 @@ function resultsNews(state, played) {
       incomplete ? `Restano ${groupTotal - group.length} partite da giocare in questo turno.` : '',
     ].filter(Boolean).join(' ');
   } else {
+    // Risultati playoff: una partita per riga, come in Inbox.
     body = [
-      `${group.map((fixture) => fixtureLabel(state, fixture)).join(' · ')}.`,
+      group.map((fixture) => fixtureLabel(state, fixture)).join('\n'),
       incomplete ? `Restano ${groupTotal - group.length} partite da giocare in questo turno.` : '',
-    ].filter(Boolean).join(' ');
+    ].filter(Boolean).join('\n');
   }
   return {
     id: `news-${state.season}-risultati-${last.stage}-${roundOf(last)}-${group.length}`,
@@ -417,7 +420,8 @@ function leadersNews(state, played) {
     id: `news-${state.season}-leader-${played.length}`,
     kind: 'leaders',
     title: 'Leader statistici della lega',
-    body: `${lines.join(' · ')}.`,
+    // Un leader per riga.
+    body: lines.join('\n'),
   };
 }
 
@@ -441,7 +445,8 @@ function injuriesNews(state) {
     title: injured.length === 1
       ? 'Un infortunio rilevante in lega'
       : `${injured.length} infortuni rilevanti in lega`,
-    body: `${shown.join(' · ')}${injured.length > shown.length ? ` · e altri ${injured.length - shown.length}` : ''}.`,
+    // Un infortunato per riga, come in Inbox.
+    body: [...shown, ...(injured.length > shown.length ? [`e altri ${injured.length - shown.length}`] : [])].join('\n'),
   };
 }
 

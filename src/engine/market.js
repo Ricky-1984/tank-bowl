@@ -695,12 +695,14 @@ export function beginOffseason(state, { standingsRows, archiveSeason }) {
     id: `offseason-${draftYear}`,
     kind: 'market',
     title: `Offseason ${draftYear}: si parte dal draft`,
+    // Scaduti e ritiri tuoi: un giocatore per riga, come gli
+    // infortunati in Inbox; le note protezioni sono paragrafi a sé.
     body: [
-      `Archiviata la ${finishedSeason}. Ordine draft NFL (non-playoff, eliminate ai turni, finalista, campione): scegli in base alle tue scelte registrate.`, 
-      userExpired.length ? `Contratti scaduti tuoi: ${userExpired.map((i) => i.player.name).join(', ')} (ora free agent).` : '',
-      userRetired.length ? `Ritiri tuoi: ${userRetired.map((i) => i.player.name).join(', ')}.` : '',
+      `Archiviata la ${finishedSeason}. Ordine draft NFL (non-playoff, eliminate ai turni, finalista, campione): scegli in base alle tue scelte registrate.`,
+      userExpired.length ? `Contratti scaduti tuoi (ora free agent):\n${userExpired.map((i) => i.player.name).join('\n')}` : '',
+      userRetired.length ? `Ritiri tuoi:\n${userRetired.map((i) => i.player.name).join('\n')}` : '',
       ...protectionNotes,
-    ].filter(Boolean).join(' '),
+    ].filter(Boolean).join('\n\n'),
   });
   return true;
 }

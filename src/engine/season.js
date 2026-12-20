@@ -1358,7 +1358,8 @@ export function beginOffseason(state) {
     addInbox(state, {
       id: `offseason-date-${state.season}`, kind: 'market',
       title: 'Offseason datata',
-      body: `Chiusura ${formatDateShort(timeline.closureDate)} · draft ${formatDateShort(timeline.draftStart)}–${formatDateShort(timeline.draftEnd)} · free agency ${formatDateShort(timeline.freeAgencyStart)}–${formatDateShort(timeline.freeAgencyEnd)} · tagli ${formatDateShort(timeline.preseasonStart)}–${formatDateShort(timeline.preseasonEnd)}. Alla scadenza ogni fase si chiude da sola.`,
+      // Una fase per riga: è un elenco di scadenze, non una frase.
+      body: `Chiusura ${formatDateShort(timeline.closureDate)}\nDraft ${formatDateShort(timeline.draftStart)}–${formatDateShort(timeline.draftEnd)}\nFree agency ${formatDateShort(timeline.freeAgencyStart)}–${formatDateShort(timeline.freeAgencyEnd)}\nTagli ${formatDateShort(timeline.preseasonStart)}–${formatDateShort(timeline.preseasonEnd)}\n\nAlla scadenza ogni fase si chiude da sola.`,
     });
   }
   return opened;

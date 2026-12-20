@@ -277,7 +277,7 @@ export function renderHome(root, ctx) {
     const newsList = el('ul', 'result-list news-list');
     for (const item of newsItems) {
       const li = el('li');
-      li.append(el('strong', null, item.title), el('span', 'muted', ` — ${item.body}`));
+      li.append(el('strong', null, item.title), el('span', 'muted news-body', ` — ${item.body}`));
       if (item.fixtureId) {
         const link = el('a', null, ' Box score');
         link.href = `#/partita/${item.fixtureId}`;

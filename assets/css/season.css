@@ -7,6 +7,9 @@
    1.2rem il numero a due cifre veniva tagliato ("10." si vedeva "0."). */
 .leader-list { margin: 0; padding-left: 2.6rem; font-variant-numeric: tabular-nums; }
 .result-list li, .fixture-list li { padding: .45rem 0; border-bottom: 1px solid var(--border); }
+/* News Home: gli elenchi (teste di serie, partite, leader, infortuni)
+   arrivano con i \n dal motore e vanno resi uno per riga. */
+.news-body { white-space: pre-line; overflow-wrap: anywhere; }
 .result-list a, .fixture-list a, .leader-list a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 700; }
 /* Inbox dedicata: titoli a sinistra raggruppati per data, corpo a destra. */
 .inbox-summary { margin-top: -.35rem; }

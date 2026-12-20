@@ -42,6 +42,27 @@ export function inboxMessageBody(message) {
       .replace(/ · piano staff: /, '\nPiano staff: ')
       .replace(/\), (?=[^,()]+ \([A-Z]{1,3},)/g, ')\n');
   }
+  if (id.startsWith('offseason-date-') || message?.title === 'Offseason datata') {
+    // Vecchio elenco scadenze offseason unito da " · ": una fase
+    // per riga (i nuovi nascono già con i \n).
+    return body
+      .replace(/ · (draft|free agency|tagli) /g, (match, phase) =>
+        `\n${phase[0].toUpperCase()}${phase.slice(1)} `)
+      .replace(/\. Alla scadenza/, '\n\nAlla scadenza');
+  }
+  if (id.startsWith('offseason-') || /^Offseason \d+: si parte dal draft$/.test(String(message?.title ?? ''))) {
+    // Vecchio messaggio offseason: scaduti e ritiri tuoi separati
+    // da virgola sulla stessa riga. Un giocatore per riga, senza
+    // riscrivere il salvataggio; i nuovi hanno già i \n e le
+    // regex qui sotto non li toccano.
+    return body
+      .replace(/\. (Contratti scaduti tuoi:|Ritiri tuoi:)/g, '.\n\n$1')
+      .replace(/\. ([^.;]+ tiene la sua 1ª \d{4})/g, '.\n\n$1')
+      .replace(/Contratti scaduti tuoi: ([^.]+?) \(ora free agent\)\./g,
+        (match, names) => `Contratti scaduti tuoi (ora free agent):\n${names.split(', ').join('\n')}`)
+      .replace(/Ritiri tuoi: ([^.]+)\./g,
+        (match, names) => `Ritiri tuoi:\n${names.split(', ').join('\n')}`);
+  }
   if (body.includes('è di nuovo disponibile da oggi. ')) {
     // Eventuali rientri multipli salvati in un unico paragrafo.
     return body.replace(/è di nuovo disponibile da oggi\. (?=.+ \([A-Z]{1,3}\) è di nuovo disponibile)/g,

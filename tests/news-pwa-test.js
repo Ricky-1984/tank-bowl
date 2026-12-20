@@ -78,9 +78,22 @@ assert.deepEqual(generateLeagueNews({ teams: [] }), []);
   assert.ok(playoffItem, 'notizia playoff presente');
   assert.match(playoffItem.title, /Divisional: sei n\. 1 Levante, bye Wild Card/);
   assert.match(playoffItem.body, /14 qualificate, sette per Conference/);
-  assert.match(playoffItem.body, /Levante: 1\./);
-  assert.match(playoffItem.body, /Ponente: 1\./);
+  // Una testa di serie e una prossima partita per riga: niente
+  // elenchi uniti da " · " o " | " nelle news.
+  assert.match(playoffItem.body, /Teste di serie Levante:\n1\. /);
+  assert.match(playoffItem.body, /\n7\. /);
+  assert.match(playoffItem.body, /Teste di serie Ponente:\n1\. /);
+  assert.match(playoffItem.body, /Prossime partite:\nLevante: /);
+  assert.doesNotMatch(playoffItem.body, / · | \| /);
   assert.match(playoffItem.body, /reseeding/);
+  // Risultati playoff: una partita per riga anche nelle news.
+  for (const fixture of state.schedule.filter((item) => item.stage === 'divisional')) {
+    fixture.played = true; fixture.score = [24, 17]; fixture.winnerId = fixture.homeId;
+  }
+  const playoffResults = generateLeagueNews(state, { limit: Number.POSITIVE_INFINITY })
+    .find((item) => item.kind === 'results');
+  assert.equal(playoffResults.body.split('\n').length, 4, 'quattro risultati, quattro righe');
+  assert.doesNotMatch(playoffResults.body, / · /);
 }
 
 // Inizio stagione: solo la notizia dai dati veri (squadre, prima
@@ -155,6 +168,9 @@ assert.deepEqual(generateLeagueNews({ teams: [] }), []);
   const leaders = news.find((item) => item.kind === 'leaders');
   assert.ok(leaders.body.includes(topPasser.player.name), 'leader passate vero');
   assert.ok(leaders.body.includes(String(topPasser.value)), 'valore leader vero');
+  // Un leader per riga.
+  assert.ok(leaders.body.split('\n').length >= 2, 'leader uno per riga');
+  assert.doesNotMatch(leaders.body, / · /);
 
   // Infortunio rilevante forzato: deve comparire, in testa per durata.
   const cpuTeam = state.teams.find((team) => !team.isUser);
@@ -167,6 +183,14 @@ assert.deepEqual(generateLeagueNews({ teams: [] }), []);
   assert.ok(injuries, 'notizia infortuni presente');
   assert.ok(injuries.body.startsWith(hurt.name), 'infortunio più lungo per primo');
   assert.match(injuries.body, /fuori circa 63 giorni/);
+  // Più infortunati rilevanti: uno per riga.
+  const hurt2 = cpuTeam.roster[1];
+  hurt2.injuryDays = 21; hurt2.injuredWeeks = 3; hurt2.injuryLabel = 'caviglia contusa';
+  const injuries2 = generateLeagueNews(state, { limit: Number.POSITIVE_INFINITY })
+    .find((item) => item.kind === 'injuries');
+  assert.ok(injuries2.body.split('\n').some((line) => line.startsWith(hurt2.name)),
+    'secondo infortunato su riga propria');
+  assert.doesNotMatch(injuries2.body, / · /);
 
   // Aggregati squadra: coerenti con punteggi e box score salvati.
   const rows = teamStatistics(state);
