@@ -80,6 +80,29 @@ assert.equal(
   }),
   'A B (WR) è di nuovo disponibile da oggi.\nC D (LB) è di nuovo disponibile da oggi.');
 
+// Vecchio messaggio offseason: scaduti/ritiri tuoi uno per riga,
+// note protezioni come paragrafo a sé; i nuovi restano invariati.
+assert.equal(
+  inboxMessageBody({
+    id: 'offseason-2027', kind: 'market', title: 'Offseason 2027: si parte dal draft',
+    body: 'Archiviata la 2026. Contratti scaduti tuoi: A B, C D (ora free agent). Ritiri tuoi: E F, G H. Valle Lunga Coyotes tiene la sua 1ª 2027 (protetta top-3); Rio Chiaro Flames riceve la 1ª 2028 senza protezione.',
+  }),
+  'Archiviata la 2026.\n\nContratti scaduti tuoi (ora free agent):\nA B\nC D\n\nRitiri tuoi:\nE F\nG H\n\nValle Lunga Coyotes tiene la sua 1ª 2027 (protetta top-3); Rio Chiaro Flames riceve la 1ª 2028 senza protezione.');
+assert.equal(
+  inboxMessageBody({
+    id: 'offseason-2027', kind: 'market',
+    body: 'Archiviata la 2026.\n\nContratti scaduti tuoi (ora free agent):\nA B\nC D\n\nRitiri tuoi:\nE F',
+  }),
+  'Archiviata la 2026.\n\nContratti scaduti tuoi (ora free agent):\nA B\nC D\n\nRitiri tuoi:\nE F',
+  'i nuovi messaggi offseason già a righe restano invariati');
+// Vecchio elenco scadenze offseason: una fase per riga.
+assert.equal(
+  inboxMessageBody({
+    id: 'offseason-date-2026', kind: 'market', title: 'Offseason datata',
+    body: 'Chiusura mar 3 feb · draft gio 5 feb–sab 7 feb · free agency lun 9 feb–ven 13 feb · tagli lun 16 feb–ven 20 feb. Alla scadenza ogni fase si chiude da sola.',
+  }),
+  'Chiusura mar 3 feb\nDraft gio 5 feb–sab 7 feb\nFree agency lun 9 feb–ven 13 feb\nTagli lun 16 feb–ven 20 feb\n\nAlla scadenza ogni fase si chiude da sola.');
+
 // Menu: Inbox subito sotto Home, badge nuovi messaggi, rotta dedicata
 // anche con id messaggio (ricerca globale).
 assert.match(app, /\['home', 'Home'.*\n  \['inbox', 'Inbox', '✉️', renderInbox\]/);
@@ -110,9 +133,16 @@ assert.doesNotMatch(css, /inbox-dialog|inbox-read-all/);
 
 // I messaggi mercato portano la data, come quelli stagione.
 assert.match(market, /date: state\.calendar\?\.date \?\? null/);
-assert.match(sw, /tank-bowl-v59/);
+assert.match(sw, /tank-bowl-v61/);
 // I nuovi Rapporti disponibilità nascono già un giocatore per riga.
 assert.match(season, /Rapporto disponibilità',[\s\S]*?join\('\\n'\)/);
+// Nuovi messaggi offseason/scadenze e news Home nascono a righe e
+// la Home le rende con pre-line.
+assert.match(market, /Contratti scaduti tuoi \(ora free agent\):\\n/);
+assert.match(market, /Ritiri tuoi:\\n/);
+assert.match(season, /Chiusura \$\{formatDateShort\(timeline\.closureDate\)\}\\nDraft /);
+assert.match(home, /news-body/);
+assert.match(css, /\.news-body \{[^}]*white-space: pre-line/s);
 assert.match(sw, /src\/ui\/pages\/inbox\.js/);
 
 console.log('inbox-page-test: PASS');

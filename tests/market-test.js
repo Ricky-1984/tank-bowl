@@ -218,6 +218,16 @@ const marketPage = readFileSync(new URL('../src/ui/pages/market.js', import.meta
 assert.match(marketPage, /renderTabs/);
 assert.match(marketPage, /market-scroll-list/);
 assert.match(marketPage, /Protezione top-3/);
+// Scelte leggibili anche con tante scelte nello stesso round:
+// tabella una riga per scelta, niente elenco unito dai punti.
+assert.match(marketPage, /picks-table/);
+assert.match(marketPage, /Una riga per scelta/);
+assert.match(marketPage, /picks-register-chip/);
+assert.doesNotMatch(marketPage,
+  /owned\.map\(\(pick\) => `\$\{pickLabel\(state, pick\)\} · valore/);
+const marketCss = readFileSync(new URL('../assets/css/market.css', import.meta.url), 'utf8');
+assert.match(marketCss, /\.picks-table \.numeric \{ text-align: right; \}/);
+assert.match(marketCss, /\.picks-register-chips \{ display: flex; flex-wrap: wrap;/);
 const financePage = readFileSync(new URL('../src/ui/pages/finances.js', import.meta.url), 'utf8');
 assert.match(financePage, /Prezzi e sponsor/);
 assert.match(financePage, /type = 'range'/);

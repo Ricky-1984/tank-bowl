@@ -374,3 +374,57 @@
 }
 
 @media (max-width: 1180px) { .trade-player-age { display: none; } }
+
+/* Mercato -> Scelte: una riga per scelta anche con tante scelte
+   nello stesso round. Round, provenienza e valore allineato a
+   destra; il primo elemento di ogni round è separato più forte. */
+.picks-heading {
+  display: flex; align-items: baseline; justify-content: space-between;
+  gap: 1rem; flex-wrap: wrap; margin-bottom: .45rem;
+}
+.picks-heading h4 { margin: 0; }
+.picks-summary {
+  color: var(--muted); font-size: .9rem; font-weight: 750;
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.picks-table {
+  width: 100%; border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.picks-table th, .picks-table td {
+  padding: .34rem .45rem; border-bottom: 1px solid var(--border);
+  text-align: left; vertical-align: middle;
+}
+.picks-table thead th {
+  color: var(--muted); font-size: .82rem; font-weight: 850;
+  border-bottom-width: 2px;
+}
+.picks-table .numeric { text-align: right; }
+.picks-round {
+  width: 4.2rem; white-space: nowrap;
+}
+.picks-origin { min-width: 0; overflow-wrap: anywhere; }
+.picks-value { width: 4.5rem; font-weight: 850; white-space: nowrap; }
+.picks-row:hover {
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+}
+.picks-row.picks-round-start th,
+.picks-row.picks-round-start td {
+  border-top: 2px solid var(--border);
+}
+.picks-row.is-traded { color: var(--muted); }
+.picks-protection {
+  display: inline-block; margin-left: .5rem; padding: .02rem .45rem;
+  border: 1px solid var(--accent); border-radius: 999px;
+  color: var(--accent); font-size: .76rem; font-weight: 850;
+  white-space: nowrap; vertical-align: middle;
+}
+.picks-register { display: grid; gap: .8rem; }
+.picks-register-team h5 { margin: 0 0 .35rem; font-size: .98rem; }
+.picks-register-team p { margin: 0; }
+.picks-register-chips { display: flex; flex-wrap: wrap; gap: .35rem; }
+.picks-register-chip {
+  padding: .22rem .55rem; border: 1px solid var(--border);
+  border-radius: 999px; background: var(--bg);
+  font-size: .86rem; font-variant-numeric: tabular-nums;
+}

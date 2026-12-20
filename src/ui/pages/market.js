@@ -1218,33 +1218,97 @@ function cutsPanel(ctx, team, refresh, status) {
   return wrap;
 }
 
+function pickOriginLabel(state, pick) {
+  return pick.originalTeamId === pick.ownerTeamId
+    ? 'Tua'
+    : teamLabel(state, pick.originalTeamId);
+}
+
 function picksPanel(ctx, team) {
   const state = ctx.state;
   const wrap = el('div', 'management-panel');
-  const grid = el('div', 'management-grid');
+  const grid = el('div', 'management-grid picks-grid');
   for (const year of [state.season + 1, state.season + 2]) {
-    const card = el('section', 'card');
-    card.append(el('h4', null, `Tue scelte ${year}`));
+    const card = el('section', 'card picks-card');
     const picks = teamPicks(state, team.id).filter((pick) => pick.year === year);
+    const totalValue = picks.reduce((sum, pick) => sum + pickValue(state, pick), 0);
+    const heading = el('div', 'picks-heading');
+    heading.append(
+      el('h4', null, `Tue scelte ${year}`),
+      el('span', 'picks-summary',
+        `${picks.length} ${picks.length === 1 ? 'scelta' : 'scelte'} · valore ${totalValue.toFixed(1)}`),
+    );
+    card.append(heading);
     if (!picks.length) card.append(el('p', 'muted', 'Nessuna scelta: le hai cedute tutte.'));
-    const list = el('ul', 'compact-list');
-    for (let round = 1; round <= DRAFT_ROUNDS; round++) {
-      const owned = picks.filter((pick) => pick.round === round);
-      list.append(el('li', null, owned.length
-        ? owned.map((pick) => `${pickLabel(state, pick)} · valore ${pickValue(state, pick)}`).join(' · ')
-        : `${round}ª scelta: ceduta`));
+    // Una riga per scelta: con tante scelte nello stesso round
+    // l'elenco unito dai punti diventava illeggibile. Round a
+    // sinistra, provenienza al centro, valore allineato a destra;
+    // dentro lo stesso round ordina dal valore più alto.
+    const table = el('table', 'picks-table');
+    table.append(el('caption', 'sr-only', `Scelte ${year}, una per riga`));
+    const thead = el('thead');
+    const headRow = el('tr');
+    for (const [label, className] of [['Round', null], ['Provenienza', null], ['Valore', 'numeric']]) {
+      const th = el('th', className, label);
+      th.scope = 'col';
+      headRow.append(th);
     }
-    card.append(list);
+    thead.append(headRow);
+    const tbody = el('tbody');
+    for (let round = 1; round <= DRAFT_ROUNDS; round++) {
+      const owned = picks
+        .filter((pick) => pick.round === round)
+        .sort((a, b) => pickValue(state, b) - pickValue(state, a));
+      if (!owned.length) {
+        const row = el('tr', 'picks-row is-traded picks-round-start');
+        const roundCell = el('th', 'picks-round', `${round}ª`);
+        roundCell.scope = 'row';
+        row.append(roundCell, el('td', null, 'Ceduta'), el('td', 'numeric', '—'));
+        tbody.append(row);
+        continue;
+      }
+      owned.forEach((pick, index) => {
+        const row = el('tr', `picks-row${index === 0 ? ' picks-round-start' : ''}`);
+        const roundCell = el('th', 'picks-round', `${round}ª`);
+        roundCell.scope = 'row';
+        const origin = el('td', 'picks-origin');
+        origin.append(el('span', null, pickOriginLabel(state, pick)));
+        if (pick.protection === 'top3') {
+          origin.append(el('span', 'picks-protection', 'protetta top-3'));
+        }
+        row.append(
+          roundCell,
+          origin,
+          el('td', 'numeric picks-value', pickValue(state, pick).toFixed(1)),
+        );
+        tbody.append(row);
+      });
+    }
+    table.append(thead, tbody);
+    card.append(table);
     grid.append(card);
   }
   wrap.append(grid);
   const { dialog, close } = listDialog('Registro scelte di tutta la lega', (body) => {
-    const list = el('ul', 'compact-list market-scroll-list');
+    const list = el('div', 'picks-register market-scroll-list');
     for (const cpu of state.teams) {
-      const picks = teamPicks(state, cpu.id);
-      list.append(el('li', null, `${teamLabel(state, cpu.id)}: ${picks.length
-        ? picks.map((pick) => pickLabel(state, pick)).join(' · ')
-        : 'nessuna scelta futura'}`));
+      const picks = teamPicks(state, cpu.id)
+        .sort((a, b) => a.year - b.year || a.round - b.round
+          || pickValue(state, b) - pickValue(state, a));
+      const section = el('section', 'picks-register-team');
+      section.append(el('h5', null,
+        `${teamLabel(state, cpu.id)} (${picks.length})`));
+      if (!picks.length) {
+        section.append(el('p', 'muted', 'Nessuna scelta futura'));
+      } else {
+        const chips = el('div', 'picks-register-chips');
+        for (const pick of picks) {
+          chips.append(el('span', 'picks-register-chip',
+            `${pick.year} · ${pick.round}ª · ${pickOriginLabel(state, pick)}`));
+        }
+        section.append(chips);
+      }
+      list.append(section);
     }
     body.append(list);
   });
