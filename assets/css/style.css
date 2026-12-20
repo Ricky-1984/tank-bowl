@@ -500,6 +500,9 @@ p + .button, ul + .button, ol + .button { margin-top: .7rem; }
 .info-tooltip-text {
   position: absolute; left: 50%; bottom: calc(100% + .45rem); z-index: 40;
   width: max-content; max-width: min(300px, 80vw);
+  /* Mai ereditare nowrap dal contesto (es. stato playoff in Lega):
+     il testo lungo va a capo dentro il riquadro, non tagliato. */
+  white-space: normal; overflow-wrap: break-word;
   transform: translateX(-50%) translateY(2px);
   padding: .6rem .75rem; border-radius: 10px;
   background: var(--text); color: var(--bg);

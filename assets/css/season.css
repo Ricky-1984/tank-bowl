@@ -320,6 +320,12 @@
 .playoff-status .info-tooltip-button {
   width: 22px; height: 22px; min-height: 22px; font-size: .95rem;
 }
+/* Tooltip tiebreak leggibile: larghezza contenuta e testo a capo
+   (lo stato è nowrap, il tooltip non deve esserlo). */
+.playoff-status .info-tooltip-text {
+  width: min(240px, 72vw); white-space: normal;
+  overflow-wrap: break-word; z-index: 60;
+}
 /* Stato è l'ultima colonna: tooltip allineato a destra, dentro card. */
 .conference-standings-wrap .playoff-status .info-tooltip-text {
   left: auto; right: 0; transform: translateY(2px);
@@ -337,6 +343,16 @@
 .division-card-status .playoff-status .info-tooltip:focus-within .info-tooltip-text,
 .division-card-status .playoff-status .info-tooltip.is-open .info-tooltip-text {
   transform: translateY(0);
+}
+/* Ultima card della griglia: verso destra uscirebbe dallo schermo,
+   quindi il tooltip si apre verso sinistra dall'icona. */
+.division-grid .division-card:last-child .division-card-status .info-tooltip-text {
+  left: auto; right: 0;
+}
+@media (max-width: 1100px) {
+  .division-grid .division-card:nth-child(3) .division-card-status .info-tooltip-text {
+    left: auto; right: 0;
+  }
 }
 @media (min-width: 860px) {
   /* Tabella conferenza a layout fisso dentro la card: niente scroll
