@@ -237,6 +237,11 @@ export function deleteFormation(team, formationId) {
 // con vecchi salvataggi e rapporti. Le scelte vere in pagina sono
 // quelle per reparto qui sotto: ogni colonna ha solo argomenti sensati
 // per quel reparto (niente "Difesa" nella colonna Attacco).
+// La practice squad si allena con la squadra ma a ritmo ridotto:
+// crescita, forma, condizione, morale e rischio infortunio in
+// allenamento valgono circa metà rispetto alla rosa.
+export const PRACTICE_TRAINING_FACTOR = 0.5;
+
 export const TRAINING_FOCUSES = [
   { id: 'balanced', label: 'Equilibrato', description: 'Forma e crescita distribuite su tutta la rosa.' },
   { id: 'offense', label: 'Attacco', description: 'Preparazione e crescita extra per QB, RB, WR, TE e OL.' },
@@ -822,7 +827,12 @@ export function applyWeeklyManagement(state, key) {
     const headCoach = team.staff.headCoach.level;
     let recovered = 0;
     let grown = 0;
-    for (const player of team.roster) {
+    const weeklyPlayers = [
+      ...team.roster.map((player) => ({ player, practice: false })),
+      ...(team.practiceSquad ?? []).map((player) => ({ player, practice: true })),
+    ];
+    for (const { player, practice } of weeklyPlayers) {
+      const trainingFactor = practice ? PRACTICE_TRAINING_FACTOR : 1;
       // Recupero: gli infortuni di questo turno iniziano a contare
       // dal prossimo, così "1 settimana" = salta la prossima partita.
       if (injuryDaysLeft(player) > 0 && player.injurySetKey !== key) {
@@ -844,10 +854,12 @@ export function applyWeeklyManagement(state, key) {
       let conditionDelta = focus === 'recovery' ? 10 : focus === 'conditioning' ? 6 : 2;
       conditionDelta -= intensity === 'intense' ? 7 : intensity === 'light' ? -3 : 0;
       if (player.personality === 'Instancabile') conditionDelta += 3;
-      player.condition = clamp(Math.round(player.condition + conditionDelta + (82 - player.condition) * 0.08), 0, 100);
+      player.condition = clamp(Math.round(player.condition
+        + (conditionDelta + (82 - player.condition) * 0.08) * trainingFactor), 0, 100);
       const formTarget = 62 + focusWeight * 7 + (intensity === 'intense' ? 3 : 0)
         + (focus === 'recovery' ? -2 : 0);
-      player.form = clamp(Math.round(player.form + (formTarget - player.form) * 0.16 * intensityFactor), 5, 99);
+      player.form = clamp(Math.round(player.form
+        + (formTarget - player.form) * 0.16 * intensityFactor * trainingFactor), 5, 99);
       // Crescita verso il potenziale: giovani, focus giusto, staff e
       // personalita contano. Mai oltre il potenziale, mai in infermeria.
       if (isAvailable(player) && player.overall < player.potential) {
@@ -864,7 +876,8 @@ export function applyWeeklyManagement(state, key) {
         if (player.personality === 'Professionista') chance += 0.012;
         if (player.personality === 'Talento ribelle') chance += starters.has(player.id) ? 0.014 : -0.008;
         if (focus === 'recovery') chance *= 0.3;
-        if (random.chance(clamp(chance, 0.002, 0.14))) {
+        chance *= trainingFactor;
+        if (random.chance(clamp(chance, 0.002 * trainingFactor, 0.14))) {
           player.overall += 1;
           grown++;
           if (team.isUser) report.growth.push(player.name);
@@ -872,9 +885,9 @@ export function applyWeeklyManagement(state, key) {
       }
       // Morale settimanale: panchina lunga e spogliatoio.
       let moraleDeltaWeek = (headCoach - 3) * 0.4 + (65 - player.morale) * 0.03;
-      if (!starters.has(player.id) && player.overall >= 84 && isAvailable(player)) moraleDeltaWeek -= 1.4;
+      if (!practice && !starters.has(player.id) && player.overall >= 84 && isAvailable(player)) moraleDeltaWeek -= 1.4;
       if (focus === 'recovery') moraleDeltaWeek += 0.8;
-      player.morale = clamp(Math.round(player.morale + moraleDeltaWeek), 5, 99);
+      player.morale = clamp(Math.round(player.morale + moraleDeltaWeek * trainingFactor), 5, 99);
     }
     if (team.isUser) {
       report.user = {
@@ -1316,7 +1329,7 @@ export function applyTrainingTemplate(state, team, templateId, nextFixture = nul
 export function applyDailyRecovery(state, date) {
   const recoveries = [];
   for (const team of state.teams) {
-    for (const player of team.roster ?? []) {
+    for (const player of [...(team.roster ?? []), ...(team.practiceSquad ?? [])]) {
       if (!injuryDaysLeft(player)) continue;
       if (player.injuryReturnDate) player.injuryDays = Math.max(0, diffDays(date, player.injuryReturnDate));
       else player.injuryDays = Math.max(0, injuryDaysLeft(player) - 1);
@@ -1345,23 +1358,29 @@ export function applyTrainingDay(state, date) {
     const random = createRandom(`${state.seed}-seduta-${date}-${team.id}`);
     let grown = 0;
     let load = 0;
-    for (const player of team.roster) {
+    const sessionPlayers = [
+      ...team.roster.map((player) => ({ player, practice: false })),
+      ...(team.practiceSquad ?? []).map((player) => ({ player, practice: true })),
+    ];
+    for (const { player, practice } of sessionPlayers) {
+      const trainingFactor = practice ? PRACTICE_TRAINING_FACTOR : 1;
       const unitId = unitOfRole(player.role);
       const unit = session.units[unitId];
       const definition = trainingFocusDefinition(unitId, unit.focus);
       const focusWeight = definition?.roles[player.role] ?? 0.25;
       const intensityFactor = unit.intensity === 'intense' ? 1.45 : unit.intensity === 'light' ? 0.55 : 1;
-      if (session.type === 'training') load += intensityFactor;
+      if (!practice && session.type === 'training') load += intensityFactor;
       let conditionDelta = session.type === 'rest' ? 5
         : session.type === 'recovery' ? 5
           : session.type === 'walkthrough' ? 2
             : unit.intensity === 'intense' ? -4 : unit.intensity === 'light' ? 2 : 0;
       if (player.personality === 'Instancabile') conditionDelta += 1;
-      player.condition = clamp(Math.round(player.condition + conditionDelta + (84 - player.condition) * 0.03), 0, 100);
+      player.condition = clamp(Math.round(player.condition
+        + (conditionDelta + (84 - player.condition) * 0.03) * trainingFactor), 0, 100);
       const formTarget = session.type === 'training' ? 64 + focusWeight * 7 + (unit.intensity === 'intense' ? 3 : 0)
         : session.type === 'walkthrough' ? 68 : 60;
       const formRate = session.type === 'training' ? 0.07 * intensityFactor : 0.03;
-      player.form = clamp(Math.round(player.form + (formTarget - player.form) * formRate), 5, 99);
+      player.form = clamp(Math.round(player.form + (formTarget - player.form) * formRate * trainingFactor), 5, 99);
       if (session.type === 'training' && isAvailable(player) && player.overall < player.potential) {
         let chance = 0.008 * intensityFactor + focusWeight * 0.01;
         if (player.age <= 25) chance += 0.012;
@@ -1371,7 +1390,8 @@ export function applyTrainingDay(state, date) {
           : unitOfRole(player.role) === 'defense' ? team.staff.defensiveCoordinator.level : 3;
         chance += (coordinator - 3) * 0.003 + ((team.staff.scout.level ?? 3) - 3) * 0.002;
         if (player.personality === 'Professionista') chance += 0.005;
-        if (random.chance(clamp(chance, 0.001, 0.06))) {
+        chance *= trainingFactor;
+        if (random.chance(clamp(chance, 0.001 * trainingFactor, 0.06))) {
           player.overall += 1;
           grown++;
         }
@@ -1379,7 +1399,7 @@ export function applyTrainingDay(state, date) {
       let moraleDelta = (team.staff.headCoach.level - 3) * 0.08 + (65 - player.morale) * 0.008;
       if (session.type === 'recovery' || session.type === 'rest') moraleDelta += 0.25;
       if (session.type === 'training' && unit.intensity === 'intense' && player.condition < 60) moraleDelta -= 0.5;
-      player.morale = clamp(Math.round(player.morale + moraleDelta), 5, 99);
+      player.morale = clamp(Math.round(player.morale + moraleDelta * trainingFactor), 5, 99);
       // Infortunio in allenamento: raro, legato a carico e condizione.
       if (session.type === 'training' && isAvailable(player)) {
         let risk = (unit.intensity === 'intense' ? 0.0011 : unit.intensity === 'normal' ? 0.00045 : 0.00015) * (definition?.risk ?? 1);
@@ -1387,6 +1407,7 @@ export function applyTrainingDay(state, date) {
         if (player.personality === 'Fragile') risk *= 2;
         if (player.personality === 'Instancabile') risk *= 0.5;
         risk *= 1 + (3 - team.staff.doctor.level) * 0.18;
+        risk *= trainingFactor;
         if (random.chance(risk)) {
           const days = random.int(3, 16);
           player.injuryDays = days;

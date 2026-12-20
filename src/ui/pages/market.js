@@ -1151,7 +1151,8 @@ function practiceSigningCard(ctx, team, refresh, status) {
   card.append(el('p', 'muted',
     'Contratto practice ridotto rispetto alla richiesta da rosa, piccolo bonus firma. ' +
     'Chi firmi può essere promosso in rosa (tagliando un giocatore se sei a 53) ' +
-    'oppure rubato da una CPU con indennizzo, se accetti l’offerta.'));
+    'oppure rubato da una CPU con indennizzo, se accetti l’offerta. ' +
+    'In practice squad ci si allena a ritmo ridotto: la crescita vale circa metà rispetto alla rosa.'));
   let roleFilter = 'Tutti';
   let query = '';
   const view = freeAgentView('practice');
