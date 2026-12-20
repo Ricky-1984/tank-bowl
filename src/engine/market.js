@@ -163,9 +163,14 @@ export function estimatedPickPosition(state, pick) {
 // testa al 1° round, piatta in coda), sconto per gli anni di attesa
 // e protezione top-3. Fasce [prima, ultima] per round 1-7 sulla
 // stessa scala dei giocatori: la n. 1 vale più di una stella, una 7ª
-// tarda è un gettone da pacchetto.
+// tarda è un gettone da pacchetto. Round 2-7 alzati il 2026-12-20
+// senza esagerare (decisione Riccardo): prima una 3ª valeva 9,5-15
+// ma produceva in media un rookie valutato circa 33, quindi
+// accumulare scelte alte costava troppo poco. Rialzo moderato
+// (+15-40% circa) e continuo tra fine di un round e inizio del
+// successivo; la 1ª resta invariata.
 const PICK_VALUE_RANGES = [
-  [72, 30], [27, 16], [15, 9.5], [9, 6], [5.8, 4], [3.9, 2.7], [2.6, 1.8],
+  [72, 30], [30, 19], [18.5, 12.5], [12, 8], [7.8, 5.5], [5.3, 3.8], [3.6, 2.6],
 ];
 export function pickValue(state, pick) {
   const round = clamp(Math.round(pick.round) || 1, 1, DRAFT_ROUNDS);
@@ -2012,17 +2017,18 @@ function buildOfferPackage(state, cpu, user, target, random) {
     }
   }
   // Peso dei tipi secondo profilo: rotazione/veterano → scelte;
-  // stella → misto; specialisti → scambio alla pari. La piccola
-  // penalità uniforme sulle sole scelte le porta a circa il 65%
-  // delle offerte CPU (taratura su simulazioni in massa).
+  // stella → misto; specialisti → scambio alla pari. Il bonus sulle
+  // sole scelte le porta a circa il 65% delle offerte CPU (taratura
+  // su simulazioni in massa, ritarata il 2026-12-20 dopo il rialzo
+  // dei valori scelta 2ª-7ª, che da solo le faceva scendere al 54%).
   const specialist = ['K', 'P', 'LS'].includes(target.role);
   const kindBonus = specialist
-    ? { scelte: 3.45, giocatore: 0, misto: 2.5 }
+    ? { scelte: 3.3, giocatore: 0, misto: 2.5 }
     : targetValue >= 34
-      ? { scelte: 2.05, giocatore: 2.2, misto: 0 }
+      ? { scelte: 1.9, giocatore: 2.2, misto: 0 }
       : cpu.personality === 'ricostruzione' || target.age >= 29
-        ? { scelte: 0.6, giocatore: 3.2, misto: 3.8 }
-        : { scelte: 0.6, giocatore: 2.6, misto: 3.2 };
+        ? { scelte: 0.45, giocatore: 3.2, misto: 3.8 }
+        : { scelte: 0.45, giocatore: 2.6, misto: 3.2 };
   const scored = [...pickOptions, ...playerOptions, ...mixedOptions]
     .map((option) => {
       // Guardrail anti-regalo e anti-svendita: fuori fascia, scartato.

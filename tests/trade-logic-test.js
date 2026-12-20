@@ -26,6 +26,24 @@ const seventh = pickValue(state, { year: state.season + 1, round: 7, originalTea
 assert.ok(first >= 30 && first <= 72, `1ª scelta per posizione stimata: ${first}`);
 assert.ok(first > third && third > fifth && fifth > seventh && seventh > 0,
   'valori pick decrescenti round 1-7');
+// Fasce scelte 2ª-7ª alzate senza esagerare (2026-12-20): valori
+// prima/ultima del round e continuità tra round consecutivi.
+{
+  const at = (round, pickInRound) => pickValue(state, {
+    year: state.season + 1, round, originalTeamId: 'user', pickInRound,
+  });
+  const expected = [
+    [72, 30], [30, 19], [18.5, 12.5], [12, 8], [7.8, 5.5], [5.3, 3.8], [3.6, 2.6],
+  ];
+  expected.forEach(([early, late], index) => {
+    assert.equal(at(index + 1, 1), early, `prima scelta round ${index + 1}`);
+    assert.equal(at(index + 1, 32), late, `ultima scelta round ${index + 1}`);
+    if (index > 0) {
+      assert.ok(Math.abs(at(index, 32) - early) <= 0.5,
+        `continuità fine round ${index} / inizio round ${index + 1}`);
+    }
+  });
+}
 assert.ok(playerTradeValue(synthetic(85)) > third, 'titolare forte sopra una 3ª');
 assert.ok(playerTradeValue(synthetic(75)) > fifth, 'titolare sopra una 5ª');
 assert.ok(playerTradeValue(synthetic(85, 'QB')) > playerTradeValue(synthetic(85, 'RB')),
