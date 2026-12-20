@@ -1,0 +1,284 @@
+/* Fase 3 gestione: tab, card affiancate, modali e azioni in alto.
+   Obiettivo dichiarato da Riccardo: poco scrolling, scelte facili
+   da mobile e desktop, target sempre >= 44px. */
+.management-actions { margin-top: 0; margin-bottom: .7rem; }
+.management-status {
+  margin: 0 0 1rem; padding: .7rem .9rem; border-left: 5px solid var(--accent);
+  background: var(--surface); border-radius: 10px; font-weight: 650;
+}
+.management-summary h3, .management-panel h4 { margin-top: 0; }
+.management-metrics {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(140px, 100%), 1fr)); gap: .55rem;
+}
+.management-metric {
+  display: flex; flex-direction: column; justify-content: center; gap: .15rem; align-items: flex-start;
+  min-width: 0; padding: .55rem .7rem; background: var(--bg);
+  border: 1px solid var(--border); border-radius: 10px;
+}
+.management-metric span { min-width: 0; overflow-wrap: normal; word-break: normal; color: var(--muted); font-size: .92rem; }
+.management-metric strong {
+  flex: 0 0 auto; font-size: 1.12rem; font-variant-numeric: tabular-nums;
+}
+/* La card Avversaria occupa metà griglia su desktop: le sue metriche
+   restano su 2 colonne, altrimenti la regola a 6 colonne della
+   sintesi a tutta larghezza le schiaccia e le taglia. */
+.management-metrics.opponent-metrics {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.management-warning { font-weight: 750; }
+.management-tabs { margin-top: .35rem; }
+.management-tabs > .box-tab-list, .management-subtabs > .box-tab-list {
+  display: flex; flex-wrap: wrap; gap: .3rem;
+}
+.management-tabs > .box-tab-list .box-tab,
+.management-subtabs > .box-tab-list .box-tab {
+  min-height: 34px; padding: .24rem .65rem; font-size: .88rem;
+}
+.management-panel { padding-top: .8rem; }
+/* Card a tutta larghezza dopo una griglia (es. "Scelta rapida
+   consigliata" in Allenamento): le card in griglia hanno margin 0,
+   quindi senza questo margine la card successiva resta attaccata
+   alla precedente, su mobile e desktop. */
+.management-panel > .card { margin-top: 1rem; }
+.management-grid, .tactic-grid, .formation-grid, .staff-grid {
+  display: grid; gap: 1rem; align-items: start;
+}
+.management-grid > .card, .tactic-grid > .card,
+.formation-grid > .card, .staff-grid > .card { margin: 0; }
+/* Formazione immersiva: schema sul campo a tutta larghezza.
+   Linea di scrimmage orizzontale, gettoni giocatore posizionati
+   in percentuale; click sul gettone apre la modale del ruolo. */
+.formation-field {
+  position: relative; width: 100%; height: clamp(440px, 60vw, 560px);
+  margin-top: .8rem; border-radius: 16px; overflow: hidden;
+  border: 2px solid rgb(255 255 255 / .55);
+  background:
+    repeating-linear-gradient(0deg, transparent 0 62px, rgb(255 255 255 / .38) 62px 64px),
+    repeating-linear-gradient(0deg, #2e7d43 0 64px, #2a7440 64px 128px);
+  box-shadow: inset 0 0 0 6px rgb(0 0 0 / .12);
+}
+.formation-los {
+  position: absolute; left: 0; right: 0; top: 30%; height: 4px;
+  transform: translateY(-50%); background: #ffd23f;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / .35);
+}
+.formation-field-caption {
+  position: absolute; left: 50%; top: .55rem; transform: translateX(-50%);
+  max-width: calc(100% - 1rem); padding: .3rem .7rem; border-radius: 999px;
+  background: rgb(0 0 0 / .55); color: #fff; font-size: .8rem; font-weight: 750;
+  text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.formation-player-button {
+  position: absolute; transform: translate(-50%, -50%);
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: .05rem; width: clamp(48px, 10.5vw, 84px); min-height: 56px;
+  padding: .3rem .2rem; border: 2px solid var(--team-accent, #fff); border-radius: 18px;
+  background: var(--team-color, var(--accent)); color: #fff;
+  font: inherit; cursor: pointer; box-shadow: 0 3px 8px rgb(0 0 0 / .45);
+  text-shadow: 0 1px 2px rgb(0 0 0 / .6);
+}
+.formation-player-button:hover:not(:disabled) { filter: brightness(1.12); z-index: 2; }
+.formation-player-button:focus-visible { outline: 3px solid #ffd23f; outline-offset: 2px; z-index: 3; }
+.formation-player-button:disabled { opacity: .75; cursor: not-allowed; }
+.formation-token-role {
+  font-size: .68rem; font-weight: 900; letter-spacing: .04em; line-height: 1.1;
+  padding: 0 .35rem; border-radius: 999px; background: rgb(0 0 0 / .45);
+}
+.formation-player-name {
+  max-width: 100%; font-weight: 850; font-size: .82rem; line-height: 1.15;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.formation-player-value {
+  font-size: .72rem; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.1;
+}
+@media (max-width: 640px) {
+  .formation-field { height: clamp(460px, 135vw, 540px); }
+  .formation-player-button { width: clamp(44px, 12.5vw, 56px); min-height: 52px; border-radius: 14px; }
+  .formation-player-name { font-size: .68rem; }
+  .formation-token-role { font-size: .6rem; }
+  .formation-player-value { font-size: .64rem; }
+  .formation-field-caption { font-size: .7rem; }
+}
+.formation-dialog { width: min(720px, calc(100vw - 2rem)); }
+.formation-player-columns, .formation-player-option {
+  display: grid; grid-template-columns: minmax(0, 1fr) repeat(4, 3.4rem);
+  align-items: center; gap: .55rem;
+}
+.formation-player-columns {
+  padding: .65rem .8rem .45rem; border-bottom: 1px solid var(--border);
+  color: var(--muted); font-size: .86rem; font-weight: 800;
+}
+.formation-player-columns span:not(:first-child),
+.formation-player-metric { text-align: center; }
+.formation-player-options { display: grid; gap: .55rem; padding-top: .65rem; }
+.formation-player-option {
+  width: 100%; min-height: 64px; padding: .7rem .8rem;
+  border: 1px solid var(--border); border-radius: 14px;
+  background: var(--surface); color: var(--text); font: inherit; text-align: left; cursor: pointer;
+}
+.formation-player-option:hover { border-color: var(--accent); }
+.formation-player-option.is-current {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+  box-shadow: inset 4px 0 0 var(--accent);
+}
+.formation-player-identity { min-width: 0; }
+.formation-player-identity strong, .formation-player-identity small { display: block; }
+.formation-player-identity strong { overflow-wrap: anywhere; }
+.formation-player-identity small { color: var(--muted); margin-top: .12rem; }
+.formation-player-option.is-current .formation-player-identity small {
+  color: var(--accent); font-weight: 800;
+}
+.formation-player-metric { font-weight: 800; font-variant-numeric: tabular-nums; }
+.tactic-card { border: 1px solid var(--border); }
+.tactic-card legend { font-weight: 850; padding-inline: .35rem; }
+.tactic-options { display: grid; gap: .55rem; }
+.tactic-option {
+  display: flex; gap: .7rem; align-items: flex-start; min-height: 52px;
+  padding: .65rem .75rem; border: 1px solid var(--border); border-radius: 12px; cursor: pointer;
+}
+.tactic-option:hover { border-color: var(--accent); }
+.tactic-option:has(input:checked) {
+  border-color: var(--accent); background: var(--bg);
+  box-shadow: inset 4px 0 0 var(--accent);
+}
+.tactic-option:has(input:focus-visible) { outline: 3px solid var(--focus); outline-offset: 2px; }
+.tactic-option input { width: 24px; height: 24px; min-height: 24px; flex: 0 0 auto; margin-top: .15rem; }
+.tactic-option strong, .tactic-option small { display: block; }
+.tactic-option small { color: var(--muted); margin-top: .15rem; }
+.staff-name { font-size: 1.12rem; font-weight: 850; margin-bottom: .25rem; }
+.compact-list { margin: 0 0 .8rem; padding-left: 1.2rem; }
+.compact-list li { padding: .28rem 0; }
+.compact-list a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 700; }
+.personality-list { margin: 0; display: grid; gap: .55rem; }
+.personality-list div { border-top: 1px solid var(--border); padding-top: .5rem; }
+.personality-list dt { font-weight: 850; }
+.personality-list dd { margin: .1rem 0 0; color: var(--muted); }
+.management-dialog {
+  width: min(680px, calc(100vw - 2rem)); max-height: calc(100dvh - 3rem);
+  border: 1px solid var(--border); border-radius: 14px; padding: 1rem;
+  background: var(--surface); color: var(--text);
+}
+.management-dialog::backdrop { background: rgb(0 0 0 / .55); }
+.management-dialog-header {
+  display: flex; align-items: start; justify-content: space-between; gap: 1rem;
+}
+.management-dialog-header h3 { margin: .35rem 0 0; }
+.management-dialog-body {
+  overflow-y: auto; max-height: calc(100dvh - 10rem); margin-top: .7rem;
+}
+.staff-candidates { display: grid; gap: .8rem; }
+.staff-candidate { margin: 0; }
+.staff-candidate .button { width: 100%; justify-content: center; }
+.management-player-list a { min-height: 44px; }
+.roster-management-summary { margin-bottom: 1rem; }
+.player-status-badges { display: flex; flex-wrap: wrap; gap: .45rem; margin-top: .6rem; }
+.player-status-badge {
+  display: inline-flex; align-items: center; min-height: 36px; padding: .3rem .65rem;
+  border: 1px solid var(--border); border-radius: 999px; background: var(--bg); font-weight: 750;
+}
+@media (min-width: 760px) {
+  .management-grid, .tactic-grid, .formation-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .staff-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .staff-candidates { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (min-width: 1100px) {
+  .formation-grid, .staff-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 640px) {
+  .formation-player-columns, .formation-player-option {
+    grid-template-columns: minmax(0, 1fr) repeat(4, 2.45rem); gap: .3rem;
+  }
+  .formation-player-columns { padding-inline: .65rem; font-size: .76rem; }
+  .formation-player-option { padding-inline: .65rem; }
+  .management-actions .button { flex: 1 1 100%; justify-content: center; text-align: center; }
+  .management-tabs > .box-tab-list .box-tab,
+  .management-subtabs > .box-tab-list .box-tab { flex: 1 1 30%; }
+}
+
+/* Audit overflow: metriche, opzioni tattiche e liste gestione non
+   escono dalle card su desktop stretto e mobile. */
+.management-metric strong {
+  overflow-wrap: anywhere; text-align: right; min-width: 0;
+}
+.tactic-option > span, .management-dialog-header h3 {
+  min-width: 0; overflow-wrap: anywhere;
+}
+.management-dialog-header .button { flex: 0 0 auto; }
+.staff-name, .compact-list li, .personality-list dd {
+  overflow-wrap: anywhere;
+}
+
+/* Playbook profondo: formazioni salvate, pacchetti, matchup. */
+.playbook-grid { margin-bottom: 1rem; }
+.playbook-saved-list { display: grid; gap: .5rem; margin-bottom: .75rem; }
+.playbook-saved-row { display: flex; gap: .5rem; flex-wrap: wrap; }
+.playbook-saved-row .button:first-child { flex: 1 1 auto; text-align: left; }
+.playbook-save-row { display: flex; gap: .5rem; flex-wrap: wrap; }
+.playbook-save-row input {
+  flex: 1 1 12rem; min-width: 0; min-height: 44px;
+  padding: .55rem .75rem; border: 1px solid var(--border);
+  border-radius: .65rem; background: var(--surface); color: var(--text);
+  font: inherit;
+}
+
+/* Scouting storico avversarie + confronto giocatori (desktop). */
+.opponent-detail { display: grid; gap: 1rem; margin-top: 1rem; }
+.scouting-history { margin: 0; }
+.compare-scroll {
+  overflow-x: auto; max-width: 100%; border-radius: .65rem;
+}
+.compare-scroll:focus-visible {
+  outline: 3px solid var(--accent); outline-offset: 2px;
+}
+.scouting-table, .compare-table {
+  border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums;
+}
+/* Scouting: 6 colonne raggruppate, larghezze fisse da colgroup e
+   testo a capo controllato: tutta la tabella sta nella card a 1280 e
+   a 1024 (sidebar aperta), senza scroll orizzontale. */
+.scouting-table { table-layout: fixed; }
+.scouting-table th, .scouting-table td {
+  padding: .55rem .6rem; border-bottom: 1px solid var(--border);
+  text-align: left; vertical-align: top; overflow-wrap: break-word;
+}
+.scouting-table thead th { color: var(--muted); font-size: .85rem; }
+.scouting-head-label, .scouting-cell-main { display: block; font-weight: 750; }
+.scouting-head-detail, .scouting-cell-detail {
+  display: block; color: var(--muted); font-size: .82rem; font-weight: 400;
+}
+.compare-table th, .compare-table td {
+  padding: .55rem .7rem; border-bottom: 1px solid var(--border);
+  text-align: left; white-space: nowrap;
+}
+.compare-dialog { width: min(920px, calc(100vw - 2rem)); }
+.compare-pickers {
+  display: flex; flex-wrap: wrap; gap: .75rem; align-items: end; margin-bottom: 1rem;
+}
+.compare-select { display: grid; gap: .3rem; flex: 1 1 16rem; min-width: 0; font-weight: 750; }
+.compare-select select {
+  min-height: 44px; min-width: 0; max-width: 100%; padding: .5rem .7rem;
+  border: 1px solid var(--border); border-radius: .65rem;
+  background: var(--surface); color: var(--text); font: inherit;
+}
+.compare-heads {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: 1rem; align-items: center; margin-bottom: .75rem;
+}
+.compare-head { display: flex; gap: .75rem; align-items: center; min-width: 0; }
+.compare-head:last-child { flex-direction: row-reverse; text-align: right; }
+.compare-head h4 { margin: 0; overflow-wrap: anywhere; }
+.compare-head p { margin: .2rem 0; }
+.compare-vs { font-weight: 900; color: var(--muted); }
+.compare-verdict { font-weight: 750; }
+.compare-table td:first-child, .compare-table th:first-child { text-align: right; width: 38%; }
+.compare-table td:last-child, .compare-table th:last-child { text-align: left; width: 38%; }
+.compare-table .compare-row-label {
+  text-align: center; color: var(--muted); white-space: normal;
+}
+.compare-better { font-weight: 900; color: var(--accent); }
+.market-compare-row { margin: .75rem 0; }
+.sr-only {
+  position: absolute; width: 1px; height: 1px; overflow: hidden;
+  clip: rect(0 0 0 0); white-space: nowrap;
+}

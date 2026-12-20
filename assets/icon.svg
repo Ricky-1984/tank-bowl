@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="title desc">
+  <title id="title">Tank Bowl</title>
+  <desc id="desc">Pallone da football americano arancio su sfondo acqua.</desc>
+  <!-- Sfondo a tutto campo: sicuro anche con maschera circolare (maskable). -->
+  <rect width="512" height="512" fill="#006d77"/>
+  <circle cx="256" cy="256" r="196" fill="#008e97"/>
+  <g transform="rotate(-30 256 256)">
+    <ellipse cx="256" cy="256" rx="168" ry="104" fill="#f26a21" stroke="#ffffff" stroke-width="12"/>
+    <path d="M140 176 Q112 256 140 336" fill="none" stroke="#ffffff" stroke-width="14" stroke-linecap="round"/>
+    <path d="M372 176 Q400 256 372 336" fill="none" stroke="#ffffff" stroke-width="14" stroke-linecap="round"/>
+    <line x1="206" y1="256" x2="306" y2="256" stroke="#ffffff" stroke-width="10" stroke-linecap="round"/>
+    <g stroke="#ffffff" stroke-width="10" stroke-linecap="round">
+      <line x1="226" y1="238" x2="226" y2="274"/>
+      <line x1="256" y1="238" x2="256" y2="274"/>
+      <line x1="286" y1="238" x2="286" y2="274"/>
+    </g>
+  </g>
+</svg>

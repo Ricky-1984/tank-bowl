@@ -1,0 +1,194 @@
+// Salary cap obbligatorio 130 M€ (niente cap libero): gradini
+// introiti/cap, controlli firme/rinnovi/scambi/promozioni, rientro
+// preseason, adattamento prezzi e massa breve.
+// Esegui: node tests/salary-cap-test.js
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { createCareer, userTeam } from '../src/state/game-state.js';
+import {
+  addLedger, capPayroll, capSummary, checkSalaryCap, economyStep,
+  ensureEconomy, financeSummary, incomeMultiplier, salaryCapForSeason,
+  salaryFor,
+} from '../src/engine/finances.js';
+import {
+  enforceSalaryCap, evaluateTrade, freeAgentAskingPrice, promotePracticePlayer,
+  proposeRenewal, signFreeAgent,
+} from '../src/engine/market.js';
+import { beginOffseason, ensureSeason, simulateSeason, startNextSeason } from '../src/engine/season.js';
+import { validateNewCareerChoice } from '../src/ui/components/new-career-dialog.js';
+
+const read = (path) => readFile(new URL(path, import.meta.url), 'utf8');
+
+// Nessuna scelta in maschera: cap obbligatorio, salaryCapMode
+// passato dai vecchi chiamanti ignorato/forzato a cap130.
+let choice = validateNewCareerChoice({
+  teamName: 'Cap Test', logo: '🦁', color: '#112233', accent: '#445566', colorsChosen: true,
+});
+assert.equal(choice.valid, true);
+assert.equal(choice.value.salaryCapMode, 'cap130');
+choice = validateNewCareerChoice({
+  teamName: 'Cap Test', logo: '🦁', color: '#112233', accent: '#445566',
+  colorsChosen: true, salaryCapMode: 'free',
+});
+assert.equal(choice.valid, true);
+assert.equal(choice.value.salaryCapMode, 'cap130');
+const capped = createCareer({ seed: 'salary-cap', salaryCapMode: 'cap130' });
+assert.equal(capped.economy.salaryCapMode, 'cap130');
+assert.equal(salaryCapForSeason(capped), 130);
+const free = createCareer({ seed: 'salary-free', salaryCapMode: 'free' });
+assert.equal(free.economy.salaryCapMode, 'cap130', 'cap libero non esiste più');
+assert.equal(salaryCapForSeason(free), 130);
+
+// Gradini ogni 3 stagioni: introiti +3%, cap +2,5%.
+assert.equal(economyStep(capped, 2028), 0);
+assert.equal(economyStep(capped, 2029), 1);
+assert.equal(salaryCapForSeason(capped, 2029), 133.25);
+assert.equal(salaryCapForSeason(capped, 2032), 136.58);
+assert.ok(Math.abs(incomeMultiplier(capped, 2029) - 1.03) < 1e-9);
+assert.ok(Math.abs(incomeMultiplier(free, 2032) - 1.0609) < 1e-9);
+
+// Introiti generici scalati, trasferimenti e spese no.
+const incomeState = createCareer({ seed: 'salary-income', salaryCapMode: 'free' });
+incomeState.season = 2029;
+const incomeTeam = userTeam(incomeState);
+incomeTeam.finance.cash = 0;
+incomeTeam.finance.seasonIncome = 0;
+addLedger(incomeState, incomeTeam, 'Diritti TV', 100, 'tv');
+addLedger(incomeState, incomeTeam, 'Indennizzo practice squad X', 100, 'mercato');
+addLedger(incomeState, incomeTeam, 'Stipendi', -100, 'stipendi');
+assert.equal(incomeTeam.finance.cash, 103);
+
+// Stato senza economy (o con vecchia modalità libera): forzato a
+// cap130, niente gradini retroattivi.
+const legacy = createCareer({ seed: 'salary-legacy' });
+legacy.season = 2031;
+delete legacy.economy;
+ensureSeason(legacy);
+assert.equal(legacy.economy.salaryCapMode, 'cap130');
+assert.equal(legacy.economy.baseSeason, 2031);
+assert.equal(economyStep(legacy), 0);
+
+// Cap sui 53 più cari, practice fuori.
+const payrollState = createCareer({ seed: 'salary-payroll', salaryCapMode: 'cap130' });
+const payrollTeam = userTeam(payrollState);
+payrollTeam.roster.forEach((player, index) => { player.contract.salary = index < 53 ? 2 : 50; });
+payrollTeam.practiceSquad = [{ ...payrollTeam.roster[0], id: 'practice-cap', contract: { salary: 99, yearsLeft: 1, type: 'practice' } }];
+assert.equal(capPayroll(payrollTeam), 106);
+assert.equal(capSummary(payrollState, payrollTeam).capSpace, 24);
+
+// Firma bloccata oltre cap, eccezione contratto minimo.
+const signState = createCareer({ seed: 'salary-sign', salaryCapMode: 'cap130' });
+signState.phase = 'offseason-free-agency';
+const signTeam = userTeam(signState);
+signTeam.roster.forEach((player) => { player.contract.salary = 2.5; });
+const star = { ...signTeam.roster[0], id: 'fa-star-cap', name: 'Stella Cap', overall: 94, potential: 96, age: 26, contract: { salary: 20, yearsLeft: 0, type: 'veteran' } };
+const cheap = { ...signTeam.roster[0], id: 'fa-cheap-cap', name: 'Minimo Cap', overall: 55, potential: 56, age: 29, contract: { salary: 0.5, yearsLeft: 0, type: 'veteran' } };
+signState.freeAgents = [star, cheap];
+assert.equal(signFreeAgent(signState, 'user', star.id, 2).ok, false);
+assert.equal(signFreeAgent(signState, 'user', cheap.id, 1).ok, true);
+
+// Rinnovo bloccato prima di tentativi/morale.
+const renewalState = createCareer({ seed: 'salary-renewal', salaryCapMode: 'cap130' });
+const renewalTeam = userTeam(renewalState);
+renewalTeam.roster.forEach((player) => { player.contract.salary = 2.5; player.contract.yearsLeft = 3; });
+const expiring = renewalTeam.roster[0];
+expiring.contract.yearsLeft = 1;
+const moraleBefore = expiring.morale;
+const renewal = proposeRenewal(renewalState, 'user', expiring.id, { salary: 20, years: 3 });
+assert.equal(renewal.ok, false);
+assert.match(renewal.reason, /Salary cap superato/);
+assert.equal(expiring.renewalAttempts ?? 0, 0);
+assert.equal(expiring.morale, moraleBefore);
+
+// Scambio bloccato se una squadra sfonda il cap.
+const tradeState = createCareer({ seed: 'salary-trade', salaryCapMode: 'cap130' });
+const tradeUser = userTeam(tradeState);
+const tradeCpu = tradeState.teams[1];
+tradeUser.roster.forEach((player) => { player.contract.salary = 2.4; });
+tradeCpu.roster.forEach((player) => { player.contract.salary = 2; });
+const give = tradeUser.roster[0];
+const receive = tradeCpu.roster.find((player) => player.role === give.role);
+give.contract.salary = 0.5;
+receive.contract.salary = 12;
+const trade = evaluateTrade(tradeState, {
+  fromTeamId: 'user', toTeamId: tradeCpu.id,
+  givePlayerIds: [give.id], receivePlayerIds: [receive.id],
+  givePickIds: [], receivePickIds: [],
+});
+assert.equal(trade.ok, false);
+assert.match(trade.reason, /Salary cap superato/);
+
+// Promozione bloccata, minimo ammesso.
+const promotionState = createCareer({ seed: 'salary-promotion', salaryCapMode: 'cap130' });
+const promotionTeam = userTeam(promotionState);
+promotionTeam.roster = promotionTeam.roster.slice(0, 52);
+promotionTeam.roster.forEach((player) => { player.contract.salary = 2.5; });
+const practiceStar = { ...promotionTeam.roster[0], id: 'practice-star-cap', overall: 94, potential: 96, contract: { salary: 0.35, yearsLeft: 1, type: 'practice' } };
+const practiceCheap = { ...promotionTeam.roster[0], id: 'practice-cheap-cap', overall: 55, potential: 56, contract: { salary: 0.35, yearsLeft: 1, type: 'practice' } };
+promotionTeam.practiceSquad = [practiceStar, practiceCheap];
+assert.equal(promotePracticePlayer(promotionState, 'user', practiceStar.id).ok, false);
+assert.equal(promotePracticePlayer(promotionState, 'user', practiceCheap.id).ok, true);
+
+// Rientro forzato a 53 sotto il cap.
+const enforceState = createCareer({ seed: 'salary-enforce', salaryCapMode: 'cap130' });
+const enforceTeam = userTeam(enforceState);
+enforceTeam.roster.forEach((player) => { player.contract.salary = 3; });
+enforceSalaryCap(enforceState, 'user');
+assert.equal(enforceTeam.roster.length, 53);
+assert.ok(capPayroll(enforceTeam) <= 130.001, `capPayroll ${capPayroll(enforceTeam)}`);
+
+// Prezzi free agent adattati quando lo spazio cap in lega è poco.
+const priceState = createCareer({ seed: 'salary-prices', salaryCapMode: 'cap130' });
+for (const team of priceState.teams) team.roster.forEach((player) => { player.contract.salary = 2.55; });
+const pricedStar = { role: 'QB', overall: 94, potential: 96, age: 27 };
+assert.ok(freeAgentAskingPrice(pricedStar, priceState) < salaryFor(pricedStar));
+
+// News gradino a inizio offseason, prima del draft.
+const newsState = createCareer({ seed: 'salary-news', salaryCapMode: 'cap130' });
+newsState.season = 2028;
+newsState.phase = 'season-end';
+assert.equal(beginOffseason(newsState), true);
+assert.equal(newsState.season, 2029);
+assert.equal(salaryCapForSeason(newsState), 133.25);
+assert.ok(newsState.inbox.some((item) => item.id.startsWith('economia-gradino-1-')
+  && /Nuovo accordo TV/.test(item.title) && /133,3 M€/.test(item.body)));
+
+// UI: spazio cap visibile dove si decide, cap obbligatorio in maschera.
+const [dialog, finances, market, home, renewalDialog] = await Promise.all([
+  read('../src/ui/components/new-career-dialog.js'),
+  read('../src/ui/pages/finances.js'),
+  read('../src/ui/pages/market.js'),
+  read('../src/ui/pages/home.js'),
+  read('../src/ui/components/renewal-dialog.js'),
+]);
+assert.doesNotMatch(dialog, /data-salary-cap-mode/);
+assert.match(dialog, /Salary cap obbligatorio: 130 M€/);
+assert.match(finances, /Spazio cap/);
+assert.match(market, /Spazio cap/);
+assert.match(home, /spazio cap/);
+assert.match(renewalDialog, /Spazio cap dopo/);
+assert.equal(financeSummary(capped, userTeam(capped)).cap, 130);
+assert.equal(checkSalaryCap(free, userTeam(free), [999]).ok, false, 'anche la ex-cap-libero è sotto cap');
+
+// Massa breve: carriera completa resta a 53 e sotto il cap dopo
+// ogni offseason, con 32 squadre.
+{
+  const state = createCareer({ seed: 'salary-massa-cap130' });
+  assert.equal(state.teams.length, 32);
+  const userSlot = { ...userTeam(state) };
+  for (let season = 0; season < 4; season++) {
+    simulateSeason(state);
+    assert.equal(state.phase, 'season-end');
+    assert.equal(startNextSeason(state), true, `stagione ${season}`);
+    assert.ok(state.teams.every((team) => team.roster.length === 53), 'rose 53');
+    const cap = salaryCapForSeason(state);
+    assert.ok(state.teams.every((team) => capPayroll(team) <= cap + 0.001),
+      `cap ${cap}, monte max ${Math.max(...state.teams.map((team) => capPayroll(team)))}`);
+    // Slot casuale utente mai rimescolato a nuova stagione.
+    assert.equal(userTeam(state).conference, userSlot.conference);
+    assert.equal(userTeam(state).division, userSlot.division);
+    assert.equal(userTeam(state).slot, userSlot.slot);
+  }
+}
+
+console.log('salary-cap-test: PASS');

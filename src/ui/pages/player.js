@@ -1,0 +1,216 @@
+import { el, teamBadge } from '../components/team-badge.js';
+import { playerAvatar, playerNumber } from '../components/player-avatar.js';
+import { ROLE_LABELS, teamRosterHref } from './roster.js';
+import { renderTabs } from '../components/tabs.js';
+import { STAT_SCOPES, playerStatsForScope } from '../../data/statistics.js';
+import { PERSONALITY_EFFECTS, effectiveOverall, potentialEstimate, starterIds } from '../../engine/management.js';
+import { formatMoney } from '../../engine/finances.js';
+import { renewalControl } from '../components/renewal-dialog.js';
+import { compareButton } from '../components/player-compare.js';
+
+const STAT_LABELS = {
+  games: 'Partite',
+  starts: 'Partite da titolare',
+  passAttempts: 'Passaggi tentati',
+  passCompletions: 'Passaggi completati',
+  passYards: 'Yard passate',
+  passTouchdowns: 'Touchdown passati',
+  interceptionsThrown: 'Intercetti subiti',
+  rushAttempts: 'Corse',
+  rushYards: 'Yard corse',
+  rushTouchdowns: 'Touchdown su corsa',
+  targets: 'Passaggi ricevibili',
+  receptions: 'Ricezioni',
+  receivingYards: 'Yard ricevute',
+  receivingTouchdowns: 'Touchdown su ricezione',
+  tackles: 'Placcaggi',
+  sacks: 'Sack',
+  interceptions: 'Intercetti',
+  forcedFumbles: 'Fumble forzati',
+  fumbleRecoveries: 'Fumble recuperati',
+  defensiveTouchdowns: 'Touchdown difensivi',
+  safeties: 'Safety',
+  fumblesLost: 'Fumble persi',
+  sacksTaken: 'Sack subiti',
+  fieldGoalsMade: 'Field goal realizzati',
+  fieldGoalsAttempted: 'Field goal tentati',
+  extraPointsMade: 'Extra point realizzati',
+  extraPointsAttempted: 'Extra point tentati',
+  twoPointConversions: 'Conversioni da due punti',
+  punts: 'Punt',
+  puntYards: 'Yard su punt',
+  snaps: 'Snap giocati',
+};
+
+const ROLE_STATS = {
+  QB: ['games', 'starts', 'passAttempts', 'passCompletions', 'passYards', 'passTouchdowns', 'interceptionsThrown', 'sacksTaken', 'rushAttempts', 'rushYards', 'rushTouchdowns'],
+  RB: ['games', 'starts', 'rushAttempts', 'rushYards', 'rushTouchdowns', 'fumblesLost', 'targets', 'receptions', 'receivingYards', 'receivingTouchdowns'],
+  WR: ['games', 'starts', 'targets', 'receptions', 'receivingYards', 'receivingTouchdowns'],
+  TE: ['games', 'starts', 'targets', 'receptions', 'receivingYards', 'receivingTouchdowns'],
+  OL: ['games', 'starts', 'snaps'],
+  DL: ['games', 'starts', 'tackles', 'sacks', 'forcedFumbles', 'fumbleRecoveries', 'defensiveTouchdowns', 'safeties'],
+  LB: ['games', 'starts', 'tackles', 'sacks', 'interceptions', 'forcedFumbles', 'fumbleRecoveries', 'defensiveTouchdowns', 'safeties'],
+  CB: ['games', 'starts', 'interceptions', 'tackles', 'forcedFumbles', 'fumbleRecoveries', 'defensiveTouchdowns', 'safeties'],
+  S: ['games', 'starts', 'tackles', 'interceptions', 'forcedFumbles', 'fumbleRecoveries', 'defensiveTouchdowns', 'safeties'],
+  K: ['games', 'fieldGoalsMade', 'fieldGoalsAttempted', 'extraPointsMade', 'extraPointsAttempted'],
+  P: ['games', 'punts', 'puntYards'],
+  LS: ['games', 'snaps'],
+};
+
+export function findPlayer(state, playerId) {
+  for (const team of state.teams) {
+    const player = team.roster.find((candidate) => candidate.id === playerId);
+    if (player) return { player, team };
+    const practice = (team.practiceSquad ?? []).find((candidate) => candidate.id === playerId);
+    if (practice) return { player: practice, team, practice: true };
+  }
+  const freeAgent = (state.freeAgents ?? []).find((candidate) => candidate.id === playerId);
+  if (freeAgent) return { player: freeAgent, team: null, freeAgent: true };
+  return null;
+}
+
+// Statistiche stagionali del singolo giocatore, consultabili nella sua
+// pagina senza passare dalla pagina generale Statistiche. Finche il
+// motore registra le prestazioni individuali a fine partita in
+// seasonStats; prima della prima partita i valori restano a zero in
+// modo esplicito.
+export function playerSeasonStats(player, scope = 'total') {
+  const source = playerStatsForScope(player, scope);
+  const keys = ROLE_STATS[player.role] ?? ['games', 'starts'];
+  const rows = keys.map((key) => {
+    const value = Number(source[key]);
+    return [STAT_LABELS[key] ?? key, Number.isFinite(value) ? value : 0];
+  });
+  return {
+    rows,
+    hasRecordedStats: rows.some(([, value]) => value > 0),
+  };
+}
+
+function descriptionValueList(rows, className) {
+  const list = el('dl', className);
+  for (const [term, value] of rows) {
+    const item = el('div', 'description-value-row');
+    item.append(el('dt', null, term), el('dd', null, String(value)));
+    list.append(item);
+  }
+  return list;
+}
+
+export function renderPlayer(root, ctx, playerId) {
+  const found = findPlayer(ctx.state, playerId);
+  if (!found) {
+    const back = el('a', 'button', '← Torna alla Lega');
+    back.href = '#/lega';
+    root.append(back);
+    root.append(el('h2', null, 'Giocatore non trovato'));
+    root.append(el('p', 'muted', 'Questo giocatore non è più in una rosa o il collegamento è vecchio.'));
+    return;
+  }
+
+  const { player } = found;
+  const team = found.team ?? ctx.state.teams.find((candidate) => candidate.id === ctx.state.userTeamId);
+  const isUserTeam = Boolean(found.team) && team.id === ctx.state.userTeamId;
+  const back = el('a', 'button', found.freeAgent
+    ? '← Torna al Mercato'
+    : isUserTeam
+      ? '← Torna alla rosa'
+      : `← Torna alla rosa ${team.city} ${team.name}`.replace(/\s+/g, ' ').trim());
+  back.href = found.freeAgent ? '#/mercato' : isUserTeam ? '#/rosa' : teamRosterHref(team.id);
+  const topActions = el('div', 'action-row');
+  topActions.append(back, compareButton(ctx, player.id, null, 'Confronta con un altro giocatore'));
+  root.append(topActions);
+
+  // Una sola card per tutti i dati del giocatore: descrizione a
+  // sinistra, valore allineato a destra su ogni riga.
+  const card = el('section', 'card player-profile');
+  card.setAttribute('aria-labelledby', 'player-name');
+  const header = el('div', 'player-profile-header');
+  header.append(playerAvatar(player, team, { decorative: false }));
+  const titleWrap = el('div');
+  const title = el('h2', null, player.name);
+  title.id = 'player-name';
+  titleWrap.append(
+    title,
+    el('p', 'player-profile-role', `#${playerNumber(player)} · ${player.role} — ${ROLE_LABELS[player.role] ?? player.role}`),
+    found.freeAgent ? el('p', 'muted', 'Free agent') : found.practice ? el('p', 'muted', `Practice squad · ${team.city} ${team.name}`) : teamBadge(team),
+  );
+  header.append(titleWrap);
+  card.append(header);
+
+  const estimate = potentialEstimate(team, player);
+  const isStarter = starterIds(team).has(player.id);
+  const badges = el('div', 'player-status-badges');
+  badges.append(
+    el('span', 'player-status-badge', isStarter ? '★ Titolare scelto' : 'Riserva'),
+    el('span', 'player-status-badge', player.injuryDays > 0 ? `🤕 Fuori ${player.injuryDays} giorni` : '✅ Disponibile'),
+    el('span', 'player-status-badge', `Valore effettivo ${effectiveOverall(player).toFixed(1)}`),
+  );
+  card.append(badges);
+  card.append(descriptionValueList([
+    ['Età', `${player.age} anni`],
+    ['Overall', player.overall],
+    ['Potenziale stimato', estimate.exact ? estimate.max : `${estimate.min}–${estimate.max} (scout livello ${team.staff.scout.level}/5)`],
+    ['Forma', player.form],
+    ['Condizione', player.condition],
+    ['Morale', player.morale],
+    ['Perché questo morale', player.moraleReason ?? 'Nessun evento recente registrato'],
+    ['Personalità', player.personality],
+    ['Effetto personalità', PERSONALITY_EFFECTS[player.personality] ?? '—'],
+    ['Contratto', player.contract
+      ? `${formatMoney(player.contract.salary)}/anno · ${player.contract.yearsLeft} ${player.contract.yearsLeft === 1 ? 'anno rimasto' : 'anni rimasti'} · ${player.contract.type === 'rookie' ? 'rookie' : 'veterano'}`
+      : '—'],
+    ['Infortunio', player.injuryDays > 0 ? `${player.injuryLabel ?? 'Infortunio'}: fuori circa ${player.injuryDays} giorni${player.injuryReturnDate ? `, rientro ${player.injuryReturnDate}` : ''}` : 'Disponibile'],
+  ], 'player-facts description-value-list'));
+  if (isUserTeam) {
+    const status = el('p', 'management-status');
+    status.setAttribute('role', 'status');
+    status.setAttribute('aria-live', 'polite');
+    const control = renewalControl(ctx, team, player, (message) => {
+      ctx.save();
+      ctx.refresh?.();
+      const next = document.querySelector('.management-status');
+      if (next) next.textContent = message;
+    });
+    if (control.childNodes.length) {
+      card.append(el('p', 'muted',
+        'Contratto in scadenza: puoi proporgli il rinnovo ora, senza aspettare la free agency.'));
+      card.append(control, status);
+    }
+  }
+  root.append(card);
+
+  // Statistiche stagionali direttamente sotto la card, cosi non serve
+  // andare nella pagina generale delle statistiche.
+  const statsCard = el('section', 'card player-stats');
+  statsCard.setAttribute('aria-labelledby', 'player-stats-title');
+  const statsTitle = el('h3', null, `Statistiche stagione ${ctx.state.season ?? ''}`.trim());
+  statsTitle.id = 'player-stats-title';
+  statsCard.append(statsTitle);
+  statsCard.append(el('p', 'muted',
+    'Il totale comprende stagione regolare e playoff; le tab li separano.'));
+  const scopePanels = STAT_SCOPES.map(({ id, label }) => {
+    const stats = playerSeasonStats(player, id);
+    const panel = el('div', 'player-stats-panel');
+    if (!stats.hasRecordedStats) {
+      panel.append(el(
+        'p',
+        'muted player-stats-note',
+        id === 'playoffs'
+          ? 'Nessuna statistica playoff registrata finora in questa stagione.'
+          : 'Nessuna statistica registrata finora in questa stagione: i valori partono da zero e si aggiorneranno a fine partita.',
+      ));
+    }
+    panel.append(descriptionValueList(stats.rows, 'player-stats-list description-value-list'));
+    return { label, content: panel };
+  });
+  statsCard.append(renderTabs('Ambito statistiche giocatore', scopePanels, 'player-stats-tabs'));
+  root.append(statsCard);
+  if (player.careerStats && Object.values(player.careerStats).some((value) => value > 0)) {
+    const career = playerSeasonStats({ ...player, seasonStats: player.careerStats });
+    const careerCard = el('section', 'card player-stats');
+    careerCard.append(el('h3', null, 'Carriera'));
+    careerCard.append(descriptionValueList(career.rows, 'player-stats-list description-value-list'));
+    root.append(careerCard);
+  }
+}

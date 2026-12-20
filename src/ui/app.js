@@ -1,0 +1,547 @@
+// Avvio e routing multipagina (hash). Mobile: barra inferiore + Altro.
+// Desktop: sidebar sinistra sempre visibile sotto l'header.
+import { createCareer } from '../state/game-state.js';
+import { loadGameAsync, saveGameAsync, saveSettingsMirror, isCareerSetupComplete } from '../state/save-load.js';
+import { renderHome } from './pages/home.js';
+import { renderInbox } from './pages/inbox.js';
+import { renderRoster } from './pages/roster.js';
+import { renderPlayer } from './pages/player.js';
+import { renderLeague } from './pages/league.js';
+import { renderMatch } from './pages/match.js';
+import { renderStatistics } from './pages/statistics.js';
+import { renderHallOfFame } from './pages/hall-of-fame.js';
+import { renderTactics } from './pages/tactics.js';
+import { renderTraining } from './pages/training.js';
+import { renderMarket } from './pages/market.js';
+import { renderFinances } from './pages/finances.js';
+import { ensureSeason } from '../engine/season.js';
+import { renderSettings } from './pages/settings.js';
+import { renderStadium } from './pages/stadium.js';
+import { COLOR_THEMES, applyColorTheme, applyTheme, colorThemeLabel, normalizeColorTheme, normalizeTheme } from './theme.js';
+import { captureTabSelections, clearPreservedTabSelections } from './components/tabs.js';
+import { openNewCareerDialog } from './components/new-career-dialog.js';
+import { renderCareerHistory } from './pages/career-history.js';
+import { searchGlobal } from '../engine/global-search.js';
+import { formatDate } from '../engine/calendar.js';
+import { continueDescription, runContinue } from './components/continue-button.js';
+
+const PAGES = [
+  ['home', 'Home', '🏠', renderHome],
+  ['inbox', 'Inbox', '✉️', renderInbox],
+  ['rosa', 'Rosa', '👥', renderRoster],
+  ['tattiche', 'Tattiche', '📋', renderTactics],
+  ['allenamento', 'Allenamento', '🏋️', renderTraining],
+  ['mercato', 'Mercato', '🔁', renderMarket],
+  ['finanze', 'Finanze', '💶', renderFinances],
+  ['stadio', 'Stadio', '🏟️', renderStadium],
+  ['lega', 'Lega', '🏆', renderLeague],
+  ['partita', 'Partita', '🏈', renderMatch],
+  ['statistiche', 'Statistiche', '📊', renderStatistics],
+  ['albo', 'Albo d’oro', '🏅', renderHallOfFame],
+  ['cronologia', 'Cronologia', '🕘', renderCareerHistory],
+  ['impostazioni', 'Impostazioni', '⚙️', renderSettings],
+];
+const MOBILE_MAIN = ['home', 'rosa', 'partita', 'lega'];
+
+const loadedGame = await loadGameAsync();
+const savedGame = isCareerSetupComplete(loadedGame) ? loadedGame : null;
+let careerSetupComplete = Boolean(savedGame);
+// Senza salvataggio lo stato provvisorio serve solo dietro la maschera:
+// nome, logo, colori e cap non vengono preimpostati né salvati finché
+// l'utente non li sceglie e conferma. setupComplete=false lo marca
+// come non-carriera, così non può essere scambiato per un salvataggio.
+let state = ensureSeason(savedGame ?? createCareer({ setupComplete: false }));
+// Salvataggio IndexedDB asincrono e coalescente: azioni ravvicinate
+// non accodano copie intere dello stato, ma l'ultima versione viene
+// sempre scritta. Il mirror tema resta sincrono per il bootstrap.
+let persistRunning = false;
+let persistAgain = false;
+async function persistState() {
+  if (!careerSetupComplete) return;
+  saveSettingsMirror(state);
+  if (persistRunning) {
+    persistAgain = true;
+    return;
+  }
+  persistRunning = true;
+  try {
+    do {
+      persistAgain = false;
+      await saveGameAsync(state);
+    } while (persistAgain && careerSetupComplete);
+  } finally {
+    persistRunning = false;
+  }
+}
+window.addEventListener('pagehide', () => { void persistState(); });
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') void persistState();
+});
+// Salvataggi vecchi o importati possono non avere tutte le impostazioni.
+state.settings = { theme: 'dark', colorTheme: 'brezza-oceanica', ...(state.settings ?? {}), animations: true };
+state.settings.theme = normalizeTheme(state.settings.theme);
+state.settings.colorTheme = normalizeColorTheme(state.settings.colorTheme);
+applyTheme(state.settings.theme);
+applyColorTheme(state.settings.colorTheme);
+
+// Unico pulsante colori in header: apre la modale con tema
+// Scuro (partenza consigliata)/Chiaro e palette, sincronizzata con Impostazioni.
+const paletteToggle = document.querySelector('#palette-toggle');
+const THEME_LABELS = { dark: 'Scuro', light: 'Chiaro' };
+function syncAppearanceControls() {
+  const themeSelect = document.querySelector('select[name="theme"]');
+  if (themeSelect) themeSelect.value = state.settings.theme;
+  document.querySelectorAll('.theme-option').forEach((option) => {
+    option.setAttribute('aria-checked', String(option.dataset.theme === state.settings.theme));
+  });
+  document.querySelectorAll('input[name="colorTheme"]').forEach((input) => {
+    input.checked = input.value === state.settings.colorTheme;
+  });
+  document.querySelectorAll('.palette-option').forEach((option) => {
+    option.setAttribute('aria-checked', String(option.dataset.palette === state.settings.colorTheme));
+  });
+  if (paletteToggle) {
+    const label = `Colori e tema. Palette: ${colorThemeLabel(state.settings.colorTheme)}; tema: ${THEME_LABELS[state.settings.theme]}`;
+    paletteToggle.setAttribute('aria-label', label);
+    paletteToggle.title = label;
+  }
+}
+function setColorTheme(palette) {
+  state.settings.colorTheme = applyColorTheme(palette);
+  persistState();
+  syncAppearanceControls();
+}
+function setTheme(theme) {
+  state.settings.theme = applyTheme(theme);
+  persistState();
+  syncAppearanceControls();
+}
+// Modale colori dall'header: tema e palette con anteprima, applicati
+// subito. Dialog nativo: focus trap ed Esc; alla chiusura il focus torna
+// al tasto 🎨. Il Chiudi sta nell'intestazione fissa in alto, sempre
+// visibile anche scorrendo la lista delle palette.
+let palettePanel = null;
+function openPalettePanel() {
+  if (!palettePanel) {
+    palettePanel = document.createElement('dialog');
+    palettePanel.className = 'palette-panel';
+    palettePanel.setAttribute('aria-labelledby', 'palette-panel-title');
+    palettePanel.innerHTML = `
+      <div class="palette-panel-header">
+        <div>
+          <h2 id="palette-panel-title">Colori e tema</h2>
+          <p class="muted">Le scelte si applicano subito.</p>
+        </div>
+        <button type="button" class="button palette-panel-close">Chiudi</button>
+      </div>
+      <div class="palette-panel-body">
+        <h3>Tema</h3>
+        <div class="theme-options" role="radiogroup" aria-label="Tema">
+          <button type="button" class="theme-option" data-theme="dark" role="radio"><span aria-hidden="true">🌙</span> Scuro</button>
+          <button type="button" class="theme-option" data-theme="light" role="radio"><span aria-hidden="true">☀️</span> Chiaro</button>
+        </div>
+        <h3>Palette colori</h3>
+        <div class="palette-grid" role="radiogroup" aria-label="Palette colori"></div>
+      </div>`;
+    palettePanel.querySelectorAll('.theme-option').forEach((option) => {
+      option.addEventListener('click', () => setTheme(option.dataset.theme));
+    });
+    const grid = palettePanel.querySelector('.palette-grid');
+    for (const palette of COLOR_THEMES) {
+      const option = document.createElement('button');
+      option.type = 'button';
+      option.className = 'palette-option';
+      option.dataset.palette = palette.id;
+      option.setAttribute('role', 'radio');
+      option.setAttribute('aria-checked', String(palette.id === state.settings.colorTheme));
+      option.innerHTML = `<span class="palette-swatches" aria-hidden="true"><span style="background:${palette.primary}"></span><span style="background:${palette.secondary}"></span></span><span>${palette.label}</span>`;
+      option.addEventListener('click', () => setColorTheme(palette.id));
+      grid.append(option);
+    }
+    palettePanel.querySelector('.palette-panel-close').addEventListener('click', () => palettePanel.close());
+    palettePanel.addEventListener('click', (event) => {
+      if (event.target === palettePanel) palettePanel.close();
+    });
+    palettePanel.addEventListener('close', () => paletteToggle?.focus());
+    palettePanel.addEventListener('keydown', (event) => {
+      if (!['ArrowDown', 'ArrowRight', 'ArrowUp', 'ArrowLeft', 'Home', 'End'].includes(event.key)) return;
+      const group = document.activeElement?.classList.contains('theme-option') ? '.theme-option' : '.palette-option';
+      const options = [...palettePanel.querySelectorAll(group)];
+      const index = options.indexOf(document.activeElement);
+      if (index < 0) return;
+      event.preventDefault();
+      const next = event.key === 'Home' ? 0
+        : event.key === 'End' ? options.length - 1
+        : (index + (event.key === 'ArrowDown' || event.key === 'ArrowRight' ? 1 : -1) + options.length) % options.length;
+      options[next].focus();
+    });
+    document.body.append(palettePanel);
+  }
+  syncAppearanceControls();
+  if (typeof palettePanel.showModal === 'function') palettePanel.showModal();
+  else palettePanel.setAttribute('open', '');
+  palettePanel.scrollTop = 0;
+  palettePanel.querySelector('.palette-panel-close')?.focus();
+}
+paletteToggle?.addEventListener('click', openPalettePanel);
+syncAppearanceControls();
+
+const ctx = {
+  get state() { return state; },
+  save: () => persistState(),
+  applyTheme: (theme) => setTheme(theme),
+  applyColorTheme: (palette) => setColorTheme(palette),
+  // Ridisegno dopo un'azione sulla stessa pagina: l'utente resta
+  // dove stava (tab selezionata, scroll, modale aperta), non viene
+  // riportato alla prima tab né in cima alla pagina.
+  refresh: () => render({ preserveUi: true }),
+  replaceState(next) {
+    careerSetupComplete = isCareerSetupComplete(next);
+    state = ensureSeason(next);
+    state.settings = { theme: 'dark', colorTheme: 'brezza-oceanica', ...(state.settings ?? {}), animations: true };
+    state.settings.theme = normalizeTheme(state.settings.theme);
+    state.settings.colorTheme = normalizeColorTheme(state.settings.colorTheme);
+    applyTheme(state.settings.theme);
+    applyColorTheme(state.settings.colorTheme);
+    persistState();
+    syncAppearanceControls();
+    render();
+  },
+};
+if (savedGame) ctx.save();
+
+// Unico Continua giornaliero in header, sempre a portata di mano:
+// etichetta solo "Continua", dettaglio dell'azione in title/aria.
+const headerContinue = document.querySelector('#header-continue');
+function syncHeaderContinue() {
+  if (!headerContinue) return;
+  headerContinue.hidden = !careerSetupComplete;
+  if (!careerSetupComplete) return;
+  const liveMatch = Boolean(globalThis.__tankBowlMatchTimer);
+  headerContinue.disabled = liveMatch;
+  const description = liveMatch
+    ? 'Continua non disponibile durante la cronaca'
+    : continueDescription(state);
+  headerContinue.title = description;
+  headerContinue.setAttribute('aria-label', description);
+}
+headerContinue?.addEventListener('click', () => {
+  if (!careerSetupComplete || headerContinue.disabled) return;
+  runContinue(ctx);
+  syncHeaderContinue();
+});
+
+const nav = document.querySelector('#main-nav');
+const main = document.querySelector('#page');
+const moreButton = document.querySelector('#more-button');
+const moreMenu = document.querySelector('#more-menu');
+
+function navLink([id, label, icon]) {
+  const link = document.createElement('a');
+  link.href = `#/${id}`;
+  link.dataset.page = id;
+  link.innerHTML = `<span class="nav-icon" aria-hidden="true">${icon}</span><span class="nav-label">${label}</span><span class="nav-badge" hidden></span>`;
+  return link;
+}
+for (const page of PAGES) {
+  nav.append(navLink(page));
+  if (!MOBILE_MAIN.includes(page[0])) moreMenu.append(navLink(page));
+}
+moreButton.addEventListener('click', () => {
+  const open = moreMenu.hidden;
+  moreMenu.hidden = !open;
+  moreButton.setAttribute('aria-expanded', String(open));
+});
+
+let lastRouteId = 'home';
+function currentRoute() {
+  // Lo skip-link punta a #page: non è una rotta, resta la pagina corrente.
+  if (location.hash === '#page') {
+    const page = PAGES.find(([pageId]) => pageId === lastRouteId) ?? PAGES[0];
+    return { id: page[0], label: page[1], navId: page[0], renderPage: page[3] };
+  }
+  const path = location.hash.replace('#/', '') || 'home';
+  const [id, param] = path.split('/');
+  if (id === 'squadra' && param) {
+    return { id, label: 'Rosa squadra', navId: 'lega', renderPage: (root, context) => renderRoster(root, context, decodeURIComponent(param)) };
+  }
+  if (id === 'giocatore' && param) {
+    return { id, label: 'Giocatore', navId: 'rosa', renderPage: (root, context) => renderPlayer(root, context, decodeURIComponent(param)) };
+  }
+  if (id === 'partita' && param) {
+    return { id, label: 'Box score', navId: 'partita', renderPage: (root, context) => renderMatch(root, context, decodeURIComponent(param)) };
+  }
+  if (id === 'inbox' && param) {
+    return { id, label: 'Inbox', navId: 'inbox', renderPage: (root, context) => renderInbox(root, context, decodeURIComponent(param)) };
+  }
+  const page = PAGES.find(([pageId]) => pageId === id) ?? PAGES[0];
+  return { id: page[0], label: page[1], navId: page[0], renderPage: page[3] };
+}
+
+// Stato visivo da conservare quando la pagina si ridisegna dopo
+// un'azione: tab selezionate, scroll di pagina e delle liste con
+// scroll interno, modale aperta e focus quando l'elemento esiste ancora.
+function captureUiState() {
+  captureTabSelections(main);
+  const scrolls = [];
+  const counts = new Map();
+  for (const node of main.querySelectorAll('*')) {
+    const key = node.className || node.tagName;
+    const occurrence = counts.get(key) ?? 0;
+    counts.set(key, occurrence + 1);
+    if (node.scrollTop > 0 || node.scrollLeft > 0) {
+      scrolls.push({ key, occurrence, top: node.scrollTop, left: node.scrollLeft });
+    }
+  }
+  const dialogs = [...main.querySelectorAll('dialog[open]')].map((dialog) => ({
+    className: dialog.className,
+    labelledBy: dialog.getAttribute('aria-labelledby'),
+    top: dialog.scrollTop,
+    bodyTop: dialog.querySelector('[class*="dialog-body"]')?.scrollTop ?? 0,
+  }));
+  const active = document.activeElement;
+  return {
+    x: window.scrollX,
+    y: window.scrollY,
+    scrolls,
+    dialogs,
+    focusLabel: active && main.contains(active)
+      ? active.getAttribute?.('aria-label')
+      : null,
+    focusText: active && main.contains(active) && active.tagName === 'BUTTON'
+      ? active.textContent.trim()
+      : null,
+  };
+}
+
+function restoreUiState(saved) {
+  const counts = new Map();
+  const byKey = new Map();
+  for (const node of main.querySelectorAll('*')) {
+    const key = node.className || node.tagName;
+    const occurrence = counts.get(key) ?? 0;
+    counts.set(key, occurrence + 1);
+    byKey.set(`${key}#${occurrence}`, node);
+  }
+  for (const scroll of saved.scrolls) {
+    const node = byKey.get(`${scroll.key}#${scroll.occurrence}`);
+    if (node) { node.scrollTop = scroll.top; node.scrollLeft = scroll.left; }
+  }
+  let reopened = null;
+  for (const savedDialog of saved.dialogs) {
+    const dialog = [...main.querySelectorAll('dialog')].find((candidate) => (
+      candidate.className === savedDialog.className
+      && candidate.getAttribute('aria-labelledby') === savedDialog.labelledBy
+      && !candidate.open
+    ));
+    if (!dialog) continue;
+    try {
+      if (typeof dialog.showModal === 'function') dialog.showModal();
+      else dialog.setAttribute('open', '');
+    } catch { continue; }
+    dialog.scrollTop = savedDialog.top;
+    const body = dialog.querySelector('[class*="dialog-body"]');
+    if (body) body.scrollTop = savedDialog.bodyTop;
+    reopened = dialog;
+  }
+  window.scrollTo(saved.x, saved.y);
+  if (reopened) {
+    reopened.querySelector('button:not([disabled])')?.focus({ preventScroll: true });
+    return;
+  }
+  if (saved.focusLabel) {
+    const matches = [...main.querySelectorAll('[aria-label]')]
+      .filter((node) => node.getAttribute('aria-label') === saved.focusLabel && !node.disabled);
+    if (matches.length === 1) {
+      matches[0].focus({ preventScroll: true });
+      return;
+    }
+  }
+  if (saved.focusText) {
+    const matches = [...main.querySelectorAll('button:not([disabled])')]
+      .filter((node) => node.textContent.trim() === saved.focusText);
+    if (matches.length === 1) {
+      matches[0].focus({ preventScroll: true });
+      return;
+    }
+  }
+  main.focus({ preventScroll: true });
+}
+
+let setupDialogOpen = false;
+function openSetupDialog() {
+  if (careerSetupComplete || setupDialogOpen) return;
+  setupDialogOpen = true;
+  const dialog = openNewCareerDialog({
+    allowCancel: false,
+    onConfirm: (choice) => {
+      setupDialogOpen = false;
+      ctx.replaceState(createCareer({ ...choice, seed: `carriera-${Date.now()}`, setupComplete: true }));
+      // Via il parametro della landing: da ora è una carriera vera.
+      history.replaceState(null, '', `${location.pathname}#/home`);
+      location.hash = '#/home';
+    },
+  });
+  dialog.addEventListener('close', () => { setupDialogOpen = false; });
+}
+
+function render({ preserveUi = false } = {}) {
+  // Cambiare pagina mette la cronaca in pausa e salva il punto esatto:
+  // tornando in Partita si riprende dalla stessa azione, senza perdere nulla.
+  if (globalThis.__tankBowlMatchPause) globalThis.__tankBowlMatchPause();
+  if (globalThis.__tankBowlMatchTimer) {
+    clearInterval(globalThis.__tankBowlMatchTimer);
+    globalThis.__tankBowlMatchTimer = null;
+  }
+  const route = currentRoute();
+  if (PAGES.some(([pageId]) => pageId === route.id)) lastRouteId = route.id;
+  const unread = state.inbox?.filter((message) => !message.read).length ?? 0;
+  for (const link of document.querySelectorAll('[data-page="inbox"]')) {
+    const badge = link.querySelector('.nav-badge');
+    if (badge) {
+      badge.textContent = unread ? String(unread) : '';
+      badge.hidden = !unread;
+      badge.setAttribute('aria-hidden', 'true');
+    }
+    link.setAttribute('aria-label', unread ? `Inbox, ${unread} nuovi messaggi da leggere` : 'Inbox');
+  }
+  document.title = `${route.label} · Tank Bowl`;
+  const headerDate = document.querySelector('#header-date');
+  if (headerDate && state.calendar?.date) {
+    headerDate.textContent = `📅 ${formatDate(state.calendar.date, { year: true })}${state.week > 0 ? ` · Settimana ${state.week}` : ' · Offseason'}`;
+  }
+  syncHeaderContinue();
+  for (const link of document.querySelectorAll('[data-page]')) {
+    if (link.dataset.page === route.navId) link.setAttribute('aria-current', 'page');
+    else link.removeAttribute('aria-current');
+  }
+  moreMenu.hidden = true;
+  moreButton.setAttribute('aria-expanded', 'false');
+  if (!careerSetupComplete) {
+    // Niente gioco diretto senza scelta: dietro la maschera c'è solo
+    // questo invito, mai una squadra preimpostata già giocabile.
+    document.title = 'Crea la tua squadra · Tank Bowl';
+    main.replaceChildren();
+    const card = document.createElement('section');
+    card.className = 'card';
+    const heading = document.createElement('h2');
+    heading.textContent = 'Crea la tua squadra';
+    const text = document.createElement('p');
+    text.textContent = 'Prima di giocare scegli nome, logo e colori. La posizione nella lega sarà casuale e resterà fissa per tutta la carriera; il salary cap è obbligatorio.';
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'button primary';
+    button.textContent = 'Scegli nome, logo e colori';
+    button.addEventListener('click', openSetupDialog);
+    card.append(heading, text, button);
+    main.append(card);
+    main.focus({ preventScroll: true });
+    return;
+  }
+  const headerContinueFocused = document.activeElement === headerContinue;
+  const savedUi = preserveUi ? captureUiState() : null;
+  main.replaceChildren();
+  route.renderPage(main, ctx);
+  // Le selezioni catturate valgono solo per questo ridisegno.
+  clearPreservedTabSelections();
+  if (savedUi) restoreUiState(savedUi);
+  else {
+    main.focus({ preventScroll: true });
+    window.scrollTo(0, 0);
+  }
+  // Avanzando dall'header il focus resta sul Continua, così si può
+  // premere di nuovo senza tornare col mouse o con Tab.
+  if (headerContinueFocused && !headerContinue.hidden && !headerContinue.disabled
+    && !document.querySelector('dialog[open]')) {
+    headerContinue.focus({ preventScroll: true });
+  }
+}
+
+window.addEventListener('hashchange', () => render());
+render();
+if (!careerSetupComplete) openSetupDialog();
+
+// Ricerca globale in header (desktop): giocatore, squadra o notizia
+// da ovunque, scorciatoia Ctrl/Cmd+K. Frecce + Invio da tastiera,
+// Esc chiude; i risultati sono link veri (listbox/option).
+const searchForm = document.querySelector('#global-search');
+const searchInput = document.querySelector('#global-search-input');
+const searchResults = document.querySelector('#global-search-results');
+let searchItems = [];
+let searchActive = -1;
+function closeSearch() {
+  if (!searchResults) return;
+  searchResults.hidden = true;
+  searchInput?.setAttribute('aria-expanded', 'false');
+  searchInput?.removeAttribute('aria-activedescendant');
+  searchActive = -1;
+}
+function renderSearch() {
+  if (!searchInput || !searchResults) return;
+  searchItems = searchGlobal(state, searchInput.value);
+  searchActive = searchItems.length ? 0 : -1;
+  searchResults.replaceChildren();
+  if (searchInput.value.trim().length < 2) { closeSearch(); return; }
+  if (!searchItems.length) {
+    const empty = document.createElement('p');
+    empty.className = 'global-search-empty';
+    empty.textContent = 'Nessun risultato.';
+    searchResults.append(empty);
+  }
+  searchItems.forEach((item, index) => {
+    const link = document.createElement('a');
+    link.id = `global-search-option-${index}`;
+    link.className = 'global-search-option';
+    link.href = item.href;
+    link.setAttribute('role', 'option');
+    link.setAttribute('aria-selected', String(index === searchActive));
+    link.innerHTML = `<span aria-hidden="true"></span><span class="global-search-text"><strong></strong><small></small></span>`;
+    link.children[0].textContent = item.icon;
+    link.querySelector('strong').textContent = item.title;
+    link.querySelector('small').textContent = item.detail;
+    link.addEventListener('click', () => { closeSearch(); searchInput.value = ''; });
+    searchResults.append(link);
+  });
+  searchResults.hidden = false;
+  searchInput.setAttribute('aria-expanded', 'true');
+  if (searchActive >= 0) searchInput.setAttribute('aria-activedescendant', `global-search-option-${searchActive}`);
+}
+function moveSearch(delta) {
+  if (!searchItems.length) return;
+  searchActive = (searchActive + delta + searchItems.length) % searchItems.length;
+  searchResults.querySelectorAll('.global-search-option').forEach((option, index) => {
+    option.setAttribute('aria-selected', String(index === searchActive));
+    option.classList.toggle('is-active', index === searchActive);
+  });
+  searchInput.setAttribute('aria-activedescendant', `global-search-option-${searchActive}`);
+}
+searchForm?.addEventListener('submit', (event) => {
+  event.preventDefault();
+  const item = searchItems[searchActive] ?? searchItems[0];
+  if (item) { location.hash = item.href; closeSearch(); searchInput.value = ''; }
+});
+searchInput?.addEventListener('input', renderSearch);
+searchInput?.addEventListener('focus', renderSearch);
+searchInput?.addEventListener('keydown', (event) => {
+  if (event.key === 'ArrowDown') { event.preventDefault(); moveSearch(1); }
+  else if (event.key === 'ArrowUp') { event.preventDefault(); moveSearch(-1); }
+  else if (event.key === 'Escape') { closeSearch(); searchInput.blur(); }
+});
+document.addEventListener('click', (event) => {
+  if (searchForm && !searchForm.contains(event.target)) closeSearch();
+});
+document.addEventListener('keydown', (event) => {
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+    event.preventDefault();
+    searchInput?.focus();
+    searchInput?.select();
+  }
+});
+
+// Service worker per cache e aggiornamenti del gioco online.
+// Per ora niente download/installazione dell'app (decisione 2026-12-20).
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('service-worker.js').catch(() => {});
+  });
+}

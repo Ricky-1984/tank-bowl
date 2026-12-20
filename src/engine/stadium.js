@@ -1,0 +1,476 @@
+// Stadio (fase 5): editor a 8 settori, servizi, strutture,
+// naming rights e cantieri settimanali. Solo struttura ed effetti:
+// gli addebiti settimanali li applica finances.js leggendo
+// stadiumEffects() (manutenzione, naming, rata cantiere).
+import { createRandom } from '../utils/random.js';
+
+export const SECTORS = [
+  { id: 'nord', label: 'Nord', kind: 'side', adjacent: [] },
+  { id: 'sud', label: 'Sud', kind: 'side', adjacent: [] },
+  { id: 'est', label: 'Est', kind: 'side', adjacent: [] },
+  { id: 'ovest', label: 'Ovest', kind: 'side', adjacent: [] },
+  { id: 'nord-est', label: 'Nord-Est', shortLabel: 'NE', kind: 'corner', adjacent: ['nord', 'est'] },
+  { id: 'nord-ovest', label: 'Nord-Ovest', shortLabel: 'NO', kind: 'corner', adjacent: ['nord', 'ovest'] },
+  { id: 'sud-est', label: 'Sud-Est', shortLabel: 'SE', kind: 'corner', adjacent: ['sud', 'est'] },
+  { id: 'sud-ovest', label: 'Sud-Ovest', shortLabel: 'SO', kind: 'corner', adjacent: ['sud', 'ovest'] },
+];
+
+export const SECTOR_TYPES = [
+  { id: 'none', label: 'Nessuna' },
+  { id: 'open', label: 'Scoperta' },
+  { id: 'covered', label: 'Coperta' },
+  { id: 'double', label: 'Doppio anello' },
+];
+
+export const SERVICES = [
+  { id: 'bar', label: 'Bar' },
+  { id: 'restaurant', label: 'Ristorante' },
+  { id: 'shop', label: 'Negozio' },
+];
+
+export const FACILITIES = [
+  { id: 'comfort', label: 'Comfort', description: 'Sedili, bagni e accessi: più domanda e atmosfera.' },
+  { id: 'parking', label: 'Parcheggi', description: 'Arrivare allo stadio è più facile: più domanda.' },
+  { id: 'screen', label: 'Maxischermo', description: 'Replay e spettacolo: atmosfera e merchandising.' },
+  { id: 'training', label: 'Centro allenamento', description: 'Strutture per la squadra durante la settimana.' },
+  { id: 'medical', label: 'Centro medico', description: 'Prevenzione e recupero degli infortunati.' },
+];
+
+// Nomi inventati, nessun riferimento a marchi reali.
+export const NAMING_OFFERS = [
+  { id: 'aurora', name: 'Aurora Bank', annual: 7, description: 'Offerta prudente e sicura.' },
+  { id: 'veltra', name: 'Veltra', annual: 10, description: 'Marchio tecnologico in crescita.' },
+  { id: 'norda', name: 'Norda Drinks', annual: 13, description: 'Vuole il nome ben visibile a ogni partita.' },
+  { id: 'kite', name: 'Kite Airways', annual: 16, description: 'La più generosa: il tuo stadio diventa il suo cartellone.' },
+];
+
+const SECTOR_BY_ID = new Map(SECTORS.map((sector) => [sector.id, sector]));
+const TYPE_IDS = new Set(SECTOR_TYPES.map((type) => type.id));
+const SERVICE_IDS = new Set(SERVICES.map((service) => service.id));
+
+// Capienze per settore: default tutto scoperto = 4×9.500 + 4×4.000.
+const CAPACITY = {
+  side: { none: 0, open: 9500, covered: 11500, double: 17000 },
+  corner: { none: 0, open: 4000, covered: 5000, double: 7500 },
+};
+// Valore di costruzione cumulativo (M€) per tipo di tribuna.
+const BUILD_VALUE = {
+  side: { none: 0, open: 18, covered: 28, double: 52 },
+  corner: { none: 0, open: 7, covered: 11, double: 20 },
+};
+const SERVICE_COST = { bar: 1.2, restaurant: 2.2, shop: 1.6 };
+// Costo cumulativo per livello struttura, scalato per tipo.
+const FACILITY_VALUE = [0, 3, 7, 13, 21, 32];
+const FACILITY_FACTOR = { comfort: 1, parking: 0.8, screen: 1.1, training: 1.4, medical: 1.2 };
+const WEEKS_PER_SEASON = 21;
+
+const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+const round2 = (value) => Math.round(value * 100) / 100;
+const clone = (value) => JSON.parse(JSON.stringify(value));
+
+function cleanName(value, fallback) {
+  const name = String(value ?? '').trim().replace(/\s+/g, ' ').slice(0, 48);
+  return name || fallback;
+}
+
+function normalizeSectors(input, fallbackType = 'open') {
+  const sectors = {};
+  for (const sector of SECTORS) {
+    const raw = input?.[sector.id] ?? {};
+    const type = TYPE_IDS.has(raw.type) ? raw.type : fallbackType;
+    const services = type === 'none' || !Array.isArray(raw.services)
+      ? []
+      : [...new Set(raw.services.filter((id) => SERVICE_IDS.has(id)))];
+    sectors[sector.id] = { type, services };
+  }
+  return sectors;
+}
+
+function normalizeFacilities(input) {
+  const facilities = {};
+  for (const facility of FACILITIES) {
+    const level = Math.round(Number(input?.[facility.id]));
+    facilities[facility.id] = Number.isFinite(level) ? clamp(level, 0, 5) : 2;
+  }
+  return facilities;
+}
+
+export function defaultStadium(team, seed) {
+  const random = createRandom(`${seed ?? 'tank-bowl'}-stadio-${team?.id ?? 'squadra'}`);
+  const isUser = Boolean(team?.isUser || team?.id === 'user');
+  const sectors = {};
+  for (const sector of SECTORS) {
+    let services = [];
+    if (isUser) {
+      // Dotazione di partenza dell'utente: bar sui lati lunghi,
+      // un negozio e un ristorante, il resto da costruire.
+      if (sector.id === 'nord' || sector.id === 'sud') services = ['bar'];
+      if (sector.id === 'est') services = ['shop'];
+      if (sector.id === 'ovest') services = ['restaurant'];
+    } else {
+      // Variazione CPU deterministica da seed + id squadra.
+      if (random.chance(0.55)) services.push('bar');
+      if (random.chance(0.28)) services.push('restaurant');
+      if (random.chance(0.38)) services.push('shop');
+    }
+    sectors[sector.id] = { type: 'open', services };
+  }
+  const facilities = {};
+  for (const facility of FACILITIES) {
+    // Livello 2 circa: utente esattamente 2, CPU 1–3 deterministico.
+    facilities[facility.id] = isUser ? 2 : clamp(2 + random.int(-1, 1), 0, 5);
+  }
+  const base = team?.city || team?.name || 'Tank Bowl';
+  const customName = cleanName(`${base} Stadium`, 'Tank Bowl Stadium');
+  return {
+    name: customName,
+    customName,
+    naming: { offerId: null, annual: 0 },
+    sectors,
+    facilities,
+    project: null,
+  };
+}
+
+export function ensureStadium(state, team) {
+  if (!team) return null;
+  if (!team.stadium || typeof team.stadium !== 'object') {
+    team.stadium = defaultStadium(team, state?.seed);
+    return team.stadium;
+  }
+  const fallback = (team.stadium.customName && team.stadium.sectors && team.stadium.facilities)
+    ? { customName: team.stadium.customName, sectors: team.stadium.sectors, facilities: team.stadium.facilities }
+    : defaultStadium(team, state?.seed);
+  const stadium = team.stadium;
+  stadium.customName = cleanName(stadium.customName, fallback.customName);
+  const offer = NAMING_OFFERS.find((item) => item.id === stadium.naming?.offerId);
+  stadium.naming = offer
+    ? { offerId: offer.id, annual: offer.annual }
+    : { offerId: null, annual: 0 };
+  stadium.name = offer
+    ? `${offer.name} Stadium`
+    : cleanName(stadium.name, stadium.customName);
+  if (!offer && stadium.name !== stadium.customName && stadium.customName === fallback.customName) {
+    // Salvataggio vecchio con solo name: lo adottiamo come personale.
+    stadium.customName = stadium.name;
+  }
+  stadium.sectors = normalizeSectors(stadium.sectors ?? fallback.sectors);
+  stadium.facilities = normalizeFacilities(stadium.facilities ?? fallback.facilities);
+  if (stadium.project) {
+    const project = stadium.project;
+    const weeksLeft = Math.round(Number(project.weeksLeft));
+    if (!Number.isFinite(weeksLeft) || weeksLeft < 1 || !project.pending) {
+      stadium.project = null;
+    } else {
+      stadium.project = {
+        label: cleanName(project.label, 'Lavori allo stadio'),
+        weeksLeft,
+        totalWeeks: Math.max(weeksLeft, Math.round(Number(project.totalWeeks)) || weeksLeft),
+        weeklyCost: Math.max(0, round2(Number(project.weeklyCost) || 0)),
+        cost: Math.max(0, round2(Number(project.cost) || 0)),
+        pending: {
+          sectors: normalizeSectors(project.pending.sectors),
+          facilities: normalizeFacilities(project.pending.facilities),
+        },
+      };
+    }
+  } else {
+    stadium.project = null;
+  }
+  return stadium;
+}
+
+export function ensureStadiums(state) {
+  if (!state || !Array.isArray(state.teams)) return state;
+  for (const team of state.teams) ensureStadium(state, team);
+  return state;
+}
+
+export function sectorCapacity(sectorId, type) {
+  const sector = SECTOR_BY_ID.get(sectorId);
+  if (!sector) return 0;
+  return CAPACITY[sector.kind][type] ?? 0;
+}
+
+export function stadiumCapacity(stadium) {
+  const sectors = stadium?.sectors ?? stadium ?? {};
+  return SECTORS.reduce(
+    (sum, sector) => sum + sectorCapacity(sector.id, sectors[sector.id]?.type),
+    0,
+  );
+}
+
+export function validateStadium(sectors) {
+  const errors = [];
+  const normalized = normalizeSectors(sectors, 'none');
+  // Tipi sconosciuti nella bozza originale: segnalati, non nascosti.
+  for (const sector of SECTORS) {
+    const type = sectors?.[sector.id]?.type;
+    if (type !== undefined && !TYPE_IDS.has(type)) {
+      errors.push(`Settore ${sector.label}: tipo di tribuna non valido.`);
+    }
+  }
+  if (!SECTORS.some((sector) => normalized[sector.id].type !== 'none')) {
+    errors.push('Serve almeno una tribuna: lo stadio non può restare vuoto.');
+  }
+  for (const sector of SECTORS) {
+    if (sector.kind !== 'corner' || normalized[sector.id].type === 'none') continue;
+    const missing = sector.adjacent.filter((id) => normalized[id].type === 'none');
+    if (missing.length) {
+      const labels = missing.map((id) => SECTOR_BY_ID.get(id).label).join(' e ');
+      errors.push(
+        `Angolo ${sector.label}: si può costruire solo se le tribune adiacenti esistono (manca: ${labels}).`,
+      );
+    }
+  }
+  return { ok: errors.length === 0, errors };
+}
+
+function servicesCount(sectors) {
+  return SECTORS.reduce((sum, sector) => sum + (sectors[sector.id]?.services?.length ?? 0), 0);
+}
+
+function countService(sectors, serviceId) {
+  return SECTORS.filter((sector) => sectors[sector.id]?.services?.includes(serviceId)).length;
+}
+
+export function stadiumEffects(state, team) {
+  const stadium = ensureStadium(state, team) ?? defaultStadium(team, state?.seed);
+  const sectors = stadium.sectors;
+  const facilities = stadium.facilities;
+  const rawCapacity = stadiumCapacity(stadium);
+  // Durante il cantiere una parte dello stadio è chiusa: −15%.
+  const capacity = stadium.project ? Math.round(rawCapacity * 0.85) : rawCapacity;
+  const closedBowl = SECTORS.every((sector) => sectors[sector.id].type !== 'none');
+  const roof = SECTORS.every((sector) => sectors[sector.id].type === 'double');
+  const count = servicesCount(sectors);
+
+  // Atmosfera: chiusura del catino, altezza tribune (pesata sulla
+  // chiusura, così due sole tribune altissime non bastano),
+  // capienza, servizi, comfort e maxischermo.
+  const typeScore = { none: 0, open: 0.45, covered: 0.65, double: 1 };
+  let builtWeight = 0;
+  let heightWeight = 0;
+  let totalWeight = 0;
+  for (const sector of SECTORS) {
+    const weight = sector.kind === 'side' ? 1 : 0.55;
+    totalWeight += weight;
+    if (sectors[sector.id].type !== 'none') {
+      builtWeight += weight;
+      heightWeight += weight * typeScore[sectors[sector.id].type];
+    }
+  }
+  const enclosure = builtWeight / totalWeight;
+  const height = builtWeight ? heightWeight / builtWeight : 0;
+  const atmosphere = Math.round(clamp(
+    20 * enclosure
+    + 28 * enclosure * height
+    + 16 * clamp(Math.sqrt(rawCapacity / 90000), 0, 1)
+    + 8 * clamp(count / 16, 0, 1)
+    + 10 * ((facilities.comfort + facilities.screen) / 10)
+    + (closedBowl ? 6 : 0)
+    + (roof ? 6 : 0),
+    0, 100,
+  ));
+  // Stadio di partenza (atmosfera ~57) ≈ 1,6, la base storica.
+  const homeAdvantage = round2(clamp(0.65 + atmosphere * 0.022, 0.9, 3.0));
+  const demandFactor = round2(clamp(
+    0.88 + atmosphere * 0.0024
+    + (facilities.comfort + facilities.parking - 4) * 0.01
+    + (roof ? 0.02 : 0),
+    0.85, 1.2,
+  ));
+  const foodMultiplier = round2(clamp(
+    0.72 + 0.11 * Math.sqrt(countService(sectors, 'bar'))
+    + 0.16 * Math.sqrt(countService(sectors, 'restaurant'))
+    + facilities.comfort * 0.025,
+    0.6, 1.8,
+  ));
+  const merchMultiplier = round2(clamp(
+    0.78 + 0.14 * Math.sqrt(countService(sectors, 'shop'))
+    + facilities.screen * 0.02 + facilities.comfort * 0.015,
+    0.6, 1.6,
+  ));
+  const typeMaintenance = SECTORS.reduce((sum, sector) => {
+    const type = sectors[sector.id].type;
+    return sum + (type === 'double' ? 0.025 : type === 'covered' ? 0.012 : 0);
+  }, 0);
+  const facilityLevels = FACILITIES.reduce((sum, facility) => sum + facilities[facility.id], 0);
+  const weeklyMaintenance = round2(
+    0.12 + (rawCapacity / 54000) * 0.18 + typeMaintenance
+    + count * 0.008 + facilityLevels * 0.009,
+  );
+  return {
+    capacity,
+    rawCapacity,
+    atmosphere,
+    homeAdvantage,
+    demandFactor,
+    foodMultiplier,
+    merchMultiplier,
+    weeklyMaintenance,
+    namingWeekly: round2((stadium.naming.annual || 0) / WEEKS_PER_SEASON),
+    constructionWeekly: stadium.project ? round2(stadium.project.weeklyCost || 0) : 0,
+    closedBowl,
+    roof,
+    servicesCount: count,
+    trainingLevel: facilities.training,
+    medicalLevel: facilities.medical,
+  };
+}
+
+// Stima gratuita dei lavori: upgrade a prezzo pieno, demolizioni
+// con piccolo rimborso (15% tribune, 10% servizi/strutture),
+// così abbattere e ricostruire non diventa una zecca.
+export function estimateProject(current, draftSectors, draftFacilities) {
+  const stadium = current?.stadium ?? current ?? {};
+  const fromSectors = normalizeSectors(stadium.sectors);
+  const toSectors = normalizeSectors(draftSectors);
+  const fromFacilities = normalizeFacilities(stadium.facilities);
+  const toFacilities = normalizeFacilities(draftFacilities ?? stadium.facilities);
+  const validation = validateStadium(draftSectors);
+  const errors = [...validation.errors];
+  if (draftFacilities) {
+    for (const facility of FACILITIES) {
+      const level = draftFacilities[facility.id];
+      if (level !== undefined && (!Number.isInteger(level) || level < 0 || level > 5)) {
+        errors.push(`${facility.label}: livello da 0 a 5.`);
+      }
+    }
+  }
+
+  let cost = 0;
+  let work = 0; // entità dei lavori, per la durata
+  for (const sector of SECTORS) {
+    const from = BUILD_VALUE[sector.kind][fromSectors[sector.id].type];
+    const to = BUILD_VALUE[sector.kind][toSectors[sector.id].type];
+    const diff = to - from;
+    cost += diff >= 0 ? diff : diff * 0.15;
+    work += Math.abs(diff);
+    for (const service of SERVICES) {
+      const had = fromSectors[sector.id].services.includes(service.id);
+      const has = toSectors[sector.id].services.includes(service.id);
+      if (has && !had) { cost += SERVICE_COST[service.id]; work += SERVICE_COST[service.id]; }
+      if (had && !has) { cost -= SERVICE_COST[service.id] * 0.1; work += SERVICE_COST[service.id] * 0.5; }
+    }
+  }
+  for (const facility of FACILITIES) {
+    const factor = FACILITY_FACTOR[facility.id];
+    const from = FACILITY_VALUE[fromFacilities[facility.id]] * factor;
+    const to = FACILITY_VALUE[toFacilities[facility.id]] * factor;
+    const diff = to - from;
+    cost += diff >= 0 ? diff : diff * 0.1;
+    work += Math.abs(diff);
+  }
+  cost = round2(cost);
+  const changed = work > 0;
+  const weeks = changed ? clamp(Math.ceil(0.8 + Math.sqrt(work) * 1.15), 1, 18) : 0;
+  return {
+    cost,
+    weeks,
+    weeklyCost: cost > 0 && weeks ? round2(cost / weeks) : 0,
+    valid: errors.length === 0,
+    errors,
+    changed,
+    capacity: stadiumCapacity({ sectors: toSectors }),
+    capacityDelta: stadiumCapacity({ sectors: toSectors }) - stadiumCapacity({ sectors: fromSectors }),
+  };
+}
+
+function projectLabel(estimate) {
+  if (estimate.capacityDelta > 2000) return 'Ampliamento dello stadio';
+  if (estimate.capacityDelta < -2000) return 'Ridimensionamento dello stadio';
+  return 'Ristrutturazione dello stadio';
+}
+
+// Avvia il cantiere (uno alla volta). NON addebita nulla: le
+// finanze settimanali pagano weeklyCost finché dura. Se il saldo
+// è <= 0 (soprattutto demolizioni) si applica subito, gratis.
+export function startStadiumProject(state, team, draft) {
+  const stadium = ensureStadium(state, team);
+  if (!stadium) return { ok: false, error: 'Squadra non trovata.' };
+  if (state.liveMatch) return { ok: false, error: 'Partita in corso: lavori bloccati fino a fine cronaca.' };
+  if (stadium.project) {
+    return { ok: false, error: 'C’è già un cantiere in corso: aspetta che finisca.' };
+  }
+  const draftSectors = draft?.sectors ?? draft;
+  const draftFacilities = draft?.facilities ?? stadium.facilities;
+  const estimate = estimateProject(stadium, draftSectors, draftFacilities);
+  if (!estimate.valid) return { ok: false, error: estimate.errors[0], errors: estimate.errors };
+  if (!estimate.changed) return { ok: false, error: 'Nessuna modifica da realizzare.' };
+  const pending = {
+    sectors: normalizeSectors(draftSectors),
+    facilities: normalizeFacilities(draftFacilities),
+  };
+  if (estimate.cost <= 0) {
+    stadium.sectors = pending.sectors;
+    stadium.facilities = pending.facilities;
+    // Rimborso demolizione accreditato subito in cassa (il costo
+    // negativo della stima è già il rimborso 15%/10%).
+    const refund = Math.round(-estimate.cost * 100) / 100;
+    if (refund > 0 && team.finance && Number.isFinite(team.finance.cash)) {
+      team.finance.cash = Math.round((team.finance.cash + refund) * 100) / 100;
+      team.finance.seasonIncome = Math.round(((team.finance.seasonIncome ?? 0) + refund) * 100) / 100;
+      team.finance.ledger = [...(team.finance.ledger ?? []), {
+        season: state.season, week: state.week ?? 0, phase: state.phase,
+        label: 'Rimborso demolizione stadio', amount: refund, kind: 'stadio',
+        cashAfter: team.finance.cash,
+      }].slice(-80);
+    }
+    return { ok: true, applied: true, cost: estimate.cost, refund, weeks: 0, project: null };
+  }
+  stadium.project = {
+    label: cleanName(draft?.label, projectLabel(estimate)),
+    weeksLeft: estimate.weeks,
+    totalWeeks: estimate.weeks,
+    weeklyCost: estimate.weeklyCost,
+    cost: estimate.cost,
+    pending,
+  };
+  return { ok: true, applied: false, cost: estimate.cost, weeks: estimate.weeks, project: stadium.project };
+}
+
+// Chiamata una volta a settimana: scala i cantieri e applica
+// quelli finiti. Ritorna [{teamId, label}] dei completati.
+export function advanceStadiumProjects(state) {
+  ensureStadiums(state);
+  const completed = [];
+  for (const team of state?.teams ?? []) {
+    const stadium = team.stadium;
+    if (!stadium?.project) continue;
+    stadium.project.weeksLeft -= 1;
+    if (stadium.project.weeksLeft > 0) continue;
+    stadium.sectors = clone(stadium.project.pending.sectors);
+    stadium.facilities = clone(stadium.project.pending.facilities);
+    completed.push({ teamId: team.id, label: stadium.project.label });
+    stadium.project = null;
+  }
+  return completed;
+}
+
+export function setStadiumName(state, team, name) {
+  const stadium = ensureStadium(state, team);
+  if (!stadium) return false;
+  const cleaned = cleanName(name, '');
+  if (!cleaned) return false;
+  stadium.customName = cleaned;
+  // Con naming attivo il nome mostrato resta quello dello sponsor:
+  // il nome personale torna quando lo sponsor viene tolto.
+  if (!stadium.naming.offerId) stadium.name = cleaned;
+  return true;
+}
+
+export function chooseNaming(state, team, offerId) {
+  const stadium = ensureStadium(state, team);
+  if (!stadium) return false;
+  if (offerId === null || offerId === undefined) {
+    stadium.naming = { offerId: null, annual: 0 };
+    stadium.name = stadium.customName;
+    return true;
+  }
+  const offer = NAMING_OFFERS.find((item) => item.id === offerId);
+  if (!offer) return false;
+  stadium.naming = { offerId: offer.id, annual: offer.annual };
+  stadium.name = `${offer.name} Stadium`;
+  return true;
+}

@@ -1,0 +1,612 @@
+// Pagina Stadio (fase 5): panoramica con pianta dall'alto, editor
+// a settori con bozza locale e stima gratuita, servizi/strutture
+// nella stessa bozza, nome e naming rights. Azioni in alto, tab e
+// card affiancate: poco scrolling, target >= 44px.
+import { el } from '../components/team-badge.js';
+import { renderTabs } from '../components/tabs.js';
+import { showConfirmDialog } from '../components/message-dialog.js';
+import { userTeam } from '../../state/game-state.js';
+import { formatMoney } from '../../engine/finances.js';
+import {
+  FACILITIES, NAMING_OFFERS, SECTORS, SECTOR_TYPES, SERVICES,
+  chooseNaming, ensureStadium, estimateProject, sectorCapacity,
+  setStadiumName, stadiumEffects, startStadiumProject,
+} from '../../engine/stadium.js';
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+// Pianta dall'alto: anello di 8 settori attorno al campo.
+const SECTOR_SHAPES = {
+  nord: { points: '105,25 295,25 295,80 105,80', x: 200, y: 56 },
+  sud: { points: '105,220 295,220 295,275 105,275', x: 200, y: 251 },
+  est: { points: '295,80 370,80 370,220 295,220', x: 332, y: 150 },
+  ovest: { points: '30,80 105,80 105,220 30,220', x: 67, y: 150 },
+  'nord-est': { points: '295,25 370,25 370,80 295,80', x: 332, y: 56 },
+  'nord-ovest': { points: '30,25 105,25 105,80 30,80', x: 67, y: 56 },
+  'sud-est': { points: '295,220 370,220 370,275 295,275', x: 332, y: 251 },
+  'sud-ovest': { points: '30,220 105,220 105,275 30,275', x: 67, y: 251 },
+};
+const TYPE_FILL_OPACITY = { none: 0.06, open: 0.38, covered: 0.68, double: 1 };
+
+const clone = (value) => JSON.parse(JSON.stringify(value));
+const fmt = (value) => Math.round(value).toLocaleString('it-IT');
+const typeLabel = (type) => SECTOR_TYPES.find((item) => item.id === type)?.label ?? type;
+const serviceLabel = (id) => SERVICES.find((item) => item.id === id)?.label ?? id;
+
+function metric(label, value) {
+  const row = el('div', 'management-metric');
+  row.append(el('span', null, label), el('strong', null, String(value)));
+  return row;
+}
+
+function svgNode(tag, attrs = {}, text) {
+  const node = document.createElementNS(SVG_NS, tag);
+  for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, String(value));
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+// Pianta SVG: campo al centro, settori colorati per tipo con i
+// colori squadra. Interattiva nell'editor (role=button, tastiera),
+// descrittiva in panoramica.
+function stadiumPlan(team, sectors, { interactive = false, onSector = null } = {}) {
+  const svg = svgNode('svg', {
+    viewBox: '0 0 400 300', class: 'stadium-plan',
+    role: interactive ? 'group' : 'img',
+    'aria-label': interactive
+      ? 'Pianta dello stadio: scegli un settore per modificarlo'
+      : 'Pianta dello stadio dall’alto, campo al centro e otto settori attorno',
+  });
+  for (const sector of SECTORS) {
+    const shape = SECTOR_SHAPES[sector.id];
+    const current = sectors[sector.id] ?? { type: 'none', services: [] };
+    const capacity = sectorCapacity(sector.id, current.type);
+    const group = svgNode('g', { class: `stadium-sector is-${current.type}` });
+    group.append(svgNode('polygon', {
+      points: shape.points,
+      fill: current.type === 'none' ? 'var(--muted)' : team.color,
+      'fill-opacity': TYPE_FILL_OPACITY[current.type],
+      stroke: current.type === 'double' ? team.accent : 'var(--border)',
+      'stroke-width': current.type === 'double' ? 3 : 1.5,
+      'stroke-dasharray': current.type === 'none' ? '5 4' : 'none',
+    }));
+    // Angoli abbreviati (NO/NE/SO/SE): il nome intero usciva dal
+    // riquadro. Il nome completo resta in aria-label e nella modale.
+    group.append(svgNode('text', {
+      x: shape.x, y: shape.y - 4, class: 'stadium-sector-name',
+      'text-anchor': 'middle', 'aria-hidden': 'true',
+    }, sector.shortLabel ?? sector.label));
+    group.append(svgNode('text', {
+      x: shape.x, y: shape.y + 13, class: 'stadium-sector-capacity',
+      'text-anchor': 'middle', 'aria-hidden': 'true',
+    }, capacity ? fmt(capacity) : '—'));
+    if (interactive) {
+      group.setAttribute('role', 'button');
+      group.setAttribute('tabindex', '0');
+      group.dataset.sector = sector.id;
+      group.setAttribute('aria-haspopup', 'dialog');
+      group.setAttribute('aria-label',
+        `Settore ${sector.label}: ${typeLabel(current.type).toLowerCase()}` +
+        `${capacity ? `, ${fmt(capacity)} posti` : ''}` +
+        `${current.services.length ? `, servizi: ${current.services.map(serviceLabel).join(', ')}` : ''}. Modifica`);
+      group.addEventListener('click', () => onSector?.(sector.id, group));
+      group.addEventListener('keydown', (event) => {
+        if (event.key !== 'Enter' && event.key !== ' ') return;
+        event.preventDefault();
+        onSector?.(sector.id, group);
+      });
+    }
+    svg.append(group);
+  }
+  // Campo: rettangolo verde, linee delle yard e centro.
+  const field = svgNode('g', { class: 'stadium-field', 'aria-hidden': 'true' });
+  field.append(svgNode('rect', { x: 105, y: 80, width: 190, height: 140, fill: '#2e7d32' }));
+  for (let i = 1; i < 10; i++) {
+    field.append(svgNode('line', {
+      x1: 105 + i * 19, y1: 80, x2: 105 + i * 19, y2: 220,
+      stroke: 'rgb(255 255 255 / .55)', 'stroke-width': i === 5 ? 2.5 : 1.2,
+    }));
+  }
+  field.append(svgNode('rect', {
+    x: 105, y: 80, width: 190, height: 140, fill: 'none',
+    stroke: 'rgb(255 255 255 / .8)', 'stroke-width': 2,
+  }));
+  svg.append(field);
+  return svg;
+}
+
+function legend() {
+  const wrap = el('ul', 'stadium-legend');
+  wrap.setAttribute('aria-label', 'Legenda tipi di tribuna');
+  for (const type of SECTOR_TYPES) {
+    const item = el('li');
+    const swatch = el('span', `stadium-swatch is-${type.id}`);
+    swatch.setAttribute('aria-hidden', 'true');
+    item.append(swatch, el('span', null, type.label));
+    wrap.append(item);
+  }
+  return wrap;
+}
+
+// Incasso stimato a partita in casa per una configurazione data:
+// biglietti + bar/ristoranti + merch, pubblico ~82% della capienza
+// corretta per la domanda. Solo stima per confrontare le bozze.
+function estimatedMatchIncome(state, team, sectors, facilities) {
+  const fakeTeam = {
+    ...team,
+    stadium: { ...clone(team.stadium), sectors: clone(sectors), facilities: clone(facilities), project: null },
+  };
+  const effects = stadiumEffects(state, fakeTeam);
+  const ticketPrice = team.finance?.ticketPrice ?? 55;
+  const attendance = Math.min(
+    effects.capacity,
+    Math.round(effects.capacity * 0.82 * effects.demandFactor),
+  );
+  const income = attendance * (ticketPrice + 7.5 * effects.foodMultiplier + 8.8 * effects.merchMultiplier) / 1e6;
+  return { attendance, income, effects };
+}
+
+export function renderStadium(root, ctx) {
+  const state = ctx.state;
+  const team = userTeam(state);
+  const stadium = ensureStadium(state, team);
+  const effects = stadiumEffects(state, team);
+  // Bozza locale condivisa da Editor e Servizi/strutture: si paga
+  // solo confermando i lavori, la stima è gratis.
+  const draft = {
+    sectors: clone(stadium.sectors),
+    facilities: clone(stadium.facilities),
+  };
+
+  root.append(el('h2', null, 'Stadio'));
+  const status = el('p', 'management-status');
+  status.setAttribute('role', 'status');
+  status.setAttribute('aria-live', 'polite');
+  status.textContent = stadium.project
+    ? `${stadium.name}: cantiere in corso (${stadium.project.label}), ${stadium.project.weeksLeft} settimane rimaste, capienza ridotta a ${fmt(effects.capacity)}.`
+    : `${stadium.name}: ${fmt(effects.capacity)} posti, atmosfera ${effects.atmosphere}/100, vantaggio casa +${effects.homeAdvantage.toLocaleString('it-IT')}.`;
+  root.append(status);
+
+  const refresh = (message) => {
+    ctx.save();
+    ctx.refresh?.();
+    if (message) {
+      const next = document.querySelector('.management-status');
+      if (next) next.textContent = message;
+    }
+  };
+
+  // --- Riepilogo bozza condiviso (Editor + Servizi) ---
+  const summaryHosts = [];
+  const confirmButtons = [];
+  function renderSummary(host) {
+    const estimate = estimateProject(stadium, draft.sectors, draft.facilities);
+    const draftIncome = estimatedMatchIncome(state, team, draft.sectors, draft.facilities);
+    const currentIncome = estimatedMatchIncome(state, team, stadium.sectors, stadium.facilities);
+    host.replaceChildren();
+    const metrics = el('div', 'management-metrics opponent-metrics');
+    metrics.append(
+      metric('Capienza bozza', fmt(estimate.capacity)),
+      metric('Variazione posti', `${estimate.capacityDelta >= 0 ? '+' : '−'}${fmt(Math.abs(estimate.capacityDelta))}`),
+      metric('Costo lavori', estimate.changed ? formatMoney(estimate.cost) : '—'),
+      metric('Durata', estimate.weeks ? `${estimate.weeks} settimane` : '—'),
+      metric('Rata settimanale', estimate.weeklyCost ? formatMoney(estimate.weeklyCost) : '—'),
+      metric('Incasso stimato/casa', formatMoney(draftIncome.income)),
+    );
+    host.append(metrics);
+    const delta = draftIncome.income - currentIncome.income;
+    host.append(el('p', 'muted',
+      `Stima gratuita: circa ${fmt(draftIncome.attendance)} spettatori a partita in casa, ` +
+      `incasso ${delta >= 0 ? '+' : '−'}${formatMoney(Math.abs(delta))} rispetto a oggi. ` +
+      'I lavori si pagano a rate settimanali dalle finanze; durante il cantiere la capienza cala del 15%.'));
+    if (estimate.errors.length) {
+      const errors = el('ul', 'stadium-errors');
+      errors.setAttribute('role', 'alert');
+      for (const error of estimate.errors) errors.append(el('li', null, error));
+      host.append(errors);
+    }
+    const canConfirm = estimate.valid && estimate.changed && !stadium.project;
+    for (const button of confirmButtons) button.disabled = !canConfirm;
+    return estimate;
+  }
+  function updateDraftUI() {
+    for (const host of summaryHosts) renderSummary(host);
+    renderEditorBody();
+    renderFacilities();
+  }
+
+  async function confirmWorks(event) {
+    if (!await showConfirmDialog({
+      title: 'Confermare i lavori?',
+      message: 'Il cantiere non è annullabile e le rate partono dalla prossima chiusura settimanale.',
+      confirmLabel: 'Conferma lavori',
+      danger: true,
+      opener: event?.currentTarget,
+    })) return;
+    const result = startStadiumProject(state, team, draft);
+    if (!result.ok) {
+      status.textContent = result.error;
+      return;
+    }
+    refresh(result.applied
+      ? `Modifiche applicate subito${result.refund ? `: rimborso demolizione ${formatMoney(result.refund)} accreditato` : ': nessun costo da pagare'}.`
+      : `Lavori avviati: ${result.weeks} settimane, rata ${formatMoney(result.project.weeklyCost)} a settimana.`);
+  }
+  function cancelDraft() {
+    draft.sectors = clone(stadium.sectors);
+    draft.facilities = clone(stadium.facilities);
+    updateDraftUI();
+    status.textContent = 'Bozza annullata: lo stadio resta com’è.';
+  }
+  // Azioni in alto, uguali in Editor e Servizi (stessa bozza).
+  function draftActions() {
+    const wrap = el('div', 'stadium-actions');
+    const confirm = el('button', 'button primary', stadium.project ? 'Cantiere in corso' : 'Conferma lavori');
+    confirm.type = 'button';
+    confirm.addEventListener('click', confirmWorks);
+    confirmButtons.push(confirm);
+    const cancel = el('button', 'button', 'Annulla modifiche');
+    cancel.type = 'button';
+    cancel.addEventListener('click', cancelDraft);
+    wrap.append(confirm, cancel);
+    if (stadium.project) {
+      wrap.append(el('p', 'muted stadium-actions-note',
+        'Un cantiere alla volta: puoi preparare e stimare la bozza, la conferma si sblocca a lavori finiti.'));
+    }
+    return wrap;
+  }
+  function summaryCard() {
+    const card = el('section', 'card stadium-summary');
+    card.append(el('h4', null, 'Riepilogo'));
+    const host = el('div');
+    summaryHosts.push(host);
+    card.append(host);
+    return card;
+  }
+
+  // --- Modale settore ---
+  const dialog = el('dialog', 'management-dialog stadium-dialog');
+  dialog.setAttribute('aria-labelledby', 'stadium-dialog-title');
+  const dialogHeader = el('div', 'management-dialog-header');
+  const dialogTitle = el('h3', null, 'Settore');
+  dialogTitle.id = 'stadium-dialog-title';
+  const dialogClose = el('button', 'button', 'Chiudi');
+  dialogClose.type = 'button';
+  dialogHeader.append(dialogTitle, dialogClose);
+  const dialogBody = el('div', 'management-dialog-body');
+  dialog.append(dialogHeader, dialogBody);
+  let dialogOpener = null;
+  dialogClose.addEventListener('click', () => dialog.close());
+  dialog.addEventListener('click', (event) => { if (event.target === dialog) dialog.close(); });
+  dialog.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') { event.preventDefault(); dialog.close(); }
+  });
+  dialog.addEventListener('close', () => dialogOpener?.focus?.());
+
+  function openSectorDialog(sectorId, opener) {
+    const sector = SECTORS.find((item) => item.id === sectorId);
+    const current = draft.sectors[sectorId];
+    let chosenType = current.type;
+    const chosenServices = new Set(current.services);
+    dialogOpener = opener;
+    dialogTitle.textContent = `Settore ${sector.label}`;
+    dialogBody.replaceChildren();
+    dialogBody.append(el('p', 'muted',
+      sector.kind === 'corner'
+        ? `Angolo: costruibile solo se le tribune ${sector.adjacent.map((id) => SECTORS.find((s) => s.id === id).label).join(' e ')} esistono.`
+        : 'Tribuna laterale: regge gli angoli adiacenti.'));
+
+    const typeGroup = el('fieldset', 'stadium-fieldset');
+    typeGroup.append(el('legend', null, 'Tipo di tribuna'));
+    const serviceInputs = [];
+    const capacityNote = el('p', 'stadium-dialog-capacity');
+    const syncDialog = () => {
+      capacityNote.textContent = `Posti in questo settore: ${fmt(sectorCapacity(sectorId, chosenType))}`;
+      for (const input of serviceInputs) input.disabled = chosenType === 'none';
+    };
+    for (const type of SECTOR_TYPES) {
+      const label = el('label', 'stadium-option');
+      const input = el('input');
+      input.type = 'radio';
+      input.name = 'stadium-sector-type';
+      input.value = type.id;
+      input.checked = type.id === chosenType;
+      input.addEventListener('change', () => { chosenType = type.id; syncDialog(); });
+      label.append(input, el('span', null,
+        `${type.label} · ${fmt(sectorCapacity(sectorId, type.id))} posti`));
+      typeGroup.append(label);
+    }
+    dialogBody.append(typeGroup);
+
+    const serviceGroup = el('fieldset', 'stadium-fieldset');
+    serviceGroup.append(el('legend', null, 'Servizi in questo settore'));
+    for (const service of SERVICES) {
+      const label = el('label', 'stadium-option');
+      const input = el('input');
+      input.type = 'checkbox';
+      input.checked = chosenServices.has(service.id);
+      input.addEventListener('change', () => {
+        if (input.checked) chosenServices.add(service.id);
+        else chosenServices.delete(service.id);
+      });
+      serviceInputs.push(input);
+      label.append(input, el('span', null, service.label));
+      serviceGroup.append(label);
+    }
+    dialogBody.append(serviceGroup, capacityNote);
+
+    const actions = el('div', 'stadium-actions');
+    const apply = el('button', 'button primary', 'Applica alla bozza');
+    apply.type = 'button';
+    apply.addEventListener('click', () => {
+      draft.sectors[sectorId] = {
+        type: chosenType,
+        services: chosenType === 'none' ? [] : [...chosenServices],
+      };
+      dialog.close();
+      updateDraftUI();
+      // Il focus torna sul settore appena modificato nella pianta.
+      document.querySelector(`.stadium-sector[data-sector="${sectorId}"]`)?.focus?.();
+      status.textContent = `Bozza aggiornata: settore ${sector.label} ${typeLabel(chosenType).toLowerCase()}. Conferma i lavori per avviare il cantiere.`;
+    });
+    actions.append(apply);
+    dialogBody.append(actions);
+    syncDialog();
+    if (typeof dialog.showModal === 'function') dialog.showModal();
+    else dialog.setAttribute('open', '');
+    dialogBody.querySelector('input:checked')?.focus?.();
+  }
+
+  // --- Panoramica ---
+  function overviewPanel() {
+    const wrap = el('div', 'management-panel');
+    const grid = el('div', 'management-grid stadium-overview-grid');
+    const planCard = el('section', 'card');
+    planCard.append(el('h4', null, stadium.name));
+    planCard.append(stadiumPlan(team, stadium.sectors));
+    planCard.append(legend());
+    grid.append(planCard);
+
+    const effectsCard = el('section', 'card');
+    effectsCard.append(el('h4', null, 'Effetti'));
+    const metrics = el('div', 'management-metrics opponent-metrics');
+    metrics.append(
+      metric('Capienza', fmt(effects.capacity)),
+      metric('Atmosfera', `${effects.atmosphere}/100`),
+      metric('Vantaggio casa', `+${effects.homeAdvantage.toLocaleString('it-IT')}`),
+      metric('Domanda biglietti', `×${effects.demandFactor.toLocaleString('it-IT')}`),
+      metric('Bar e ristoranti', `×${effects.foodMultiplier.toLocaleString('it-IT')}`),
+      metric('Merchandising', `×${effects.merchMultiplier.toLocaleString('it-IT')}`),
+      metric('Servizi totali', effects.servicesCount),
+      metric('Manutenzione/sett.', formatMoney(effects.weeklyMaintenance)),
+      metric('Naming/sett.', effects.namingWeekly ? formatMoney(effects.namingWeekly) : '—'),
+      metric('Forma', effects.roof ? 'Catino con tetto' : effects.closedBowl ? 'Catino chiuso' : 'Aperto'),
+    );
+    effectsCard.append(metrics);
+    effectsCard.append(el('p', 'muted',
+      'Catino chiuso e tribune alte spingono atmosfera e vantaggio casa; ' +
+      'servizi e comfort alzano incassi e domanda. Due sole tribune altissime ' +
+      'fanno scena, ma il rumore si disperde: atmosfera più bassa del catino.'));
+    if (stadium.project) {
+      const done = stadium.project.totalWeeks - stadium.project.weeksLeft;
+      effectsCard.append(el('p', 'stadium-project-note',
+        `Cantiere: ${stadium.project.label} · settimana ${done + 1} di ${stadium.project.totalWeeks} · ` +
+        `rata ${formatMoney(stadium.project.weeklyCost)}/settimana · capienza ridotta del 15% fino a fine lavori.`));
+    }
+    grid.append(effectsCard);
+    wrap.append(grid);
+    return wrap;
+  }
+
+  // --- Editor ---
+  const editorBody = el('div', 'stadium-editor-body');
+  function renderEditorBody() {
+    editorBody.replaceChildren();
+    const grid = el('div', 'management-grid stadium-editor-grid');
+    const planCard = el('section', 'card');
+    planCard.append(el('h4', null, 'Pianta'));
+    planCard.append(el('p', 'muted', 'Tocca un settore nella pianta o nell’elenco per cambiare tribuna e servizi.'));
+    planCard.append(stadiumPlan(team, draft.sectors, { interactive: true, onSector: openSectorDialog }));
+    planCard.append(legend());
+    grid.append(planCard);
+
+    const listCard = el('section', 'card');
+    listCard.append(el('h4', null, 'Settori'));
+    const list = el('div', 'stadium-sector-list');
+    for (const sector of SECTORS) {
+      const current = draft.sectors[sector.id];
+      const button = el('button', 'stadium-sector-row');
+      button.type = 'button';
+      button.dataset.sectorRow = sector.id;
+      button.setAttribute('aria-haspopup', 'dialog');
+      const text = el('span', 'stadium-sector-row-text');
+      text.append(
+        el('strong', null, sector.label),
+        el('small', null,
+          `${typeLabel(current.type)} · ${fmt(sectorCapacity(sector.id, current.type))} posti` +
+          `${current.services.length ? ` · ${current.services.map(serviceLabel).join(', ')}` : ''}`),
+      );
+      button.append(text, el('span', 'stadium-sector-row-edit', 'Modifica'));
+      button.addEventListener('click', () => openSectorDialog(sector.id, button));
+      list.append(button);
+    }
+    listCard.append(list);
+    grid.append(listCard);
+    editorBody.append(grid);
+  }
+
+  const PRESETS = [
+    {
+      label: 'Compatto',
+      apply: (sectors) => SECTORS.forEach((s) => {
+        sectors[s.id].type = s.kind === 'side' ? 'covered' : 'none';
+      }),
+    },
+    {
+      label: 'Classico',
+      apply: (sectors) => SECTORS.forEach((s) => { sectors[s.id].type = 'open'; }),
+    },
+    {
+      label: 'Catino chiuso',
+      apply: (sectors) => SECTORS.forEach((s) => { sectors[s.id].type = 'double'; }),
+    },
+    {
+      label: 'Due tribune altissime',
+      apply: (sectors) => SECTORS.forEach((s) => {
+        sectors[s.id].type = (s.id === 'est' || s.id === 'ovest') ? 'double' : 'none';
+      }),
+    },
+  ];
+
+  function editorPanel() {
+    const wrap = el('div', 'management-panel');
+    wrap.append(draftActions(), summaryCard());
+    const presets = el('div', 'chip-group stadium-presets');
+    presets.setAttribute('role', 'group');
+    presets.setAttribute('aria-label', 'Preset di forma dello stadio');
+    for (const preset of PRESETS) {
+      const button = el('button', 'chip market-chip', preset.label);
+      button.type = 'button';
+      button.addEventListener('click', () => {
+        preset.apply(draft.sectors);
+        for (const sector of SECTORS) {
+          if (draft.sectors[sector.id].type === 'none') draft.sectors[sector.id].services = [];
+        }
+        updateDraftUI();
+        status.textContent = `Preset “${preset.label}” applicato alla bozza: controlla costo e durata, poi conferma.`;
+      });
+      presets.append(button);
+    }
+    wrap.append(presets, editorBody);
+    return wrap;
+  }
+
+  // --- Servizi (stessa bozza) ---
+  const facilitiesHost = el('div');
+  function renderFacilities() {
+    facilitiesHost.replaceChildren();
+    const grid = el('div', 'stadium-facilities-grid');
+    for (const facility of FACILITIES) {
+      const card = el('section', 'card stadium-facility');
+      card.append(el('h4', null, facility.label));
+      card.append(el('p', 'muted', facility.description));
+      card.append(el('p', 'stadium-facility-level',
+        `Attuale ${stadium.facilities[facility.id]}/5 · bozza ${draft.facilities[facility.id]}/5`));
+      const chips = el('div', 'chip-group');
+      chips.setAttribute('role', 'group');
+      chips.setAttribute('aria-label', `Livello ${facility.label}`);
+      for (let level = 0; level <= 5; level++) {
+        const chip = el('button', 'chip market-chip stadium-level-chip', String(level));
+        chip.type = 'button';
+        chip.dataset.facility = facility.id;
+        chip.dataset.level = String(level);
+        chip.setAttribute('aria-pressed', String(draft.facilities[facility.id] === level));
+        chip.setAttribute('aria-label', `${facility.label} livello ${level}`);
+        chip.addEventListener('click', () => {
+          draft.facilities[facility.id] = level;
+          updateDraftUI();
+          document.querySelector(
+            `.stadium-level-chip[data-facility="${facility.id}"][data-level="${level}"]`,
+          )?.focus?.();
+        });
+        chips.append(chip);
+      }
+      card.append(chips);
+      grid.append(card);
+    }
+    facilitiesHost.append(grid);
+    const services = SECTORS.flatMap((sector) =>
+      draft.sectors[sector.id].services.map((id) => `${serviceLabel(id)} (${sector.label})`));
+    facilitiesHost.append(el('p', 'muted',
+      services.length
+        ? `Servizi nella bozza (${services.length}): ${services.join(' · ')}. Si cambiano settore per settore in Editor.`
+        : 'Nessun servizio nella bozza: aggiungi bar, ristoranti e negozi settore per settore in Editor.'));
+  }
+
+  function servicesPanel() {
+    const wrap = el('div', 'management-panel');
+    wrap.append(draftActions(), summaryCard(), facilitiesHost);
+    return wrap;
+  }
+
+  // --- Nome ---
+  function namingPanel() {
+    const wrap = el('div', 'management-panel');
+    const grid = el('div', 'management-grid');
+
+    const nameCard = el('section', 'card');
+    nameCard.append(el('h4', null, 'Nome'));
+    nameCard.append(el('p', 'muted', stadium.naming.offerId
+      ? `Ora si chiama ${stadium.name} per il naming sponsor. Il nome personale (${stadium.customName}) torna se togli lo sponsor.`
+      : 'Il nome personale resta salvato anche se poi vendi il naming a uno sponsor.'));
+    const nameLabel = el('label', 'stadium-name-field');
+    nameLabel.append(el('span', null, 'Nome personale'));
+    const nameInput = el('input');
+    nameInput.type = 'text';
+    nameInput.maxLength = 48;
+    nameInput.value = stadium.customName;
+    nameInput.setAttribute('aria-label', 'Nome personale dello stadio');
+    nameLabel.append(nameInput);
+    const saveName = el('button', 'button primary', 'Salva nome');
+    saveName.type = 'button';
+    saveName.addEventListener('click', () => {
+      if (setStadiumName(state, team, nameInput.value)) {
+        refresh(`Nome salvato: ${team.stadium.customName}.`);
+      } else {
+        status.textContent = 'Il nome non può essere vuoto.';
+      }
+    });
+    nameCard.append(nameLabel, saveName);
+    grid.append(nameCard);
+
+    const sponsorCard = el('section', 'card');
+    sponsorCard.append(el('h4', null, 'Sponsor'));
+    sponsorCard.append(el('p', 'muted',
+      'Lo sponsor rinomina lo stadio e paga una rata settimanale nelle finanze. Puoi cambiare o toglierlo quando vuoi.'));
+    const offers = el('div', 'stadium-naming-list');
+    offers.setAttribute('role', 'radiogroup');
+    offers.setAttribute('aria-label', 'Offerte naming sponsor');
+    let chosen = stadium.naming.offerId;
+    const options = [{ id: null, name: 'Nessuno sponsor', annual: 0, description: `Torna il nome personale: ${stadium.customName}.` }, ...NAMING_OFFERS];
+    for (const offer of options) {
+      const label = el('label', 'stadium-option stadium-naming-option');
+      const input = el('input');
+      input.type = 'radio';
+      input.name = 'stadium-naming';
+      input.checked = chosen === offer.id;
+      input.addEventListener('change', () => { chosen = offer.id; });
+      const text = el('span', 'stadium-naming-text');
+      text.append(
+        el('strong', null, offer.id ? `${offer.name} Stadium` : offer.name),
+        el('small', null, offer.id
+          ? `${formatMoney(offer.annual)}/anno · ${offer.description}`
+          : offer.description),
+      );
+      label.append(input, text);
+      offers.append(label);
+    }
+    const applyNaming = el('button', 'button primary', 'Applica sponsor');
+    applyNaming.type = 'button';
+    applyNaming.addEventListener('click', () => {
+      if (chooseNaming(state, team, chosen)) {
+        refresh(chosen
+          ? `Naming venduto: ora è ${team.stadium.name}, ${formatMoney(team.stadium.naming.annual)}/anno.`
+          : `Sponsor tolto: lo stadio torna ${team.stadium.name}.`);
+      } else {
+        status.textContent = 'Offerta non valida.';
+      }
+    });
+    sponsorCard.append(offers, applyNaming);
+    grid.append(sponsorCard);
+    wrap.append(grid);
+    return wrap;
+  }
+
+  root.append(renderTabs('Sezioni stadio', [
+    { label: 'Panoramica', content: overviewPanel() },
+    { label: 'Editor', content: editorPanel() },
+    { label: 'Servizi', content: servicesPanel() },
+    { label: 'Nome', content: namingPanel() },
+  ], 'management-tabs stadium-tabs'));
+  root.append(dialog);
+  updateDraftUI();
+}

@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Tank Bowl</title>
+  <meta name="description" content="Tank Bowl: manageriale testuale di football americano.">
+  <meta name="theme-color" content="#008e97">
+  <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="assets/icon.svg">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <script>
+    // Applica il tema salvato prima del primo disegno, per evitare lampeggi.
+    try {
+      const settings = JSON.parse(localStorage.getItem('tank-bowl-settings-v2') || 'null');
+      const theme = settings?.theme;
+      document.documentElement.dataset.theme = theme === 'light' ? 'light' : 'dark';
+      const palettes = ['brezza-oceanica','vino-e-oro','faro-atlantico','fiamma-dorata','cielo-dacciaio','foresta-dorata','acciaio-e-oro','notte-dargento','laguna-di-mezzanotte','baia-scarlatta','ghiaccio-e-brace','aurora-viola','canyon-al-tramonto','velluto-antico','deserto-scarlatto','brace-di-mezzanotte','ametista-notturna','cascata-azzurra','lago-profondo','strisce-di-brace','terra-bruciata','argento-reale','stella-del-sud','ferro-di-cavallo','giungla-dorata','fulmine-pastello','tramonto-reale','grattacielo-blu','verde-metropoli','pioggia-neon','vela-rossa','fiume-dacciaio'];
+      const legacy = {waves:'brezza-oceanica',commanders:'vino-e-oro',patriots:'faro-atlantico',chiefs:'fiamma-dorata',cowboys:'cielo-dacciaio',packers:'foresta-dorata',steelers:'acciaio-e-oro',raiders:'notte-dargento',eagles:'laguna-di-mezzanotte',niners:'baia-scarlatta',bills:'ghiaccio-e-brace',vikings:'aurora-viola',broncos:'canyon-al-tramonto',saints:'velluto-antico'};
+      const savedPalette = legacy[settings?.colorTheme] ?? settings?.colorTheme;
+      document.documentElement.dataset.palette = palettes.includes(savedPalette) ? savedPalette : 'brezza-oceanica';
+    } catch {
+      document.documentElement.dataset.theme = 'dark';
+      document.documentElement.dataset.palette = 'brezza-oceanica';
+    }
+  </script>
+  <link rel="stylesheet" href="assets/css/style.css">
+  <link rel="stylesheet" href="assets/css/dialogs.css">
+  <link rel="stylesheet" href="assets/css/match.css">
+  <link rel="stylesheet" href="assets/css/season.css">
+  <link rel="stylesheet" href="assets/css/management.css">
+  <link rel="stylesheet" href="assets/css/market.css">
+  <link rel="stylesheet" href="assets/css/stadium.css">
+</head>
+<body>
+  <a class="skip-link" href="#page">Salta al contenuto</a>
+  <header class="app-header">
+    <div class="header-text">
+      <p class="brand"><span aria-hidden="true">🏆</span> Tank Bowl</p>
+      <p class="muted" id="header-date">Manageriale testuale di football americano</p>
+    </div>
+    <button id="palette-toggle" class="palette-toggle" type="button" aria-label="Colori e tema" aria-haspopup="dialog" title="Colori e tema">
+      <span aria-hidden="true">🎨</span>
+    </button>
+    <form id="global-search" class="global-search" role="search">
+      <label class="visually-hidden" for="global-search-input">Cerca giocatore, squadra o notizia</label>
+      <input id="global-search-input" type="search" autocomplete="off" spellcheck="false"
+        placeholder="Cerca giocatore, squadra, notizia…"
+        role="combobox" aria-expanded="false" aria-controls="global-search-results" aria-autocomplete="list">
+      <div id="global-search-results" class="global-search-results" role="listbox" aria-label="Risultati ricerca" hidden></div>
+    </form>
+    <div class="header-actions">
+    <button id="header-continue" class="button primary header-continue" type="button" hidden>Continua</button>
+    </div>
+  </header>
+  <div class="layout">
+    <nav id="main-nav" class="main-nav" aria-label="Menu principale"></nav>
+    <main id="page" class="page" tabindex="-1"></main>
+  </div>
+  <div id="more-menu" class="more-menu" hidden aria-label="Altre pagine"></div>
+  <button id="more-button" class="more-button" type="button" aria-expanded="false" aria-controls="more-menu">
+    <span aria-hidden="true">☰</span><span>Altro</span>
+  </button>
+  <script type="module" src="src/ui/app.js"></script>
+</body>
+</html>
