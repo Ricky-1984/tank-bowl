@@ -1570,11 +1570,17 @@ function cutsPanel(ctx, team, refresh, status) {
   const rosterCard = el('section', 'card');
   rosterCard.append(el('h4', null, `Rosa (${team.roster.length})`));
   const canManageRoster = state.phase === 'preseason' || IN_SEASON_PHASES.includes(state.phase);
+  // In free agency si può già tagliare: serve a liberare cap e
+  // firmare il sostituto nella stessa finestra. Spostamento in
+  // practice e firme practice restano in preseason/stagione.
+  const canCutRoster = canManageRoster || state.phase === 'offseason-free-agency';
   rosterCard.append(el('p', 'muted', state.phase === 'preseason'
     ? `Taglia fino a ${ROSTER_LIMIT}${finance.cap === null ? '' : ` e rientra nel salary cap ${formatMoney(finance.cap)} (spazio ${formatMoney(finance.capSpace)})`}. Tutti possono andare in practice squad, a qualsiasi età.`
-    : canManageRoster
-      ? `In stagione puoi tagliare un giocatore per fare spazio a una promozione dalla practice squad. Tutti possono andare in practice squad, a qualsiasi età, se c'è posto.`
-      : 'Rosa e practice si gestiscono in preseason e durante la stagione.'));
+    : state.phase === 'offseason-free-agency'
+      ? 'In free agency puoi tagliare un giocatore per liberare cap e firmare il sostituto nella stessa finestra. Spostamento in practice squad e firme practice si sbloccano in preseason.'
+      : canManageRoster
+        ? `In stagione puoi tagliare un giocatore per fare spazio a una promozione dalla practice squad. Tutti possono andare in practice squad, a qualsiasi età, se c'è posto.`
+        : 'Rosa e practice si gestiscono in preseason e durante la stagione.'));
   const confirmCut = async (player, practiceSquad, opener) => {
     const quote = buyoutQuote(state, team, player);
     if (!quote.cash && !quote.currentDead) return true;
@@ -1614,7 +1620,7 @@ function cutsPanel(ctx, team, refresh, status) {
     }
     const cut = el('button', 'button', 'Taglia');
     cut.type = 'button';
-    cut.disabled = !canManageRoster || Boolean(state.liveMatch);
+    cut.disabled = !canCutRoster || Boolean(state.liveMatch);
     cut.setAttribute('aria-label', `Taglia ${player.name}`);
     cut.addEventListener('click', async () => {
       if (!await confirmCut(player, false, cut)) return;

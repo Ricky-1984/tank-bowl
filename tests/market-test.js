@@ -334,4 +334,18 @@ assert.match(marketCss,
   /@media \(min-width: 1024px\) \{[\s\S]*?\.market-role-chips \{\s*display: grid;\s*grid-template-columns: 1\.6fr repeat\(12, minmax\(0, 1fr\)\);/,
   '13 chip ruolo su una riga sola da 1024px');
 
+// Tagli in free agency: il pulsante Taglia è attivo già nella
+// finestra (libera cap per firmare il sostituto), mentre practice
+// e firme practice restano in preseason/stagione. Stessa regola
+// nella scheda giocatore.
+assert.match(marketPage, /const canCutRoster = canManageRoster \|\| state\.phase === 'offseason-free-agency'/,
+  'taglio possibile in free agency nel Mercato');
+assert.match(marketPage, /cut\.disabled = !canCutRoster/,
+  'pulsante Taglia attivo in free agency');
+const playerPage = readFileSync(new URL('../src/ui/pages/player.js', import.meta.url), 'utf8');
+assert.match(playerPage, /const inFreeAgency = ctx\.state\.phase === 'offseason-free-agency'/,
+  'scheda giocatore riconosce la free agency');
+assert.match(playerPage, /addAction\('Taglia giocatore', \{\s*disabled: Boolean\(cutBlockedReason\)/,
+  'Taglia giocatore attivo in free agency dalla scheda');
+
 console.log(`market-test PASS · cassa massa min ${cashMin.toFixed(1)} max ${cashMax.toFixed(1)} M€`);

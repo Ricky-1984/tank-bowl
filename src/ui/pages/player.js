@@ -188,10 +188,21 @@ export function renderPlayer(root, ctx, playerId) {
     // Gestione diretta dalla scheda: stessi blocchi e regole del
     // Mercato (fase, cronaca in corso, minimo di ruolo, practice piena).
     const canManage = ctx.state.phase === 'preseason' || IN_SEASON_PHASES.includes(ctx.state.phase);
+    // In free agency il taglio è già possibile (libera cap per
+    // firmare il sostituto nella stessa finestra); la practice
+    // squad si gestisce in preseason e durante la stagione.
+    const inFreeAgency = ctx.state.phase === 'offseason-free-agency';
     const practiceFull = (team.practiceSquad ?? []).length >= PRACTICE_SQUAD_LIMIT;
     const blockedReason = ctx.state.liveMatch
       ? 'Partita in corso: gestione bloccata fino a fine cronaca.'
       : !canManage
+        ? inFreeAgency
+          ? 'In free agency puoi tagliare il giocatore; lo spostamento in practice squad si sblocca in preseason.'
+          : 'Rosa e practice si gestiscono in preseason e durante la stagione.'
+        : null;
+    const cutBlockedReason = ctx.state.liveMatch
+      ? 'Partita in corso: gestione bloccata fino a fine cronaca.'
+      : !canManage && !inFreeAgency
         ? 'Rosa e practice si gestiscono in preseason e durante la stagione.'
         : null;
     const buyout = found.practice ? null : buyoutQuote(ctx.state, team, player);
@@ -255,7 +266,7 @@ export function renderPlayer(root, ctx, playerId) {
         },
       });
       addAction('Taglia giocatore', {
-        disabled: Boolean(blockedReason),
+        disabled: Boolean(cutBlockedReason),
         confirm: {
           title: `Tagliare ${player.name}?`,
           message: `${player.name} lascia la rosa e diventa free agent.${buyoutText} Potrà firmarlo qualsiasi squadra.`,
