@@ -272,17 +272,9 @@ function contractsPanel(ctx, team, summary, refresh) {
 
   const commitments = capCommitmentsBySeason(team, state.season);
   if (commitments.length) {
-    const lines = commitments.map((row) => {
-      const parts = [];
-      if (row.deadMoney > 0) parts.push(`dead money ${formatMoney(row.deadMoney)}`);
-      if (row.bonusQuota > 0) parts.push(`quote bonus ristrutturazioni ${formatMoney(row.bonusQuota)}`);
-      if (row.voidQuota > 0) parts.push(`quota anno void ${formatMoney(row.voidQuota)}`);
-      return `${row.season}: totale ${formatMoney(row.total)} (${parts.join(' · ')})`;
-    });
+    const lines = commitments.map((row) => `${row.season}: ${formatMoney(row.total)}`);
     players.append(el('p', 'muted contracts-dead-money',
-      `Peso cap già impegnato: ${lines.join(' · ')}. `
-      + 'Le quote bonus sono già incluse nei cap hit dei giocatori in rosa; '
-      + 'dead money e quota anno void contano sul cap anche se il giocatore non è più in rosa.'));
+      `Peso cap già impegnato: ${lines.join(' · ')}.`));
   }
   const controls = el('div', 'contracts-controls');
   const filters = el('div', 'chip-group contracts-filters');

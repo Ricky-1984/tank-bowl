@@ -113,48 +113,28 @@ export function retainedCashForSeason(team, season) {
 }
 
 // Riepilogo per stagione del peso cap già impegnato oltre gli
-// stipendi base: dead money già registrato più quote bonus da
-// ristrutturazione ancora sui contratti in rosa. Le quote bonus
-// non sono dead money finché il giocatore resta sotto contratto
-// (sono già incluse nel suo cap hit), ma devono comparire nei
-// totali futuri; la quota oltre la scadenza è l'anno void e
-// resterà dead money anche senza rinnovo.
+// stipendi base: un unico totale corretto e aggiornato subito,
+// che somma dead money già registrato e quote bonus da
+// ristrutturazione ancora sui contratti in rosa, inclusa la
+// quota oltre la scadenza (anno void). Niente scomposizione:
+// a Riccardo interessa il totale per stagione.
 export function capCommitmentsBySeason(team, currentSeason) {
   const bySeason = new Map();
-  const ensureSeason = (season) => {
-    if (!bySeason.has(season)) {
-      bySeason.set(season, {
-        season, deadMoney: 0, bonusQuota: 0, voidQuota: 0, total: 0,
-      });
-    }
-    return bySeason.get(season);
+  const add = (season, amount) => {
+    if (!Number.isInteger(season) || season < currentSeason || !amount) return;
+    bySeason.set(season, (bySeason.get(season) ?? 0) + amount);
   };
   for (const entry of deadMoneyEntries(team)) {
-    if (!Number.isInteger(entry.season) || entry.season < currentSeason) continue;
-    ensureSeason(entry.season).deadMoney += Number(entry.amount) || 0;
+    add(entry.season, Number(entry.amount) || 0);
   }
   for (const player of team?.roster ?? []) {
-    const contract = player.contract ?? {};
-    const yearsLeft = Math.max(1, contract.yearsLeft || 1);
-    const expirySeason = currentSeason + yearsLeft - 1;
-    for (const entry of contract.bonusProration ?? []) {
-      if (!Number.isInteger(entry.season) || entry.season < currentSeason) continue;
-      const amount = Number(entry.amount) || 0;
-      if (!amount) continue;
-      const row = ensureSeason(entry.season);
-      if (entry.season > expirySeason) row.voidQuota += amount;
-      else row.bonusQuota += amount;
+    for (const entry of player.contract?.bonusProration ?? []) {
+      add(entry.season, Number(entry.amount) || 0);
     }
   }
-  return [...bySeason.values()]
-    .sort((a, b) => a.season - b.season)
-    .map((row) => ({
-      season: row.season,
-      deadMoney: roundMoney(row.deadMoney),
-      bonusQuota: roundMoney(row.bonusQuota),
-      voidQuota: roundMoney(row.voidQuota),
-      total: roundMoney(row.deadMoney + row.bonusQuota + row.voidQuota),
-    }))
+  return [...bySeason.entries()]
+    .sort(([a], [b]) => a - b)
+    .map(([season, total]) => ({ season, total: roundMoney(total) }))
     .filter((row) => row.total > 0);
 }
 

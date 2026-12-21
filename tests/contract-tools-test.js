@@ -221,7 +221,8 @@ const read = (path) => readFile(new URL(path, import.meta.url), 'utf8');
 
 // Riepilogo anni successivi: due ristrutturazioni appena fatte
 // devono comparire subito nei totali futuri, anche se le quote
-// bonus non sono ancora dead money. La quota void è distinta.
+// bonus non sono ancora dead money. Un unico totale per stagione,
+// senza scomposizione (richiesta Riccardo 2026-12-21).
 {
   const state = createCareer({ seed: 'contract-commitments-summary' });
   const team = userTeam(state);
@@ -236,14 +237,30 @@ const read = (path) => readFile(new URL(path, import.meta.url), 'utf8');
   assert.equal(restructureContract(state, team.id, first.id).ok, true);
   assert.equal(restructureContract(state, team.id, second.id, { voidYear: true }).ok, true);
   const rows = capCommitmentsBySeason(team, state.season);
+  // Totale atteso ricalcolato in modo indipendente: dead money
+  // registrato + tutte le quote bonus in rosa, void inclusa.
+  const expected = new Map();
+  const addExpected = (season, amount) => {
+    if (season >= state.season && amount) {
+      expected.set(season, Math.round(((expected.get(season) ?? 0) + amount) * 100) / 100);
+    }
+  };
+  for (const entry of team.finance.deadMoney) addExpected(entry.season, entry.amount);
+  for (const player of team.roster) {
+    for (const entry of player.contract?.bonusProration ?? []) {
+      addExpected(entry.season, entry.amount);
+    }
+  }
+  assert.deepEqual(
+    rows,
+    [...expected.entries()].sort(([a], [b]) => a - b)
+      .map(([season, total]) => ({ season, total })),
+    'totali per stagione corretti e aggiornati subito');
   const next = rows.find((row) => row.season === state.season + 1);
-  const voidRow = rows.find((row) => row.season === state.season + 2);
-  assert.ok(next, 'anno successivo presente nel riepilogo');
-  assert.equal(next.deadMoney, 1.5);
-  assert.ok(next.bonusQuota > 2.25, 'quote delle due ristrutturazioni sommate');
-  assert.equal(next.total, Math.round((next.deadMoney + next.bonusQuota + next.voidQuota) * 100) / 100);
-  assert.ok(voidRow?.voidQuota > 0, 'quota anno void nel totale futuro');
-  assert.ok(voidRow.total >= voidRow.voidQuota);
+  assert.ok(next && next.total > 1.5 + 2.25,
+    'anno successivo include dead money e quote delle due ristrutturazioni');
+  assert.ok(rows.some((row) => row.season === state.season + 2),
+    'quota anno void inclusa nel totale futuro');
 }
 
 // UI: controlli dove si decide, niente funzioni nascoste.
@@ -257,8 +274,8 @@ assert.match(finances, /Aggiungi anno void/);
 assert.match(finances, /dead money sul cap anche se non rinnova/);
 assert.match(finances, /showChoiceDialog/);
 assert.match(finances, /Peso cap già impegnato/);
-assert.match(finances, /quote bonus ristrutturazioni/);
-assert.match(finances, /quota anno void/);
+assert.doesNotMatch(finances, /quote bonus ristrutturazioni/);
+assert.doesNotMatch(finances, /quota anno void/);
 assert.match(market, /Stipendio che trattieni tu/);
 assert.match(market, /Buyout in cassa/);
 assert.match(playerPage, /garantito residuo/);
