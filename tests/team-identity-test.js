@@ -153,6 +153,19 @@ for (const caption of ['Casco', 'Fronte', 'Retro', 'Pantaloni']) {
   assert.match(preview, new RegExp(caption));
 }
 assert.match(monogramSvg(svgTeam), /identity-monogram-svg/);
+for (const style of WORDMARK_STYLES) {
+  assert.match(monogramSvg(svgTeam, { style }), new RegExp(`data-monogram-style="${style}"`));
+}
+// Grafica kit ufficiale: tessuto/mesh, cuciture, nome ad arco,
+// nameplate retro, decal casco e palco anteprima.
+const richKit = kitSvg(svgTeam, 'home', { number: 20, captain: true });
+for (const marker of ['-fabric', '-mesh', 'textPath', 'stroke-dasharray']) {
+  assert.ok(richKit.includes(marker), `kit ricco: ${marker}`);
+}
+assert.ok(kitSvg(svgTeam, 'home', { number: 20, name: 'Santana', view: 'back' })
+  .includes('textLength='), 'nameplate retro adattata');
+assert.ok(preview.includes('identity-preview-wordmark'), 'palco anteprima con wordmark');
+assert.ok(preview.includes('identity-kit-front'), 'fronte dominante anteprima');
 assert.match(wordmarkHtml({ ...svgTeam, name: '<b>Waves</b>' }), /&lt;b&gt;Waves&lt;\/b&gt;/);
 
 // Avatar: kit, patch C e campione dal team.
@@ -190,13 +203,16 @@ const css = read('assets/css/identity.css');
 assert.match(css, /@media \(max-width: 859px\)/);
 assert.match(css, /min-height: 44px/, 'touch target desktop/editor');
 assert.match(css, /min-height: 48px/, 'touch target mobile');
-assert.match(css, /grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/,
-  'anteprima 2x2 senza overflow a 360/390');
+assert.match(css, /\.identity-kit-preview \{[\s\S]*aspect-ratio: 4 \/ 3/,
+  'palco presentazione kit desktop');
+assert.match(css, /\.identity-kit-front \{[\s\S]*width: 52%/,
+  'maglia fronte dominante su mobile');
+assert.match(css, /identity-preview-wordmark/, 'wordmark sul palco anteprima');
 assert.match(css, /\.identity-editor-grid, \.identity-brand-grid \{ grid-template-columns: minmax\(0, 1fr\)/,
   'controlli impilati su mobile');
 assert.ok(!/(^|\n)\.card \{|(^|\n)body \{/.test(css), 'nessuna regola globale fuori identity');
 const sw = read('service-worker.js');
-assert.match(sw, /tank-bowl-v90/, 'cache v90');
+assert.match(sw, /tank-bowl-v91/, 'cache v91');
 for (const asset of ['identity.css', 'team-identity.js', 'team-kit.js']) {
   assert.ok(sw.includes(asset), `precache ${asset}`);
 }
