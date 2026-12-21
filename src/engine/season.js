@@ -22,7 +22,7 @@ import {
 import {
   OFFSEASON_PHASES, autoCutRoster, autoDraftUserPick, beginOffseason as beginMarketOffseason,
   closeFreeAgency, ensureMarket, ensurePicks, generateCpuCpuTrades, generateTradeOffers, pruneInbox,
-  enforceSalaryCap, maintainCpuRosters, practiceSquadOffers, promotePracticePlayer, signRecommendedFreeAgents, simulateDraftUntilUser, supplementFreeAgents,
+  applyContractExit, enforceSalaryCap, maintainCpuRosters, practiceSquadOffers, promotePracticePlayer, signRecommendedFreeAgents, simulateDraftUntilUser, supplementFreeAgents,
 } from './market.js';
 import { advanceStadiumProjects, ensureStadiums, stadiumEffects } from './stadium.js';
 import {
@@ -1352,7 +1352,7 @@ export function beginOffseason(state) {
         id: `economia-gradino-${step}-${state.season}`,
         kind: 'news',
         title: 'Nuovo accordo TV: introiti in aumento',
-        body: `La lega annuncia introiti generici in aumento del 3% e salary cap obbligatorio aggiornato a ${formatMoney(cap)} da questa stagione. Controlla lo spazio cap in Finanze e Mercato prima di firmare.`,
+        body: `La lega annuncia introiti generici in aumento del 5% e salary cap obbligatorio aggiornato a ${formatMoney(cap)} da questa stagione. Controlla lo spazio cap in Finanze e Mercato prima di firmare.`,
       });
     }
     addInbox(state, {
@@ -1422,6 +1422,8 @@ export function startRegularSeason(state) {
             .sort((a, b) => a.overall - b.overall)[0];
           if (!surplus) break;
           team.roster = team.roster.filter((player) => player.id !== surplus.id);
+          applyContractExit(state, team, surplus, 'buyout-ruolo');
+          surplus.contract = { salary: salaryFor(surplus), yearsLeft: 0, type: 'veteran' };
           state.freeAgents.push(surplus);
         }
         state.freeAgents = state.freeAgents.filter((player) => player.id !== candidate.id);

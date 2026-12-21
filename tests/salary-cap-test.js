@@ -39,13 +39,13 @@ const free = createCareer({ seed: 'salary-free', salaryCapMode: 'free' });
 assert.equal(free.economy.salaryCapMode, 'cap130', 'cap libero non esiste più');
 assert.equal(salaryCapForSeason(free), 130);
 
-// Gradini ogni 3 stagioni: introiti +3%, cap +2,5%.
+// Gradini ogni 3 stagioni: introiti +5%, cap +4% (rialzo 2026-12-20).
 assert.equal(economyStep(capped, 2028), 0);
 assert.equal(economyStep(capped, 2029), 1);
-assert.equal(salaryCapForSeason(capped, 2029), 133.25);
-assert.equal(salaryCapForSeason(capped, 2032), 136.58);
-assert.ok(Math.abs(incomeMultiplier(capped, 2029) - 1.03) < 1e-9);
-assert.ok(Math.abs(incomeMultiplier(free, 2032) - 1.0609) < 1e-9);
+assert.equal(salaryCapForSeason(capped, 2029), 135.2);
+assert.equal(salaryCapForSeason(capped, 2032), 140.61);
+assert.ok(Math.abs(incomeMultiplier(capped, 2029) - 1.05) < 1e-9);
+assert.ok(Math.abs(incomeMultiplier(free, 2032) - 1.1025) < 1e-9);
 
 // Introiti generici scalati, trasferimenti e spese no.
 const incomeState = createCareer({ seed: 'salary-income', salaryCapMode: 'free' });
@@ -56,7 +56,7 @@ incomeTeam.finance.seasonIncome = 0;
 addLedger(incomeState, incomeTeam, 'Diritti TV', 100, 'tv');
 addLedger(incomeState, incomeTeam, 'Indennizzo practice squad X', 100, 'mercato');
 addLedger(incomeState, incomeTeam, 'Stipendi', -100, 'stipendi');
-assert.equal(incomeTeam.finance.cash, 103);
+assert.equal(incomeTeam.finance.cash, 105);
 
 // Stato senza economy (o con vecchia modalità libera): forzato a
 // cap130, niente gradini retroattivi.
@@ -135,7 +135,7 @@ const enforceTeam = userTeam(enforceState);
 enforceTeam.roster.forEach((player) => { player.contract.salary = 3; });
 enforceSalaryCap(enforceState, 'user');
 assert.equal(enforceTeam.roster.length, 53);
-assert.ok(capPayroll(enforceTeam) <= 130.001, `capPayroll ${capPayroll(enforceTeam)}`);
+assert.ok(capPayroll(enforceTeam, null, enforceState.season) <= 130.001, `capPayroll ${capPayroll(enforceTeam, null, enforceState.season)}`);
 
 // Prezzi free agent adattati quando lo spazio cap in lega è poco.
 const priceState = createCareer({ seed: 'salary-prices', salaryCapMode: 'cap130' });
@@ -149,9 +149,9 @@ newsState.season = 2028;
 newsState.phase = 'season-end';
 assert.equal(beginOffseason(newsState), true);
 assert.equal(newsState.season, 2029);
-assert.equal(salaryCapForSeason(newsState), 133.25);
+assert.equal(salaryCapForSeason(newsState), 135.2);
 assert.ok(newsState.inbox.some((item) => item.id.startsWith('economia-gradino-1-')
-  && /Nuovo accordo TV/.test(item.title) && /133,3 M€/.test(item.body)));
+  && /Nuovo accordo TV/.test(item.title) && /135,2 M€/.test(item.body)));
 
 // UI: spazio cap visibile dove si decide, cap obbligatorio in maschera.
 const [dialog, finances, market, home, renewalDialog] = await Promise.all([
@@ -182,8 +182,8 @@ assert.equal(checkSalaryCap(free, userTeam(free), [999]).ok, false, 'anche la ex
     assert.equal(startNextSeason(state), true, `stagione ${season}`);
     assert.ok(state.teams.every((team) => team.roster.length === 53), 'rose 53');
     const cap = salaryCapForSeason(state);
-    assert.ok(state.teams.every((team) => capPayroll(team) <= cap + 0.001),
-      `cap ${cap}, monte max ${Math.max(...state.teams.map((team) => capPayroll(team)))}`);
+    assert.ok(state.teams.every((team) => capPayroll(team, null, state.season) <= cap + 0.001),
+      `cap ${cap}, monte max ${Math.max(...state.teams.map((team) => capPayroll(team, null, state.season)))}`);
     // Slot casuale utente mai rimescolato a nuova stagione.
     assert.equal(userTeam(state).conference, userSlot.conference);
     assert.equal(userTeam(state).division, userSlot.division);

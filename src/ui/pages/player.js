@@ -4,9 +4,14 @@ import { ROLE_LABELS, teamRosterHref } from './roster.js';
 import { renderTabs } from '../components/tabs.js';
 import { STAT_SCOPES, playerStatsForScope } from '../../data/statistics.js';
 import { PERSONALITY_EFFECTS, effectiveOverall, potentialEstimate, starterIds } from '../../engine/management.js';
-import { formatMoney } from '../../engine/finances.js';
+import { contractCapHit, formatMoney, guaranteedRemaining } from '../../engine/finances.js';
 import { renewalControl } from '../components/renewal-dialog.js';
 import { compareButton } from '../components/player-compare.js';
+import {
+  IN_SEASON_PHASES, PRACTICE_SQUAD_LIMIT, buyoutQuote, cutPlayer, promotePracticePlayer,
+  releasePracticePlayer,
+} from '../../engine/market.js';
+import { showConfirmDialog } from '../components/message-dialog.js';
 
 const STAT_LABELS = {
   games: 'Partite',
@@ -158,7 +163,7 @@ export function renderPlayer(root, ctx, playerId) {
     ['Personalità', player.personality],
     ['Effetto personalità', PERSONALITY_EFFECTS[player.personality] ?? '—'],
     ['Contratto', player.contract
-      ? `${formatMoney(player.contract.salary)}/anno · ${player.contract.yearsLeft} ${player.contract.yearsLeft === 1 ? 'anno rimasto' : 'anni rimasti'} · ${player.contract.type === 'rookie' ? 'rookie' : 'veterano'}`
+      ? `${formatMoney(player.contract.salary)}/anno · cap hit ${formatMoney(contractCapHit(player, ctx.state.season))} · garantito residuo ${formatMoney(guaranteedRemaining(player))} · ${player.contract.yearsLeft} ${player.contract.yearsLeft === 1 ? 'anno rimasto' : 'anni rimasti'} · ${player.contract.type === 'rookie' ? 'rookie' : player.contract.type === 'practice' ? 'practice' : 'veterano'}`
       : '—'],
     ['Infortunio', player.injuryDays > 0 ? `${player.injuryLabel ?? 'Infortunio'}: fuori circa ${player.injuryDays} giorni${player.injuryReturnDate ? `, rientro ${player.injuryReturnDate}` : ''}` : 'Disponibile'],
   ], 'player-facts description-value-list'));
@@ -166,17 +171,112 @@ export function renderPlayer(root, ctx, playerId) {
     const status = el('p', 'management-status');
     status.setAttribute('role', 'status');
     status.setAttribute('aria-live', 'polite');
-    const control = renewalControl(ctx, team, player, (message) => {
+    const done = (message) => {
       ctx.save();
       ctx.refresh?.();
       const next = document.querySelector('.management-status');
       if (next) next.textContent = message;
-    });
-    if (control.childNodes.length) {
-      card.append(el('p', 'muted',
-        'Contratto in scadenza: puoi proporgli il rinnovo ora, senza aspettare la free agency.'));
-      card.append(control, status);
+    };
+    if (!found.practice) {
+      const control = renewalControl(ctx, team, player, done);
+      if (control.childNodes.length) {
+        card.append(el('p', 'muted',
+          'Contratto in scadenza: puoi proporgli il rinnovo ora, senza aspettare la free agency.'));
+        card.append(control);
+      }
     }
+    // Gestione diretta dalla scheda: stessi blocchi e regole del
+    // Mercato (fase, cronaca in corso, minimo di ruolo, practice piena).
+    const canManage = ctx.state.phase === 'preseason' || IN_SEASON_PHASES.includes(ctx.state.phase);
+    const practiceFull = (team.practiceSquad ?? []).length >= PRACTICE_SQUAD_LIMIT;
+    const blockedReason = ctx.state.liveMatch
+      ? 'Partita in corso: gestione bloccata fino a fine cronaca.'
+      : !canManage
+        ? 'Rosa e practice si gestiscono in preseason e durante la stagione.'
+        : null;
+    const buyout = found.practice ? null : buyoutQuote(ctx.state, team, player);
+    const buyoutText = buyout
+      ? ` Buyout in cassa ${formatMoney(buyout.cash)}, dead cap quest'anno ${formatMoney(buyout.currentDead)} (futuro ${formatMoney(buyout.futureDead)}), cap liberato netto ${formatMoney(buyout.capSavings)}.`
+      : '';
+    const actions = el('div', 'action-row player-management-actions');
+    const addAction = (label, { disabled = false, confirm, run }) => {
+      const button = el('button', 'button', label);
+      button.type = 'button';
+      button.disabled = disabled;
+      button.setAttribute('aria-label', `${label}: ${player.name}`);
+      button.addEventListener('click', async () => {
+        if (confirm && !await showConfirmDialog({ ...confirm, opener: button })) return;
+        const result = run();
+        if (!result.ok) { status.textContent = result.reason; return; }
+        done(result.message);
+      });
+      actions.append(button);
+      return button;
+    };
+    if (found.practice) {
+      addAction('Promuovi in rosa', {
+        disabled: Boolean(blockedReason),
+        run: () => {
+          const result = promotePracticePlayer(ctx.state, team.id, player.id);
+          return result.ok
+            ? { ok: true, message: `${player.name} promosso in rosa. Rosa a ${team.roster.length}.` }
+            : result;
+        },
+      });
+      addAction('Taglia dalla practice', {
+        disabled: Boolean(blockedReason),
+        confirm: {
+          title: `Tagliare ${player.name}?`,
+          message: `${player.name} lascia la practice squad e diventa free agent: potrà firmarlo qualsiasi squadra.`,
+          confirmLabel: 'Taglia',
+          danger: true,
+        },
+        run: () => {
+          const result = releasePracticePlayer(ctx.state, team.id, player.id);
+          return result.ok
+            ? { ok: true, message: `${player.name} tagliato dalla practice squad: ora è free agent.` }
+            : result;
+        },
+      });
+    } else {
+      addAction('Sposta in practice squad', {
+        disabled: Boolean(blockedReason) || practiceFull,
+        confirm: {
+          title: `Spostare ${player.name} in practice squad?`,
+          message: `${player.name} lascia la rosa e firma un contratto practice ridotto, fuori dal salary cap.${buyoutText} Potrai promuoverlo di nuovo, ma un'altra squadra potrebbe offrirgli un posto in rosa.`,
+          confirmLabel: 'Sposta in practice',
+          danger: true,
+        },
+        run: () => {
+          const result = cutPlayer(ctx.state, team.id, player.id, { practiceSquad: true });
+          return result.ok
+            ? { ok: true, message: `${player.name} in practice squad. Rosa a ${team.roster.length}.` }
+            : result;
+        },
+      });
+      addAction('Taglia giocatore', {
+        disabled: Boolean(blockedReason),
+        confirm: {
+          title: `Tagliare ${player.name}?`,
+          message: `${player.name} lascia la rosa e diventa free agent.${buyoutText} Potrà firmarlo qualsiasi squadra.`,
+          confirmLabel: 'Taglia',
+          danger: true,
+        },
+        run: () => {
+          const result = cutPlayer(ctx.state, team.id, player.id);
+          return result.ok
+            ? { ok: true, message: `${player.name} tagliato: ora è free agent. Rosa a ${team.roster.length}.` }
+            : result;
+        },
+      });
+    }
+    card.append(el('h3', null, 'Gestione rosa'), actions);
+    if (blockedReason) card.append(el('p', 'muted', blockedReason));
+    else if (!found.practice && practiceFull) {
+      card.append(el('p', 'muted',
+        `Practice squad piena (${PRACTICE_SQUAD_LIMIT}/${PRACTICE_SQUAD_LIMIT}): libera un posto per spostarlo lì.`));
+    }
+    card.append(status);
   }
   root.append(card);
 

@@ -3,7 +3,7 @@
 // chip, richiesta e probabilità in chiaro prima di proporre.
 import { el } from './team-badge.js';
 import { infoTooltip } from './info-tooltip.js';
-import { capSummary, checkSalaryCap, formatMoney } from '../../engine/finances.js';
+import { capSummary, checkSalaryCap, contractCapHit, formatMoney } from '../../engine/finances.js';
 import { compareButton } from './player-compare.js';
 import {
   proposeRenewal, renewalAcceptanceChance, renewalDemand, renewalEligible,
@@ -69,7 +69,9 @@ export function renewalControl(ctx, team, player, onDone) {
     const chance = renewalAcceptanceChance(player, { salary, years, state: ctx.state });
     const cap = capSummary(ctx.state, team);
     const capCheck = checkSalaryCap(ctx.state, team,
-      team.roster.map((item) => item.id === player.id ? salary : (item.contract?.salary ?? 0)),
+      team.roster.map((item) => item.id === player.id
+        ? salary + (contractCapHit(player, ctx.state.season) - player.contract.salary)
+        : contractCapHit(item, ctx.state.season)),
       { incomingSalary: salary });
     summary.textContent =
       `Offerta: ${formatMoney(salary)}/anno per ${years} ${years === 1 ? 'stagione' : 'stagioni'} oltre questa ` +

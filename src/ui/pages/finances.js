@@ -5,12 +5,15 @@ import { el } from '../components/team-badge.js';
 import { renderTabs } from '../components/tabs.js';
 import { renewalControl } from '../components/renewal-dialog.js';
 import { infoTooltip, labelWithInfo } from '../components/info-tooltip.js';
+import { showConfirmDialog } from '../components/message-dialog.js';
 import { userTeam } from '../../state/game-state.js';
 import { STAFF_ROLES, starterIds } from '../../engine/management.js';
 import {
-  SPONSOR_OFFERS, chooseSponsor, expectedAttendance, financeSummary,
-  formatMoney, setMerchLevel, setTicketPrice, staffSalary,
+  SPONSOR_OFFERS, chooseSponsor, contractCapHit, deadMoneyEntries,
+  expectedAttendance, financeSummary, formatMoney, guaranteedRemaining,
+  setMerchLevel, setTicketPrice, staffSalary,
 } from '../../engine/finances.js';
+import { restructureContract, restructureQuote } from '../../engine/market.js';
 
 function metric(label, value) {
   const row = el('div', 'management-metric');
@@ -61,13 +64,15 @@ function overviewPanel(state, team, summary) {
     metric('Monte stipendi', formatMoney(summary.payroll)),
     metric('Salary cap', formatMoney(summary.cap)),
     metric('Spazio cap', formatMoney(summary.capSpace)),
+    metric('Dead money', formatMoney(summary.deadMoney)),
+    metric('Salario trattenuto', `${formatMoney(summary.retainedCash)}/anno`),
     metric('Staff/anno', formatMoney(summary.staffPayroll)),
   );
   cash.append(metrics);
   cash.append(el('p', 'muted',
     'Entrate settimanali: diritti TV e rata sponsor. Uscite: stipendi giocatori e staff a rate, manutenzione, interessi se sei in rosso. ' +
     'Biglietti, merch e servizi arrivano a ogni partita in casa. ' +
-    `Il cap obbligatorio conta i 53 contratti di rosa più cari (ora ${formatMoney(summary.capPayroll)}); practice squad e staff sono fuori.`));
+    `Il cap obbligatorio conta i 53 cap hit di rosa più cari più il dead money (ora ${formatMoney(summary.capPayroll)}); practice squad e staff sono fuori. Ristrutturazioni, buyout e salario trattenuto si gestiscono in Contratti e Mercato → Scambi.`));
   grid.append(cash);
 
   const season = el('section', 'card');
@@ -222,6 +227,7 @@ function expiryLabel(years) {
 }
 
 function contractsPanel(ctx, team, summary, refresh) {
+  const state = ctx.state;
   const wrap = el('div', 'management-panel');
   const roster = [...team.roster];
   const starters = starterIds(team);
@@ -258,12 +264,24 @@ function contractsPanel(ctx, team, summary, refresh) {
     stat('Monte stipendi', formatMoney(summary.payroll), `${roster.length} giocatori in rosa`),
     stat(summary.cap === null ? 'Cassa' : 'Spazio cap',
       formatMoney(summary.cap === null ? summary.cash : summary.capSpace),
-      summary.cap === null ? 'margine per i rinnovi' : `monte cap ${formatMoney(summary.capPayroll)}`),
+      summary.cap === null ? 'margine per i rinnovi' : `monte cap ${formatMoney(summary.capPayroll)} · dead money ${formatMoney(summary.deadMoney)}`),
   );
   players.append(stats);
   players.append(el('p', 'muted contracts-help',
-    'Chi è nell’ultimo anno è evidenziato e si può rinnovare subito con Rinnova, senza aspettare la free agency. ★ = titolare scelto.'));
+    'Chi è nell’ultimo anno è evidenziato e si può rinnovare subito con Rinnova. Ristruttura converte stipendio in bonus pagato in cassa e spalmato sul cap. ★ = titolare scelto.'));
 
+  const deadEntries = deadMoneyEntries(team)
+    .filter((entry) => entry.season >= state.season);
+  if (deadEntries.length) {
+    const bySeason = new Map();
+    for (const entry of deadEntries) {
+      bySeason.set(entry.season, (bySeason.get(entry.season) ?? 0) + entry.amount);
+    }
+    players.append(el('p', 'muted contracts-dead-money',
+      `Dead money: ${[...bySeason.entries()].sort((a, b) => a[0] - b[0])
+        .map(([season, amount]) => `${season} ${formatMoney(amount)}`).join(' · ')}. `
+      + 'Conta sul cap anche se il giocatore non è più in rosa.'));
+  }
   const controls = el('div', 'contracts-controls');
   const filters = el('div', 'chip-group contracts-filters');
   filters.setAttribute('role', 'group');
@@ -348,7 +366,7 @@ function contractsPanel(ctx, team, summary, refresh) {
   for (const [label, className] of [
     ['Giocatore', ''], ['Ruolo', 'contracts-center'], ['OVR', 'contracts-center'],
     ['Età', 'contracts-center'], ['Scadenza', 'contracts-center'],
-    ['Stipendio', 'contracts-right'], ['Azione', 'contracts-right'],
+    ['Cap hit', 'contracts-right'], ['Azione', 'contracts-right'],
   ]) {
     const th = el('th', className || null, label);
     th.scope = 'col';
@@ -420,16 +438,41 @@ function contractsPanel(ctx, team, summary, refresh) {
         `contracts-expiry${years <= 1 ? ' is-urgent' : years === 2 ? ' is-soon' : ''}`,
         expiryLabel(years)));
       const actionCell = el('td', 'contracts-right contracts-action');
+      const actions = el('div', 'contracts-actions');
       const control = renewalControl(ctx, team, player, (message) => {
         refresh(message);
-        // Dopo il rerender resta sulla stessa pagina/filtro e il
-        // focus torna sulla riga del giocatore, se ancora presente.
         const next = document.querySelector(
           `[data-contract-player="${CSS.escape(player.id)}"] .renewal-control .button, ` +
           `[data-contract-player="${CSS.escape(player.id)}"] a`);
         next?.focus();
       });
-      if (control.childElementCount) actionCell.append(control);
+      if (control.childElementCount) actions.append(control);
+      const quote = restructureQuote(state, team, player);
+      if (quote.ok && quote.capSavings >= 0.5) {
+        const button = el('button', 'button contracts-restructure', 'Ristruttura');
+        button.type = 'button';
+        button.setAttribute('aria-label',
+          `Ristruttura contratto di ${player.name}: liberi ${formatMoney(quote.capSavings)} di cap`);
+        button.addEventListener('click', async () => {
+          const confirmed = await showConfirmDialog({
+            title: `Ristrutturare ${player.name}?`,
+            message: [
+              `Converti ${formatMoney(quote.amount)} di stipendio in bonus pagato subito dalla cassa.`,
+              `Cap hit quest'anno: ${formatMoney(quote.capHitBefore)} → ${formatMoney(quote.capHitAfter)} (liberi ${formatMoney(quote.capSavings)}).`,
+              `Quota bonus sul cap: ${formatMoney(quote.annualProration)}/anno per ${quote.years} anni; se lo tagli o lo scambi, le quote restanti diventano dead money.`,
+            ].join('\n'),
+            confirmLabel: 'Ristruttura',
+            opener: button,
+          });
+          if (!confirmed) return;
+          const result = restructureContract(state, team.id, player.id);
+          refresh(result.ok
+            ? `${player.name} ristrutturato: liberati ${formatMoney(result.quote.capSavings)} di cap.`
+            : result.reason);
+        });
+        actions.append(button);
+      }
+      if (actions.childElementCount) actionCell.append(actions);
       else actionCell.append(el('span', 'muted contracts-no-action', '—'));
       row.append(
         nameCell,
@@ -437,7 +480,15 @@ function contractsPanel(ctx, team, summary, refresh) {
         el('td', 'contracts-center contracts-number', String(player.overall)),
         el('td', 'contracts-center contracts-number', String(player.age)),
         expiryCell,
-        el('td', 'contracts-right contracts-number', `${formatMoney(contractSalary(player))}/anno`),
+        (() => {
+          const cell = el('td', 'contracts-right contracts-number contracts-cap-hit');
+          cell.append(
+            el('span', null, formatMoney(contractCapHit(player, state.season))),
+            el('small', null,
+              `stip. ${formatMoney(contractSalary(player))} · gar. ${formatMoney(guaranteedRemaining(player))}`),
+          );
+          return cell;
+        })(),
         actionCell,
       );
       tbody.append(row);

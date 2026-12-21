@@ -1,6 +1,7 @@
 // Finanze: salary cap obbligatorio di 130 M€ per ogni carriera,
 // senza scelta a inizio carriera. Gli introiti generici crescono
-// del 3% ogni 3 stagioni e il tetto sale del 2,5% ogni 3 stagioni.
+// del 5% ogni 3 stagioni e il tetto sale del 4% ogni 3 stagioni
+// (rialzo deciso da Riccardo il 2026-12-20: prima 3% e 2,5%).
 // Il freno resta anche la cassa: entrate da biglietti,
 // merchandising, sponsor, diritti TV, premi e servizi stadio;
 // uscite stipendi giocatori e staff, manutenzione e interessi se
@@ -21,6 +22,8 @@ export const roundMoney = (value) => Math.round(value * 100) / 100;
 export const SALARY_CAP_MODES = ['cap130'];
 export const SALARY_CAP_BASE = 130;
 export const SALARY_CAP_MINIMUM_EXCEPTION = 1.2;
+export const INCOME_GROWTH_STEP = 1.05;
+export const SALARY_CAP_GROWTH_STEP = 1.04;
 
 // Economia di carriera: salary cap obbligatorio, nessuna scelta
 // e nessuna modalità libera. defaultMode resta in firma per
@@ -55,12 +58,12 @@ export function economyStep(state, season = state?.season) {
 
 export function incomeMultiplier(state, season = state?.season) {
   ensureEconomy(state);
-  return Math.pow(1.03, economyStep(state, season));
+  return Math.pow(INCOME_GROWTH_STEP, economyStep(state, season));
 }
 
 export function salaryCapForSeason(state, season = state?.season) {
   ensureEconomy(state);
-  return roundMoney(SALARY_CAP_BASE * Math.pow(1.025, economyStep(state, season)));
+  return roundMoney(SALARY_CAP_BASE * Math.pow(SALARY_CAP_GROWTH_STEP, economyStep(state, season)));
 }
 
 export function salaryCapModeLabel(state) {
@@ -68,26 +71,92 @@ export function salaryCapModeLabel(state) {
   return `Salary cap ${formatMoney(salaryCapForSeason(state))}`;
 }
 
-// Monte rilevante per il cap: i 53 contratti di rosa più cari.
-// Practice squad e staff sono fuori, come nello studio. In
-// preseason (rosa fino a 60) contano solo i primi 53.
-export function capPayroll(team, salaries = null) {
+// Cap hit di un contratto in una stagione: stipendio cash a
+// carico della squadra più la quota annua dei bonus ristrutturati
+// (spalmati). Senza stagione conta solo lo stipendio: i chiamanti
+// che decidono sul cap passano sempre state.season.
+export function contractCapHit(player, season = null) {
+  const contract = ensureContract(player);
+  const proration = Number.isInteger(season)
+    ? (contract.bonusProration ?? [])
+      .filter((entry) => entry.season === season)
+      .reduce((sum, entry) => sum + (Number(entry.amount) || 0), 0)
+    : 0;
+  const cashSalary = Number.isInteger(season)
+    && Number.isInteger(contract.restructuredSeason)
+    && season > contract.restructuredSeason
+    ? (contract.baseSalary || contract.salary || 0)
+    : (contract.salary || 0);
+  return roundMoney(cashSalary + proration);
+}
+
+// Dead money: peso cap di chi non è più in rosa (buyout, bonus
+// ristrutturati di un ceduto/tagliato, salario trattenuto in uno
+// scambio). Sta in team.finance.deadMoney per stagione; le voci
+// con cashDue si pagano anche in cassa a rate (salario trattenuto),
+// le altre sono solo cap (bonus/buyout già pagati in anticipo).
+export function deadMoneyEntries(team, season = null) {
+  const entries = Array.isArray(team?.finance?.deadMoney) ? team.finance.deadMoney : [];
+  return Number.isInteger(season)
+    ? entries.filter((entry) => entry.season === season)
+    : entries;
+}
+
+export function deadMoneyForSeason(team, season) {
+  return roundMoney(deadMoneyEntries(team, season)
+    .reduce((sum, entry) => sum + (Number(entry.amount) || 0), 0));
+}
+
+export function retainedCashForSeason(team, season) {
+  return roundMoney(deadMoneyEntries(team, season)
+    .reduce((sum, entry) => sum + (Number(entry.cashDue) || 0), 0));
+}
+
+export function addDeadMoney(state, team, entries) {
+  ensureTeamFinances(state, team);
+  const added = [];
+  for (const entry of entries ?? []) {
+    const amount = roundMoney(Number(entry.amount) || 0);
+    if (!amount || !Number.isInteger(entry.season)) continue;
+    const clean = {
+      season: entry.season,
+      amount,
+      cashDue: roundMoney(Number(entry.cashDue) || 0),
+      playerId: entry.playerId ?? null,
+      playerName: entry.playerName ?? '',
+      kind: entry.kind ?? 'dead-money',
+    };
+    team.finance.deadMoney.push(clean);
+    added.push(clean);
+  }
+  team.finance.deadMoney.sort((a, b) => a.season - b.season);
+  return added;
+}
+
+// Monte rilevante per il cap: i 53 cap hit di rosa più cari più
+// tutto il dead money della stagione. Practice squad e staff sono
+// fuori. In preseason (rosa fino a 60) contano solo i primi 53.
+export function capPayroll(team, salaries = null, season = null) {
   const values = salaries ?? (team?.roster ?? [])
-    .map((player) => ensureContract(player).salary || 0);
-  return roundMoney([...values].sort((a, b) => b - a).slice(0, 53)
-    .reduce((sum, salary) => sum + (Number(salary) || 0), 0));
+    .map((player) => contractCapHit(player, season));
+  const rosterCap = [...values].sort((a, b) => b - a).slice(0, 53)
+    .reduce((sum, salary) => sum + (Number(salary) || 0), 0);
+  return roundMoney(rosterCap + (Number.isInteger(season)
+    ? deadMoneyForSeason(team, season) : 0));
 }
 
 export function capSummary(state, team) {
   ensureEconomy(state);
   const cap = salaryCapForSeason(state);
-  const payrollCap = capPayroll(team);
+  const payrollCap = capPayroll(team, null, state.season);
   return {
     mode: state.economy.salaryCapMode,
     cap,
     capPayroll: payrollCap,
     capSpace: cap === null ? null : roundMoney(cap - payrollCap),
     overCap: cap !== null && payrollCap > cap + 0.001,
+    deadMoney: deadMoneyForSeason(team, state.season),
+    retainedCash: retainedCashForSeason(team, state.season),
     incomeMultiplier: incomeMultiplier(state),
     step: economyStep(state),
   };
@@ -99,11 +168,15 @@ export function capSummary(state, team) {
 // - se il monte proiettato sta sotto il cap: ok;
 // - se la squadra è già sopra (transizione prima stagione o
 //   contratti ereditati) è ok solo se l'operazione non peggiora.
-export function checkSalaryCap(state, team, projectedSalaries, { incomingSalary = null } = {}) {
+export function checkSalaryCap(state, team, projectedSalaries, { incomingSalary = null, projectedDeadMoney = null } = {}) {
   ensureEconomy(state);
   const cap = salaryCapForSeason(state);
-  const current = capPayroll(team);
-  const projected = capPayroll(team, projectedSalaries);
+  const current = capPayroll(team, null, state.season);
+  const projectedRoster = [...projectedSalaries].sort((a, b) => b - a).slice(0, 53)
+    .reduce((sum, salary) => sum + (Number(salary) || 0), 0);
+  const projected = roundMoney(projectedRoster + (projectedDeadMoney === null
+    ? deadMoneyForSeason(team, state.season)
+    : Number(projectedDeadMoney) || 0));
   const result = {
     cap,
     capPayroll: current,
@@ -122,7 +195,7 @@ export function checkSalaryCap(state, team, projectedSalaries, { incomingSalary 
     ...result,
     ok: false,
     reason: `Salary cap superato: monte ${formatMoney(projected)} contro cap ${formatMoney(cap)} `
-      + `(spazio attuale ${formatMoney(result.capSpace)}). Libera spazio tagliando o scambiando un contratto pesante.`,
+      + `(spazio attuale ${formatMoney(result.capSpace)}). Libera spazio ristrutturando, tagliando (buyout) o scambiando un contratto pesante.`,
   };
 }
 
@@ -156,7 +229,34 @@ export function ensureContract(player, random = null) {
     player.contract.yearsLeft = random ? random.int(1, 4) : 2;
   }
   player.contract.type ??= player.age <= 23 ? 'rookie' : 'veteran';
+  // Quota garantita dello stipendio residuo: è il buyout da pagare
+  // in cassa se tagli, spalmato sul cap sugli anni rimasti. I
+  // vecchi salvataggi ricevono la quota standard del tipo.
+  if (!Number.isFinite(player.contract.guaranteedPct)) {
+    player.contract.guaranteedPct = player.contract.type === 'rookie' ? 0.65
+      : player.contract.type === 'practice' ? 0 : 0.4;
+  }
+  player.contract.guaranteedPct = clamp(player.contract.guaranteedPct, 0, 1);
+  if (!Array.isArray(player.contract.bonusProration)) player.contract.bonusProration = [];
+  player.contract.bonusProration = player.contract.bonusProration
+    .filter((entry) => Number.isInteger(entry?.season) && Number.isFinite(entry?.amount) && entry.amount > 0)
+    .map((entry) => ({ season: entry.season, amount: roundMoney(entry.amount) }));
+  if (!Number.isFinite(player.contract.baseSalary)) {
+    player.contract.baseSalary = player.contract.salary;
+  }
   return player.contract;
+}
+
+// Garantito residuo in cassa: quota dello stipendio base sugli
+// anni rimasti, meno la parte già convertita in bonus quest'anno
+// (quella è già stata pagata e resta come dead cap via proration).
+export function guaranteedRemaining(player) {
+  const contract = ensureContract(player);
+  const converted = Number.isInteger(contract.restructuredSeason)
+    ? Math.max(0, (contract.baseSalary || 0) - (contract.salary || 0)) : 0;
+  const base = Math.max(0,
+    (contract.baseSalary || 0) * Math.max(0, contract.yearsLeft || 0) - converted);
+  return roundMoney(base * (contract.guaranteedPct || 0));
 }
 
 export function staffSalary(member, roleId) {
@@ -164,10 +264,13 @@ export function staffSalary(member, roleId) {
   return roundMoney(roleBase * (0.45 + (member?.level ?? 3) * 0.34));
 }
 
-export function payroll(team) {
-  // Rosa + practice squad: anche i contratti practice si pagano.
-  return roundMoney([...(team.roster ?? []), ...(team.practiceSquad ?? [])]
-    .reduce((sum, player) => sum + (ensureContract(player).salary || 0), 0));
+export function payroll(team, season = null) {
+  // Rosa + practice squad + salario trattenuto per giocatori
+  // ceduti: tutto cash a rate settimanali.
+  const rosterCash = [...(team.roster ?? []), ...(team.practiceSquad ?? [])]
+    .reduce((sum, player) => sum + (ensureContract(player).salary || 0), 0);
+  return roundMoney(rosterCash + (Number.isInteger(season)
+    ? retainedCashForSeason(team, season) : 0));
 }
 
 export function staffPayroll(team) {
@@ -236,6 +339,18 @@ export function ensureTeamFinances(state, team) {
   finance.seasonExpenses = Number.isFinite(finance.seasonExpenses) ? finance.seasonExpenses : 0;
   finance.attendance = Number.isFinite(finance.attendance) ? finance.attendance : 0;
   finance.homeGames = Number.isFinite(finance.homeGames) ? finance.homeGames : 0;
+  finance.deadMoney = (Array.isArray(finance.deadMoney) ? finance.deadMoney : [])
+    .filter((entry) => Number.isInteger(entry?.season)
+      && entry.season >= (Number.isInteger(state.season) ? state.season : entry.season)
+      && Number.isFinite(entry?.amount) && entry.amount > 0)
+    .map((entry) => ({
+      season: entry.season,
+      amount: roundMoney(entry.amount),
+      cashDue: roundMoney(Number(entry.cashDue) || 0),
+      playerId: entry.playerId ?? null,
+      playerName: entry.playerName ?? '',
+      kind: entry.kind ?? 'dead-money',
+    }));
   ensureStadiumReport(finance);
   for (const player of team.roster ?? []) ensureContract(player, random);
   for (const player of team.practiceSquad ?? []) ensureContract(player, random);
@@ -246,12 +361,13 @@ export function ensureTeamFinances(state, team) {
     // le altre restano come generate. Solo alla nascita della
     // finanza: mai ritocchi silenziosi a carriera in corso.
     const cap = salaryCapForSeason(state);
-    const payrollCap = capPayroll(team);
+    const payrollCap = capPayroll(team, null, state.season);
     const target = team.personality === 'spendacciona' ? cap - 1.5 : cap - 4;
     if (payrollCap > target) {
       const factor = target / payrollCap;
       for (const player of team.roster ?? []) {
         player.contract.salary = roundMoney(Math.max(0.3, player.contract.salary * factor));
+        player.contract.baseSalary = player.contract.salary;
       }
     }
   }
@@ -270,7 +386,7 @@ const GENERIC_REVENUE_KINDS = new Set(['biglietti', 'merch', 'servizi', 'tv', 's
 export function addLedger(state, team, label, amount, kind = 'varie') {
   ensureTeamFinances(state, team);
   ensureEconomy(state);
-  // Aumento generico degli introiti: +3% ogni 3 stagioni su tutte
+  // Aumento generico degli introiti: +5% ogni 3 stagioni su tutte
   // le entrate di lega/stadio. I
   // trasferimenti tra squadre (kind mercato) non sono introiti.
   const scaled = amount > 0 && (GENERIC_REVENUE_KINDS.has(kind)
@@ -460,7 +576,7 @@ export function applyWeeklyFinances(state, key) {
     // senza strangolare le carriere lunghe.
     const tv = 84 / weeks;
     const sponsor = (team.finance.sponsor.annual ?? 20) / weeks;
-    const salaries = payroll(team) / weeks;
+    const salaries = payroll(team, state.season) / weeks;
     const staff = staffPayroll(team) / weeks;
     const effects = stadiumEffects(state, team);
     const maintenance = effects.weeklyMaintenance;
@@ -534,7 +650,7 @@ export function applySeasonPrizes(state, standingsRows) {
 
 export function financeSummary(state, team) {
   ensureTeamFinances(state, team);
-  const salaries = payroll(team);
+  const salaries = payroll(team, state.season);
   const staff = staffPayroll(team);
   const effects = stadiumEffects(state, team);
   const revenueFactor = incomeMultiplier(state);

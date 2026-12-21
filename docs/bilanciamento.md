@@ -362,3 +362,21 @@ della lega a 10 squadre riportate sopra.
   confronto utile è la singola giornata, non la stagione intera.
 - Errori/invarianti violati: 0 (calendario 272+13, seed playoff 14,
   slot utente fisso, niente NaN in giocatori/cassa).
+
+## Strumenti contrattuali e crescita più forte (2026-12-20 sera)
+
+Confronto stesso seed `econ-0`, 1 carriera × 6 stagioni simulate
+più avvio della settima (2032), prima/dopo ristrutturazioni,
+buyout/dead money, salario trattenuto e crescita introiti +5% /
+cap +4% ogni 3 stagioni. Campione piccolo: serve a verificare che
+il sistema non si blocchi, non a stimare medie di lega.
+
+- Cap 2032: 136,58 → 140,61 M€.
+- Cassa mediana: 65,81 → 20,35 M€; minima −50,21 → −35,95 M€;
+  massima post-modifica 163,65 M€. La cassa ora viene spesa
+  davvero (bonus ristrutturazione, buyout, salari trattenuti).
+- Spazio cap mediano: 0,92 → 1,40 M€; squadre sopra cap: 0 in
+  entrambi i casi; rose sempre 53, practice max 10.
+- Dead money 2032: mediano 6,28 M€, massimo 43,54 M€ su una
+  squadra: outlier da tenere d'occhio giocando, ma nessuna
+  squadra bloccata o sopra cap.

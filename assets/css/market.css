@@ -491,3 +491,73 @@
   border-radius: 999px; background: var(--bg);
   font-size: .86rem; font-variant-numeric: tabular-nums;
 }
+
+/* Draft e free agency facili da gestire: bisogni rosa in chiaro,
+   conteggi sui ruoli, filtri rapidi, badge in riga e lista
+   personale draft con la stella. */
+.market-needs {
+  display: flex; align-items: center; gap: .45rem; flex-wrap: wrap;
+  margin: .7rem 0 .2rem;
+}
+.market-needs-label { font-weight: 850; }
+.market-need-chip { min-height: 38px; padding: .3rem .7rem; }
+.market-toggle-chip, .market-reset-chip { min-height: 44px; padding: .4rem .85rem; }
+.need-badge, .shortlist-badge, .cap-badge {
+  display: inline-block; margin-left: .5rem; padding: .05rem .5rem;
+  border: 1px solid var(--accent); border-radius: 999px;
+  color: var(--accent); font-size: .78rem; font-weight: 850;
+  vertical-align: middle; white-space: nowrap;
+}
+.cap-badge.is-over { border-color: var(--border); color: var(--muted); }
+.market-draft-actions { align-items: stretch; }
+.market-star-button {
+  min-width: 48px; min-height: 48px; font-size: 1.25rem; line-height: 1;
+}
+.market-star-button[aria-pressed="true"] {
+  border-color: var(--accent); color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, var(--surface));
+}
+@media (max-width: 640px) {
+  .market-draft-actions { display: flex; gap: .5rem; }
+  .market-draft-actions .market-star-button { flex: 0 0 52px; width: 52px; }
+  .market-draft-actions .market-row-action { flex: 1 1 auto; width: auto; }
+  .need-badge, .shortlist-badge, .cap-badge { white-space: normal; }
+}
+
+/* Ristrutturazioni/dead money: cap hit e garantito leggibili in
+   tabella, azioni affiancate senza attaccarsi. */
+.contracts-dead-money { margin: .2rem 0 .55rem; }
+.contracts-cap-hit small {
+  display: block; color: var(--muted); font-size: .76rem; white-space: nowrap;
+}
+.contracts-actions {
+  display: flex; justify-content: flex-end; align-items: center;
+  gap: .4rem; flex-wrap: wrap;
+}
+.contracts-action .contracts-restructure {
+  min-height: 34px; padding: .3rem .65rem; font-size: .9rem; white-space: nowrap;
+}
+.trade-retained-controls {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .65rem; margin: .65rem 0;
+}
+.trade-retained-field { display: grid; gap: .25rem; font-size: .88rem; font-weight: 750; }
+.trade-retained-field select {
+  min-height: 38px; box-sizing: border-box; padding: .35rem .6rem;
+  border: 1px solid var(--border); border-radius: 10px;
+  background: var(--surface); color: var(--text); font: inherit; font-weight: 500;
+}
+@media (max-width: 700px) {
+  .trade-retained-controls { grid-template-columns: minmax(0, 1fr); }
+  .trade-retained-field select { min-height: 44px; }
+  .contracts-action .contracts-restructure { min-height: 44px; }
+}
+/* Con i conteggi sulle chip ruolo la ricerca non deve essere
+   schiacciata: colonna ricerca con minimo e chip che vanno a capo. */
+@media (min-width: 760px) {
+  .market-filters { grid-template-columns: minmax(15rem, 1fr) minmax(0, 2.2fr); }
+  .market-role-chips { flex-wrap: wrap; justify-content: flex-end; }
+}
+.page .market-draft-actions > .market-star-button {
+  flex: 0 0 52px; width: 52px; min-width: 52px;
+}

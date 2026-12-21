@@ -16,7 +16,7 @@ const landingCss = read('assets/css/landing.css');
 assert.ok(game.indexOf('assets/css/mobile.css') > game.indexOf('assets/css/stadium.css'),
   'mobile.css caricato per ultimo, vince sulla cascata desktop');
 assert.match(game, /id="search-toggle"/, 'icona ricerca mobile in header');
-assert.match(sw, /tank-bowl-v73/, 'cache aggiornata');
+assert.match(sw, /tank-bowl-v74/, 'cache aggiornata');
 assert.match(sw, /assets\/css\/mobile\.css/, 'mobile.css in precache');
 assert.match(sw, /mobile-index\.js/, 'mobile-index in precache');
 
@@ -47,7 +47,7 @@ assert.match(css, /\.more-menu \{[^}]*grid-template-columns: repeat\(2/, 'Altro 
 assert.match(app, /closeMoreMenu/, 'Altro si chiude fuori/Esc');
 
 // Fase 2 tabelle
-assert.match(css, /\.roster-table th:nth-child\(n\+5\)/, 'Rosa: colonne secondarie nascoste');
+assert.match(css, /\.roster-table th:nth-child\(n\+6\)/, 'Rosa: salario visibile, colonne secondarie nascoste');
 assert.match(read('src/ui/pages/roster.js'), /roster-mobile-controls/, 'Rosa: ricerca e ordinamento mobile');
 assert.match(css, /\.conference-standings-wrap \.season-table th:nth-child\(3\)/,
   'Lega Conference: colonne secondarie nascoste');
