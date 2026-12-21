@@ -9,7 +9,7 @@ import { createStadium3dView } from '../components/stadium-3d.js';
 import { userTeam } from '../../state/game-state.js';
 import { formatMoney } from '../../engine/finances.js';
 import {
-  APPEARANCE_OPTIONS, FACILITIES, NAMING_OFFERS, SECTORS, SECTOR_TYPES, SERVICES,
+  APPEARANCE_OPTIONS, BLIMP, FACILITIES, NAMING_OFFERS, SECTORS, SECTOR_TYPES, SERVICES,
   chooseNaming, ensureStadium, estimateProject, resetStadiumAppearance, sectorCapacity,
   setStadiumAppearance, setStadiumName, stadiumEffects, startStadiumProject,
 } from '../../engine/stadium.js';
@@ -138,10 +138,13 @@ function legend() {
 // Incasso stimato a partita in casa per una configurazione data:
 // biglietti + bar/ristoranti + merch, pubblico ~82% della capienza
 // corretta per la domanda. Solo stima per confrontare le bozze.
-function estimatedMatchIncome(state, team, sectors, facilities) {
+function estimatedMatchIncome(state, team, sectors, facilities, extras) {
   const fakeTeam = {
     ...team,
-    stadium: { ...clone(team.stadium), sectors: clone(sectors), facilities: clone(facilities), project: null },
+    stadium: {
+      ...clone(team.stadium), sectors: clone(sectors), facilities: clone(facilities),
+      extras: clone(extras ?? team.stadium.extras), project: null,
+    },
   };
   const effects = stadiumEffects(state, fakeTeam);
   const ticketPrice = team.finance?.ticketPrice ?? 55;
@@ -163,6 +166,7 @@ export function renderStadium(root, ctx) {
   const draft = {
     sectors: clone(stadium.sectors),
     facilities: clone(stadium.facilities),
+    extras: clone(stadium.extras),
   };
 
   root.append(el('h2', null, 'Stadio'));
@@ -204,7 +208,8 @@ export function renderStadium(root, ctx) {
   }
   function updateEditor3dView() {
     editorDescription.textContent = editor3d.update({
-      team, stadium, sectors: draft.sectors, facilities: draft.facilities, draft: true,
+      team, stadium, sectors: draft.sectors, facilities: draft.facilities,
+      extras: draft.extras, draft: true,
     }).description;
   }
   function viewToggle(label, modes, current, onChange) {
@@ -233,9 +238,9 @@ export function renderStadium(root, ctx) {
   const summaryHosts = [];
   const confirmButtons = [];
   function renderSummary(host) {
-    const estimate = estimateProject(stadium, draft.sectors, draft.facilities);
-    const draftIncome = estimatedMatchIncome(state, team, draft.sectors, draft.facilities);
-    const currentIncome = estimatedMatchIncome(state, team, stadium.sectors, stadium.facilities);
+    const estimate = estimateProject(stadium, draft.sectors, draft.facilities, draft.extras);
+    const draftIncome = estimatedMatchIncome(state, team, draft.sectors, draft.facilities, draft.extras);
+    const currentIncome = estimatedMatchIncome(state, team, stadium.sectors, stadium.facilities, stadium.extras);
     host.replaceChildren();
     const metrics = el('div', 'management-metrics opponent-metrics');
     metrics.append(
@@ -252,6 +257,12 @@ export function renderStadium(root, ctx) {
       `Stima gratuita: circa ${fmt(draftIncome.attendance)} spettatori a partita in casa, ` +
       `incasso ${delta >= 0 ? '+' : '−'}${formatMoney(Math.abs(delta))} rispetto a oggi. ` +
       'I lavori si pagano a rate settimanali dalle finanze; durante il cantiere la capienza cala del 15%.'));
+    if (draft.extras.blimp) {
+      host.append(el('p', 'muted',
+        `Dirigibile sponsor nella bozza: ${formatMoney(BLIMP.cost)} di acquisto nel cantiere, ` +
+        `poi sponsor dedicato da ${formatMoney(BLIMP.annualSponsor)}/anno e manutenzione ` +
+        `${BLIMP.weeklyMaintenance.toLocaleString('it-IT', { minimumFractionDigits: 3 })} M€/settimana.`));
+    }
     if (estimate.errors.length) {
       const errors = el('ul', 'stadium-errors');
       errors.setAttribute('role', 'alert');
@@ -289,6 +300,7 @@ export function renderStadium(root, ctx) {
   function cancelDraft() {
     draft.sectors = clone(stadium.sectors);
     draft.facilities = clone(stadium.facilities);
+    draft.extras = clone(stadium.extras);
     updateDraftUI();
     status.textContent = 'Bozza annullata: lo stadio resta com’è.';
   }
@@ -464,12 +476,15 @@ export function renderStadium(root, ctx) {
         ? `Catino con tetto ${stadium.appearance.roofShape === 'curved' ? 'curvo' : 'rettangolare'}`
         : effects.closedBowl ? 'Catino chiuso' : 'Aperto'),
       metric('Box VIP', effects.vipCount ? `${effects.vipCount} settori` : '—'),
+      metric('Dirigibile sponsor', effects.blimp
+        ? `Attivo · +${formatMoney(effects.blimpAnnual)}/anno` : '—'),
     );
     effectsCard.append(metrics);
     effectsCard.append(el('p', 'muted',
       'Catino chiuso e tribune alte spingono atmosfera e vantaggio casa; ' +
       'servizi e comfort alzano incassi e domanda; il terzo anello porta a 124.000 posti ' +
       'e i box VIP (solo doppio/triplo anello) spingono atmosfera e catering. ' +
+      'Il dirigibile sponsor si compra in Servizi: vola sopra lo stadio in 3D e porta uno sponsor dedicato. ' +
       'Due sole tribune altissime ' +
       'fanno scena, ma il rumore si disperde: atmosfera più bassa del catino.'));
     if (stadium.project) {
@@ -624,6 +639,33 @@ export function renderStadium(root, ctx) {
       grid.append(card);
     }
     facilitiesHost.append(grid);
+    const blimpCard = el('section', 'card stadium-blimp');
+    blimpCard.append(el('h4', null, BLIMP.label));
+    blimpCard.append(el('p', 'muted', BLIMP.description));
+    blimpCard.append(el('p', 'stadium-facility-level',
+      stadium.extras.blimp
+        ? `Attuale: attivo · sponsor dedicato +${formatMoney(BLIMP.annualSponsor)}/anno`
+        : `Attuale: non presente · acquisto ${formatMoney(BLIMP.cost)} nel cantiere`));
+    const blimpToggle = el('label', 'stadium-option stadium-blimp-toggle');
+    const blimpInput = el('input');
+    blimpInput.type = 'checkbox';
+    blimpInput.dataset.extra = 'blimp';
+    blimpInput.checked = draft.extras.blimp;
+    blimpInput.addEventListener('change', () => {
+      draft.extras.blimp = blimpInput.checked;
+      updateDraftUI();
+      document.querySelector('[data-extra="blimp"]')?.focus?.();
+      status.textContent = blimpInput.checked
+        ? 'Dirigibile sponsor aggiunto alla bozza: controlla costo e durata, poi conferma i lavori.'
+        : 'Dirigibile sponsor tolto dalla bozza.';
+    });
+    blimpToggle.append(blimpInput, el('span', null,
+      `Dirigibile sponsor nella bozza (${formatMoney(BLIMP.cost)} · +${formatMoney(BLIMP.annualSponsor)}/anno)`));
+    blimpCard.append(blimpToggle);
+    blimpCard.append(el('p', 'muted',
+      'Compare in volo nella vista 3D col marchio dello sponsor. ' +
+      `Manutenzione ${BLIMP.weeklyMaintenance.toLocaleString('it-IT', { minimumFractionDigits: 3 })} M€/settimana, atmosfera e domanda in lieve aumento.`));
+    facilitiesHost.append(blimpCard);
     const services = SECTORS.flatMap((sector) =>
       draft.sectors[sector.id].services.map((id) => `${serviceLabel(id)} (${sector.label})`));
     facilitiesHost.append(el('p', 'muted',

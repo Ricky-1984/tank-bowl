@@ -601,6 +601,7 @@ export function applyWeeklyFinances(state, key) {
     const effects = stadiumEffects(state, team);
     const maintenance = effects.weeklyMaintenance;
     const naming = effects.namingWeekly;
+    const blimp = effects.blimpWeekly;
     const construction = effects.constructionWeekly;
     const interest = team.finance.cash < 0 ? Math.abs(team.finance.cash) * 0.004 : 0;
     const tvIncome = addLedger(state, team, 'Diritti TV (rata settimanale)', tv, 'tv');
@@ -611,6 +612,9 @@ export function applyWeeklyFinances(state, key) {
     const namingIncome = naming
       ? addLedger(state, team, 'Naming rights stadio (rata)', naming, 'stadio')
       : 0;
+    const blimpIncome = blimp
+      ? addLedger(state, team, 'Sponsor dirigibile (rata)', blimp, 'sponsor')
+      : 0;
     const constructionExpenses = construction
       ? Math.abs(addLedger(state, team, 'Lavori stadio (rata cantiere)', -construction, 'stadio'))
       : 0;
@@ -620,12 +624,13 @@ export function applyWeeklyFinances(state, key) {
     const stadium = { ...ensureStadiumReport(team.finance) };
     team.finance.pendingStadiumReport = emptyStadiumReport();
     report[team.id] = {
-      income: roundMoney(tvIncome + sponsorIncome + namingIncome),
+      income: roundMoney(tvIncome + sponsorIncome + namingIncome + blimpIncome),
       expenses: roundMoney(salaryExpenses + staffExpenses + maintenanceExpenses
         + constructionExpenses + interestExpenses),
       tvIncome,
       sponsorIncome,
       namingIncome,
+      blimpIncome,
       salaryExpenses,
       staffExpenses,
       maintenanceExpenses,
@@ -674,7 +679,7 @@ export function financeSummary(state, team) {
   const staff = staffPayroll(team);
   const effects = stadiumEffects(state, team);
   const revenueFactor = incomeMultiplier(state);
-  const weeklyIncome = roundMoney(((84 + (team.finance.sponsor.annual ?? 29)) / 23 + effects.namingWeekly) * revenueFactor);
+  const weeklyIncome = roundMoney(((84 + (team.finance.sponsor.annual ?? 29)) / 23 + effects.namingWeekly + effects.blimpWeekly) * revenueFactor);
   const weeklyExpenses = roundMoney((salaries + staff) / 23 + effects.weeklyMaintenance + effects.constructionWeekly);
   return {
     cash: team.finance.cash,

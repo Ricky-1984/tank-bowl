@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync, statSync } from 'node:fs';
 import {
-  APPEARANCE_OPTIONS, DEFAULT_APPEARANCE, FACILITIES, NAMING_OFFERS, SECTORS,
+  APPEARANCE_OPTIONS, BLIMP, DEFAULT_APPEARANCE, FACILITIES, NAMING_OFFERS, SECTORS,
   SECTOR_TYPES, SERVICES, advanceStadiumProjects, chooseNaming, defaultStadium,
   ensureStadium, ensureStadiums, estimateProject, normalizeAppearance,
   resetStadiumAppearance, sectorCapacity, setStadiumAppearance, setStadiumName,
@@ -287,7 +287,7 @@ for (const vendor of ['three.module.min.js', 'three.core.min.js']) {
   assert.match(readFileSync(path, 'utf8').slice(0, 200), /SPDX-License-Identifier: MIT/);
 }
 const sw = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
-assert.match(sw, /tank-bowl-v88/);
+assert.match(sw, /tank-bowl-v89/);
 assert.ok(sw.includes("'./src/ui/components/stadium-3d.js'"));
 assert.ok(sw.includes("'./src/engine/stadium-visual.js'"));
 assert.doesNotMatch(sw, /assets\/vendor\/three/, 'vendor fuori precache, runtime cache');
@@ -395,9 +395,67 @@ assert.match(renderer, /roofShape === 'curved'/);
 assert.match(renderer, /function addRoofs\(\)/);
 assert.match(renderer, /function roofAnnulus\(/, 'angolo curvo = segmento anulare');
 assert.match(renderer, /info\.owner/, 'angolo rettangolare squadrato con proprietario');
-assert.doesNotMatch(renderer, /TorusGeometry/, 'vecchio anello torus rimosso');
+assert.doesNotMatch(renderer.slice(renderer.indexOf('function addRoofs()'), renderer.indexOf('function addBlimp()')), /TorusGeometry/, 'vecchio anello torus del tetto rimosso');
 for (const marker of ['hospitalityLevels', 'Box VIP', 'ledMaterial', 'beacon', 'vipGlass']) {
   assert.ok(renderer.includes(marker), `dettaglio 3D presente: ${marker}`);
 }
 assert.match(css, /\.stadium-swatch\.is-triple/);
 console.log('stadium triple/vip/roof-shape PASS');
+
+
+// Dirigibile sponsor: acquisto nel cantiere, sponsor dedicato,
+// manutenzione, vecchi salvataggi senza extras e modello 3D.
+assert.equal(BLIMP.cost, 14);
+assert.equal(BLIMP.annualSponsor, 4.2);
+assert.deepEqual(defaultStadium(user, 'blimp').extras, { blimp: false });
+const oldSaveTeam = { ...user, stadium: stadiumWith(() => 'double', 2) };
+delete oldSaveTeam.stadium.extras;
+ensureStadium(state, oldSaveTeam);
+assert.deepEqual(oldSaveTeam.stadium.extras, { blimp: false },
+  'vecchio salvataggio senza extras = niente dirigibile');
+const blimpBase = stadiumWith(() => 'double', 2);
+const blimpEstimate = estimateProject(blimpBase, blimpBase.sectors,
+  blimpBase.facilities, { blimp: true });
+assert.equal(blimpEstimate.cost, BLIMP.cost, 'dirigibile costa 14 M€ nel cantiere');
+assert.equal(blimpEstimate.changed, true);
+assert.ok(blimpEstimate.weeks >= 1);
+const blimpTeam = { ...user, finance: { cash: 50, seasonIncome: 0, ledger: [] },
+  stadium: structuredClone(blimpBase) };
+const blimpState = { seed: 'blimp', teams: [blimpTeam] };
+const blimpStarted = startStadiumProject(blimpState, blimpTeam, {
+  sectors: blimpBase.sectors, facilities: blimpBase.facilities, extras: { blimp: true },
+});
+assert.equal(blimpStarted.ok, true);
+assert.equal(blimpTeam.stadium.extras.blimp, false, 'dirigibile arriva a fine cantiere');
+for (let week = 0; week < blimpStarted.weeks; week++) advanceStadiumProjects(blimpState);
+assert.equal(blimpTeam.stadium.extras.blimp, true);
+const blimpEffects = stadiumEffects(blimpState, blimpTeam);
+const noBlimpEffects = stadiumEffects(state,
+  { ...user, stadium: structuredClone(blimpBase) });
+assert.equal(blimpEffects.blimp, true);
+assert.equal(blimpEffects.blimpAnnual, 4.2);
+assert.ok(blimpEffects.blimpWeekly > 0, 'sponsor dirigibile paga ogni settimana');
+assert.ok(blimpEffects.weeklyMaintenance > noBlimpEffects.weeklyMaintenance,
+  'dirigibile costa manutenzione');
+assert.ok(blimpEffects.atmosphere >= noBlimpEffects.atmosphere);
+assert.ok(blimpEffects.demandFactor >= noBlimpEffects.demandFactor);
+const blimpModel = deriveStadiumVisualModel({
+  team: { ...appearanceTeam, finance: { sponsor: { name: 'Veltra' } } },
+  stadium: blimpTeam.stadium,
+});
+assert.equal(blimpModel.blimp, true);
+assert.equal(blimpModel.blimpLabel, 'Veltra');
+assert.match(blimpModel.description, /dirigibile sponsor Veltra/);
+const blimpDraftModel = deriveStadiumVisualModel({
+  team: appearanceTeam, stadium: blimpBase, extras: { blimp: true }, draft: true,
+});
+assert.equal(blimpDraftModel.blimp, true, 'anteprima bozza mostra il dirigibile');
+for (const label of ['Dirigibile sponsor', 'data-extra="blimp"', 'draft.extras']) {
+  assert.ok(page.includes(label), `UI contiene ${label}`);
+}
+for (const marker of ['function addBlimp()', 'dirigibile-sponsor', 'model.blimpLabel',
+  'verticalFin', 'gondola', 'propeller']) {
+  assert.ok(renderer.includes(marker), `dirigibile 3D presente: ${marker}`);
+}
+assert.match(css, /\.stadium-blimp/);
+console.log('stadium blimp sponsor PASS');

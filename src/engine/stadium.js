@@ -32,6 +32,18 @@ export const SERVICES = [
   { id: 'vip', label: 'Box VIP' },
 ];
 
+// Dirigibile sponsor: extra unico dello stadio. Si compra nel
+// cantiere come servizi/strutture, porta uno sponsor dedicato e
+// vola sopra il catino nella vista 3D.
+export const BLIMP = Object.freeze({
+  id: 'blimp',
+  label: 'Dirigibile sponsor',
+  cost: 14,
+  annualSponsor: 4.2,
+  weeklyMaintenance: 0.035,
+  description: 'Un dirigibile col marchio dello sponsor sorvola lo stadio: sponsor dedicato, più atmosfera e domanda.',
+});
+
 export const FACILITIES = [
   { id: 'comfort', label: 'Comfort', description: 'Sedili, bagni e accessi: più domanda e atmosfera.' },
   { id: 'parking', label: 'Parcheggi', description: 'Arrivare allo stadio è più facile: più domanda.' },
@@ -156,6 +168,10 @@ function normalizeSectors(input, fallbackType = 'open') {
   return sectors;
 }
 
+function normalizeExtras(input) {
+  return { blimp: input?.blimp === true };
+}
+
 function normalizeFacilities(input) {
   const facilities = {};
   for (const facility of FACILITIES) {
@@ -198,6 +214,7 @@ export function defaultStadium(team, seed) {
     naming: { offerId: null, annual: 0 },
     sectors,
     facilities,
+    extras: { blimp: false },
     appearance: { ...DEFAULT_APPEARANCE },
     project: null,
   };
@@ -227,6 +244,7 @@ export function ensureStadium(state, team) {
   }
   stadium.sectors = normalizeSectors(stadium.sectors ?? fallback.sectors);
   stadium.facilities = normalizeFacilities(stadium.facilities ?? fallback.facilities);
+  stadium.extras = normalizeExtras(stadium.extras);
   stadium.appearance = normalizeAppearance(stadium.appearance);
   if (stadium.project) {
     const project = stadium.project;
@@ -243,6 +261,7 @@ export function ensureStadium(state, team) {
         pending: {
           sectors: normalizeSectors(project.pending.sectors),
           facilities: normalizeFacilities(project.pending.facilities),
+          extras: normalizeExtras(project.pending.extras ?? stadium.extras),
         },
       };
     }
@@ -318,6 +337,7 @@ export function stadiumEffects(state, team) {
   const roof = SECTORS.every((sector) => ['double', 'triple'].includes(sectors[sector.id].type));
   const vipCount = countService(sectors, 'vip');
   const count = servicesCount(sectors);
+  const blimp = stadium.extras?.blimp === true;
 
   // Atmosfera: chiusura del catino, altezza tribune (pesata sulla
   // chiusura, così due sole tribune altissime non bastano),
@@ -342,6 +362,7 @@ export function stadiumEffects(state, team) {
     + 16 * clamp(Math.sqrt(rawCapacity / 90000), 0, 1)
     + 8 * clamp(count / 16, 0, 1)
     + 3 * Math.sqrt(vipCount / 8)
+    + (blimp ? 2 : 0)
     + 10 * ((facilities.comfort + facilities.screen) / 10)
     + (closedBowl ? 6 : 0)
     + (roof ? 6 : 0),
@@ -352,7 +373,7 @@ export function stadiumEffects(state, team) {
   const demandFactor = round2(clamp(
     0.88 + atmosphere * 0.0024
     + (facilities.comfort + facilities.parking - 4) * 0.01
-    + (roof ? 0.02 : 0) + 0.008 * Math.sqrt(vipCount),
+    + (roof ? 0.02 : 0) + 0.008 * Math.sqrt(vipCount) + (blimp ? 0.01 : 0),
     0.85, 1.2,
   ));
   const foodMultiplier = round2(clamp(
@@ -375,7 +396,8 @@ export function stadiumEffects(state, team) {
   const facilityLevels = FACILITIES.reduce((sum, facility) => sum + facilities[facility.id], 0);
   const weeklyMaintenance = round2(
     0.12 + (rawCapacity / 54000) * 0.18 + typeMaintenance
-    + count * 0.008 + vipCount * 0.012 + facilityLevels * 0.009,
+    + count * 0.008 + vipCount * 0.012 + facilityLevels * 0.009
+    + (blimp ? BLIMP.weeklyMaintenance : 0),
   );
   return {
     capacity,
@@ -387,6 +409,9 @@ export function stadiumEffects(state, team) {
     merchMultiplier,
     weeklyMaintenance,
     namingWeekly: round2((stadium.naming.annual || 0) / WEEKS_PER_SEASON),
+    blimp,
+    blimpAnnual: blimp ? BLIMP.annualSponsor : 0,
+    blimpWeekly: blimp ? round2(BLIMP.annualSponsor / WEEKS_PER_SEASON) : 0,
     constructionWeekly: stadium.project ? round2(stadium.project.weeklyCost || 0) : 0,
     closedBowl,
     roof,
@@ -400,12 +425,14 @@ export function stadiumEffects(state, team) {
 // Stima gratuita dei lavori: upgrade a prezzo pieno, demolizioni
 // con piccolo rimborso (15% tribune, 10% servizi/strutture),
 // così abbattere e ricostruire non diventa una zecca.
-export function estimateProject(current, draftSectors, draftFacilities) {
+export function estimateProject(current, draftSectors, draftFacilities, draftExtras) {
   const stadium = current?.stadium ?? current ?? {};
   const fromSectors = normalizeSectors(stadium.sectors);
   const toSectors = normalizeSectors(draftSectors);
   const fromFacilities = normalizeFacilities(stadium.facilities);
   const toFacilities = normalizeFacilities(draftFacilities ?? stadium.facilities);
+  const fromExtras = normalizeExtras(stadium.extras);
+  const toExtras = normalizeExtras(draftExtras ?? stadium.extras);
   const validation = validateStadium(draftSectors);
   const errors = [...validation.errors];
   if (draftFacilities) {
@@ -440,6 +467,14 @@ export function estimateProject(current, draftSectors, draftFacilities) {
     cost += diff >= 0 ? diff : diff * 0.1;
     work += Math.abs(diff);
   }
+  if (toExtras.blimp && !fromExtras.blimp) {
+    cost += BLIMP.cost;
+    work += BLIMP.cost;
+  } else if (!toExtras.blimp && fromExtras.blimp) {
+    // Vendita/dismissione: piccolo rimborso, come le strutture.
+    cost -= BLIMP.cost * 0.1;
+    work += BLIMP.cost * 0.5;
+  }
   cost = round2(cost);
   const changed = work > 0;
   const weeks = changed ? clamp(Math.ceil(0.8 + Math.sqrt(work) * 1.15), 1, 18) : 0;
@@ -473,16 +508,19 @@ export function startStadiumProject(state, team, draft) {
   }
   const draftSectors = draft?.sectors ?? draft;
   const draftFacilities = draft?.facilities ?? stadium.facilities;
-  const estimate = estimateProject(stadium, draftSectors, draftFacilities);
+  const draftExtras = draft?.extras ?? stadium.extras;
+  const estimate = estimateProject(stadium, draftSectors, draftFacilities, draftExtras);
   if (!estimate.valid) return { ok: false, error: estimate.errors[0], errors: estimate.errors };
   if (!estimate.changed) return { ok: false, error: 'Nessuna modifica da realizzare.' };
   const pending = {
     sectors: normalizeSectors(draftSectors),
     facilities: normalizeFacilities(draftFacilities),
+    extras: normalizeExtras(draftExtras),
   };
   if (estimate.cost <= 0) {
     stadium.sectors = pending.sectors;
     stadium.facilities = pending.facilities;
+    stadium.extras = pending.extras;
     // Rimborso demolizione accreditato subito in cassa (il costo
     // negativo della stima è già il rimborso 15%/10%).
     const refund = Math.round(-estimate.cost * 100) / 100;
@@ -520,6 +558,7 @@ export function advanceStadiumProjects(state) {
     if (stadium.project.weeksLeft > 0) continue;
     stadium.sectors = clone(stadium.project.pending.sectors);
     stadium.facilities = clone(stadium.project.pending.facilities);
+    stadium.extras = normalizeExtras(stadium.project.pending.extras ?? stadium.extras);
     completed.push({ teamId: team.id, label: stadium.project.label });
     stadium.project = null;
   }

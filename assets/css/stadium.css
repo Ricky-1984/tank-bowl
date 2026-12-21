@@ -85,6 +85,8 @@
 .stadium-facility { margin: 0; min-width: 0; }
 .stadium-facility-level { font-weight: 800; font-variant-numeric: tabular-nums; }
 .stadium-level-chip { min-width: 48px; min-height: 48px; }
+.stadium-blimp { margin-top: 1rem; min-width: 0; }
+.stadium-blimp-toggle { border: 1px solid var(--border); }
 .stadium-dialog { width: min(560px, calc(100vw - 2rem)); box-sizing: border-box; }
 .stadium-fieldset {
   border: 1px solid var(--border); border-radius: 12px;

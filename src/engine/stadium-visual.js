@@ -23,10 +23,17 @@ function sectorChanged(current, next) {
 }
 
 export function deriveStadiumVisualModel({
-  team, stadium, sectors, facilities, project, draft = false,
+  team, stadium, sectors, facilities, extras, project, draft = false,
 } = {}) {
   const shownSectors = sectors ?? stadium?.sectors ?? {};
   const shownFacilities = facilities ?? stadium?.facilities ?? {};
+  const shownExtras = extras ?? stadium?.extras ?? {};
+  const blimp = shownExtras.blimp === true;
+  const blimpLabel = stadium?.naming?.offerId
+    ? String(stadium.name ?? '').replace(/ Stadium$/, '')
+    : team?.finance?.sponsor?.name
+      ?? `${team?.city ?? ''} ${team?.name ?? ''}`.trim()
+      ?? 'Tank Bowl';
   const currentSectors = stadium?.sectors ?? {};
   const pendingSectors = project?.pending?.sectors ?? null;
   const appearance = normalizeAppearance(stadium?.appearance);
@@ -71,6 +78,7 @@ export function deriveStadiumVisualModel({
       ? `tetto ${appearance.roofShape === 'curved' ? 'curvo' : 'rettangolare'}`
       : null,
     vipCount ? `box VIP in ${vipCount} ${vipCount === 1 ? 'settore' : 'settori'}` : null,
+    blimp ? `dirigibile sponsor ${blimpLabel} in volo sopra lo stadio` : null,
     `Maxischermo livello ${facilityModels.screen}, parcheggi livello ${facilityModels.parking}`,
     project ? `cantiere in corso: ${project.label}` : null,
     draft ? 'anteprima della bozza non ancora confermata' : null,
@@ -89,6 +97,8 @@ export function deriveStadiumVisualModel({
     roof: roofed === SECTORS.length,
     roofShape: appearance.roofShape,
     vipCount,
+    blimp,
+    blimpLabel,
     project: project ? clone({
       label: project.label,
       weeksLeft: project.weeksLeft,

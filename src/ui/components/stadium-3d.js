@@ -95,7 +95,8 @@ export function createStadium3dView({ fallback = null, className = '' } = {}) {
     model = deriveStadiumVisualModel(args);
     // Terzo anello più alto e profondo: camera iniziale più larga,
     // senza toccare lo zoom scelto dall'utente.
-    homeOrbit.radius = model.sectors.some((sector) => sector.type === 'triple') ? 212 : 178;
+    homeOrbit.radius = (model.sectors.some((sector) => sector.type === 'triple') ? 212 : 178)
+      + (model.blimp ? 26 : 0);
     if (!orbitTouched) orbit.radius = homeOrbit.radius;
     element.dataset.description = model.description;
     stage.setAttribute('aria-label', model.description);
@@ -1109,6 +1110,113 @@ export function createStadium3dView({ fallback = null, className = '' } = {}) {
       }
     }
     addRoofs();
+
+    // Dirigibile sponsor: solo se acquistato (o nella bozza), vola
+    // sopra il catino col marchio dello sponsor su entrambi i lati.
+    function addBlimp() {
+      if (!model.blimp) return;
+      const blimp = new THREE.Group();
+      blimp.name = 'dirigibile-sponsor';
+      const envelopeTexture = canvasTexture(THREE, 1024, 512, (g, w, h) => {
+        const gradient = g.createLinearGradient(0, 0, 0, h);
+        gradient.addColorStop(0, '#ffffff');
+        gradient.addColorStop(0.42, shade(model.color, 1.18));
+        gradient.addColorStop(0.58, model.color);
+        gradient.addColorStop(1, shade(model.color, 0.62));
+        g.fillStyle = gradient; g.fillRect(0, 0, w, h);
+        g.fillStyle = model.accent;
+        g.fillRect(0, h * 0.30, w, 18);
+        g.fillRect(0, h * 0.66, w, 18);
+        g.strokeStyle = 'rgba(255,255,255,.28)'; g.lineWidth = 3;
+        for (let x = 0; x <= w; x += 64) {
+          g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke();
+        }
+      });
+      const envelope = new THREE.Mesh(
+        new THREE.SphereGeometry(11, 36, 22),
+        new THREE.MeshStandardMaterial({
+          map: envelopeTexture, roughness: 0.42,
+          emissive: new THREE.Color(model.color),
+          emissiveIntensity: appearance.scene === 'night' ? 0.18 : 0.04,
+        }),
+      );
+      envelope.scale.set(2.72, 1, 1);
+      envelope.castShadow = true;
+      blimp.add(envelope);
+      // Anelli di rinforzo lungo il corpo.
+      for (const x of [-19, -7, 7, 19]) {
+        const radius = 11 * Math.sqrt(Math.max(0.08, 1 - (x / 29.9) ** 2)) + 0.12;
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(radius, 0.34, 8, 36),
+          x % 14 === 0 ? accentMaterial : paleMaterial);
+        ring.position.x = x;
+        ring.rotation.y = Math.PI / 2;
+        blimp.add(ring);
+      }
+      // Scritta sponsor curva sui due fianchi.
+      for (const side of [1, -1]) {
+        const banner = textPlane(model.blimpLabel, 40, 8.6, {
+          bg: '#f8fafc', fg: shade(model.color, 0.62), sub: `${model.logo} Tank Bowl`,
+        });
+        const positions = banner.geometry.attributes.position;
+        for (let v = 0; v < positions.count; v++) {
+          const x = positions.getX(v);
+          const y = positions.getY(v);
+          positions.setZ(v, 1.5 * (1 - (x / 20) ** 2) - Math.abs(y) * 0.06);
+        }
+        banner.geometry.computeVertexNormals();
+        banner.position.set(1.5, 0.2, side * 11.9);
+        banner.rotation.set(side > 0 ? -0.20 : 0.20, side < 0 ? Math.PI : 0, 0);
+        blimp.add(banner);
+      }
+      // Timoni di coda a croce.
+      const verticalFin = box(12, 11.5, 0.85, accentMaterial, -28.5, 5.2, 0);
+      verticalFin.rotation.z = -0.38;
+      const horizontalFin = box(14, 0.85, 17, teamMaterial, -28.5, 0, 0);
+      horizontalFin.rotation.z = 0.10;
+      blimp.add(verticalFin, horizontalFin);
+      // Gondola con finestre illuminate e montanti.
+      const gondola = box(18, 4.6, 5.8, mat(0x1d2b38, 0.38), 1, -12.6, 0);
+      blimp.add(gondola);
+      const windowMaterial = new THREE.MeshStandardMaterial({
+        color: 0xbfe9ff, emissive: 0x9fd8ff,
+        emissiveIntensity: appearance.scene === 'night' ? 1.7 : 0.55, roughness: 0.25,
+      });
+      for (const side of [1, -1]) {
+        blimp.add(box(14.5, 1.35, 0.32, windowMaterial, 1, -11.9, side * 3.02));
+      }
+      for (const x of [-6.5, 8.5]) {
+        for (const side of [1, -1]) {
+          const strut = box(0.45, 5.2, 0.45, steelMaterial, x, -9.6, side * 2.1);
+          strut.rotation.x = side * 0.28;
+          blimp.add(strut);
+        }
+      }
+      // Eliche laterali e luci di navigazione.
+      for (const side of [1, -1]) {
+        const propeller = new THREE.Group();
+        const rim = new THREE.Mesh(new THREE.TorusGeometry(3.1, 0.28, 8, 28), steelMaterial);
+        rim.rotation.y = Math.PI / 2;
+        propeller.add(rim);
+        propeller.add(box(0.32, 5.8, 0.55, mat(0x2b3440, 0.45)));
+        const blade = box(0.32, 0.55, 5.8, mat(0x2b3440, 0.45));
+        propeller.add(blade);
+        propeller.position.set(-8.8, -12.4, side * 4.4);
+        blimp.add(propeller);
+      }
+      const lightMaterial = new THREE.MeshStandardMaterial({
+        color: 0xffffff, emissive: 0xffe9a8,
+        emissiveIntensity: appearance.scene === 'night' ? 2.4 : 0.8, roughness: 0.3,
+      });
+      for (const [x, y, z] of [[30.2, 0, 0], [-34.5, 9.5, 0], [1, -15.3, 0]]) {
+        const light = new THREE.Mesh(new THREE.SphereGeometry(0.85, 10, 8), lightMaterial);
+        light.position.set(x, y, z);
+        blimp.add(light);
+      }
+      blimp.position.set(-52, 59, -48);
+      blimp.rotation.set(0, 0.52, 0.035);
+      world.add(blimp);
+    }
+    addBlimp();
 
     // Maxischermo, parcheggi e annex secondo livello strutture.
     const screenLevel = model.facilities.screen;
