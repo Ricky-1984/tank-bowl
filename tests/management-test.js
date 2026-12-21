@@ -292,7 +292,7 @@ const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf
   assert.equal(PRACTICE_TRAINING_FACTOR, 0.5, 'practice a meta ritmo invariata');
   assert.match(read('src/ui/pages/player.js'), /65 neutro · 75 buona · 80\+ ottima · 85 eccezionale/,
     'scala forma leggibile in scheda giocatore');
-  assert.match(read('service-worker.js'), /tank-bowl-v94/, 'cache v94');
+  assert.match(read('service-worker.js'), /tank-bowl-v95/, 'cache v95');
 
   // Nuove carriere: nessuno nasce sopra 74, 80+ si guadagna.
   const fresh = createCareer({ seed: 'forma-generazione' });
