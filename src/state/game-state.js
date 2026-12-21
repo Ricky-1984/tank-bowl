@@ -7,6 +7,7 @@ import { CPU_TEAMS, conferenceLabel, divisionLabel } from '../data/names.js';
 import { generateRoster } from '../engine/team-generator.js';
 import { createRandom } from '../utils/random.js';
 import { startSeason } from '../engine/season.js';
+import { ensureTeamIdentity } from '../engine/team-identity.js';
 
 export const SAVE_VERSION = 5;
 export const LEAGUE_FORMAT = 32;
@@ -113,6 +114,9 @@ export function createCareer({
     statsSplitVersion: 1,
     lastMatch: null,
   };
+  // Identità visiva di tutte le squadre fin dalla creazione:
+  // utente classico, CPU deterministiche e diverse tra loro.
+  for (const team of state.teams) ensureTeamIdentity(team);
   return startSeason(state);
 }
 

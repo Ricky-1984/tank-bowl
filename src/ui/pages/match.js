@@ -8,6 +8,85 @@ import { renderBoxScore } from '../components/box-score.js';
 import { showChampionsModal } from '../components/champions-modal.js';
 import { TACTIC_OPTIONS, injuredPlayers, trainingSummaryLabel } from '../../engine/management.js';
 import { formatDate } from '../../engine/calendar.js';
+import { ensureTeamIdentity, matchKits } from '../../engine/team-identity.js';
+import { helmetSvg, kitSvg, monogramSvg, wordmarkHtml } from '../components/team-kit.js';
+
+// Identità visiva partita: caschi/kit/monogrammi scelti da matchKits
+// (casa/trasferta/alternativa, finale neutra, seed playoff). Solo
+// presentazione, nessun effetto sul motore. Chiamate difensive per i
+// vecchi salvataggi: senza identità la pagina resta quella di sempre.
+const KIT_LABELS = { home: 'Divisa casa', away: 'Divisa trasferta', alternate: 'Divisa alternativa' };
+function safeArt(build) {
+  try { return build() || ''; } catch { return ''; }
+}
+function identityArt(svg, size, className) {
+  if (!svg) return null;
+  const wrap = el('span', className);
+  wrap.setAttribute('aria-hidden', 'true');
+  wrap.style.cssText = `display:inline-flex;flex:0 0 auto;width:${size}px;height:${size}px;max-width:100%;pointer-events:none`;
+  wrap.innerHTML = svg;
+  const node = wrap.querySelector('svg');
+  if (node) node.style.cssText = 'width:100%;height:100%;display:block';
+  return wrap;
+}
+// Colore da un oggetto colori risolti, qualunque chiave usi il kit.
+function kitColor(colors, keys, fallback) {
+  for (const key of keys) {
+    if (/^#[0-9a-f]{6}$/i.test(colors?.[key] ?? '')) return colors[key];
+  }
+  return fallback;
+}
+function kitsForFixture(state, fixture, home, away, kitChoice) {
+  try { ensureTeamIdentity(home); } catch { /* identità opzionale */ }
+  try { ensureTeamIdentity(away); } catch { /* identità opzionale */ }
+  const fallback = {
+    home: { type: 'home', kit: null, colors: {} },
+    away: { type: 'away', kit: null, colors: {} },
+  };
+  try {
+    return matchKits(home, away, {
+      neutral: fixture.stage === 'final',
+      homeSeed: fixture.homeSeed ?? null,
+      awaySeed: fixture.awaySeed ?? null,
+      forceAlternateTeamId: kitChoice === 'alternate' ? state.userTeamId : null,
+    }) ?? fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+// Un lato della preparazione: casco e maglia contrapposti, wordmark
+// (o nome) e tipo di divisa scelta. Flessibile e con wrap: a 360px i
+// due lati stanno affiancati senza coprire testi o azioni.
+function matchupSide(team, sideKit) {
+  const type = sideKit?.type ?? 'home';
+  const side = el('div', 'match-matchup-side');
+  side.style.cssText = 'display:flex;flex-direction:column;align-items:center;gap:.3rem;'
+    + 'flex:1 1 8.5rem;min-width:0;max-width:100%;text-align:center';
+  const art = el('div', 'match-matchup-art');
+  art.style.cssText = 'display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:.4rem;max-width:100%';
+  const helmet = identityArt(safeArt(() => helmetSvg(team, type)), 54, 'match-helmet-art');
+  const kit = identityArt(safeArt(() => kitSvg(team, type, { number: '', view: 'front' })), 50, 'match-kit-art');
+  if (helmet) art.append(helmet);
+  if (kit) art.append(kit);
+  if (art.children.length) side.append(art);
+  const wordmark = safeArt(() => wordmarkHtml(team));
+  if (wordmark) {
+    const mark = el('span', 'match-wordmark');
+    mark.style.cssText = 'min-width:0;max-width:100%;overflow-wrap:anywhere;font-weight:900';
+    mark.innerHTML = wordmark;
+    side.append(mark);
+  } else {
+    side.append(el('strong', 'match-matchup-name', `${team.city} ${team.name}`.trim()));
+  }
+  const monogram = identityArt(safeArt(() => monogramSvg(team)), 28, 'match-monogram-art');
+  const kitLine = el('span', 'muted match-kit-label');
+  kitLine.style.cssText = 'display:inline-flex;align-items:center;gap:.35rem;flex-wrap:wrap;justify-content:center;font-size:.82rem;font-weight:700';
+  if (monogram) kitLine.append(monogram);
+  kitLine.append(el('span', null, KIT_LABELS[type] ?? 'Divisa'));
+  side.append(kitLine);
+  return side;
+}
 
 const SCORING_LABEL = {
   touchdown: 'TOUCHDOWN!', 'pick-six': 'PICK-SIX!', 'fumble-return': 'FUMBLE RETURN TD!',
@@ -145,8 +224,27 @@ export function renderMatch(root, ctx, fixtureId = null) {
   // gara è già simulata all'avvio e in pausa non cambierebbe nulla.
   const user = home.id === state.userTeamId ? home : away;
   const rival = user === home ? away : home;
+  // Scelta divisa per questa partita: stato UI locale (ripristinato
+  // solo se la cronaca era in pausa), nessun salvataggio permanente e
+  // nessun effetto sul motore. "Alternativa" forza il kit alternativo
+  // della tua squadra tramite matchKits.
+  let kitChoice = savedLive?.kitChoice === 'alternate' ? 'alternate' : 'auto';
+  let currentKits = kitsForFixture(state, fixture, home, away, kitChoice);
   const prep = el('section', 'card match-prep');
   prep.append(el('h3', null, 'Preparazione'));
+  const matchup = el('div', 'match-matchup');
+  matchup.style.cssText = 'display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:.5rem .8rem;margin:.4rem 0 .8rem;max-width:100%';
+  matchup.setAttribute('aria-label',
+    `Divise: ${home.city} ${home.name} contro ${away.city} ${away.name}`);
+  function renderMatchup() {
+    const vs = el('span', 'compare-vs match-matchup-vs', 'VS');
+    vs.setAttribute('aria-hidden', 'true');
+    matchup.replaceChildren(
+      matchupSide(home, currentKits.home), vs, matchupSide(away, currentKits.away),
+    );
+  }
+  renderMatchup();
+  prep.append(matchup);
   const prepGrid = el('div', 'match-prep-grid');
   const prepInfo = el('div', 'match-prep-info');
   const tacticText = ['offense', 'defense', 'tempo', 'fourthDown'].map((group) =>
@@ -172,6 +270,13 @@ export function renderMatch(root, ctx, fixtureId = null) {
         <label class="chip chip-radio"><input type="radio" name="speed" value="3"><span>x3</span></label>
       </div>
     </fieldset>
+    <fieldset class="kit-choice-field">
+      <legend>Divisa</legend>
+      <div class="chip-group" aria-label="Scegli la divisa per questa partita">
+        <label class="chip chip-radio"><input type="radio" name="kit-choice" value="auto" checked><span>Automatica</span></label>
+        <label class="chip chip-radio"><input type="radio" name="kit-choice" value="alternate"><span>Alternativa</span></label>
+      </div>
+    </fieldset>
     <div class="match-play-row">
       <button type="submit" class="button primary match-play-button">${savedLive ? 'Riprendi partita' : 'Gioca partita'}</button>
       <button type="button" class="button match-pause-button" aria-label="Metti in pausa la cronaca" hidden>⏸ Pausa</button>
@@ -179,6 +284,16 @@ export function renderMatch(root, ctx, fixtureId = null) {
   const speedInputs = [...controls.querySelectorAll('[name=speed]')];
   const setSpeed = (speed) => { for (const input of speedInputs) input.checked = Number(input.value) === speed; };
   setSpeed([1, 2, 3].includes(savedLive?.speed) ? savedLive.speed : 1);
+  const kitInputs = [...controls.querySelectorAll('[name=kit-choice]')];
+  for (const input of kitInputs) input.checked = input.value === kitChoice;
+  for (const input of kitInputs) input.addEventListener('change', () => {
+    if (!input.checked) return;
+    kitChoice = input.value === 'alternate' ? 'alternate' : 'auto';
+    currentKits = kitsForFixture(state, fixture, home, away, kitChoice);
+    renderMatchup();
+    if (lastScoreArgs) showScore(...lastScoreArgs);
+    if (liveResult) persistLive();
+  });
   prepGrid.append(prepInfo, controls);
   prep.append(prepGrid);
   root.append(prep);
@@ -201,6 +316,7 @@ export function renderMatch(root, ctx, fixtureId = null) {
   let stepEvent = null;
   let liveIndex = Math.max(0, Number(savedLive?.index) || 0);
   let liveResult = null;
+  let lastScoreArgs = null;
   const playButton = controls.querySelector('.match-play-button');
   const pauseButton = controls.querySelector('.match-pause-button');
   const reducedMotion = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -212,6 +328,17 @@ export function renderMatch(root, ctx, fixtureId = null) {
     const ties = record?.ties ?? 0;
     const recordLine = el('small', 'score-record', `${wins}-${losses}${ties ? `-${ties}` : ''}`);
     recordLine.setAttribute('aria-label', `${wins} vittorie, ${losses} sconfitte${ties ? ` e ${ties} pareggi` : ''} in stagione`);
+    // Mini casco (nel kit scelto per la partita) e monogramma sopra
+    // il badge: piccoli, con wrap, il punteggio resta protagonista.
+    const sideKit = team.id === home.id ? currentKits.home : currentKits.away;
+    const art = el('span', 'score-team-art');
+    art.style.cssText = 'display:inline-flex;align-items:center;gap:.35rem;flex-wrap:wrap;max-width:100%';
+    const helmet = identityArt(
+      safeArt(() => helmetSvg(team, sideKit?.type ?? 'home')), 36, 'score-helmet-art');
+    const monogram = identityArt(safeArt(() => monogramSvg(team)), 26, 'score-monogram-art');
+    if (helmet) art.append(helmet);
+    if (monogram) art.append(monogram);
+    if (art.children.length) wrap.append(art);
     wrap.append(teamBadge(team), recordLine);
     return wrap;
   }
@@ -233,8 +360,14 @@ export function renderMatch(root, ctx, fixtureId = null) {
     const body = el('tbody');
     [home, away].forEach((team, teamIndex) => {
       const row = el('tr');
-      const name = el('th', null, team.name);
+      const name = el('th');
       name.scope = 'row';
+      const nameWrap = el('span', 'score-quarters-team');
+      nameWrap.style.cssText = 'display:inline-flex;align-items:center;gap:.35rem;max-width:100%';
+      const monogram = identityArt(safeArt(() => monogramSvg(team)), 20, 'score-quarters-monogram');
+      if (monogram) nameWrap.append(monogram);
+      nameWrap.append(el('span', null, team.name));
+      name.append(nameWrap);
       row.append(name);
       for (const points of byQuarter[teamIndex].slice(0, labels.length - 1)) {
         row.append(el('td', null, String(points)));
@@ -246,6 +379,7 @@ export function renderMatch(root, ctx, fixtureId = null) {
     return table;
   }
   function showScore(score, quarter, clock, shownEvents = []) {
+    lastScoreArgs = [score, quarter, clock, shownEvents];
     const main = el('div', 'score-main');
     main.append(
       scoreTeam(home), el('strong', 'score-num', String(score[0])),
@@ -267,6 +401,7 @@ export function renderMatch(root, ctx, fixtureId = null) {
       fixtureId: fixture.id,
       index: liveIndex,
       speed: currentSpeed,
+      kitChoice,
     };
     ctx.save();
   }
@@ -309,9 +444,32 @@ export function renderMatch(root, ctx, fixtureId = null) {
   function celebrate(scoring, speed) {
     if (!scoring) return;
     banner.hidden = false;
-    banner.textContent = `${SCORING_LABEL[scoring.kind] ?? 'PUNTI!'} ${scoring.teamName}`;
-    banner.style.setProperty('--team-color', scoring.color);
-    banner.style.setProperty('--team-accent', scoring.accent);
+    // Banner nel kit effettivamente indossato da chi segna: colori
+    // risolti del kit scelto per la partita (fallback colori squadra
+    // storici dell'evento) e mini casco/maglia accanto al testo, in
+    // flusso con wrap così a 360px non copre la scritta.
+    const scoringTeam = scoring.teamId === home.id ? home
+      : scoring.teamId === away.id ? away : null;
+    const sideKit = scoring.teamId === home.id ? currentKits.home : currentKits.away;
+    const bannerColor = kitColor(sideKit?.colors,
+      ['jersey', 'primary', 'shirt', 'main', 'body'], scoring.color);
+    const bannerAccent = kitColor(sideKit?.colors,
+      ['accent', 'trim', 'secondary', 'stripe'], scoring.accent);
+    const content = el('span', 'score-banner-content');
+    content.style.cssText = 'display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:.4rem .7rem;max-width:100%';
+    if (scoringTeam) {
+      const helmet = identityArt(
+        safeArt(() => helmetSvg(scoringTeam, sideKit?.type ?? 'home')), 44, 'score-banner-helmet');
+      const kit = identityArt(
+        safeArt(() => kitSvg(scoringTeam, sideKit?.type ?? 'home', { number: '', view: 'front' })), 42, 'score-banner-kit');
+      if (helmet) content.append(helmet);
+      if (kit) content.append(kit);
+    }
+    content.append(el('span', 'score-banner-text',
+      `${SCORING_LABEL[scoring.kind] ?? 'PUNTI!'} ${scoring.teamName}`));
+    banner.replaceChildren(content);
+    banner.style.setProperty('--team-color', bannerColor);
+    banner.style.setProperty('--team-accent', bannerAccent);
     banner.classList.remove('celebrate', 'celebrate-fast', 'celebrate-static');
     void banner.offsetWidth;
     banner.classList.add(reducedMotion ? 'celebrate-static' : speed >= 3 ? 'celebrate-fast' : 'celebrate');
@@ -319,7 +477,7 @@ export function renderMatch(root, ctx, fixtureId = null) {
       for (let i = 0; i < (speed >= 3 ? 10 : 24); i++) {
         const piece = el('span', 'confetti');
         piece.style.left = `${Math.random() * 100}%`;
-        piece.style.background = i % 2 ? scoring.color : scoring.accent;
+        piece.style.background = i % 2 ? bannerColor : bannerAccent;
         piece.style.animationDelay = `${Math.random() * 0.25}s`;
         banner.append(piece);
       }

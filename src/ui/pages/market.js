@@ -23,6 +23,109 @@ import {
   teamLabel, teamPicks,
 } from '../../engine/market.js';
 import { ROSTER_TEMPLATE } from '../../engine/team-generator.js';
+import { playerNumber } from '../components/player-avatar.js';
+import { ensureTeamIdentity, identityFor, isCaptain } from '../../engine/team-identity.js';
+import { helmetSvg, kitSvg, monogramSvg, wordmarkHtml } from '../components/team-kit.js';
+
+// Presentazione del nuovo acquisto (scelta draft / firma free agency):
+// maglia casa fronte e retro con numero e cognome, casco,
+// monogramma/wordmark. Modale dopo l'esito, già registrato: chiuderla
+// non cambia nulla, nessuna logica di mercato toccata. Arte piccola e
+// con wrap per stare a 360/390px senza coprire testi o azioni.
+function marketIdentityArt(svg, size, className) {
+  if (!svg) return null;
+  const wrap = el('span', className);
+  wrap.setAttribute('aria-hidden', 'true');
+  wrap.style.cssText = `display:inline-flex;flex:0 0 auto;width:${size}px;height:${size}px;max-width:100%;pointer-events:none`;
+  wrap.innerHTML = svg;
+  const node = wrap.querySelector('svg');
+  if (node) node.style.cssText = 'width:100%;height:100%;display:block';
+  return wrap;
+}
+function marketKitStrip(team, player, season) {
+  try { ensureTeamIdentity(team); } catch { /* identità opzionale */ }
+  const safe = (build) => { try { return build() || ''; } catch { return ''; } };
+  const captain = player ? safe(() => isCaptain(team, player)) === true : false;
+  const championPatch = season != null
+    && Number(safe(() => identityFor(team))?.championPatchSeason) === Number(season);
+  const surname = player ? player.name.split(' ').slice(-1)[0].toUpperCase() : '';
+  const strip = el('div', 'market-kit-strip');
+  strip.style.cssText = 'display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:.6rem 1rem;margin:.6rem 0;max-width:100%';
+  const figure = (art, caption) => {
+    if (!art) return;
+    const box = el('figure', 'market-kit-figure');
+    box.style.cssText = 'display:flex;flex-direction:column;align-items:center;gap:.2rem;margin:0;min-width:0';
+    const cap = el('figcaption', 'muted', caption);
+    cap.style.cssText = 'font-size:.72rem;font-weight:700;text-align:center';
+    box.append(art, cap);
+    strip.append(box);
+  };
+  const kitOptions = {
+    number: player && player.number !== '' ? playerNumber(player) : '',
+    name: surname, captain, championPatch: championPatch ? season : false,
+  };
+  figure(marketIdentityArt(safe(() => kitSvg(team, 'home', { ...kitOptions, view: 'front' })), 76, 'market-kit-art'), 'Maglia · fronte');
+  figure(marketIdentityArt(safe(() => kitSvg(team, 'home', { ...kitOptions, view: 'back' })), 76, 'market-kit-art'), 'Maglia · retro');
+  figure(marketIdentityArt(safe(() => helmetSvg(team, 'home')), 64, 'market-helmet-art'), 'Casco');
+  const brand = el('div', 'market-kit-brand');
+  brand.style.cssText = 'display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:.5rem;min-width:0;max-width:100%';
+  const monogram = marketIdentityArt(safe(() => monogramSvg(team)), 40, 'market-monogram-art');
+  if (monogram) brand.append(monogram);
+  const wordmark = safe(() => wordmarkHtml(team));
+  if (wordmark) {
+    const mark = el('span', 'market-wordmark');
+    mark.style.cssText = 'min-width:0;max-width:100%;overflow-wrap:anywhere;font-weight:900';
+    mark.innerHTML = wordmark;
+    brand.append(mark);
+  }
+  if (brand.children.length) strip.append(brand);
+  return strip.children.length ? strip : null;
+}
+
+// Modale di presentazione dopo scelta/firma riuscita. Il messaggio di
+// stato in pagina resta quello di sempre: questa è solo la vetrina.
+function presentSigning(team, player, season, { title, detail }) {
+  if (!player || typeof document === 'undefined') return;
+  document.querySelector('.market-signing-dialog')?.remove();
+  const dialog = el('dialog', 'management-dialog market-dialog market-signing-dialog');
+  dialog.setAttribute('aria-labelledby', 'market-signing-title');
+  const header = el('div', 'management-dialog-header');
+  const heading = el('h3', null, title);
+  heading.id = 'market-signing-title';
+  const close = el('button', 'button', 'Chiudi');
+  close.type = 'button';
+  header.append(heading, close);
+  const body = el('div', 'management-dialog-body');
+  body.style.textAlign = 'center';
+  const strip = marketKitStrip(team, player, season);
+  if (strip) body.append(strip);
+  body.append(el('p', null,
+    `#${playerNumber(player)} ${player.name} · ${player.role} · ${player.age} anni`));
+  if (detail) body.append(el('p', 'muted', detail));
+  const actions = el('div', 'action-row');
+  actions.style.justifyContent = 'center';
+  const profile = el('a', 'button', 'Scheda giocatore');
+  profile.href = `#/giocatore/${encodeURIComponent(player.id)}`;
+  profile.addEventListener('click', () => dialog.close());
+  actions.append(profile);
+  body.append(actions);
+  dialog.append(header, body);
+  close.addEventListener('click', () => dialog.close());
+  dialog.addEventListener('click', (event) => {
+    if (event.target === dialog) dialog.close();
+  });
+  dialog.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') { event.preventDefault(); dialog.close(); }
+  });
+  dialog.addEventListener('close', () => {
+    dialog.remove();
+    document.querySelector('.market-tabs .box-tab[aria-selected="true"]')?.focus();
+  });
+  document.body.append(dialog);
+  if (typeof dialog.showModal === 'function') dialog.showModal();
+  else dialog.setAttribute('open', '');
+  close.focus();
+}
 
 const ROLES = ['Tutti', 'QB', 'RB', 'WR', 'TE', 'OL', 'DL', 'LB', 'CB', 'S', 'K', 'P', 'LS'];
 
@@ -715,8 +818,13 @@ function draftPanel(ctx, team, refresh, status) {
       choose.addEventListener('click', () => {
         const complete = (result) => {
           simulateDraftUntilUser(state);
-          refresh(`${prospect.name} è tuo: contratto rookie 4 anni a ${formatMoney(result.player.contract.salary)}/anno.`
-            + (result.cutPlayer ? ` Tagliato ${result.cutPlayer.name} (${result.cutPlayer.role}) per fare posto.` : ''));
+          const message = `${prospect.name} è tuo: contratto rookie 4 anni a ${formatMoney(result.player.contract.salary)}/anno.`
+            + (result.cutPlayer ? ` Tagliato ${result.cutPlayer.name} (${result.cutPlayer.role}) per fare posto.` : '');
+          refresh(message);
+          presentSigning(team, result.player, state.season, {
+            title: `Scelta draft: ${result.player.name}`,
+            detail: message,
+          });
         };
         const result = makeDraftPick(state, prospect.id);
         if (result.ok) { complete(result); return; }
@@ -727,6 +835,10 @@ function draftPanel(ctx, team, refresh, status) {
             body.append(el('p', 'muted',
               'La rosa è piena (60). Scegli chi tagliare per fare posto alla scelta: '
               + 'diventerà free agent. Chiudi per annullare e non scegliere ora.'));
+            // Anteprima divisa del prospetto (numero assegnato alla
+            // scelta): solo vetrina, la decisione resta il taglio.
+            const preview = marketKitStrip(team, { ...prospect, number: '' }, state.season);
+            if (preview) body.append(preview);
             const list = el('div', 'market-list market-scroll-list draft-cut-list');
             for (const candidate of result.candidates) {
               const row = el('article', 'card market-row');
@@ -896,7 +1008,12 @@ function freeAgencyPanel(ctx, team, refresh, status) {
       sign.addEventListener('click', () => {
         const result = signFreeAgent(state, team.id, player.id, view.years);
         if (!result.ok) { status.textContent = result.reason; return; }
-        refresh(`${player.name} firmato: ${view.years} anni a ${formatMoney(result.salary)}/anno. Rosa a ${team.roster.length}.`);
+        const message = `${player.name} firmato: ${view.years} anni a ${formatMoney(result.salary)}/anno. Rosa a ${team.roster.length}.`;
+        refresh(message);
+        presentSigning(team, player, state.season, {
+          title: `Firma free agency: ${player.name}`,
+          detail: message,
+        });
       });
       row.append(text, sign);
       listWrap.append(row);

@@ -2,6 +2,7 @@
 // con anteprima dal vivo. Usata al primo avvio (obbligatoria) e da
 // Impostazioni → Nuova carriera (annullabile, il salvataggio resta).
 import { LOGO_CATALOG, LOGO_CATEGORIES, logoLabel } from '../../data/names.js';
+import { kitSvg, monogramSvg, wordmarkHtml } from './team-kit.js';
 
 export const TEAM_COLOR_PAIRS = [
   { label: 'Onda e sole', color: '#008e97', accent: '#f26a21' },
@@ -73,6 +74,7 @@ export function openNewCareerDialog({
           <span class="new-career-preview-logo" aria-hidden="true">?</span>
           <strong class="new-career-preview-name">Nome squadra</strong>
           <span class="new-career-preview-detail">Logo da scegliere</span>
+          <span class="new-career-identity-preview" aria-hidden="true"></span>
         </section>
       </header>
 
@@ -140,6 +142,7 @@ export function openNewCareerDialog({
   const previewLogo = dialog.querySelector('.new-career-preview-logo');
   const previewName = dialog.querySelector('.new-career-preview-name');
   const previewDetail = dialog.querySelector('.new-career-preview-detail');
+  const identityPreview = dialog.querySelector('.new-career-identity-preview');
   const errors = {
     teamName: dialog.querySelector('#new-career-name-error'),
     colors: dialog.querySelector('#new-career-colors-error'),
@@ -173,6 +176,14 @@ export function openNewCareerDialog({
     preview.style.color = colorsChosen ? readableText(colorInput.value) : 'var(--text)';
     previewLogo.style.background = colorsChosen ? colorInput.value : 'var(--surface)';
     previewLogo.style.boxShadow = `inset 0 0 0 5px ${colorsChosen ? accentInput.value : 'var(--border)'}`;
+    // Mini kit + monogramma/wordmark coi colori, logo e nome scelti:
+    // stessa identità classica con cui partirà la carriera.
+    const previewTeam = {
+      id: 'user', isUser: true, city: '', name: name || 'Nome squadra',
+      color: colorInput.value, accent: accentInput.value,
+      logo: selectedLogo || '🏈', personality: 'utente', roster: [],
+    };
+    identityPreview.innerHTML = `${monogramSvg(previewTeam)}${kitSvg(previewTeam, 'home', { number: 10 })}<span>${wordmarkHtml(previewTeam)}</span>`;
     for (const button of pairsBox.children) {
       const selected = colorsChosen
         && button.dataset.color === colorInput.value

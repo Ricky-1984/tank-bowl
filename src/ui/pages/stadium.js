@@ -6,6 +6,8 @@ import { el } from '../components/team-badge.js';
 import { renderTabs } from '../components/tabs.js';
 import { showConfirmDialog } from '../components/message-dialog.js';
 import { createStadium3dView } from '../components/stadium-3d.js';
+import { monogramSvg } from '../components/team-kit.js';
+import { deriveStadiumVisualModel } from '../../engine/stadium-visual.js';
 import { userTeam } from '../../state/game-state.js';
 import { formatMoney } from '../../engine/finances.js';
 import {
@@ -202,14 +204,14 @@ export function renderStadium(root, ctx) {
   const editorDescription = el('p', 'visually-hidden stadium-3d-description');
   const appearanceDescription = el('p', 'visually-hidden stadium-3d-description');
   function updateCurrent3dViews() {
-    const args = { team, stadium, project: stadium.project };
+    const args = { team, stadium, project: stadium.project, state };
     overviewDescription.textContent = overview3d.update(args).description;
     appearanceDescription.textContent = appearance3d.update(args).description;
   }
   function updateEditor3dView() {
     editorDescription.textContent = editor3d.update({
       team, stadium, sectors: draft.sectors, facilities: draft.facilities,
-      extras: draft.extras, draft: true,
+      extras: draft.extras, draft: true, state,
     }).description;
   }
   function viewToggle(label, modes, current, onChange) {
@@ -438,6 +440,73 @@ export function renderStadium(root, ctx) {
     dialogBody.querySelector('input:checked')?.focus?.();
   }
 
+  // --- Bacheca: titoli, finali e numeri ritirati dalla history ---
+  // Card esistente, una voce per riga (compact-list), monogramma
+  // identità a fianco del titolo. Vuoto dichiarato se non c'è nulla.
+  function trophyCaseCard() {
+    const model = deriveStadiumVisualModel({ team, stadium, state });
+    const { titles, finals, retiredNumbers, empty } = model.trophyCase;
+    const card = el('section', 'card stadium-trophy-case');
+    card.dataset.trophyCase = 'true';
+    const heading = el('div', 'stadium-view-header');
+    const titleWrap = el('div');
+    titleWrap.style.cssText = 'min-width:0;overflow-wrap:anywhere';
+    titleWrap.append(
+      el('h4', null, 'Bacheca'),
+      el('p', 'muted', `${model.monogram} · ${model.wordmark}`),
+    );
+    heading.append(titleWrap);
+    try {
+      const art = el('span', 'stadium-trophy-monogram');
+      art.setAttribute('aria-hidden', 'true');
+      art.style.cssText = 'display:inline-flex;width:48px;height:48px;flex:0 0 auto';
+      art.innerHTML = monogramSvg(team);
+      const svg = art.querySelector('svg');
+      if (svg) svg.style.cssText = 'width:100%;height:100%;display:block';
+      heading.append(art);
+    } catch { /* monogramma testuale già nel sottotitolo */ }
+    card.append(heading);
+    const metrics = el('div', 'management-metrics opponent-metrics');
+    metrics.append(
+      metric('Titoli', titles.length),
+      metric('Finali giocate', finals.length),
+      metric('Numeri ritirati', retiredNumbers.length),
+      metric('Monogramma', model.monogram),
+    );
+    card.append(metrics);
+    if (empty) {
+      card.append(el('p', 'muted stadium-trophy-empty',
+        'Bacheca vuota: nessun titolo, finale o numero ritirato finora. '
+        + `Il monogramma ${model.monogram} è già su LED ribbon, end zone e pubblico in 3D: `
+        + 'il primo trofeo appenderà qui e in tribuna il suo banner.'));
+      return card;
+    }
+    const list = el('ul', 'compact-list stadium-trophy-list');
+    list.setAttribute('aria-label', 'Titoli, finali e numeri ritirati');
+    for (const title of titles) {
+      list.append(el('li', null,
+        `🏆 Campioni ${title.season}`
+        + `${title.opponentName ? ` · finale contro ${title.opponentName}` : ''}`
+        + `${title.score ? ` ${title.score}` : ''}`));
+    }
+    for (const final of finals) {
+      list.append(el('li', null,
+        `${final.won ? '🏆' : '🥈'} Finale ${final.season}: ${final.won ? 'vinta' : 'persa'}`
+        + `${final.opponentName ? ` contro ${final.opponentName}` : ''}`
+        + `${final.score ? ` ${final.score}` : ''}`));
+    }
+    for (const retired of retiredNumbers) {
+      list.append(el('li', null,
+        `👕 #${retired.number}${retired.playerName ? ` ${retired.playerName}` : ''}`
+        + `${retired.season ? ` · numero ritirato nel ${retired.season}` : ' · numero ritirato'}`));
+    }
+    card.append(list);
+    card.append(el('p', 'muted',
+      'In 3D i banner dei titoli e le maglie ritirate sono appesi sotto il bordo della tribuna; '
+      + 'il pubblico indossa maglie casa e alternativa.'));
+    return card;
+  }
+
   // --- Panoramica ---
   function overviewPanel() {
     const wrap = el('div', 'management-panel');
@@ -494,6 +563,7 @@ export function renderStadium(root, ctx) {
         `rata ${formatMoney(stadium.project.weeklyCost)}/settimana · capienza ridotta del 15% fino a fine lavori.`));
     }
     grid.append(effectsCard);
+    grid.append(trophyCaseCard());
     wrap.append(grid);
     return wrap;
   }

@@ -7,9 +7,260 @@ import { COLOR_THEMES, normalizeColorTheme } from '../theme.js';
 import { openNewCareerDialog } from '../components/new-career-dialog.js';
 import { showConfirmDialog } from '../components/message-dialog.js';
 import { capSummary, formatMoney } from '../../engine/finances.js';
+import {
+  KIT_MODELS, KIT_TYPES, WORDMARK_STYLES, bestSellingJersey,
+  ensureTeamIdentity, isCaptain, isNumberRetired, retireNumber,
+} from '../../engine/team-identity.js';
+import { kitPreviewHtml, monogramSvg, wordmarkHtml } from '../components/team-kit.js';
+
+const KIT_LABELS = { home: 'Casa', away: 'Trasferta', alternate: 'Alternativa' };
+const KIT_MODEL_LABELS = {
+  classica: 'Classica',
+  'maniche-strisce': 'Maniche a strisce',
+  'spalle-contrasto': 'Spalle a contrasto',
+  'banda-diagonale': 'Banda diagonale',
+  'pannelli-laterali': 'Pannelli laterali',
+  retro: 'Retro',
+};
+const STYLE_LABELS = {
+  classico: 'Classico', moderno: 'Moderno',
+  universitario: 'Universitario', aggressivo: 'Aggressivo',
+};
+const STYLE_HELP = {
+  classico: 'Tradizionale e pulito, come le divise storiche.',
+  moderno: 'Taglio attuale, lettere inclinate e spaziate.',
+  universitario: 'Lettere da college, contorno marcato.',
+  aggressivo: 'Inclinato e compatto, impatto da giorno partita.',
+};
+
+function identitySelect(label, options, value, onChange) {
+  const wrap = el('label', null, label);
+  const select = document.createElement('select');
+  for (const [optionValue, optionLabel] of options) {
+    const option = document.createElement('option');
+    option.value = optionValue;
+    option.textContent = optionLabel;
+    select.append(option);
+  }
+  select.value = value;
+  select.addEventListener('change', () => onChange(select.value));
+  wrap.append(select);
+  return wrap;
+}
+
+// Tab Divise: editor identità completo, salvataggio immediato,
+// gratis e senza alcun bonus di gioco o morale.
+function renderIdentityEditor(team, ctx) {
+  const identity = ensureTeamIdentity(team);
+  const root = el('div', 'identity-editor');
+  let selectedKit = 'home';
+  const status = el('p', 'muted identity-status');
+  status.setAttribute('role', 'status');
+  const save = (message) => {
+    ctx.save();
+    status.textContent = message;
+  };
+
+  const intro = el('section', 'card identity-card');
+  intro.append(el('h3', null, 'Divise e identità'));
+  intro.append(el('p', 'muted',
+    'Personalizzazione gratis: cambia solo l’aspetto della squadra, nessun bonus in partita o al morale. Ogni modifica si salva subito.'));
+  if (identity.championPatchSeason) {
+    intro.append(el('p', null,
+      `Patch campione ${identity.championPatchSeason} sulla maglia.`));
+  }
+  const selector = el('div', 'identity-kit-selector');
+  selector.setAttribute('role', 'group');
+  selector.setAttribute('aria-label', 'Divisa da modificare');
+  intro.append(selector, status);
+  root.append(intro);
+
+  const grid = el('div', 'identity-editor-grid');
+  const previewCard = el('section', 'card identity-card');
+  const previewBox = el('div', 'identity-preview-box');
+  previewCard.append(el('h3', null, 'Anteprima'), previewBox);
+  const controlsCard = el('section', 'card identity-card');
+  const controls = el('div', 'identity-controls');
+  controlsCard.append(el('h3', null, 'Dettagli divisa'), controls);
+  grid.append(previewCard, controlsCard);
+  root.append(grid);
+
+  function renderKit() {
+    for (const button of selector.children) {
+      button.setAttribute('aria-pressed', String(button.dataset.kit === selectedKit));
+    }
+    const kit = identity.kits[selectedKit];
+    const best = bestSellingJersey(team);
+    const previewPlayer = best?.player ?? team.roster?.[0];
+    previewBox.innerHTML = kitPreviewHtml(team, selectedKit, {
+      number: previewPlayer?.number ?? 10,
+      name: previewPlayer?.lastName ?? previewPlayer?.name ?? '',
+      captain: previewPlayer ? isCaptain(team, previewPlayer) : false,
+    });
+    controls.replaceChildren();
+    const update = (field) => (value) => {
+      kit[field] = value;
+      renderKit();
+      save(`${KIT_LABELS[selectedKit]} aggiornata e salvata.`);
+    };
+    controls.append(
+      identitySelect('Modello maglia',
+        KIT_MODELS.map((model) => [model, KIT_MODEL_LABELS[model]]),
+        kit.model, update('model')),
+      identitySelect('Casco', [
+        ['primary', 'Colore principale'], ['accent', 'Colore secondario'],
+        ['white', 'Bianco'], ['black', 'Nero'],
+      ], kit.helmetShell, update('helmetShell')),
+      identitySelect('Striscia casco', [
+        ['none', 'Nessuna'], ['single', 'Singola'], ['double', 'Doppia'],
+      ], kit.helmetStripe, update('helmetStripe')),
+      identitySelect('Griglia casco', [
+        ['accent', 'Colore secondario'], ['grey', 'Grigia'], ['black', 'Nera'],
+      ], kit.facemask, update('facemask')),
+      identitySelect('Numeri', [
+        ['solid', 'Pieni'], ['outline', 'Contorno'], ['shadow', 'Con ombra'],
+      ], kit.numberStyle, update('numberStyle')),
+      identitySelect('Pantaloni', [
+        ['primary', 'Colore principale'], ['accent', 'Colore secondario'],
+        ['white', 'Bianchi'],
+      ], kit.pants, update('pants')),
+    );
+    const logoCheck = el('label', 'identity-check');
+    const logoInput = document.createElement('input');
+    logoInput.type = 'checkbox';
+    logoInput.checked = kit.helmetLogo;
+    logoInput.addEventListener('change', () => update('helmetLogo')(logoInput.checked));
+    logoCheck.append(logoInput, el('span', null, 'Monogramma sul casco'));
+    controls.append(logoCheck);
+    if (selectedKit === 'alternate') {
+      const invert = el('button', 'button', 'Inverti colori alternativa');
+      invert.type = 'button';
+      invert.addEventListener('click', () => {
+        kit.colorSwap = !kit.colorSwap;
+        renderKit();
+        save('Colori alternativa invertiti e salvati.');
+      });
+      controls.append(invert);
+    }
+  }
+  for (const type of KIT_TYPES) {
+    const button = el('button', 'button', KIT_LABELS[type]);
+    button.type = 'button';
+    button.dataset.kit = type;
+    button.setAttribute('aria-pressed', String(type === selectedKit));
+    button.addEventListener('click', () => {
+      selectedKit = type;
+      renderKit();
+    });
+    selector.append(button);
+  }
+  renderKit();
+
+  // Monogramma e wordmark.
+  const brandCard = el('section', 'card identity-card');
+  brandCard.append(el('h3', null, 'Monogramma e nome'));
+  const brandGrid = el('div', 'identity-brand-grid');
+  const brandControls = el('div', 'identity-controls');
+  const brandPreview = el('div', 'identity-brand-preview');
+  const styleHelp = el('p', 'muted');
+  function renderBrand() {
+    brandPreview.innerHTML = `${monogramSvg(team)}<span>${wordmarkHtml(team)}</span>`;
+    styleHelp.textContent = STYLE_HELP[identity.wordmarkStyle] ?? '';
+  }
+  brandControls.append(
+    identitySelect('Stile monogramma',
+      WORDMARK_STYLES.map((style) => [style, STYLE_LABELS[style]]),
+      identity.monogramStyle,
+      (value) => { identity.monogramStyle = value; renderBrand(); save('Monogramma aggiornato e salvato.'); }),
+    identitySelect('Stile wordmark',
+      WORDMARK_STYLES.map((style) => [style, STYLE_LABELS[style]]),
+      identity.wordmarkStyle,
+      (value) => { identity.wordmarkStyle = value; renderBrand(); save('Wordmark aggiornato e salvato.'); }),
+    styleHelp,
+  );
+  brandGrid.append(brandPreview, brandControls);
+  brandCard.append(brandGrid);
+  renderBrand();
+  root.append(brandCard);
+
+  // Capitano e numeri ritirati.
+  const honoursCard = el('section', 'card identity-card');
+  honoursCard.append(el('h3', null, 'Capitano e numeri ritirati'));
+  const honours = el('div', 'identity-controls');
+  const roster = [...(team.roster ?? [])].sort((a, b) => (b.overall ?? 0) - (a.overall ?? 0));
+  honours.append(identitySelect('Capitano (patch C)',
+    roster.map((player) => [
+      player.id,
+      `#${player.number} ${player.name} · ${player.role} · ${player.overall}`,
+    ]),
+    identity.captainId,
+    (value) => { identity.captainId = value; renderKit(); save('Capitano aggiornato e salvato.'); }));
+
+  const eligible = roster.filter((player) => (player.age >= 32 || player.overall >= 85)
+    && !isNumberRetired(team, player.number));
+  const retireWrap = el('div', 'identity-controls');
+  let retireSelect = null;
+  if (eligible.length) {
+    const label = el('label', null, 'Ritira un numero (età 32+ o overall 85+)');
+    retireSelect = document.createElement('select');
+    for (const player of eligible) {
+      const option = document.createElement('option');
+      option.value = player.id;
+      option.textContent = `#${player.number} ${player.name} · ${player.role} · ${player.overall} · ${player.age} anni`;
+      retireSelect.append(option);
+    }
+    label.append(retireSelect);
+    const retireButton = el('button', 'button', 'Ritira numero');
+    retireButton.type = 'button';
+    retireButton.addEventListener('click', async () => {
+      const player = eligible.find((item) => item.id === retireSelect.value);
+      if (!player) return;
+      if (!await showConfirmDialog({
+        title: `Ritirare il numero ${player.number}?`,
+        message: `Il numero ${player.number} di ${player.name} entra tra i numeri ritirati della squadra.`,
+        confirmLabel: 'Ritira numero',
+        opener: retireButton,
+      })) return;
+      const entry = retireNumber(team, player, ctx.state.season);
+      if (entry) {
+        ctx.save();
+        status.textContent = `Numero ${entry.number} ritirato per ${entry.playerName}.`;
+        renderRetired();
+        [...retireSelect.children].find((option) => option.value === player.id)?.remove();
+        if (!retireSelect.children.length) retireWrap.replaceChildren(
+          el('p', 'muted', 'Nessun altro giocatore idoneo al ritiro del numero.'));
+      }
+    });
+    retireWrap.append(label, retireButton);
+  } else {
+    retireWrap.append(el('p', 'muted',
+      'Nessun giocatore idoneo: serve età 32+ oppure overall 85+.'));
+  }
+  honours.append(retireWrap);
+  const retiredBox = el('div', 'identity-retired');
+  function renderRetired() {
+    retiredBox.replaceChildren(el('h4', null, 'Numeri ritirati'));
+    if (!identity.retiredNumbers.length) {
+      retiredBox.append(el('p', 'muted', 'Nessun numero ritirato finora.'));
+      return;
+    }
+    const list = el('ul', 'identity-retired-list');
+    for (const entry of identity.retiredNumbers) {
+      list.append(el('li', null,
+        `#${entry.number} ${entry.playerName}${entry.season ? ` · ritirato nel ${entry.season}` : ''}`));
+    }
+    retiredBox.append(list);
+  }
+  renderRetired();
+  honours.append(retiredBox);
+  honoursCard.append(honours);
+  root.append(honoursCard);
+  return root;
+}
 
 export function renderSettings(root, ctx) {
   const team = userTeam(ctx.state);
+  let identityEditor = null;
   root.append(el('h2', null, 'Impostazioni'));
   const form = el('form', 'card controls');
   form.innerHTML = `
@@ -155,6 +406,12 @@ export function renderSettings(root, ctx) {
     ctx.applyTheme(String(data.get('theme')));
     ctx.applyColorTheme(String(data.get('colorTheme')));
     ctx.save();
+    // Anteprima Divise allineata a nome/colori/logo appena salvati.
+    if (identityEditor) {
+      const fresh = renderIdentityEditor(team, ctx);
+      identityEditor.replaceWith(fresh);
+      identityEditor = fresh;
+    }
     form.querySelector('[role=status]').textContent = 'Impostazioni salvate.';
   });
 
@@ -227,6 +484,7 @@ export function renderSettings(root, ctx) {
   onlineCard.append(landingLink);
   root.append(renderTabs('Sezioni impostazioni', [
     { label: 'Squadra', content: form },
+    { label: 'Divise', content: (identityEditor = renderIdentityEditor(team, ctx)) },
     { label: 'Salvataggio', content: saveCard },
     { label: 'Online', content: onlineCard },
   ], 'management-tabs settings-tabs'));

@@ -2,7 +2,41 @@
 // per cambiare giocatore, valori migliori evidenziati. Usato da
 // scheda giocatore, Rosa, scambi (soprattutto) e rinnovi.
 import { el, teamBadge } from './team-badge.js';
-import { playerAvatar } from './player-avatar.js';
+import { playerAvatar, playerNumber } from './player-avatar.js';
+import { ensureTeamIdentity, identityFor, isCaptain } from '../../engine/team-identity.js';
+import { helmetSvg, kitSvg } from './team-kit.js';
+
+// Mini divisa nel confronto: kit casa con numero/cognome e casco,
+// piccoli e senza testi sopra, così a 360px le due schede restano
+// leggibili. Solo presentazione, chiamate difensive.
+function compareKitArt(info, season) {
+  if (!info.team) return null;
+  try { ensureTeamIdentity(info.team); } catch { /* identità opzionale */ }
+  const safe = (build) => { try { return build() || ''; } catch { return ''; } };
+  const captain = safe(() => isCaptain(info.team, info.player)) === true;
+  const championPatch = season != null
+    && Number(safe(() => identityFor(info.team))?.championPatchSeason) === Number(season);
+  const surname = info.player.name.split(' ').slice(-1)[0].toUpperCase();
+  const wrap = el('span', 'compare-kit');
+  wrap.setAttribute('aria-hidden', 'true');
+  wrap.style.cssText = 'display:inline-flex;align-items:center;gap:.25rem;flex:0 0 auto;max-width:100%;pointer-events:none';
+  for (const [svg, size] of [
+    [safe(() => kitSvg(info.team, 'home', {
+      number: playerNumber(info.player), name: surname, captain,
+      championPatch: championPatch ? season : false, view: 'front',
+    })), 42],
+    [safe(() => helmetSvg(info.team, 'home')), 36],
+  ]) {
+    if (!svg) continue;
+    const box = el('span', 'compare-kit-art');
+    box.style.cssText = `display:inline-flex;width:${size}px;height:${size}px;max-width:100%`;
+    box.innerHTML = svg;
+    const node = box.querySelector('svg');
+    if (node) node.style.cssText = 'width:100%;height:100%;display:block';
+    wrap.append(box);
+  }
+  return wrap.children.length ? wrap : null;
+}
 import {
   comparablePlayers, comparePlayers, defaultComparePartner,
 } from '../../engine/player-compare.js';
@@ -36,9 +70,12 @@ function playerSelect(state, label, selectedId, onChange) {
   return wrap;
 }
 
-function headerCard(info) {
+function headerCard(info, season = null) {
   const card = el('div', 'compare-head');
+  card.style.flexWrap = 'wrap';
   if (info.team) card.append(playerAvatar(info.player, info.team, { decorative: true }));
+  const kit = compareKitArt(info, season);
+  if (kit) card.append(kit);
   const title = el('div', 'compare-head-text');
   const link = el('a', null, info.player.name);
   link.href = `#/giocatore/${encodeURIComponent(info.player.id)}`;
@@ -96,7 +133,11 @@ export function openPlayerCompare(ctx, { leftId, rightId = null } = {}) {
     body.append(pickers);
 
     const heads = el('div', 'compare-heads');
-    heads.append(headerCard(comparison.left), el('div', 'compare-vs', 'VS'), headerCard(comparison.right));
+    heads.append(
+      headerCard(comparison.left, state.season),
+      el('div', 'compare-vs', 'VS'),
+      headerCard(comparison.right, state.season),
+    );
     body.append(heads);
 
     const { score } = comparison;

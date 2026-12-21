@@ -12,6 +12,70 @@ import {
   releasePracticePlayer,
 } from '../../engine/market.js';
 import { showConfirmDialog } from '../components/message-dialog.js';
+import { ensureTeamIdentity, identityFor, isCaptain } from '../../engine/team-identity.js';
+import { helmetSvg, kitSvg, monogramSvg, wordmarkHtml } from '../components/team-kit.js';
+
+// Identità visiva (kit/casco/monogramma): solo presentazione, nessun
+// effetto sul gioco. Chiamate difensive per i vecchi salvataggi e per
+// squadre senza identità salvata: se qualcosa manca, la scheda resta
+// quella di sempre senza errori.
+function identityArt(svg, size, className) {
+  if (!svg) return null;
+  const wrap = el('span', className);
+  wrap.setAttribute('aria-hidden', 'true');
+  wrap.style.cssText = `display:inline-flex;flex:0 0 auto;width:${size}px;height:${size}px;max-width:100%;pointer-events:none`;
+  wrap.innerHTML = svg;
+  const node = wrap.querySelector('svg');
+  if (node) node.style.cssText = 'width:100%;height:100%;display:block';
+  return wrap;
+}
+function safeArt(build) {
+  try { return build() || ''; } catch { return ''; }
+}
+
+// Striscia divisa nella scheda: maglia fronte e retro con numero e
+// cognome, casco, monogramma/wordmark e patch capitano/campione.
+function playerKitStrip(player, team, season) {
+  if (!team) return null;
+  try { ensureTeamIdentity(team); } catch { /* identità opzionale */ }
+  const captain = safeArt(() => isCaptain(team, player)) === true;
+  const championPatch = season != null
+    && Number(safeArt(() => identityFor(team))?.championPatchSeason) === Number(season);
+  const surname = player.name.split(' ').slice(-1)[0].toUpperCase();
+  const kitOptions = {
+    number: playerNumber(player), name: surname, captain,
+    championPatch: championPatch ? season : false,
+  };
+  const strip = el('div', 'player-kit-strip');
+  strip.style.cssText = 'display:flex;flex-wrap:wrap;align-items:center;gap:.6rem 1rem;margin-top:.8rem;max-width:100%';
+  const figure = (art, caption) => {
+    if (!art) return;
+    const box = el('figure', 'player-kit-figure');
+    box.style.cssText = 'display:flex;flex-direction:column;align-items:center;gap:.2rem;margin:0;min-width:0';
+    const cap = el('figcaption', 'muted', caption);
+    cap.style.cssText = 'font-size:.72rem;font-weight:700;text-align:center';
+    box.append(art, cap);
+    strip.append(box);
+  };
+  figure(identityArt(safeArt(() => kitSvg(team, 'home', { ...kitOptions, view: 'front' })), 76, 'player-kit-art'), 'Divisa casa · fronte');
+  figure(identityArt(safeArt(() => kitSvg(team, 'home', { ...kitOptions, view: 'back' })), 76, 'player-kit-art'), 'Divisa casa · retro');
+  figure(identityArt(safeArt(() => helmetSvg(team, 'home')), 64, 'player-helmet-art'), 'Casco');
+  const brand = el('div', 'player-kit-brand');
+  brand.style.cssText = 'display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;min-width:0;max-width:100%';
+  const monogram = identityArt(safeArt(() => monogramSvg(team)), 44, 'player-monogram-art');
+  if (monogram) brand.append(monogram);
+  const wordmark = safeArt(() => wordmarkHtml(team));
+  if (wordmark) {
+    const mark = el('span', 'player-wordmark');
+    mark.style.cssText = 'min-width:0;max-width:100%;overflow-wrap:anywhere';
+    mark.innerHTML = wordmark;
+    brand.append(mark);
+  }
+  if (captain) brand.append(el('span', 'player-status-badge', 'C · Capitano'));
+  if (championPatch) brand.append(el('span', 'player-status-badge', '🏆 Patch campione'));
+  if (brand.children.length) strip.append(brand);
+  return strip.children.length ? strip : null;
+}
 
 const STAT_LABELS = {
   games: 'Partite',
@@ -142,6 +206,12 @@ export function renderPlayer(root, ctx, playerId) {
   );
   header.append(titleWrap);
   card.append(header);
+  // Divisa solo per chi ha una squadra: un free agent non indossa
+  // (ancora) i colori di nessuno, niente kit preso in prestito.
+  if (found.team) {
+    const kitStrip = playerKitStrip(player, team, ctx.state.season);
+    if (kitStrip) card.append(kitStrip);
+  }
 
   const estimate = potentialEstimate(team, player);
   const isStarter = starterIds(team).has(player.id);

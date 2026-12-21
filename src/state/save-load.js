@@ -14,6 +14,7 @@
 // bootstrap del tema le legge in sincrono senza aprire IndexedDB.
 import { CONFERENCES, DIVISIONS, CPU_TEAMS } from '../data/names.js';
 import { ensureSeason } from '../engine/season.js';
+import { ensureTeamIdentity } from '../engine/team-identity.js';
 
 export const SAVE_KEY = 'tank-bowl-save-v2-32';
 export const SAVE_BACKUP_KEY = 'tank-bowl-save-backup-v2-32';
@@ -61,6 +62,14 @@ export function refreshCpuTeamColors(state) {
       team.accent = template.accent;
     }
   }
+  return state;
+}
+
+// Vecchi salvataggi senza identità (o con identità parziale):
+// completa divise/capitano/patch/numeri ritirati a ogni load/import,
+// preservando le scelte valide già salvate.
+export function ensureTeamIdentities(state) {
+  for (const team of state?.teams ?? []) ensureTeamIdentity(team);
   return state;
 }
 
@@ -164,7 +173,7 @@ export function loadGame(storage = globalThis.localStorage) {
     if (!raw) return null;
     const state = JSON.parse(raw);
     if (!validateSave(state)) throw new Error('Salvataggio non valido');
-    return ensureSeason(refreshCpuTeamColors(state));
+    return ensureSeason(ensureTeamIdentities(refreshCpuTeamColors(state)));
   } catch {
     // Salvataggio illeggibile o di formato vecchio: conservalo a
     // parte invece di trattarlo come "nessuna carriera" e farlo
@@ -196,7 +205,7 @@ export function importSave(json) {
   if (!validateSave(state)) {
     throw new Error('File di salvataggio non valido');
   }
-  return ensureSeason(refreshCpuTeamColors(state));
+  return ensureSeason(ensureTeamIdentities(refreshCpuTeamColors(state)));
 }
 
 // ---------- API async (IndexedDB + fallback localStorage) ----------
@@ -262,7 +271,7 @@ const idbDelete = (indexedDB, key) => idbRequest(indexedDB, 'readwrite', (store)
 function parseStoredSave(raw) {
   const state = typeof raw === 'string' ? JSON.parse(raw) : raw;
   if (!validateSave(state)) throw new Error('Salvataggio non valido');
-  return ensureSeason(refreshCpuTeamColors(state));
+  return ensureSeason(ensureTeamIdentities(refreshCpuTeamColors(state)));
 }
 
 async function saveGameAsyncNow(state, options) {

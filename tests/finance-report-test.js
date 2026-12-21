@@ -3,7 +3,11 @@
 import assert from 'node:assert/strict';
 import { createCareer } from '../src/state/game-state.js';
 import { beginOffseason, continueSeason, simulateFixture, simulateSeason } from '../src/engine/season.js';
-import { applyWeeklyFinances, formatMoney } from '../src/engine/finances.js';
+import {
+  alternateLaunchStatus, applyMatchFinances, applyWeeklyFinances,
+  ensureFinances, financeSummary, formatMoney, launchAlternateKit,
+} from '../src/engine/finances.js';
+import { readFileSync } from 'node:fs';
 
 const roundMoney = (value) => Math.round(value * 100) / 100;
 const userTeam = (state) => state.teams.find((team) => team.id === state.userTeamId);
@@ -106,3 +110,162 @@ const userTeam = (state) => state.teams.find((team) => team.id === state.userTea
 }
 
 console.log('finance-report-test: OK');
+
+// Identità in finanza: maglia più venduta, lancio alternativa
+// (costo/ledger/blocchi/decadimento), merch simmetrico, CPU e patch.
+{
+  const state = createCareer({ seed: 'identita-finanze' });
+  const team = userTeam(state);
+  ensureFinances(state);
+  const summary = financeSummary(state, team);
+  assert.ok(summary.bestSellingJersey, 'maglia più venduta presente');
+  assert.ok(summary.bestSellingJersey.playerName);
+  assert.ok(Number.isInteger(summary.bestSellingJersey.number));
+  assert.ok(summary.bestSellingJersey.score > 0);
+
+  // Blocchi: cassa insufficiente e partita live, senza addebito.
+  team.finance.cash = 5;
+  const poor = launchAlternateKit(state, team);
+  assert.equal(poor.ok, false);
+  assert.match(poor.reason, /Cassa insufficiente/);
+  assert.equal(team.finance.cash, 5);
+  team.finance.cash = 50;
+  state.liveMatch = { fixtureId: 'live' };
+  const live = launchAlternateKit(state, team);
+  assert.equal(live.ok, false);
+  assert.match(live.reason, /Partita in corso/);
+  assert.equal(team.finance.cash, 50);
+  delete state.liveMatch;
+
+  // Lancio: -6 M€ in cassa e ledger, campagna attiva, niente stacking.
+  const launched = launchAlternateKit(state, team);
+  assert.equal(launched.ok, true);
+  assert.equal(launched.cost, 6);
+  assert.equal(team.finance.cash, 44);
+  assert.equal(team.identity.alternateLaunch.season, state.season);
+  const launchEntries = team.finance.ledger
+    .filter((entry) => entry.label === 'Lancio divisa alternativa');
+  assert.equal(launchEntries.length, 1);
+  assert.equal(launchEntries[0].amount, -6);
+  const again = launchAlternateKit(state, team);
+  assert.equal(again.ok, false);
+  assert.match(again.reason, /già attiva/);
+  assert.equal(team.finance.cash, 44, 'secondo lancio non addebita');
+
+  // Decadimento dichiarato +18/+12/+6, poi rilanciabile.
+  const launchSeason = state.season;
+  assert.deepEqual(
+    [0, 1, 2, 3].map((offset) => {
+      state.season = launchSeason + offset;
+      const status = alternateLaunchStatus(state, team);
+      return [status.active, status.bonusPct, status.multiplier];
+    }),
+    [[true, 18, 1.18], [true, 12, 1.12], [true, 6, 1.06], [false, 0, 1]],
+  );
+  state.season = launchSeason;
+}
+
+// Merch partita: casa moltiplicata dalla campagna; in finale
+// neutra le quote restano identiche per entrambe le finaliste.
+{
+  const merchFor = (launch) => {
+    const state = createCareer({ seed: 'merch-lancio' });
+    const team = userTeam(state);
+    ensureFinances(state);
+    if (launch) {
+      team.finance.cash = 50;
+      assert.equal(launchAlternateKit(state, team).ok, true);
+    }
+    const fixture = state.schedule.find((item) => item.homeId === state.userTeamId);
+    fixture.played = true;
+    fixture.score = [21, 14];
+    fixture.winnerId = state.userTeamId;
+    return applyMatchFinances(state, fixture).merch;
+  };
+  const base = merchFor(false);
+  const boosted = merchFor(true);
+  assert.ok(Math.abs(boosted / base - 1.18) < 0.03,
+    `merch lancio +18%: ${base} -> ${boosted}`);
+
+  const state = createCareer({ seed: 'merch-finale-neutra' });
+  ensureFinances(state);
+  const home = userTeam(state);
+  const away = state.teams.find((team) => team.id !== state.userTeamId);
+  home.finance.cash = 50;
+  assert.equal(launchAlternateKit(state, home).ok, true);
+  const final = {
+    id: 'finale-test', stage: 'final', played: true,
+    homeId: home.id, awayId: away.id, score: [24, 20], winnerId: home.id,
+  };
+  const result = applyMatchFinances(state, final);
+  assert.equal(result.shares[home.id].merch, result.shares[away.id].merch,
+    'finale neutra: quota merch identica per le due venueTeams');
+}
+
+// CPU ricche in preseason: alcune lanciano con stessa spesa,
+// utente mai automatico, ricaricare non fa spendere due volte.
+{
+  const state = createCareer({ seed: 'identita-finanze' });
+  ensureFinances(state);
+  for (const team of state.teams) {
+    team.identity.alternateLaunch = { season: null };
+    team.finance.cash = 90;
+    team.finance.ledger = [];
+  }
+  state.phase = 'preseason';
+  ensureFinances(state);
+  const launched = state.teams
+    .filter((team) => team.identity.alternateLaunch.season === state.season);
+  assert.ok(launched.length >= 1 && launched.length < 31,
+    `alcune CPU lanciano: ${launched.length}`);
+  assert.ok(launched.every((team) => !team.isUser), 'utente mai lanciato in automatico');
+  for (const team of launched) {
+    assert.equal(team.finance.cash, 84, 'CPU paga gli stessi 6 M€');
+    assert.equal(team.finance.ledger
+      .filter((entry) => entry.label === 'Lancio divisa alternativa').length, 1);
+  }
+  const cashAfter = state.teams.map((team) => team.finance.cash);
+  ensureFinances(state);
+  ensureFinances(state);
+  assert.deepEqual(state.teams.map((team) => team.finance.cash), cashAfter,
+    'ensure ripetuto: nessuna doppia spesa CPU');
+  // Fuori offseason/preseason nessuna nuova campagna CPU.
+  const state2 = createCareer({ seed: 'identita-finanze' });
+  ensureFinances(state2);
+  for (const team of state2.teams) {
+    team.identity.alternateLaunch = { season: null };
+    team.finance.cash = 90;
+  }
+  state2.phase = 'regular';
+  ensureFinances(state2);
+  assert.equal(state2.teams
+    .filter((team) => team.identity.alternateLaunch.season === state2.season).length, 0);
+}
+
+// Patch campione dalla history: campione precedente la indossa
+// la stagione successiva, poi scade. CPU incluse, idempotente.
+{
+  const state = createCareer({ seed: 'patch-campione' });
+  const champion = state.teams.find((team) => !team.isUser);
+  state.history = [{ season: state.season - 1, championId: champion.id, final: null }];
+  ensureFinances(state);
+  assert.equal(champion.identity.championPatchSeason, state.season);
+  assert.equal(userTeam(state).identity.championPatchSeason, null);
+  ensureFinances(state);
+  assert.equal(champion.identity.championPatchSeason, state.season, 'idempotente');
+  state.season += 1;
+  ensureFinances(state);
+  assert.equal(champion.identity.championPatchSeason, null, 'patch scaduta dopo un anno');
+}
+
+// UI finanze identità: card maglia, mini-kit, lancio dichiarato.
+{
+  const page = readFileSync(new URL('../src/ui/pages/finances.js', import.meta.url), 'utf8');
+  for (const marker of ['Maglia più venduta', 'bestSellingJersey', 'kitSvg',
+    'Lancio divisa alternativa', 'alternateLaunchRow', 'launchAlternateKit',
+    '+18% stagione del lancio', '+12% la stagione successiva', '+6% la terza',
+    'market-row-action', 'showConfirmDialog']) {
+    assert.ok(page.includes(marker), `UI finanze identità contiene ${marker}`);
+  }
+  console.log('finance identity/alternate-launch PASS');
+}

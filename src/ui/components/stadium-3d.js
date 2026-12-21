@@ -412,10 +412,14 @@ export function createStadium3dView({ fallback = null, className = '' } = {}) {
       } else {
         for (let x = 0; x < 10; x++) { g.fillStyle = greens[x % 2]; g.fillRect(x * w / 10, 0, w / 10, h); }
       }
+      const homeKit = model.kitColors?.home;
+      const alternateKit = model.kitColors?.alternate;
       const endA = appearance.endZones === 'neutral' ? '#31572c'
-        : appearance.endZones === 'inverse' ? model.accent : model.color;
+        : appearance.endZones === 'inverse'
+          ? (alternateKit?.jersey ?? model.accent) : (homeKit?.jersey ?? model.color);
       const endB = appearance.endZones === 'neutral' ? '#31572c'
-        : appearance.endZones === 'inverse' ? model.color : model.accent;
+        : appearance.endZones === 'inverse'
+          ? (homeKit?.jersey ?? model.color) : (alternateKit?.jersey ?? model.accent);
       g.fillStyle = endA; g.fillRect(0, 0, 104, h);
       g.fillStyle = endB; g.fillRect(w - 104, 0, 104, h);
       g.strokeStyle = 'rgba(255,255,255,.88)'; g.lineWidth = 4;
@@ -443,7 +447,7 @@ export function createStadium3dView({ fallback = null, className = '' } = {}) {
       });
       g.fillStyle = 'rgba(255,255,255,.92)';
       g.font = '900 46px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle';
-      const words = model.teamName.toUpperCase().split(' ');
+      const words = (model.wordmark ?? model.teamName).toUpperCase().split(' ');
       g.save(); g.translate(52, h / 2); g.rotate(-Math.PI / 2);
       g.fillText(words[0] ?? 'TANK', 0, 0, 500); g.restore();
       g.save(); g.translate(w - 52, h / 2); g.rotate(Math.PI / 2);
@@ -451,7 +455,14 @@ export function createStadium3dView({ fallback = null, className = '' } = {}) {
       if (appearance.midfieldLogo) {
         g.strokeStyle = model.accent; g.lineWidth = 8;
         g.beginPath(); g.arc(w / 2, h / 2, 76, 0, Math.PI * 2); g.stroke();
-        g.font = '92px system-ui'; g.fillText(model.logo, w / 2, h / 2 + 4);
+        g.font = '92px system-ui'; g.fillText(model.logo, w / 2, h / 2 - 8);
+        // Monogramma identità sotto il logo, leggibile a centrocampo.
+        g.fillStyle = model.kitColors?.home?.jersey ?? model.color;
+        g.beginPath(); g.roundRect(w / 2 - 52, h / 2 + 34, 104, 44, 12); g.fill();
+        g.strokeStyle = model.accent; g.lineWidth = 4; g.stroke();
+        g.fillStyle = model.kitColors?.home?.number ?? '#ffffff';
+        g.font = '900 32px system-ui';
+        g.fillText(model.monogram ?? '', w / 2, h / 2 + 57);
       }
     });
     const field = new THREE.Mesh(new THREE.PlaneGeometry(108, 60),
@@ -490,7 +501,8 @@ export function createStadium3dView({ fallback = null, className = '' } = {}) {
       g.fillStyle = model.accent; g.fillRect(0, 0, w, 5); g.fillRect(0, h - 5, w, 5);
       g.font = '900 36px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle';
       g.fillStyle = '#ffffff';
-      g.fillText(`${model.logo} ${model.teamName.toUpperCase()} · TANK BOWL · ${model.logo} ${model.teamName.toUpperCase()} · TANK BOWL`, w / 2, h / 2 + 1, w - 24);
+      const ribbonWordmark = (model.wordmark ?? model.teamName).toUpperCase();
+      g.fillText(`${model.monogram ?? model.logo} · ${ribbonWordmark} · TANK BOWL · ${model.monogram ?? model.logo} · ${ribbonWordmark} · TANK BOWL`, w / 2, h / 2 + 1, w - 24);
     });
     ribbonTexture.wrapS = THREE.RepeatWrapping;
     const ribbonMaterial = new THREE.MeshStandardMaterial({
@@ -524,14 +536,25 @@ export function createStadium3dView({ fallback = null, className = '' } = {}) {
         g.fillStyle = fill;
         g.fillRect(x * 8 + 1, y * (h / detail) + 1, 6, Math.max(2, h / detail - 3));
       }
-      // Pubblico: teste e maglie colorate, densità dal comfort.
-      const crowdColors = ['#f2c9a0', '#c98d64', '#8a5a3b', '#ffffff', accent, '#22303d', '#d64545', '#3b82c4'];
+      // Pubblico: teste e maglie casa/alternativa/neutre nelle
+      // proporzioni esplicite del modello (crowdKitMix), densità
+      // dal comfort. Stesso numero di spettatori: niente più peso.
+      const crowdMix = model.crowdKitMix ?? { home: 0.62, alternate: 0.16, neutral: 0.22 };
+      const skinColors = ['#f2c9a0', '#c98d64', '#8a5a3b', '#e8b48c'];
+      const neutralShirts = ['#ffffff', '#22303d', '#d64545', '#3b82c4', accent];
+      const homeShirt = crowdMix.homeColors?.jersey ?? primary;
+      const alternateShirt = crowdMix.alternateColors?.jersey ?? accent;
       const crowd = 900 + model.facilities.comfort * 260;
       for (let i = 0; i < crowd; i++) {
         const x = (i * 73 + ((i * i) % 31)) % w;
         const y = (i * 41 + ((i * 7) % 23)) % h;
-        g.fillStyle = crowdColors[i % crowdColors.length];
+        const bucket = ((i * 37 + ((i * i) % 13)) % 100) / 100;
+        const shirt = bucket < crowdMix.home ? homeShirt
+          : bucket < crowdMix.home + crowdMix.alternate ? alternateShirt
+            : neutralShirts[i % neutralShirts.length];
+        g.fillStyle = skinColors[i % skinColors.length];
         g.beginPath(); g.arc(x, y, 3, 0, Math.PI * 2); g.fill();
+        g.fillStyle = shirt;
         g.fillRect(x - 3.4, y + 2.2, 6.8, 4.6);
       }
     });
@@ -823,7 +846,7 @@ export function createStadium3dView({ fallback = null, className = '' } = {}) {
       });
       if (sector.id === 'sud') {
         const sign = textPlane(model.name, Math.min(76, place.length * 0.72), 7.5, {
-          bg: shade(model.color, 0.72), sub: model.teamName,
+          bg: shade(model.color, 0.72), sub: `${model.monogram ?? ''} · ${model.wordmark ?? model.teamName}`,
         });
         sign.position.set(0, height * 0.86, depth / 2 + 1.12);
         group.add(sign);
@@ -1111,6 +1134,124 @@ export function createStadium3dView({ fallback = null, className = '' } = {}) {
     }
     addRoofs();
 
+    // Bacheca in tribuna: banner titoli e maglie/numeri ritirati
+    // appesi sotto il bordo della tribuna (o del tetto, se c'è),
+    // colori kit casa. Al massimo 6 titoli recenti + 4 ritirati in
+    // 3D per restare leggibili e leggeri: la card Bacheca li elenca
+    // tutti. Senza tribune, un telaio dietro il campo li regge.
+    function addTrophyBanners() {
+      const titles = (model.titles ?? []).slice(-6);
+      const retired = (model.retiredNumbers ?? []).slice(0, 4);
+      if (!titles.length && !retired.length) return;
+      const homeColors = model.kitColors?.home ?? {};
+      const jersey = homeColors.jersey ?? model.color;
+      const trim = homeColors.trim ?? model.accent;
+      const numberColor = homeColors.number ?? '#ffffff';
+      const bannerTexture = (draw) => canvasTexture(THREE, 256, 320, draw);
+      const titlePlane = (title) => new THREE.Mesh(
+        new THREE.PlaneGeometry(6.6, 8.25),
+        new THREE.MeshStandardMaterial({
+          map: bannerTexture((g, w, h) => {
+            g.fillStyle = jersey; g.fillRect(0, 0, w, h);
+            g.strokeStyle = trim; g.lineWidth = 14; g.strokeRect(10, 10, w - 20, h - 20);
+            g.fillStyle = numberColor; g.textAlign = 'center'; g.textBaseline = 'middle';
+            g.font = '900 34px system-ui'; g.fillText(model.monogram ?? '', w / 2, 46);
+            g.font = '64px system-ui'; g.fillText('🏆', w / 2, 112);
+            g.font = '900 40px system-ui'; g.fillText('CAMPIONI', w / 2, 176, w - 36);
+            g.font = '900 58px system-ui'; g.fillText(String(title.season), w / 2, 236);
+            if (title.opponentName) {
+              g.font = '700 21px system-ui';
+              g.fillText(`vs ${title.opponentName}${title.score ? ` ${title.score}` : ''}`, w / 2, 286, w - 32);
+            }
+          }),
+          emissive: 0xffffff, roughness: 0.6, side: THREE.DoubleSide,
+        }),
+      );
+      const retiredPlane = (entry) => new THREE.Mesh(
+        new THREE.PlaneGeometry(6.6, 8.25),
+        new THREE.MeshStandardMaterial({
+          map: bannerTexture((g, w, h) => {
+            g.clearRect(0, 0, w, h);
+            g.beginPath();
+            g.moveTo(82, 34); g.quadraticCurveTo(128, 58, 174, 34);
+            g.lineTo(222, 84); g.lineTo(186, 112); g.lineTo(186, 292);
+            g.lineTo(70, 292); g.lineTo(70, 112); g.lineTo(34, 84);
+            g.closePath();
+            g.fillStyle = jersey; g.fill();
+            g.strokeStyle = trim; g.lineWidth = 8; g.stroke();
+            g.fillStyle = numberColor; g.textAlign = 'center'; g.textBaseline = 'middle';
+            const surname = String(entry.playerName ?? '').split(' ').at(-1)?.toUpperCase() ?? '';
+            if (surname) {
+              g.font = '900 25px system-ui'; g.fillText(surname, w / 2, 96, 104);
+            }
+            g.font = '900 92px system-ui'; g.fillText(String(entry.number), w / 2, 182);
+            g.font = '800 22px system-ui';
+            g.fillText(entry.season ? `RITIRATO ${entry.season}` : 'RITIRATO', w / 2, 262, 108);
+          }),
+          transparent: true, emissive: 0xffffff, roughness: 0.6,
+          side: THREE.DoubleSide,
+        }),
+      );
+      const items = [
+        ...titles.map((title) => ({ plane: titlePlane(title), name: `banner-titolo-${title.season}` })),
+        ...retired.map((entry) => ({ plane: retiredPlane(entry), name: `maglia-ritirata-${entry.number}` })),
+      ];
+      // EmissiveMap = stessa texture: leggibili anche di notte.
+      for (const item of items) {
+        item.plane.material.emissiveMap = item.plane.material.map;
+        item.plane.material.emissiveIntensity = appearance.scene === 'night' ? 0.55 : 0.18;
+        item.plane.name = item.name;
+      }
+      const sides = ['nord', 'sud', 'est', 'ovest']
+        .map((id) => model.sectors.find((sector) => sector.id === id))
+        .filter((sector) => sector && sector.type !== 'none');
+      const host = sides.find((sector) => sector.id === 'nord')
+        ?? [...sides].sort((a, b) => b.height - a.height)[0] ?? null;
+      const group = new THREE.Group();
+      group.name = 'bacheca-banner';
+      const rodMaterial = mat(0x9fb3bd, 0.45);
+      const length = host ? (host.kind === 'corner' ? 34 : (host.id === 'nord' || host.id === 'sud' ? 112 : 62)) : 112;
+      const spacing = Math.min(9.2, (length - 10) / Math.max(1, items.length));
+      const scale = Math.min(1, spacing / 8.4);
+      const topY = host ? host.height + 2.1 : 15.5;
+      const centerY = topY - 4.125 * scale;
+      const inward = host ? (host.id === 'nord' || host.id === 'sud'
+        ? 34.6 + host.depth * 0.08 : 58.6 + host.depth * 0.08) : 38;
+      items.forEach((item, index) => {
+        const offset = (index - (items.length - 1) / 2) * spacing;
+        item.plane.scale.setScalar(scale);
+        if (!host || host.id === 'nord') item.plane.position.set(offset, centerY, -inward);
+        else if (host.id === 'sud') {
+          item.plane.position.set(-offset, centerY, inward);
+          item.plane.rotation.y = Math.PI;
+        } else if (host.id === 'est') {
+          item.plane.position.set(inward, centerY, -offset);
+          item.plane.rotation.y = -Math.PI / 2;
+        } else {
+          item.plane.position.set(-inward, centerY, offset);
+          item.plane.rotation.y = Math.PI / 2;
+        }
+        group.add(item.plane);
+        const rod = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.14, 0.14, 1.8, 6), rodMaterial,
+        );
+        rod.position.copy(item.plane.position);
+        rod.position.y = topY + 0.7;
+        group.add(rod);
+      });
+      if (!host) {
+        // Telaio: barra e due pali dietro il campo.
+        const bar = box(items.length * spacing + 6, 0.45, 0.45, rodMaterial, 0, topY + 1.5, -inward);
+        group.add(bar);
+        for (const side of [-1, 1]) {
+          group.add(box(0.6, topY + 1.5, 0.6, rodMaterial,
+            side * (items.length * spacing / 2 + 3), (topY + 1.5) / 2, -inward));
+        }
+      }
+      world.add(group);
+    }
+    addTrophyBanners();
+
     // Dirigibile sponsor: solo se acquistato (o nella bozza), vola
     // sopra il catino col marchio dello sponsor su entrambi i lati.
     function addBlimp() {
@@ -1155,7 +1296,7 @@ export function createStadium3dView({ fallback = null, className = '' } = {}) {
       // Scritta sponsor curva sui due fianchi.
       for (const side of [1, -1]) {
         const banner = textPlane(model.blimpLabel, 40, 8.6, {
-          bg: '#f8fafc', fg: shade(model.color, 0.62), sub: `${model.logo} Tank Bowl`,
+          bg: '#f8fafc', fg: shade(model.color, 0.62), sub: `${model.monogram ?? model.logo} · ${model.wordmark ?? 'Tank Bowl'}`,
         });
         const positions = banner.geometry.attributes.position;
         for (let v = 0; v < positions.count; v++) {
@@ -1230,7 +1371,7 @@ export function createStadium3dView({ fallback = null, className = '' } = {}) {
         world.add(pole);
       }
       const screen = textPlane(model.name, width, height, {
-        bg: '#10233f', sub: `${model.logo} ${model.teamName}`,
+        bg: '#10233f', sub: `${model.monogram ?? model.logo} · ${model.wordmark ?? model.teamName}`,
       });
       const screenBack = box(width + 2.2, height + 2.2, 1.4, accentMaterial, -72, 27 + height / 2, -62);
       screenBack.rotation.y = 0.62;
@@ -1327,8 +1468,11 @@ export function createStadium3dView({ fallback = null, className = '' } = {}) {
         pole.position.set(x, 9.5, z); pole.castShadow = true;
         const flagTexture = canvasTexture(THREE, 192, 128, (g, w, h) => {
           g.fillStyle = i % 2 ? model.accent : model.color; g.fillRect(0, 0, w, h);
-          g.font = '64px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle';
-          g.fillText(model.logo, w / 2, h / 2);
+          g.textAlign = 'center'; g.textBaseline = 'middle';
+          g.font = '40px system-ui'; g.fillText(model.logo, w / 2, h * 0.30);
+          g.fillStyle = '#ffffff'; g.shadowColor = 'rgba(0,0,0,.55)'; g.shadowBlur = 5;
+          g.font = '900 46px system-ui'; g.fillText(model.monogram ?? '', w / 2, h * 0.72);
+          g.shadowBlur = 0;
         });
         const flagGeometry = new THREE.PlaneGeometry(8.5, 5.4, 8, 1);
         const flagPositions = flagGeometry.attributes.position;

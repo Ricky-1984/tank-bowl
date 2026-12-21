@@ -1,0 +1,93 @@
+/* Identità squadra: divise, caschi, monogramma, wordmark.
+   Solo classi identity-*: desktop e mobile (≤859px) senza toccare
+   il resto del gioco. Stile coerente: card, bordi e variabili tema. */
+.identity-kit-svg, .identity-helmet-svg, .identity-pants-svg,
+.identity-monogram-svg { display: block; width: 100%; height: auto; max-width: 100%; }
+.identity-kit-preview {
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: .6rem; align-items: end; min-width: 0;
+}
+.identity-kit-figure { margin: 0; min-width: 0; text-align: center; }
+.identity-kit-figure figcaption { color: var(--muted); font-size: .82rem; font-weight: 700; }
+.identity-wordmark {
+  color: color-mix(in srgb, var(--identity-primary, var(--accent)) 58%, var(--text));
+  font-weight: 900; letter-spacing: .02em; overflow-wrap: anywhere;
+}
+.identity-wordmark.identity-style-classico { font-family: Georgia, serif; text-transform: uppercase; }
+.identity-wordmark.identity-style-moderno { font-style: italic; text-transform: uppercase; letter-spacing: .08em; }
+.identity-wordmark.identity-style-universitario {
+  text-transform: uppercase; letter-spacing: .12em;
+  text-shadow: 2px 2px 0 var(--identity-accent, var(--border));
+}
+.identity-wordmark.identity-style-aggressivo {
+  font-style: italic; text-transform: uppercase; letter-spacing: -.01em;
+  transform: skewX(-8deg); display: inline-block;
+}
+
+/* Editor Divise in Impostazioni */
+.identity-editor { display: grid; gap: 1rem; min-width: 0; }
+.identity-editor > *, .identity-card { min-width: 0; }
+.identity-kit-selector {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem;
+}
+.identity-kit-selector .button {
+  min-height: 44px; justify-content: center; min-width: 0; padding-inline: .5rem;
+}
+.identity-kit-selector .button[aria-pressed="true"] {
+  background: var(--accent); color: var(--accent-text); border-color: var(--accent);
+}
+.identity-editor-grid {
+  display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: 1rem; align-items: start;
+}
+.identity-controls { display: grid; gap: .75rem; min-width: 0; }
+.identity-controls label { display: grid; gap: .3rem; font-weight: 650; min-width: 0; }
+.identity-controls select, .identity-controls input {
+  width: 100%; min-width: 0; max-width: 100%; min-height: 44px;
+}
+.identity-controls .button { min-height: 44px; justify-content: center; }
+.identity-check {
+  display: flex !important; align-items: center; gap: .6rem;
+  min-height: 44px; cursor: pointer;
+}
+.identity-check input { width: 22px; height: 22px; min-height: 22px; flex: 0 0 auto; }
+.identity-brand-grid {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem; align-items: start;
+}
+.identity-brand-preview {
+  display: flex; align-items: center; gap: .8rem; min-width: 0;
+  border: 1px solid var(--border); border-radius: 12px; padding: .7rem;
+  background: var(--bg);
+}
+.identity-brand-preview .identity-monogram-svg { width: 64px; flex: 0 0 64px; }
+.identity-brand-preview .identity-wordmark { font-size: 1.25rem; line-height: 1.15; color: color-mix(in srgb, var(--identity-primary, var(--accent)) 62%, var(--text)); }
+.identity-retired-list { margin: .4rem 0 0; padding-left: 1.2rem; }
+.identity-retired-list li { margin: .25rem 0; overflow-wrap: anywhere; }
+.identity-status { min-height: 1.4em; }
+
+/* Mini anteprima nella maschera nuova carriera */
+.new-career-identity-preview {
+  display: flex; align-items: center; gap: .7rem; min-width: 0; margin-top: .6rem;
+}
+.new-career-identity-preview .identity-monogram-svg { width: 52px; flex: 0 0 52px; }
+.new-career-identity-preview .identity-kit-svg { width: 64px; flex: 0 0 64px; }
+.new-career-identity-preview .identity-wordmark {
+  color: inherit; font-size: 1rem; line-height: 1.15;
+}
+
+@media (max-width: 859px) {
+  /* Editor impilato e leggibile a 390/360px: niente overflow,
+     controlli a tutta larghezza, touch target ≥44px. */
+  .identity-editor-grid, .identity-brand-grid { grid-template-columns: minmax(0, 1fr); }
+  .identity-kit-preview { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
+  .identity-kit-selector { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .4rem; }
+  .identity-kit-selector .button { min-height: 48px; font-size: .92rem; }
+  .identity-controls select, .identity-controls input,
+  .identity-controls .button { min-height: 48px; }
+  .identity-check { min-height: 48px; }
+  .identity-brand-preview { padding: .6rem; }
+  .identity-brand-preview .identity-monogram-svg { width: 56px; flex-basis: 56px; }
+  .identity-brand-preview .identity-wordmark { font-size: 1.05rem; }
+  .new-career-identity-preview .identity-kit-svg { width: 56px; flex-basis: 56px; }
+}

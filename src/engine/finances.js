@@ -8,6 +8,10 @@
 // si va in rosso.
 import { createRandom } from '../utils/random.js';
 import { ensureStadium, stadiumEffects } from './stadium.js';
+import {
+  ALTERNATE_LAUNCH_COST, alternateLaunchMultiplier, bestSellingJersey,
+  ensureTeamIdentity,
+} from './team-identity.js';
 
 export const SPONSOR_OFFERS = [
   { id: 'locale', name: 'Banca Locale', annual: 26, winBonus: 0.25, playoffBonus: 4, description: 'Sicuro e senza pretese: base solida, bonus piccoli.' },
@@ -394,10 +398,134 @@ export function ensureTeamFinances(state, team) {
   return finance;
 }
 
+// --- Identità in finanza: lancio divisa alternativa e patch ---
+// Costo una tantum in cassa, spinta merchandising dichiarata e
+// decrescente: +18% stagione del lancio, +12% la successiva,
+// +6% la terza, poi normale. Una campagna attiva per volta: finché
+// la spinta non è esaurita non si può rilanciare (niente stacking).
+export const ALTERNATE_LAUNCH_BONUSES = [0.18, 0.12, 0.06];
+const CPU_LAUNCH_PHASES = ['offseason-draft', 'offseason-free-agency', 'preseason'];
+const CPU_LAUNCH_MIN_CASH = 75; // M€: solo CPU con cassa ricca
+const CPU_LAUNCH_PROBABILITY = 0.35;
+
+export function alternateLaunchStatus(state, team) {
+  const identity = team ? ensureTeamIdentity(team) : null;
+  const launchSeason = Number.isInteger(identity?.alternateLaunch?.season)
+    ? identity.alternateLaunch.season : null;
+  const season = Number.isInteger(state?.season) ? state.season : null;
+  const age = launchSeason !== null && season !== null ? season - launchSeason : null;
+  const multiplier = team && season !== null
+    ? alternateLaunchMultiplier(team, season) : 1;
+  const active = age !== null && age >= 0 && age < ALTERNATE_LAUNCH_BONUSES.length;
+  return {
+    cost: ALTERNATE_LAUNCH_COST,
+    launchSeason,
+    season,
+    age,
+    active,
+    multiplier,
+    bonusPct: active ? Math.round(ALTERNATE_LAUNCH_BONUSES[age] * 100) : 0,
+    bonuses: [...ALTERNATE_LAUNCH_BONUSES],
+    // Prima stagione in cui si può rilanciare (campagna esaurita).
+    nextAvailableSeason: launchSeason === null ? season
+      : launchSeason + ALTERNATE_LAUNCH_BONUSES.length,
+  };
+}
+
+// Lancio a pagamento, uguale per utente e CPU: stessa spesa in
+// cassa, stesso ledger, stesso effetto merch. Blocchi dichiarati:
+// partita live, campagna già attiva, cassa insufficiente.
+export function launchAlternateKit(state, team) {
+  if (!state || !team) return { ok: false, reason: 'Squadra non valida.' };
+  ensureTeamFinances(state, team);
+  ensureTeamIdentity(team);
+  const status = alternateLaunchStatus(state, team);
+  if (state.liveMatch) {
+    return { ok: false, reason: 'Partita in corso: il lancio si fa fuori dal live.', ...status };
+  }
+  if (status.active || (status.launchSeason !== null
+    && Number.isInteger(state.season) && status.launchSeason > state.season)) {
+    return {
+      ok: false,
+      reason: `Campagna alternativa già attiva dal ${status.launchSeason}: `
+        + `spinta merch +${status.bonusPct}% questa stagione, rilancio dal ${status.nextAvailableSeason}.`,
+      ...status,
+    };
+  }
+  if (team.finance.cash < ALTERNATE_LAUNCH_COST) {
+    return {
+      ok: false,
+      reason: `Cassa insufficiente: servono ${formatMoney(ALTERNATE_LAUNCH_COST)}, `
+        + `in cassa ci sono ${formatMoney(team.finance.cash)}.`,
+      ...status,
+    };
+  }
+  team.identity.alternateLaunch = { season: state.season };
+  const recorded = addLedger(
+    state, team, 'Lancio divisa alternativa', -ALTERNATE_LAUNCH_COST, 'merch',
+  );
+  return {
+    ok: true,
+    cost: Math.abs(recorded),
+    cash: team.finance.cash,
+    ...alternateLaunchStatus(state, team),
+  };
+}
+
+// CPU: in offseason/preseason alcune squadre ricche lanciano la
+// loro alternativa con la stessa spesa ed effetto dell'utente.
+// Deterministico da seed+stagione+squadra e marcato dalla stagione
+// in identity.alternateLaunch: ricaricare non fa spendere due volte.
+export function ensureCpuAlternateLaunches(state) {
+  if (!state || !Array.isArray(state.teams)) return [];
+  if (!CPU_LAUNCH_PHASES.includes(state.phase) || state.liveMatch) return [];
+  const launched = [];
+  for (const team of state.teams) {
+    if (team.isUser || team.id === state.userTeamId) continue;
+    ensureTeamFinances(state, team);
+    ensureTeamIdentity(team);
+    if (team.finance.cash < CPU_LAUNCH_MIN_CASH) continue;
+    if (alternateLaunchStatus(state, team).active) continue;
+    const roll = createRandom(
+      `${state.seed ?? 'tank-bowl'}-lancio-alternativa-${state.season}-${team.id}`,
+    ).next();
+    if (roll >= CPU_LAUNCH_PROBABILITY) continue;
+    const result = launchAlternateKit(state, team);
+    if (result.ok) launched.push(team.id);
+  }
+  return launched;
+}
+
+// Patch campione: la squadra che ha vinto il titolo nella stagione
+// precedente archiviata in history la indossa per tutta la stagione
+// successiva (CPU incluse). Idempotente a ogni ensure: deriva solo
+// da history, nessuna stagione.js da toccare.
+export function syncChampionPatches(state) {
+  if (!state || !Array.isArray(state.teams) || !Number.isInteger(state.season)) return;
+  const previous = (Array.isArray(state.history) ? state.history : [])
+    .find((entry) => entry?.season === state.season - 1);
+  for (const team of state.teams) {
+    const identity = ensureTeamIdentity(team);
+    if (!identity) continue;
+    if (previous?.championId === team.id) {
+      identity.championPatchSeason = state.season;
+    } else if (Number.isInteger(identity.championPatchSeason)
+      && identity.championPatchSeason < state.season) {
+      identity.championPatchSeason = null;
+    }
+  }
+}
+
 export function ensureFinances(state) {
   if (!state || !Array.isArray(state.teams)) return state;
   ensureEconomy(state);
-  for (const team of state.teams) { ensureTeamFinances(state, team); ensureStadium(state, team); }
+  for (const team of state.teams) {
+    ensureTeamFinances(state, team);
+    ensureStadium(state, team);
+    ensureTeamIdentity(team);
+  }
+  syncChampionPatches(state);
+  ensureCpuAlternateLaunches(state);
   return state;
 }
 
@@ -478,8 +606,12 @@ export function applyMatchFinances(state, fixture) {
     stadiumEffects(state, team).capacity)));
   const ticketPrice = average(venueTeams.map((team) => team.finance.ticketPrice));
   const tickets = attendance * ticketPrice / 1e6;
+  // Lancio alternativa: ogni venueTeam moltiplica il proprio merch
+  // per la sua spinta (in finale neutra la media è simmetrica e le
+  // quote restano identiche, nessuna finalista avvantaggiata).
   const merchPerSpectator = average(venueTeams.map((team) =>
-    (4 + team.finance.merchLevel * 2.4) * stadiumEffects(state, team).merchMultiplier));
+    (4 + team.finance.merchLevel * 2.4) * stadiumEffects(state, team).merchMultiplier
+    * alternateLaunchMultiplier(team, state.season)));
   const foodPerSpectator = average(venueTeams.map((team) =>
     7.5 * stadiumEffects(state, team).foodMultiplier));
   const merch = attendance * merchPerSpectator / 1e6;
@@ -681,6 +813,7 @@ export function financeSummary(state, team) {
   const revenueFactor = incomeMultiplier(state);
   const weeklyIncome = roundMoney(((84 + (team.finance.sponsor.annual ?? 29)) / 23 + effects.namingWeekly + effects.blimpWeekly) * revenueFactor);
   const weeklyExpenses = roundMoney((salaries + staff) / 23 + effects.weeklyMaintenance + effects.constructionWeekly);
+  const bestJersey = bestSellingJersey(team);
   return {
     cash: team.finance.cash,
     payroll: salaries,
@@ -699,6 +832,16 @@ export function financeSummary(state, team) {
     averageAttendance: team.finance.homeGames
       ? Math.round(team.finance.attendance / team.finance.homeGames) : 0,
     expiring: (team.roster ?? []).filter((player) => ensureContract(player).yearsLeft <= 1).length,
+    bestSellingJersey: bestJersey ? {
+      playerId: bestJersey.player?.id ?? null,
+      playerName: bestJersey.player?.name ?? '',
+      role: bestJersey.player?.role ?? '',
+      overall: bestJersey.player?.overall ?? null,
+      number: bestJersey.number ?? bestJersey.player?.number ?? null,
+      score: bestJersey.score,
+    } : null,
+    alternateLaunch: alternateLaunchStatus(state, team),
+    championPatchSeason: ensureTeamIdentity(team)?.championPatchSeason ?? null,
     ...capSummary(state, team),
     salaryCapMode: state.economy.salaryCapMode,
   };

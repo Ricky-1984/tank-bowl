@@ -5,13 +5,16 @@ import { el } from '../components/team-badge.js';
 import { renderTabs } from '../components/tabs.js';
 import { renewalControl } from '../components/renewal-dialog.js';
 import { infoTooltip, labelWithInfo } from '../components/info-tooltip.js';
-import { showChoiceDialog } from '../components/message-dialog.js';
+import { showChoiceDialog, showConfirmDialog } from '../components/message-dialog.js';
+import { kitSvg } from '../components/team-kit.js';
+import { isCaptain } from '../../engine/team-identity.js';
 import { userTeam } from '../../state/game-state.js';
 import { STAFF_ROLES, starterIds } from '../../engine/management.js';
 import {
-  SPONSOR_OFFERS, deadMoneyBySeason, chooseSponsor, contractCapHit,
-  expectedAttendance, financeSummary, formatMoney, guaranteedRemaining,
-  setMerchLevel, setTicketPrice, staffSalary,
+  SPONSOR_OFFERS, alternateLaunchStatus, deadMoneyBySeason, chooseSponsor,
+  contractCapHit, expectedAttendance, financeSummary, formatMoney,
+  guaranteedRemaining, launchAlternateKit, setMerchLevel, setTicketPrice,
+  staffSalary,
 } from '../../engine/finances.js';
 import { restructureContract, restructureQuote } from '../../engine/market.js';
 
@@ -90,8 +93,49 @@ function overviewPanel(state, team, summary) {
   season.append(el('p', 'muted',
     `Sponsor: ${summary.sponsor.name}, ${formatMoney(summary.sponsor.annual * summary.incomeMultiplier)}/anno + bonus vittoria ${formatMoney(summary.sponsor.winBonus * summary.incomeMultiplier)} e playoff ${formatMoney(summary.sponsor.playoffBonus * summary.incomeMultiplier)}.`));
   grid.append(season);
+  grid.append(bestJerseyCard(state, team, summary));
   wrap.append(grid);
   return wrap;
+}
+
+// Maglia più venduta: mini-kit casa col numero, una voce per riga.
+// Solo merchandising dichiarato, nessun effetto sul gioco.
+function bestJerseyCard(state, team, summary) {
+  const card = el('section', 'card finance-best-jersey');
+  card.dataset.bestSellingJersey = 'true';
+  card.append(el('h4', null, 'Maglia più venduta'));
+  const best = summary.bestSellingJersey;
+  if (!best) {
+    card.append(el('p', 'muted',
+      'Nessuna maglia in evidenza: la rosa è vuota, le vendite ripartono con i primi giocatori.'));
+    return card;
+  }
+  const row = el('article', 'card market-row finance-best-jersey-row');
+  try {
+    const art = el('span', 'finance-best-jersey-kit');
+    art.setAttribute('aria-hidden', 'true');
+    art.style.cssText = 'display:inline-flex;width:56px;height:54px;flex:0 0 auto';
+    art.innerHTML = kitSvg(team, 'home', {
+      number: best.number ?? undefined,
+      captain: best.playerId ? isCaptain(team, best.playerId) : false,
+      championPatch: summary.championPatchSeason === state.season
+        ? summary.championPatchSeason : false,
+      label: `Maglia casa numero ${best.number ?? ''} di ${best.playerName}`,
+    });
+    const svg = art.querySelector('svg');
+    if (svg) svg.style.cssText = 'width:100%;height:100%;display:block';
+    row.append(art);
+  } catch { /* il testo sotto resta completo senza mini-kit */ }
+  const text = el('div', 'market-row-text');
+  text.append(
+    el('strong', null, `#${best.number ?? '—'} ${best.playerName}`),
+    el('small', null, `${best.role}${best.overall ? ` · overall ${best.overall}` : ''}`),
+    el('small', null, `Indice vendite maglia: ${Number(best.score).toLocaleString('it-IT')}`),
+    el('small', null, 'Stima da overall, ruolo, età e risultati: guida solo il merchandising.'),
+  );
+  row.append(text);
+  card.append(row);
+  return card;
 }
 
 function ledgerPanel(state, team, summary) {
@@ -119,6 +163,64 @@ function ledgerPanel(state, team, summary) {
   card.append(list);
   wrap.append(card);
   return wrap;
+}
+
+// Lancio divisa alternativa: costo ed effetti dichiarati prima,
+// una voce per riga, pulsante grande (market-row-action, mobile a
+// tutta larghezza). Stessa spesa/effetto delle CPU ricche.
+function alternateLaunchRow(ctx, team, summary, refresh, status) {
+  const state = ctx.state;
+  const launch = alternateLaunchStatus(state, team);
+  const row = el('article', 'card market-row finance-alternate-launch');
+  row.dataset.alternateLaunch = 'true';
+  const text = el('div', 'market-row-text');
+  text.append(el('strong', null, 'Lancio divisa alternativa'));
+  if (launch.active) {
+    text.append(
+      el('small', null, `Campagna attiva dal ${launch.launchSeason}: merchandising partita +${launch.bonusPct}% questa stagione.`),
+      el('small', null, 'Decadimento: +18% anno del lancio · +12% il successivo · +6% il terzo.'),
+      el('small', null, `Nuovo lancio possibile dal ${launch.nextAvailableSeason} (una campagna per volta).`),
+    );
+  } else {
+    text.append(
+      el('small', null, `Costo una tantum: ${formatMoney(launch.cost)} di cassa (cassa attuale ${formatMoney(summary.cash)}).`),
+      el('small', null, 'Effetto merchandising partita: +18% stagione del lancio.'),
+      el('small', null, 'Poi +12% la stagione successiva e +6% la terza, poi normale.'),
+      el('small', null, 'Le CPU con cassa ricca possono lanciarla in offseason alle stesse condizioni.'),
+    );
+  }
+  const button = el('button', 'button primary market-row-action',
+    launch.active ? 'Campagna attiva' : `Lancia · ${formatMoney(launch.cost)}`);
+  button.type = 'button';
+  button.dataset.alternateLaunchButton = 'true';
+  button.disabled = launch.active || Boolean(state.liveMatch)
+    || summary.cash < launch.cost;
+  button.setAttribute('aria-label', launch.active
+    ? 'Lancio divisa alternativa: campagna già attiva'
+    : `Lancia la divisa alternativa per ${formatMoney(launch.cost)}`);
+  if (!launch.active && summary.cash < launch.cost) {
+    text.append(el('small', null, 'Cassa insufficiente per il lancio.'));
+  }
+  if (state.liveMatch) {
+    text.append(el('small', null, 'Partita in corso: il lancio si fa fuori dal live.'));
+  }
+  button.addEventListener('click', async () => {
+    if (!await showConfirmDialog({
+      title: 'Lanciare la divisa alternativa?',
+      message: `Spendi ${formatMoney(launch.cost)} di cassa ora. Merchandising partita `
+        + '+18% questa stagione, +12% la prossima, +6% la terza. '
+        + 'Finché la campagna è attiva non puoi rilanciarla.',
+      confirmLabel: `Lancia · ${formatMoney(launch.cost)}`,
+      opener: button,
+    })) return;
+    const result = launchAlternateKit(state, team);
+    refresh(result.ok
+      ? `Divisa alternativa lanciata: −${formatMoney(result.cost)} di cassa, merchandising partita +18% questa stagione.`
+      : result.reason);
+    if (!result.ok && status) status.textContent = result.reason;
+  });
+  row.append(text, button);
+  return row;
 }
 
 function sponsorPanel(ctx, team, summary, refresh, status) {
@@ -169,6 +271,7 @@ function sponsorPanel(ctx, team, summary, refresh, status) {
     infoTooltip('Merchandising',
       'Investimento nel negozio: livello alto costa di più ma vende di più a ogni partita in casa, soprattutto se vinci. L\'incasso arriva con biglietti e servizi.'));
   prices.append(merchLabel, merchWrap);
+  prices.append(alternateLaunchRow(ctx, team, summary, refresh, status));
 
   const sponsors = el('section', 'card');
   sponsors.append(el('h4', null, 'Sponsor'));

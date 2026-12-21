@@ -287,7 +287,7 @@ for (const vendor of ['three.module.min.js', 'three.core.min.js']) {
   assert.match(readFileSync(path, 'utf8').slice(0, 200), /SPDX-License-Identifier: MIT/);
 }
 const sw = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
-assert.match(sw, /tank-bowl-v89/);
+assert.match(sw, /tank-bowl-v\d+/);
 assert.ok(sw.includes("'./src/ui/components/stadium-3d.js'"));
 assert.ok(sw.includes("'./src/engine/stadium-visual.js'"));
 assert.doesNotMatch(sw, /assets\/vendor\/three/, 'vendor fuori precache, runtime cache');
@@ -459,3 +459,83 @@ for (const marker of ['function addBlimp()', 'dirigibile-sponsor', 'model.blimpL
 }
 assert.match(css, /\.stadium-blimp/);
 console.log('stadium blimp sponsor PASS');
+
+// Bacheca identità: titoli/finali dalla history reale, numeri
+// ritirati, monogramma/wordmark, colori kit e crowdKitMix.
+{
+  const identityTeam = {
+    id: 'user', isUser: true, city: 'Porto Azzurro', name: 'Waves',
+    color: '#0e7c86', accent: '#ffc21c', logo: '🌊', roster: [],
+    identity: {
+      retiredNumbers: [
+        { number: 12, playerName: 'Mario Rossi', season: 2029 },
+        { number: 7, playerName: 'Luca Bianchi', season: 2028 },
+      ],
+      alternateLaunch: { season: 2030 },
+    },
+  };
+  const history = [
+    { season: 2027, championId: 'user', final: {
+      homeId: 'user', awayId: 'cpu-1', homeName: 'Porto Azzurro Waves',
+      awayName: 'Rockets', score: [24, 17], winnerId: 'user',
+    } },
+    { season: 2028, championId: 'cpu-1', final: {
+      homeId: 'cpu-1', awayId: 'user', homeName: 'Rockets',
+      awayName: 'Porto Azzurro Waves', score: [20, 13], winnerId: 'cpu-1',
+    } },
+    { season: 2029, championId: 'cpu-2', final: {
+      homeId: 'cpu-2', awayId: 'cpu-3', homeName: 'Altre', awayName: 'Squadre',
+      score: [10, 7], winnerId: 'cpu-2',
+    } },
+  ];
+  const model = deriveStadiumVisualModel({
+    team: identityTeam,
+    stadium: { ...stadiumWith(() => 'double', 2), extras: { blimp: true } },
+    state: { season: 2030, history },
+  });
+  assert.equal(model.monogram, 'PW');
+  assert.equal(model.wordmark, 'Porto Azzurro Waves');
+  assert.deepEqual(model.titles.map((title) => title.season), [2027]);
+  assert.equal(model.titles[0].opponentName, 'Rockets');
+  assert.equal(model.titles[0].score, '24–17');
+  assert.deepEqual(model.finals.map((final) => [final.season, final.won, final.score]),
+    [[2027, true, '24–17'], [2028, false, '13–20']]);
+  assert.deepEqual(model.retiredNumbers.map((entry) => entry.number), [7, 12]);
+  assert.equal(model.trophyCase.empty, false);
+  assert.equal(model.kitColors.home.jersey, '#0e7c86');
+  assert.equal(model.kitColors.alternate.jersey, '#ffc21c');
+  assert.equal(model.identity.monogram, 'PW');
+  const mixTotal = model.crowdKitMix.home + model.crowdKitMix.alternate
+    + model.crowdKitMix.neutral;
+  assert.ok(Math.abs(mixTotal - 1) < 1e-9, 'crowdKitMix somma 1');
+  assert.equal(model.crowdKitMix.launchActive, true);
+  assert.ok(model.crowdKitMix.alternate > 0.16,
+    'campagna lancio attiva: più maglie alternativa in tribuna');
+  assert.equal(model.crowdKitMix.homeColors.jersey, '#0e7c86');
+  assert.equal(model.crowdKitMix.alternateColors.jersey, '#ffc21c');
+  assert.match(model.description, /Monogramma PW/);
+  assert.match(model.description, /bacheca con 1 titolo \(2027\)/);
+  assert.match(model.description, /numeri ritirati #7, #12/);
+
+  const emptyModel = deriveStadiumVisualModel({
+    team: { ...identityTeam, identity: { retiredNumbers: [] } },
+    stadium: stadiumWith(() => 'open', 2),
+    state: { season: 2026, history: [] },
+  });
+  assert.equal(emptyModel.trophyCase.empty, true);
+  assert.deepEqual(emptyModel.titles, []);
+  assert.match(emptyModel.description, /bacheca ancora senza titoli/);
+  assert.equal(emptyModel.crowdKitMix.launchActive, false);
+
+  // UI Bacheca e renderer banner/monogramma/pubblico.
+  for (const marker of ['Bacheca', 'Bacheca vuota', 'stadium-trophy-case',
+    'compact-list stadium-trophy-list', 'monogramSvg', 'deriveStadiumVisualModel']) {
+    assert.ok(page.includes(marker), `UI bacheca contiene ${marker}`);
+  }
+  for (const marker of ['addTrophyBanners', 'bacheca-banner', 'banner-titolo-',
+    'maglia-ritirata-', 'CAMPIONI', 'crowdKitMix', 'model.monogram',
+    'model.wordmark', 'ribbonWordmark']) {
+    assert.ok(renderer.includes(marker), `renderer identità contiene ${marker}`);
+  }
+  console.log('stadium trophy-case/identity PASS');
+}

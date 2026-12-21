@@ -2,8 +2,45 @@
 // della squadra vincente tengono il trofeo. SVG generato coerente con
 // le icone volto-col-casco; vale anche se vince una CPU.
 import { el } from './team-badge.js';
-import { playerAppearance } from './player-avatar.js';
+import { playerAppearance, playerNumber } from './player-avatar.js';
 import { HAIR_COLORS, SKIN_TONES } from '../../data/names.js';
+import {
+  ensureTeamIdentity, isCaptain, resolvedKitColors,
+} from '../../engine/team-identity.js';
+import { helmetSvg, kitSvg, monogramSvg, wordmarkHtml } from './team-kit.js';
+
+// Colori reali della divisa casa del campione (modello/kit), con
+// fallback ai colori squadra storici per i vecchi salvataggi.
+function championKitColors(team) {
+  try { ensureTeamIdentity(team); } catch { /* identità opzionale */ }
+  let colors = {};
+  try { colors = resolvedKitColors(team, 'home') ?? {}; } catch { colors = {}; }
+  const pick = (keys, fallback) => {
+    for (const key of keys) {
+      if (/^#[0-9a-f]{6}$/i.test(colors[key] ?? '')) return colors[key];
+    }
+    return fallback;
+  };
+  return {
+    jersey: pick(['jersey', 'primary', 'shirt', 'main', 'body'], safeColor(team?.color, '#006d77')),
+    helmet: pick(['helmet', 'shell'], safeColor(team?.color, '#006d77')),
+    accent: pick(['accent', 'trim', 'secondary', 'stripe'], safeColor(team?.accent, '#f26a21')),
+    number: pick(['number', 'numbers', 'numberColor', 'text'], '#ffffff'),
+  };
+}
+function safeArt(build) {
+  try { return build() || ''; } catch { return ''; }
+}
+function identityArt(svg, size, className) {
+  if (!svg) return null;
+  const wrap = el('span', className);
+  wrap.setAttribute('aria-hidden', 'true');
+  wrap.style.cssText = `display:inline-flex;flex:0 0 auto;width:${size}px;height:${size}px;max-width:100%;pointer-events:none`;
+  wrap.innerHTML = svg;
+  const node = wrap.querySelector('svg');
+  if (node) node.style.cssText = 'width:100%;height:100%;display:block';
+  return wrap;
+}
 
 function safeColor(value, fallback) {
   return /^#[0-9a-f]{6}$/i.test(value ?? '') ? value : fallback;
@@ -17,30 +54,35 @@ function playerFigure(player, team, x, flip) {
   const look = playerAppearance(player);
   const skin = SKIN_TONES[look.skin];
   const hair = HAIR_COLORS[look.hairColor];
-  const color = safeColor(team?.color, '#006d77');
-  const accent = safeColor(team?.accent, '#f26a21');
+  const kit = championKitColors(team);
+  const color = kit.jersey;
+  const helmet = kit.helmet;
+  const accent = kit.accent;
+  const number = playerNumber(player);
   const beard = look.beard
     ? `<path d="M-13 18 q13 12 26 0 q-2 12 -13 12 q-11 0 -13 -12z" fill="${hair}"/>` : '';
   // Braccio interno alzato verso il trofeo centrale; con flip si specchia.
   return `<g transform="translate(${x} 118) scale(${flip ? -1 : 1} 1)">
     <path d="M-30 118 q2 -58 30 -62 q28 4 30 62z" fill="${color}"/>
     <path d="M-12 58 h24 l-4 60 h-16z" fill="${accent}"/>
+    <text x="0" y="104" text-anchor="middle" font-size="24" font-weight="900" fill="${kit.number}">${number}</text>
     <path d="M18 72 q34 -18 44 -48" fill="none" stroke="${skin}" stroke-width="13" stroke-linecap="round"/>
     <path d="M-24 74 q-16 22 -12 44" fill="none" stroke="${skin}" stroke-width="13" stroke-linecap="round"/>
     <ellipse cx="0" cy="8" rx="21" ry="25" fill="${skin}"/>
     ${beard}
     <circle cx="-8" cy="7" r="2.4" fill="#17202a"/><circle cx="8" cy="7" r="2.4" fill="#17202a"/>
     <path d="M-8 22 q8 6 16 0" fill="none" stroke="#7c3f2c" stroke-width="2.5" stroke-linecap="round"/>
-    <path d="M-26 0 q0 -36 26 -36 q26 0 26 36 l-7 3 q-2 -20 -19 -20 q-17 0 -19 20z" fill="${color}"/>
+    <path d="M-26 0 q0 -36 26 -36 q26 0 26 36 l-7 3 q-2 -20 -19 -20 q-17 0 -19 20z" fill="${helmet}"/>
     <path d="M-4 -36 h8 l2 19 h-12z" fill="${accent}"/>
-    <circle cx="-23" cy="2" r="6" fill="${color}"/><circle cx="23" cy="2" r="6" fill="${color}"/>
+    <circle cx="-23" cy="2" r="6" fill="${helmet}"/><circle cx="23" cy="2" r="6" fill="${helmet}"/>
     <path d="M-23 10 h46 M-17 10 v12 h34 v-12 M-6 10 v12 M6 10 v12" fill="none" stroke="#d7dee6" stroke-width="3.5" stroke-linecap="round"/>
   </g>`;
 }
 
 export function championsSvg(team) {
-  const color = safeColor(team?.color, '#006d77');
-  const accent = safeColor(team?.accent, '#f26a21');
+  const kit = championKitColors(team);
+  const color = kit.jersey;
+  const accent = kit.accent;
   const roster = [...(team?.roster ?? [])]
     .sort((a, b) => (b.overall ?? 0) - (a.overall ?? 0));
   const left = roster[0] ?? { id: 'campione-1', name: 'Giocatore' };
@@ -122,17 +164,66 @@ export function showChampionsModal(team, { animations = true, onClose = null } =
       const piece = el('span', 'confetti champions-confetti');
       piece.setAttribute('aria-hidden', 'true');
       piece.style.left = `${Math.random() * 100}%`;
-      piece.style.background = i % 2 ? safeColor(team.color, '#006d77') : safeColor(team.accent, '#f26a21');
+      const kit = championKitColors(team);
+      piece.style.background = i % 2 ? kit.jersey : kit.accent;
       piece.style.animationDelay = `${Math.random() * 0.4}s`;
       art.append(piece);
     }
   }
-  const name = el('p', 'champions-team', teamName);
+  // Monogramma e wordmark del campione accanto al nome (il testo
+  // resta per screen reader e come fallback senza identità).
+  const name = el('p', 'champions-team');
   name.id = 'champions-dialog-team';
+  name.style.cssText = 'display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:.5rem;max-width:100%';
+  const monogram = identityArt(safeArt(() => monogramSvg(team)), 42, 'champions-monogram-art');
+  if (monogram) name.append(monogram);
+  const wordmark = safeArt(() => wordmarkHtml(team));
+  if (wordmark) {
+    const mark = el('span', 'champions-wordmark');
+    mark.style.cssText = 'min-width:0;max-width:100%;overflow-wrap:anywhere';
+    mark.innerHTML = wordmark;
+    name.append(mark);
+    const srName = el('span', 'visually-hidden', teamName);
+    name.append(srName);
+  } else {
+    name.append(el('span', null, teamName));
+  }
+  // I due protagonisti con kit e casco reali del campione: numero,
+  // cognome, patch campione e C se capitano. In flusso con wrap,
+  // niente overlay sull'illustrazione.
+  const kitStrip = el('div', 'champions-kit-strip');
+  kitStrip.style.cssText = 'display:flex;flex-wrap:wrap;justify-content:center;gap:.6rem 1.2rem;margin:.4rem 0;max-width:100%';
+  const stars = [...(team.roster ?? [])]
+    .sort((a, b) => (b.overall ?? 0) - (a.overall ?? 0)).slice(0, 2);
+  for (const player of stars) {
+    const box = el('figure', 'champions-kit-figure');
+    box.style.cssText = 'display:flex;flex-direction:column;align-items:center;gap:.25rem;margin:0;min-width:0;max-width:100%';
+    const row = el('span', 'champions-kit-row');
+    row.style.cssText = 'display:inline-flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:.4rem;max-width:100%';
+    let captain = false;
+    try { captain = isCaptain(team, player) === true; } catch { captain = false; }
+    const surname = player.name.split(' ').slice(-1)[0].toUpperCase();
+    const kitArt = identityArt(safeArt(() => kitSvg(team, 'home', {
+      number: playerNumber(player), name: surname, captain,
+      championPatch: true, view: 'front',
+    })), 64, 'champions-kit-art');
+    const helmetArt = identityArt(
+      safeArt(() => helmetSvg(team, 'home')), 54, 'champions-helmet-art');
+    if (kitArt) row.append(kitArt);
+    if (helmetArt) row.append(helmetArt);
+    if (row.children.length) box.append(row);
+    const caption = el('figcaption', 'muted',
+      `#${playerNumber(player)} ${player.name}${captain ? ' · Capitano' : ''}`);
+    caption.style.cssText = 'font-size:.8rem;font-weight:700;text-align:center;overflow-wrap:anywhere';
+    box.append(caption);
+    kitStrip.append(box);
+  }
   const sub = el('p', 'muted champions-sub', 'Vincono il Tank Bowl e alzano il trofeo.');
   const close = el('button', 'button primary champions-close', 'Chiudi');
   close.type = 'button';
-  dialog.append(title, art, name, sub, close);
+  dialog.append(title, art, name);
+  if (kitStrip.children.length) dialog.append(kitStrip);
+  dialog.append(sub, close);
   close.addEventListener('click', () => dialog.close());
   dialog.addEventListener('click', (event) => {
     if (event.target === dialog) dialog.close();
