@@ -54,7 +54,7 @@ export function generatePlayer(random, role, teamStrength = 0, used = {}) {
     overall,
     potential: Math.round(clamp(overall + random.range(-4, 16), overall, 99)),
     morale: random.int(55, 85),
-    form: random.int(45, 80),
+    form: random.int(48, 74), // 80+ si guadagna in stagione, non nasce
     personality: random.pick(PERSONALITIES),
     injuredWeeks: 0,
     condition: random.int(78, 96),

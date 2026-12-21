@@ -157,6 +157,7 @@ export function renderPlayer(root, ctx, playerId) {
     ['Overall', player.overall],
     ['Potenziale stimato', estimate.exact ? estimate.max : `${estimate.min}–${estimate.max} (scout livello ${team.staff.scout.level}/5)`],
     ['Forma', player.form],
+    ['Scala forma', '65 neutro · 75 buona · 80+ ottima · 85 eccezionale'],
     ['Condizione', player.condition],
     ['Morale', player.morale],
     ['Perché questo morale', player.moraleReason ?? 'Nessun evento recente registrato'],

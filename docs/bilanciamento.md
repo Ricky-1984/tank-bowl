@@ -380,3 +380,44 @@ il sistema non si blocchi, non a stimare medie di lega.
 - Dead money 2032: mediano 6,28 M€, massimo 43,54 M€ su una
   squadra: outlier da tenere d'occhio giocando, ma nessuna
   squadra bloccata o sopra cap.
+
+## Scala forma 80+ (2026-12-21, approvata da Riccardo, branch frizz/stadio-3d)
+
+Simulazione deterministica stessa settimana tipo per prima/dopo
+(recupero, riposo, 3 sedute, rifinitura, partita; intenso = 2 sedute
+intense + 1 normale come da piano staff, intenso totale = 3 intense),
+20.000 giocatori per scenario, seed 20261221, forma iniziale uniforme
+45-80 per entrambi i sistemi (la nuova generazione 48-74 toglie solo
+il 2,9% che nasceva già a 80). Centrale = peso 1 nell'argomento,
+ruotato = 0,65, secondario = 0,25. Valori a 17 settimane, mediana
+(p90; % sopra 80):
+
+| Scenario | Prima | Dopo |
+| --- | --- | --- |
+| Vincente normale centrale | 77 (77; 0%) | 78 (78; 0%) |
+| Vincente intenso centrale | 77 (77; 0%) | 84 (84; 100%) |
+| Vincente intenso totale centrale | 77 (77; 0%) | 85 (85; 100%) |
+| 75% vittorie intenso centrale | 77 (77; 0%) | 82 (84; 60,4%) |
+| 50% normale centrale | 73 (77; 0%) | 72 (77; 0%) |
+| 50% intenso centrale | 74 (77; 0%) | 78 (82; 19,0%) |
+| Perdente normale centrale | 63 (63; 0%) | 65 (65; 0%) |
+| Vincente normale secondario | 74 (74; 0%) | 75 (75; 0%) |
+| Vincente intenso ruotato | 77 (77; 0%) | 80 (80; 0%) |
+| Panchina normale ruotata | 62 (72; 0%) | 62 (62; 0%) |
+| Panchina normale secondaria | 62 (72; 0%) | 57 (57; 0%) |
+| Perdente normale secondario | 58 (58; 0%) | 56 (56; 0%) |
+| Practice intenso centrale | 65 (77; 0%) | 79 (79; 0%) |
+
+A 8 settimane i valori chiave sono già gli stessi equilibri
+(vincente intenso centrale 84, normale 78, 75% intenso mediana 81
+con 55,1% sopra 80). Bonus forma sull'overall effettivo:
+55 −0,35 → −0,25; 65 0 → 0; 75 +0,35 → +0,25; 85 +0,70 → +0,50.
+Proxy lega 50% vittorie peso 0,65: forma media 71,9 → 71,1 e bonus
+medio +0,24 → +0,15: il vantaggio medio non si gonfia, si allarga
+solo la leggibilità della scala. Il divario vincente intenso (84,
++0,48) contro perdente normale centrale (65, 0) resta circa quello
+di oggi tra vincente normale (77, +0,42) e perdente (63, −0,07).
+L'intenso continuo continua a costare condizione e rischio
+infortuni invariati: in simulazione condizione la spinta intensa
+ogni settimana fa crollare la condizione, quindi 80+ va gestito a
+spinte, non tenuto gratis tutta la stagione.

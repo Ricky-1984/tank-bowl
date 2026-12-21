@@ -11,6 +11,7 @@ import {
   continueSeason, ensureSeason, simulateFixture, simulateSeason,
 } from '../src/engine/season.js';
 import {
+  PRACTICE_TRAINING_FACTOR, applyMatchConsequences, applyTrainingDay,
   applyWeeklyManagement, autoDepthChart, effectiveOverall,
   ensureManagement, fieldStarters, hireStaff, injuredPlayers,
   potentialEstimate, setStarter, setTactic, setTraining,
@@ -278,5 +279,84 @@ const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf
   assert.match(css, /\.formation-player-option \{[^}]*min-height: 64px;/s);
   assert.doesNotMatch(css, /\.formation-slot select/);
 }
+
+// Scala forma 2026-12-21: 65 neutro, 80+ raggiungibile solo con
+// vittorie + allenamento intenso mirato, 85 eccezionale, panchina e
+// sconfitte scendono. Coefficiente 0,025 (4 punti = 0,1 overall).
+{
+  const base = { overall: 80, morale: 65, condition: 85 };
+  assert.equal(effectiveOverall({ ...base, form: 65 }), 80, 'forma 65 neutra');
+  assert.equal(effectiveOverall({ ...base, form: 85 }), 80.5, 'forma 85 = +0,5');
+  assert.ok(Math.abs(effectiveOverall({ ...base, form: 75 }) - 80.25) <= 0.05, 'forma 75 = +0,25');
+  assert.ok(Math.abs(effectiveOverall({ ...base, form: 55 }) - 79.75) <= 0.05, 'forma 55 = -0,25');
+  assert.equal(PRACTICE_TRAINING_FACTOR, 0.5, 'practice a meta ritmo invariata');
+  assert.match(read('src/ui/pages/player.js'), /65 neutro · 75 buona · 80\+ ottima · 85 eccezionale/,
+    'scala forma leggibile in scheda giocatore');
+  assert.match(read('service-worker.js'), /tank-bowl-v84/, 'cache v84');
+
+  // Nuove carriere: nessuno nasce sopra 74, 80+ si guadagna.
+  const fresh = createCareer({ seed: 'forma-generazione' });
+  for (const team of fresh.teams) {
+    for (const player of team.roster) {
+      assert.ok(player.form >= 48 && player.form <= 74, `forma iniziale ${player.form} in 48-74`);
+    }
+  }
+
+  // Ciclo settimanale reale: recupero, riposo, 3 sedute, rifinitura,
+  // partita. QB centrale con argomento Passaggio (peso 1).
+  function formAfterWeeks({ intensity = 'normal', won = true, weeks = 17, startForm = 65 } = {}) {
+    const state = createCareer({ seed: 'forma-ciclo' });
+    const team = state.teams.find((candidate) => candidate.id === state.userTeamId);
+    const opponent = state.teams.find((candidate) => candidate.id !== state.userTeamId);
+    for (const other of state.teams) delete other.trainingPlan;
+    autoDepthChart(team);
+    const qb = team.roster.find((player) => player.id === team.depthChart.QB[0]);
+    const benchQb = team.roster.filter((player) => player.role === 'QB' && player.id !== qb.id)[0];
+    const practiceQb = { ...benchQb, id: 'practice-qb-forma', form: startForm };
+    team.practiceSquad = [practiceQb];
+    qb.form = startForm;
+    benchQb.form = 75;
+    const intensities = intensity === 'intenseAll'
+      ? ['intense', 'intense', 'intense']
+      : intensity === 'intense' ? ['intense', 'intense', 'normal'] : ['normal', 'normal', 'normal'];
+    const units = (unitIntensity) => ({
+      offense: { focus: 'passing', intensity: unitIntensity },
+      defense: { focus: 'coverage', intensity: unitIntensity },
+      special: { focus: 'kicking', intensity: unitIntensity },
+    });
+    for (let week = 1; week <= weeks; week++) {
+      const types = ['recovery', 'rest', 'training', 'training', 'training', 'walkthrough'];
+      team.trainingPlan = {
+        sessions: types.map((type, index) => ({
+          date: `2026-09-${String(index + 1).padStart(2, '0')}`,
+          type, applied: false,
+          units: units(type === 'training' ? intensities[index - 2] : 'light'),
+        })),
+      };
+      for (const session of team.trainingPlan.sessions) applyTrainingDay(state, session.date);
+      applyMatchConsequences(state,
+        { season: 2026, stage: 'regular', round: week, homeId: team.id, awayId: opponent.id,
+          winnerId: won ? team.id : opponent.id, date: '2026-09-07' },
+        { score: won ? [24, 17] : [17, 24], injuries: [] });
+    }
+    return { qb: qb.form, bench: benchQb.form, practice: practiceQb.form };
+  }
+  const normalWin = formAfterWeeks({ intensity: 'normal', won: true });
+  assert.ok(normalWin.qb >= 76 && normalWin.qb <= 79,
+    `vincente normale centrale sotto 80: ${normalWin.qb}`);
+  assert.ok(normalWin.bench <= 66, `panchina da 75 scende: ${normalWin.bench}`);
+  const intenseWin = formAfterWeeks({ intensity: 'intense', won: true });
+  assert.ok(intenseWin.qb >= 82 && intenseWin.qb <= 84,
+    `vincente intenso mirato sopra 80: ${intenseWin.qb}`);
+  assert.ok(intenseWin.practice > 65 && intenseWin.practice < intenseWin.qb,
+    `practice sale a meta ritmo: ${intenseWin.practice} < ${intenseWin.qb}`);
+  const perfect = formAfterWeeks({ intensity: 'intenseAll', won: true });
+  assert.equal(perfect.qb, 85, '85 solo nel caso perfetto: sempre vittorie e 3 sedute intense');
+  const losing = formAfterWeeks({ intensity: 'normal', won: false });
+  assert.ok(losing.qb <= 66, `perdente normale scende al neutro o sotto: ${losing.qb}`);
+  const intenseEight = formAfterWeeks({ intensity: 'intense', won: true, weeks: 8 });
+  assert.ok(intenseEight.qb >= 80, `sopra 80 gia a 8 settimane se perfetto: ${intenseEight.qb}`);
+}
+
 
 console.log('OK fase 3 gestione: formazione, tattiche, staff, allenamento, morale e infortuni');

@@ -388,13 +388,17 @@ export function isAvailable(player) {
 // Valore effettivo in campo: overall corretto da forma, morale e
 // condizione. Gli infortunati non giocano: in formazione subentra la
 // migliore riserva disponibile dello stesso ruolo.
+// Scala forma (2026-12-21): 65 neutro, 75 buona, 80+ ottima,
+// 85 eccezionale. Il coefficiente scende da 0,035 a 0,025 perche la
+// scala si allarga: 4 punti forma = 0,1 overall (55=-0,25, 75=+0,25,
+// 85=+0,50), cosi il vantaggio medio non si gonfia.
 export function effectiveOverall(player) {
   if (!player) return 0;
   const form = Number.isFinite(player.form) ? player.form : 65;
   const morale = Number.isFinite(player.morale) ? player.morale : 65;
   const condition = Number.isFinite(player.condition) ? player.condition : 85;
   return round1(player.overall
-    + (form - 65) * 0.035
+    + (form - 65) * 0.025
     + (morale - 65) * 0.03
     + (condition - 85) * 0.025);
 }
@@ -806,11 +810,16 @@ export function applyMatchConsequences(state, fixture, result) {
           ? (starter ? 'Vittoria da titolare' : 'Vittoria, ma dalla panchina')
           : (starter ? 'Sconfitta da titolare' : 'Sconfitta e panchina');
       if (starter) {
-        player.form = clamp(Math.round(player.form + (tied ? 0 : won ? 2 : -1) + (65 - player.form) * 0.05), 5, 99);
+        // Vittoria +3, sconfitta -2, con regressione verso il
+        // neutro 65: vincere spinge sopra 80 solo insieme ad
+        // allenamento intenso mirato, perdere fa scendere.
+        player.form = clamp(Math.round(player.form + (tied ? 0 : won ? 3 : -2) + (65 - player.form) * 0.05), 5, 99);
         const fatigue = team.training.intensity === 'intense' ? 13 : team.training.intensity === 'light' ? 7 : 10;
         player.condition = clamp(player.condition - fatigue + (player.personality === 'Instancabile' ? 3 : 0), 0, 100);
       } else {
-        player.form = clamp(Math.round(player.form + (60 - player.form) * 0.04), 5, 99);
+        // Panchina: la forma scende verso 48 (l'allenamento la
+        // sostiene in parte: equilibrio tipico 57-65 secondo peso).
+        player.form = clamp(Math.round(player.form + (48 - player.form) * 0.08), 5, 99);
         player.condition = clamp(player.condition + 4, 0, 100);
       }
     }
@@ -896,8 +905,10 @@ export function applyWeeklyManagement(state, key) {
       if (player.personality === 'Instancabile') conditionDelta += 3;
       player.condition = clamp(Math.round(player.condition
         + (conditionDelta + (82 - player.condition) * 0.08) * trainingFactor), 0, 100);
-      const formTarget = 62 + focusWeight * 7 + (intensity === 'intense' ? 3 : 0)
-        + (focus === 'recovery' ? -2 : 0);
+      // Stessa scala delle sedute giornaliere (vedi applyTrainingDay):
+      // centrale normale 72, centrale intensa 84, secondario 63/75.
+      const formTarget = 60 + focusWeight * 12 + (intensity === 'intense' ? 12 : 0)
+        + (focus === 'recovery' ? -4 : 0);
       player.form = clamp(Math.round(player.form
         + (formTarget - player.form) * 0.16 * intensityFactor * trainingFactor), 5, 99);
       // Crescita verso il potenziale: giovani, focus giusto, staff e
@@ -1417,8 +1428,14 @@ export function applyTrainingDay(state, date) {
       if (player.personality === 'Instancabile') conditionDelta += 1;
       player.condition = clamp(Math.round(player.condition
         + (conditionDelta + (84 - player.condition) * 0.03) * trainingFactor), 0, 100);
-      const formTarget = session.type === 'training' ? 64 + focusWeight * 7 + (unit.intensity === 'intense' ? 3 : 0)
-        : session.type === 'walkthrough' ? 68 : 60;
+      // Target forma seduta: 62 + peso ruolo * 12 (+14 se intensa).
+      // Centrale normale 74, centrale intensa 88 (equilibrio reale
+      // 83-85 con vittorie: riposo/rifinitura e regressione frenano),
+      // secondario (peso 0,25) 65 normale / 79 intensa. Rifinitura
+      // 66, riposo/recupero 58. Stessa formula per utente e CPU;
+      // practice a fattore 0,5 invariato.
+      const formTarget = session.type === 'training' ? 62 + focusWeight * 12 + (unit.intensity === 'intense' ? 14 : 0)
+        : session.type === 'walkthrough' ? 66 : 58;
       const formRate = session.type === 'training' ? 0.07 * intensityFactor : 0.03;
       player.form = clamp(Math.round(player.form + (formTarget - player.form) * formRate * trainingFactor), 5, 99);
       if (session.type === 'training' && isAvailable(player) && player.overall < player.potential) {
