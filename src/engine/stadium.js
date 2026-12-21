@@ -20,12 +20,16 @@ export const SECTOR_TYPES = [
   { id: 'open', label: 'Scoperta' },
   { id: 'covered', label: 'Coperta' },
   { id: 'double', label: 'Doppio anello' },
+  { id: 'triple', label: 'Triplo anello' },
 ];
 
 export const SERVICES = [
   { id: 'bar', label: 'Bar' },
   { id: 'restaurant', label: 'Ristorante' },
   { id: 'shop', label: 'Negozio' },
+  // Box VIP: solo su doppio/triplo anello (normalizeSectors lo
+  // rimuove altrove, anche in caso di downgrade del settore).
+  { id: 'vip', label: 'Box VIP' },
 ];
 
 export const FACILITIES = [
@@ -63,6 +67,10 @@ export const APPEARANCE_OPTIONS = {
     { id: 'checker', label: 'Scacchi' },
     { id: 'gradient', label: 'Gradiente' },
   ],
+  roofShape: [
+    { id: 'rectangular', label: 'Rettangolare' },
+    { id: 'curved', label: 'Curvo' },
+  ],
   roofColor: [
     { id: 'accent', label: 'Accento squadra' },
     { id: 'team', label: 'Colore squadra' },
@@ -89,6 +97,7 @@ export const APPEARANCE_OPTIONS = {
 export const DEFAULT_APPEARANCE = Object.freeze({
   style: 'modern',
   seatPattern: 'stripes',
+  roofShape: 'rectangular',
   roofColor: 'light',
   fieldPattern: 'vertical',
   endZones: 'team',
@@ -109,15 +118,15 @@ export function normalizeAppearance(input) {
 
 // Capienze per settore: default tutto scoperto = 4×9.500 + 4×4.000.
 const CAPACITY = {
-  side: { none: 0, open: 9500, covered: 11500, double: 17000 },
-  corner: { none: 0, open: 4000, covered: 5000, double: 7500 },
+  side: { none: 0, open: 9500, covered: 11500, double: 17000, triple: 21500 },
+  corner: { none: 0, open: 4000, covered: 5000, double: 7500, triple: 9500 },
 };
 // Valore di costruzione cumulativo (M€) per tipo di tribuna.
 const BUILD_VALUE = {
-  side: { none: 0, open: 18, covered: 28, double: 52 },
-  corner: { none: 0, open: 7, covered: 11, double: 20 },
+  side: { none: 0, open: 18, covered: 28, double: 52, triple: 86 },
+  corner: { none: 0, open: 7, covered: 11, double: 20, triple: 34 },
 };
-const SERVICE_COST = { bar: 1.2, restaurant: 2.2, shop: 1.6 };
+const SERVICE_COST = { bar: 1.2, restaurant: 2.2, shop: 1.6, vip: 4.5 };
 // Costo cumulativo per livello struttura, scalato per tipo.
 const FACILITY_VALUE = [0, 3, 7, 13, 21, 32];
 const FACILITY_FACTOR = { comfort: 1, parking: 0.8, screen: 1.1, training: 1.4, medical: 1.2 };
@@ -139,7 +148,9 @@ function normalizeSectors(input, fallbackType = 'open') {
     const type = TYPE_IDS.has(raw.type) ? raw.type : fallbackType;
     const services = type === 'none' || !Array.isArray(raw.services)
       ? []
-      : [...new Set(raw.services.filter((id) => SERVICE_IDS.has(id)))];
+      : [...new Set(raw.services.filter((id) => SERVICE_IDS.has(id)
+        // Box VIP solo dove c'è una fascia hospitality: doppio/triplo.
+        && (id !== 'vip' || type === 'double' || type === 'triple')))];
     sectors[sector.id] = { type, services };
   }
   return sectors;
@@ -303,13 +314,15 @@ export function stadiumEffects(state, team) {
   // Durante il cantiere una parte dello stadio è chiusa: −15%.
   const capacity = stadium.project ? Math.round(rawCapacity * 0.85) : rawCapacity;
   const closedBowl = SECTORS.every((sector) => sectors[sector.id].type !== 'none');
-  const roof = SECTORS.every((sector) => sectors[sector.id].type === 'double');
+  // Tetto/catino completo: ogni settore almeno doppio anello.
+  const roof = SECTORS.every((sector) => ['double', 'triple'].includes(sectors[sector.id].type));
+  const vipCount = countService(sectors, 'vip');
   const count = servicesCount(sectors);
 
   // Atmosfera: chiusura del catino, altezza tribune (pesata sulla
   // chiusura, così due sole tribune altissime non bastano),
   // capienza, servizi, comfort e maxischermo.
-  const typeScore = { none: 0, open: 0.45, covered: 0.65, double: 1 };
+  const typeScore = { none: 0, open: 0.45, covered: 0.65, double: 1, triple: 1.12 };
   let builtWeight = 0;
   let heightWeight = 0;
   let totalWeight = 0;
@@ -328,6 +341,7 @@ export function stadiumEffects(state, team) {
     + 28 * enclosure * height
     + 16 * clamp(Math.sqrt(rawCapacity / 90000), 0, 1)
     + 8 * clamp(count / 16, 0, 1)
+    + 3 * Math.sqrt(vipCount / 8)
     + 10 * ((facilities.comfort + facilities.screen) / 10)
     + (closedBowl ? 6 : 0)
     + (roof ? 6 : 0),
@@ -338,12 +352,13 @@ export function stadiumEffects(state, team) {
   const demandFactor = round2(clamp(
     0.88 + atmosphere * 0.0024
     + (facilities.comfort + facilities.parking - 4) * 0.01
-    + (roof ? 0.02 : 0),
+    + (roof ? 0.02 : 0) + 0.008 * Math.sqrt(vipCount),
     0.85, 1.2,
   ));
   const foodMultiplier = round2(clamp(
     0.72 + 0.11 * Math.sqrt(countService(sectors, 'bar'))
     + 0.16 * Math.sqrt(countService(sectors, 'restaurant'))
+    + 0.05 * Math.sqrt(vipCount)
     + facilities.comfort * 0.025,
     0.6, 1.8,
   ));
@@ -354,12 +369,13 @@ export function stadiumEffects(state, team) {
   ));
   const typeMaintenance = SECTORS.reduce((sum, sector) => {
     const type = sectors[sector.id].type;
-    return sum + (type === 'double' ? 0.025 : type === 'covered' ? 0.012 : 0);
+    return sum + (type === 'triple' ? 0.04 : type === 'double' ? 0.025
+      : type === 'covered' ? 0.012 : 0);
   }, 0);
   const facilityLevels = FACILITIES.reduce((sum, facility) => sum + facilities[facility.id], 0);
   const weeklyMaintenance = round2(
     0.12 + (rawCapacity / 54000) * 0.18 + typeMaintenance
-    + count * 0.008 + facilityLevels * 0.009,
+    + count * 0.008 + vipCount * 0.012 + facilityLevels * 0.009,
   );
   return {
     capacity,
@@ -375,6 +391,7 @@ export function stadiumEffects(state, team) {
     closedBowl,
     roof,
     servicesCount: count,
+    vipCount,
     trainingLevel: facilities.training,
     medicalLevel: facilities.medical,
   };

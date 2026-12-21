@@ -14,6 +14,7 @@ const SERVICE_SIGN = {
   bar: { icon: '🍺', color: '#f59e0b' },
   restaurant: { icon: '🍽️', color: '#ef4444' },
   shop: { icon: '🛍️', color: '#38bdf8' },
+  vip: { icon: '🥂', color: '#b45309' },
 };
 const liveViews = new Set();
 let cleanupObserver = null;
@@ -73,6 +74,7 @@ export function createStadium3dView({ fallback = null, className = '' } = {}) {
   let frame = 0;
   const orbit = { azimuth: 0.72, polar: 0.86, radius: 178 };
   const homeOrbit = { ...orbit };
+  let orbitTouched = false;
   const pointers = new Map();
   let pinchDistance = 0;
 
@@ -91,6 +93,10 @@ export function createStadium3dView({ fallback = null, className = '' } = {}) {
 
   function update(args) {
     model = deriveStadiumVisualModel(args);
+    // Terzo anello più alto e profondo: camera iniziale più larga,
+    // senza toccare lo zoom scelto dall'utente.
+    homeOrbit.radius = model.sectors.some((sector) => sector.type === 'triple') ? 212 : 178;
+    if (!orbitTouched) orbit.radius = homeOrbit.radius;
     element.dataset.description = model.description;
     stage.setAttribute('aria-label', model.description);
     if (mounted) buildWorld();
@@ -190,6 +196,7 @@ export function createStadium3dView({ fallback = null, className = '' } = {}) {
 
   function bindControls(canvas) {
     canvas.addEventListener('pointerdown', (event) => {
+      orbitTouched = true;
       canvas.setPointerCapture?.(event.pointerId);
       pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
       if (pointers.size === 2) {
@@ -220,11 +227,13 @@ export function createStadium3dView({ fallback = null, className = '' } = {}) {
     canvas.addEventListener('pointerup', release);
     canvas.addEventListener('pointercancel', release);
     canvas.addEventListener('wheel', (event) => {
+      orbitTouched = true;
       event.preventDefault();
       orbit.radius = clamp(orbit.radius * (event.deltaY > 0 ? 1.09 : 0.92), 105, 300);
       requestRender();
     }, { passive: false });
     canvas.addEventListener('keydown', (event) => {
+      orbitTouched = true;
       const step = 0.12;
       if (event.key === 'ArrowLeft') orbit.azimuth += step;
       else if (event.key === 'ArrowRight') orbit.azimuth -= step;
@@ -587,7 +596,7 @@ export function createStadium3dView({ fallback = null, className = '' } = {}) {
     });
     roofTexture.wrapS = roofTexture.wrapT = THREE.RepeatWrapping;
     const roofMaterial = new THREE.MeshStandardMaterial({
-      map: roofTexture, roughness: 0.46, metalness: 0.18,
+      map: roofTexture, roughness: 0.46, metalness: 0.18, side: THREE.DoubleSide,
       emissive: new THREE.Color(appearance.style === 'futuristic' ? model.accent : '#000000'),
       emissiveIntensity: appearance.style === 'futuristic' ? 0.22 : 0,
     });
@@ -677,14 +686,15 @@ export function createStadium3dView({ fallback = null, className = '' } = {}) {
         return group;
       }
       const height = sector.height;
-      const low = sector.type === 'double' ? height * 0.45 : height * 0.16;
+      const low = sector.type === 'triple' ? height * 0.34
+        : sector.type === 'double' ? height * 0.45 : height * 0.16;
       const body = new THREE.Mesh(wedgeGeometry(place.length, depth, low, height), [
         seatMaterial, facadeMaterial, teamMaterial, facadeMaterial, facadeMaterial, facadeMaterial,
       ]);
       body.castShadow = true; body.receiveShadow = true;
       group.add(body);
       // Gradoni veri con pubblico sopra la pendenza, corridoi e muretto.
-      const steps = sector.type === 'double' ? 8 : 6;
+      const steps = sector.type === 'triple' ? 11 : sector.type === 'double' ? 8 : 6;
       const riserMaterial = mat(shade(model.color, 0.62), 0.9);
       const stepTexture = seatTexture.clone();
       stepTexture.needsUpdate = true;
@@ -738,37 +748,42 @@ export function createStadium3dView({ fallback = null, className = '' } = {}) {
         canopy.rotation.x = 0.16;
         group.add(canopy);
       }
-      if (sector.type === 'double') {
-        const hospitality = box(place.length, 2.3, 0.65, paleMaterial, 0, height * 0.56, -depth * 0.02);
-        group.add(hospitality);
-        const glass = box(place.length * 0.96, 1.25, 0.3, mat(0x9fd3e8, 0.25), 0, height * 0.56, -depth * 0.02 - 0.42);
-        group.add(glass);
+      // Fasce hospitality/skybox: una sul doppio anello, due sul triplo.
+      const hospitalityLevels = sector.type === 'triple' ? [0.4, 0.66]
+        : sector.type === 'double' ? [0.56] : [];
+      for (const level of hospitalityLevels) {
+        group.add(box(place.length, 2.3, 0.65, paleMaterial, 0, height * level, -depth * 0.02));
+        group.add(box(place.length * 0.96, 1.25, 0.3, mat(0x9fd3e8, 0.25),
+          0, height * level, -depth * 0.02 - 0.42));
       }
-      if (sector.type === 'covered' || sector.type === 'double') {
-        const roof = box(place.length + 3, 0.55, depth * 0.78, roofMaterial, 0, height + 3.6, depth * 0.1);
-        roof.rotation.x = -0.09;
-        group.add(roof);
-        const ribs = Math.max(4, Math.round(place.length / 13));
-        for (let i = 0; i <= ribs; i++) {
-          const rib = box(0.6, 0.65, depth * 0.8,
-            appearance.style === 'futuristic' ? accentMaterial : steelMaterial,
-            -place.length / 2 + i * place.length / ribs, height + 3.95, depth * 0.1);
-          rib.rotation.x = -0.09;
-          group.add(rib);
+      if (sector.services.includes('vip')) {
+        // Box VIP: fascia vetrata calda e luminosa sulla fascia
+        // hospitality alta, con montanti e insegna verso il campo.
+        const vipY = height * (sector.type === 'triple' ? 0.66 : 0.56);
+        const vipZ = -depth * 0.02 - 0.85;
+        const vipGlass = box(place.length * 0.94, 3.1, 0.5, mat(0xffb84d, 0.22, {
+          emissive: 0xff9a1f,
+          emissiveIntensity: appearance.scene === 'night' ? 1.15 : 0.55,
+        }), 0, vipY, vipZ);
+        group.add(vipGlass);
+        group.add(box(place.length * 0.96, 0.45, 0.62, accentMaterial, 0, vipY + 1.75, vipZ));
+        group.add(box(place.length * 0.96, 0.45, 0.62, accentMaterial, 0, vipY - 1.75, vipZ));
+        const mullions = Math.max(4, Math.round(place.length / 9));
+        for (let i = 0; i <= mullions; i++) {
+          group.add(box(0.5, 3.1, 0.58, mat(0x3a2a18, 0.5),
+            -place.length * 0.47 + i * place.length * 0.94 / mullions, vipY, vipZ));
         }
-        const lip = box(place.length + 3, 1.5, 0.8, accentMaterial, 0, height + 2.55, -depth * 0.29);
-        group.add(lip);
-        // Fila di luci sotto il bordo interno della copertura.
-        const lampMaterial = new THREE.MeshStandardMaterial({
-          color: 0xfff6d8, emissive: 0xffeeb8,
-          emissiveIntensity: appearance.scene === 'night' ? 2.2 : 0.7, roughness: 0.4,
+        const vipSign = textPlane('Box VIP', Math.min(32, place.length * 0.62), 3.1, {
+          bg: '#5b2d04', fg: '#ffd98a',
         });
-        const lamps = Math.max(4, Math.round(place.length / 12));
-        for (let i = 0; i <= lamps; i++) {
-          const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.55, 10, 8), lampMaterial);
-          lamp.position.set(-place.length / 2 + i * place.length / lamps, height + 1.7, -depth * 0.29);
-          group.add(lamp);
-        }
+        vipSign.position.set(0, vipY, vipZ - 0.42);
+        vipSign.rotation.y = Math.PI;
+        group.add(vipSign);
+      }
+      // La copertura è disegnata da addRoofs() in coordinate mondo:
+      // forma rettangolare o curva coerente tra settori adiacenti.
+      // Qui restano colonne e tralicci di sostegno del settore.
+      if (sector.type === 'covered' || sector.type === 'double' || sector.type === 'triple') {
         for (let i = -2; i <= 2; i++) {
           const column = new THREE.Mesh(
             new THREE.CylinderGeometry(0.45, 0.45, height + 2, 8),
@@ -812,6 +827,19 @@ export function createStadium3dView({ fallback = null, className = '' } = {}) {
         sign.position.set(0, height * 0.86, depth / 2 + 1.12);
         group.add(sign);
       }
+      if (sector.kind === 'corner' && sector.type === 'triple') {
+        // Pilone d'angolo del terzo anello, con faro in cima.
+        const pylon = box(2.1, height + 9, 2.1, steelMaterial, 0, (height + 9) / 2, depth / 2 + 1.2);
+        group.add(pylon);
+        group.add(box(3.4, 1.1, 3.4, accentMaterial, 0, height + 9.4, depth / 2 + 1.2));
+        const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.95, 12, 9),
+          new THREE.MeshStandardMaterial({
+            color: 0xfff6d8, emissive: 0xffeeb8,
+            emissiveIntensity: appearance.scene === 'night' ? 2.4 : 0.8, roughness: 0.4,
+          }));
+        beacon.position.set(0, height + 10.6, depth / 2 + 1.2);
+        group.add(beacon);
+      }
       if (sector.changed) {
         const outline = new THREE.LineSegments(
           new THREE.EdgesGeometry(new THREE.BoxGeometry(place.length + 1.5, height + 4, depth + 2)),
@@ -839,15 +867,248 @@ export function createStadium3dView({ fallback = null, className = '' } = {}) {
 
     const standGroups = new Map(model.sectors.map((sector) => [sector.id, addStand(sector)]));
 
-    if (model.roof) {
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(72, 0.85, 8, 72),
-        appearance.style === 'futuristic' ? accentMaterial : roofMaterial);
-      ring.scale.set(1.18, 0.72, 1);
-      ring.rotation.x = Math.PI / 2;
-      ring.position.y = 31.5;
-      ring.castShadow = true;
-      world.add(ring);
+    // ---------- Copertura: rettangolare o curva ----------
+    // Bande tetto in coordinate mondo. Lato nord/sud: bordo interno
+    // |z| = 32 + depth*0.21, esterno |z| = 32 + depth*0.99; est/ovest
+    // uguale su |x| con base 56. Rettangolare: i lati si estendono
+    // solo verso un angolo coperto e l'angolo è un blocco squadrato
+    // allineato agli assi (bordo interno dritto, spigolo vivo).
+    // Curvo: l'angolo è un segmento anulare (quarto d'anello) che
+    // raccorda i due lati con bordo interno ed esterno ad arco; i
+    // lati si accorciano fino al raccordo. Settori misti: ogni
+    // pezzo sta alla quota del suo settore, niente tetti fluttuanti
+    // sopra angoli scoperti.
+    function addRoofs() {
+      const curved = appearance.roofShape === 'curved';
+      const byId = new Map(model.sectors.map((sector) => [sector.id, sector]));
+      const roofed = (sector) => ['covered', 'double', 'triple'].includes(sector?.type);
+      const band = (sector, base) => ({
+        inner: base + sector.depth * 0.21,
+        outer: base + sector.depth * 0.99,
+        width: sector.depth * 0.78,
+        y: sector.height + 3.6,
+      });
+      const lampMaterial = new THREE.MeshStandardMaterial({
+        color: 0xfff6d8, emissive: 0xffeeb8,
+        emissiveIntensity: appearance.scene === 'night' ? 2.2 : 0.7, roughness: 0.4,
+      });
+      const ledMaterial = new THREE.MeshStandardMaterial({
+        color: 0xfff6d8, emissive: new THREE.Color(model.accent),
+        emissiveIntensity: appearance.scene === 'night' ? 1.7 : 0.9, roughness: 0.4,
+      });
+      const ribMaterial = appearance.style === 'futuristic' ? accentMaterial : steelMaterial;
+
+      // Bordo interno dritto: fascia accent, luci sotto, e con
+      // catino coperto completo l'anello LED sotto il bordo.
+      function innerEdge(x1, z1, x2, z2, y, inwardX, inwardZ) {
+        const length = Math.hypot(x2 - x1, z2 - z1);
+        if (length < 0.5) return;
+        const yaw = Math.atan2(-(z2 - z1), x2 - x1);
+        const lip = box(length, 1.5, 0.8, accentMaterial, (x1 + x2) / 2, y - 1.05, (z1 + z2) / 2);
+        lip.rotation.y = yaw;
+        world.add(lip);
+        if (model.roof) {
+          const led = box(length, 0.42, 0.42, ledMaterial,
+            (x1 + x2) / 2 + inwardX * 0.55, y - 1.95, (z1 + z2) / 2 + inwardZ * 0.55);
+          led.rotation.y = yaw;
+          led.castShadow = false;
+          world.add(led);
+        }
+        const lamps = Math.max(2, Math.round(length / 12));
+        for (let i = 0; i <= lamps; i++) {
+          const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.55, 10, 8), lampMaterial);
+          lamp.position.set(x1 + (x2 - x1) * i / lamps, y - 1.9, z1 + (z2 - z1) * i / lamps);
+          world.add(lamp);
+        }
+      }
+
+      // Piastra rettangolare con nervature trasversali.
+      function roofRect(cx, cz, w, d, y, tilt = null) {
+        const slab = box(w, 0.55, d, roofMaterial, cx, y, cz);
+        if (tilt) slab.rotation[tilt.axis] = tilt.angle;
+        world.add(slab);
+        const alongX = w >= d;
+        const ribs = Math.max(2, Math.round((alongX ? w : d) / 13));
+        for (let i = 0; i <= ribs; i++) {
+          const offset = -0.5 + i / ribs;
+          const rib = alongX
+            ? box(0.6, 0.65, d, ribMaterial, cx + offset * w, y + 0.38, cz)
+            : box(w, 0.65, 0.6, ribMaterial, cx, y + 0.38, cz + offset * d);
+          if (tilt) rib.rotation[tilt.axis] = tilt.angle;
+          world.add(rib);
+        }
+      }
+
+      // Quarto d'anello piatto con spessore, UV per la texture tetto.
+      function roofAnnulus(cx, cz, rIn, rOut, y, angleA, angleB) {
+        const segments = 26;
+        const positions = [];
+        const uvs = [];
+        const point = (r, angle, yy) => [cx + r * Math.cos(angle), yy, cz + r * Math.sin(angle)];
+        const push = (vertex, u, v) => { positions.push(...vertex); uvs.push(u, v); };
+        const quad = (a, b, c, d, ua, ub) => {
+          push(a, ua, 0); push(b, ub, 0); push(c, ub, 1);
+          push(a, ua, 0); push(c, ub, 1); push(d, ua, 1);
+        };
+        for (let i = 0; i < segments; i++) {
+          const a0 = angleA + (angleB - angleA) * i / segments;
+          const a1 = angleA + (angleB - angleA) * (i + 1) / segments;
+          const u0 = i / segments * 3; const u1 = (i + 1) / segments * 3;
+          // Sopra (normale +y), sotto, parete interna ed esterna.
+          quad(point(rIn, a0, y + 0.28), point(rIn, a1, y + 0.28),
+            point(rOut, a1, y + 0.28), point(rOut, a0, y + 0.28), u0, u1);
+          quad(point(rIn, a1, y - 0.28), point(rIn, a0, y - 0.28),
+            point(rOut, a0, y - 0.28), point(rOut, a1, y - 0.28), u0, u1);
+          quad(point(rIn, a1, y - 0.28), point(rIn, a1, y + 0.28),
+            point(rIn, a0, y + 0.28), point(rIn, a0, y - 0.28), u0, u1);
+          quad(point(rOut, a0, y - 0.28), point(rOut, a0, y + 0.28),
+            point(rOut, a1, y + 0.28), point(rOut, a1, y - 0.28), u0, u1);
+        }
+        const geometry = new THREE.BufferGeometry();
+        geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+        geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+        geometry.computeVertexNormals();
+        const mesh = new THREE.Mesh(geometry, roofMaterial);
+        mesh.castShadow = true; mesh.receiveShadow = true;
+        world.add(mesh);
+        // Nervature radiali, fascia e luci lungo l'arco interno.
+        const ribs = 6;
+        for (let i = 0; i <= ribs; i++) {
+          const angle = angleA + (angleB - angleA) * i / ribs;
+          const rib = box(0.6, 0.65, rOut - rIn, ribMaterial,
+            cx + (rIn + rOut) / 2 * Math.cos(angle), y + 0.38,
+            cz + (rIn + rOut) / 2 * Math.sin(angle));
+          rib.rotation.y = Math.PI / 2 - angle;
+          world.add(rib);
+        }
+        const arcSteps = 14;
+        for (let i = 0; i < arcSteps; i++) {
+          const a0 = angleA + (angleB - angleA) * i / arcSteps;
+          const a1 = angleA + (angleB - angleA) * (i + 1) / arcSteps;
+          const mid = (a0 + a1) / 2;
+          const segLength = Math.abs(a1 - a0) * rIn + 0.25;
+          const lip = box(segLength, 1.5, 0.8, accentMaterial,
+            cx + rIn * Math.cos(mid), y - 1.05, cz + rIn * Math.sin(mid));
+          lip.rotation.y = -mid - Math.PI / 2;
+          world.add(lip);
+          if (model.roof) {
+            const led = box(segLength, 0.42, 0.42, ledMaterial,
+              cx + (rIn - 0.55) * Math.cos(mid), y - 1.95,
+              cz + (rIn - 0.55) * Math.sin(mid));
+            led.rotation.y = -mid - Math.PI / 2;
+            led.castShadow = false;
+            world.add(led);
+          }
+        }
+        for (let i = 0; i <= 5; i++) {
+          const angle = angleA + (angleB - angleA) * i / 5;
+          const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.55, 10, 8), lampMaterial);
+          lamp.position.set(cx + rIn * Math.cos(angle), y - 1.9, cz + rIn * Math.sin(angle));
+          world.add(lamp);
+        }
+      }
+
+      const corners = [
+        { id: 'nord-est', sx: 1, sz: -1, sideZ: 'nord', sideX: 'est' },
+        { id: 'nord-ovest', sx: -1, sz: -1, sideZ: 'nord', sideX: 'ovest' },
+        { id: 'sud-est', sx: 1, sz: 1, sideZ: 'sud', sideX: 'est' },
+        { id: 'sud-ovest', sx: -1, sz: 1, sideZ: 'sud', sideX: 'ovest' },
+      ];
+      // Estensioni/accorciamenti dei lati verso gli angoli coperti.
+      const extent = { nord: [-57.5, 57.5], sud: [-57.5, 57.5], est: [-32.5, 32.5], ovest: [-32.5, 32.5] };
+      const lipExtent = JSON.parse(JSON.stringify(extent));
+      const cornerInfo = new Map();
+      for (const corner of corners) {
+        const sector = byId.get(corner.id);
+        if (!roofed(sector)) continue;
+        const bandX = band(sector, 56);
+        const bandZ = band(sector, 32);
+        const sideZ = byId.get(corner.sideZ);
+        const sideX = byId.get(corner.sideX);
+        const info = { corner, sector, bandX, bandZ };
+        cornerInfo.set(corner.id, info);
+        const zIndex = corner.sx > 0 ? 1 : 0; // estremo del lato nord/sud
+        const xIndex = corner.sz > 0 ? 1 : 0; // estremo del lato est/ovest
+        if (curved) {
+          // Raccordo pieno se entrambi i lati sono coperti, compatto
+          // se l'angolo è coperto da solo o con un lato solo.
+          info.rIn = roofed(sideZ) && roofed(sideX) ? 18 : 9;
+          info.cx = corner.sx * (bandX.inner - info.rIn);
+          info.cz = corner.sz * (bandZ.inner - info.rIn);
+          if (roofed(sideZ)) {
+            extent[corner.sideZ][zIndex] = info.cx;
+            lipExtent[corner.sideZ][zIndex] = info.cx;
+          }
+          if (roofed(sideX)) {
+            extent[corner.sideX][xIndex] = info.cz;
+            lipExtent[corner.sideX][xIndex] = info.cz;
+          }
+        } else {
+          // Chi "possiede" il blocco squadrato d'angolo: il lato
+          // nord/sud se stessa quota, altrimenti est/ovest, altrimenti
+          // l'angolo stesso con un gradino di quota.
+          info.owner = roofed(sideZ) && sideZ.height === sector.height ? 'z'
+            : roofed(sideX) && sideX.height === sector.height ? 'x' : 'corner';
+          if (roofed(sideZ)) {
+            extent[corner.sideZ][zIndex] = corner.sx
+              * (info.owner === 'z' ? bandX.outer : bandX.inner);
+            lipExtent[corner.sideZ][zIndex] = corner.sx * bandX.inner;
+          }
+          if (roofed(sideX)) {
+            extent[corner.sideX][xIndex] = corner.sz
+              * (info.owner === 'x' ? bandZ.outer : bandZ.inner);
+            lipExtent[corner.sideX][xIndex] = corner.sz * bandZ.inner;
+          }
+        }
+      }
+
+      // Lati nord/sud ed est/ovest.
+      for (const id of ['nord', 'sud']) {
+        const sector = byId.get(id);
+        if (!roofed(sector)) continue;
+        const sign = id === 'nord' ? -1 : 1;
+        const b = band(sector, 32);
+        const [x1, x2] = extent[id];
+        roofRect((x1 + x2) / 2, sign * (b.inner + b.outer) / 2,
+          Math.abs(x2 - x1), b.width, b.y, { axis: 'x', angle: sign * -0.09 });
+        const [lx1, lx2] = lipExtent[id];
+        innerEdge(lx1, sign * b.inner, lx2, sign * b.inner, b.y, 0, -sign);
+      }
+      for (const id of ['est', 'ovest']) {
+        const sector = byId.get(id);
+        if (!roofed(sector)) continue;
+        const sign = id === 'est' ? 1 : -1;
+        const b = band(sector, 56);
+        const [z1, z2] = extent[id];
+        roofRect(sign * (b.inner + b.outer) / 2, (z1 + z2) / 2,
+          b.width, Math.abs(z2 - z1), b.y, { axis: 'z', angle: sign * 0.09 });
+        const [lz1, lz2] = lipExtent[id];
+        innerEdge(sign * b.inner, lz1, sign * b.inner, lz2, b.y, -sign, 0);
+      }
+
+      // Angoli: blocco squadrato o segmento anulare.
+      for (const info of cornerInfo.values()) {
+        const { corner, sector, bandX, bandZ } = info;
+        if (curved) {
+          const angleZ = Math.atan2(corner.sz, 0);
+          let angleX = Math.atan2(0, corner.sx);
+          // Quarto d'anello nel quadrante dell'angolo, non il giro lungo.
+          while (angleX - angleZ > Math.PI / 2 + 0.01) angleX -= Math.PI * 2;
+          while (angleX - angleZ < -Math.PI / 2 - 0.01) angleX += Math.PI * 2;
+          roofAnnulus(info.cx, info.cz, info.rIn, info.rIn + bandX.width,
+            bandX.y, angleZ, angleX);
+        } else if (info.owner === 'corner') {
+          roofRect(corner.sx * (bandX.inner + bandX.outer) / 2,
+            corner.sz * (bandZ.inner + bandZ.outer) / 2,
+            bandX.width, bandZ.width, bandX.y);
+          innerEdge(corner.sx * bandX.inner, corner.sz * bandZ.inner,
+            corner.sx * bandX.outer, corner.sz * bandZ.inner, bandX.y, 0, -corner.sz);
+          innerEdge(corner.sx * bandX.inner, corner.sz * bandZ.inner,
+            corner.sx * bandX.inner, corner.sz * bandZ.outer, bandX.y, -corner.sx, 0);
+        }
+      }
     }
+    addRoofs();
 
     // Maxischermo, parcheggi e annex secondo livello strutture.
     const screenLevel = model.facilities.screen;

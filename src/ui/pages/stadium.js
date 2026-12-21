@@ -31,7 +31,7 @@ const SECTOR_SHAPES = {
   'sud-est': { points: '295,220 370,220 370,275 295,275', x: 332, y: 251 },
   'sud-ovest': { points: '30,220 105,220 105,275 30,275', x: 67, y: 251 },
 };
-const TYPE_FILL_OPACITY = { none: 0.06, open: 0.38, covered: 0.68, double: 1 };
+const TYPE_FILL_OPACITY = { none: 0.06, open: 0.38, covered: 0.68, double: 1, triple: 1 };
 
 const clone = (value) => JSON.parse(JSON.stringify(value));
 const fmt = (value) => Math.round(value).toLocaleString('it-IT');
@@ -71,8 +71,10 @@ function stadiumPlan(team, sectors, { interactive = false, onSector = null } = {
       points: shape.points,
       fill: current.type === 'none' ? 'var(--muted)' : team.color,
       'fill-opacity': TYPE_FILL_OPACITY[current.type],
-      stroke: current.type === 'double' ? team.accent : 'var(--border)',
-      'stroke-width': current.type === 'double' ? 3 : 1.5,
+      stroke: current.type === 'double' || current.type === 'triple'
+        ? team.accent : 'var(--border)',
+      'stroke-width': current.type === 'triple' ? 5
+        : current.type === 'double' ? 3 : 1.5,
       'stroke-dasharray': current.type === 'none' ? '5 4' : 'none',
     }));
     // Angoli abbreviati (NO/NE/SO/SE): il nome intero usciva dal
@@ -352,9 +354,22 @@ export function renderStadium(root, ctx) {
     typeGroup.append(el('legend', null, 'Tipo di tribuna'));
     const serviceInputs = [];
     const capacityNote = el('p', 'stadium-dialog-capacity');
+    const vipNote = el('p', 'muted stadium-vip-note');
     const syncDialog = () => {
       capacityNote.textContent = `Posti in questo settore: ${fmt(sectorCapacity(sectorId, chosenType))}`;
-      for (const input of serviceInputs) input.disabled = chosenType === 'none';
+      const vipAllowed = chosenType === 'double' || chosenType === 'triple';
+      for (const input of serviceInputs) {
+        input.disabled = chosenType === 'none'
+          || (input.dataset.service === 'vip' && !vipAllowed);
+        // Downgrade sotto il doppio anello: il box VIP si perde.
+        if (input.dataset.service === 'vip' && !vipAllowed && input.checked) {
+          input.checked = false;
+          chosenServices.delete('vip');
+        }
+      }
+      vipNote.textContent = vipAllowed
+        ? 'Box VIP (4,5 M€): fascia hospitality vetrata, più atmosfera, domanda e incassi catering.'
+        : 'Box VIP (4,5 M€): costruibile solo con doppio o triplo anello.';
     };
     for (const type of SECTOR_TYPES) {
       const label = el('label', 'stadium-option');
@@ -376,6 +391,7 @@ export function renderStadium(root, ctx) {
       const label = el('label', 'stadium-option');
       const input = el('input');
       input.type = 'checkbox';
+      input.dataset.service = service.id;
       input.checked = chosenServices.has(service.id);
       input.addEventListener('change', () => {
         if (input.checked) chosenServices.add(service.id);
@@ -385,7 +401,7 @@ export function renderStadium(root, ctx) {
       label.append(input, el('span', null, service.label));
       serviceGroup.append(label);
     }
-    dialogBody.append(serviceGroup, capacityNote);
+    dialogBody.append(serviceGroup, vipNote, capacityNote);
 
     const actions = el('div', 'stadium-actions');
     const apply = el('button', 'button primary', 'Applica alla bozza');
@@ -393,7 +409,8 @@ export function renderStadium(root, ctx) {
     apply.addEventListener('click', () => {
       draft.sectors[sectorId] = {
         type: chosenType,
-        services: chosenType === 'none' ? [] : [...chosenServices],
+        services: chosenType === 'none' ? [] : [...chosenServices].filter((id) =>
+          id !== 'vip' || chosenType === 'double' || chosenType === 'triple'),
       };
       dialog.close();
       updateDraftUI();
@@ -443,12 +460,17 @@ export function renderStadium(root, ctx) {
       metric('Servizi totali', effects.servicesCount),
       metric('Manutenzione/sett.', formatMoney(effects.weeklyMaintenance)),
       metric('Naming/sett.', effects.namingWeekly ? formatMoney(effects.namingWeekly) : '—'),
-      metric('Forma', effects.roof ? 'Catino con tetto' : effects.closedBowl ? 'Catino chiuso' : 'Aperto'),
+      metric('Forma', effects.roof
+        ? `Catino con tetto ${stadium.appearance.roofShape === 'curved' ? 'curvo' : 'rettangolare'}`
+        : effects.closedBowl ? 'Catino chiuso' : 'Aperto'),
+      metric('Box VIP', effects.vipCount ? `${effects.vipCount} settori` : '—'),
     );
     effectsCard.append(metrics);
     effectsCard.append(el('p', 'muted',
       'Catino chiuso e tribune alte spingono atmosfera e vantaggio casa; ' +
-      'servizi e comfort alzano incassi e domanda. Due sole tribune altissime ' +
+      'servizi e comfort alzano incassi e domanda; il terzo anello porta a 124.000 posti ' +
+      'e i box VIP (solo doppio/triplo anello) spingono atmosfera e catering. ' +
+      'Due sole tribune altissime ' +
       'fanno scena, ma il rumore si disperde: atmosfera più bassa del catino.'));
     if (stadium.project) {
       const done = stadium.project.totalWeeks - stadium.project.weeksLeft;
@@ -530,6 +552,10 @@ export function renderStadium(root, ctx) {
       apply: (sectors) => SECTORS.forEach((s) => { sectors[s.id].type = 'double'; }),
     },
     {
+      label: 'Tutto triplo anello',
+      apply: (sectors) => SECTORS.forEach((s) => { sectors[s.id].type = 'triple'; }),
+    },
+    {
       label: 'Due tribune altissime',
       apply: (sectors) => SECTORS.forEach((s) => {
         sectors[s.id].type = (s.id === 'est' || s.id === 'ovest') ? 'double' : 'none';
@@ -549,7 +575,11 @@ export function renderStadium(root, ctx) {
       button.addEventListener('click', () => {
         preset.apply(draft.sectors);
         for (const sector of SECTORS) {
-          if (draft.sectors[sector.id].type === 'none') draft.sectors[sector.id].services = [];
+          const draftSector = draft.sectors[sector.id];
+          if (draftSector.type === 'none') draftSector.services = [];
+          else if (draftSector.type !== 'double' && draftSector.type !== 'triple') {
+            draftSector.services = draftSector.services.filter((id) => id !== 'vip');
+          }
         }
         updateDraftUI();
         status.textContent = `Preset “${preset.label}” applicato alla bozza: controlla costo e durata, poi conferma.`;
@@ -624,6 +654,7 @@ export function renderStadium(root, ctx) {
     const groups = [
       ['style', 'Stile architettonico'],
       ['seatPattern', 'Motivo dei sedili'],
+      ['roofShape', 'Forma del tetto'],
       ['roofColor', 'Copertura e facciata'],
       ['fieldPattern', 'Campo'],
       ['endZones', 'End zone'],

@@ -18,8 +18,8 @@ assert.deepEqual(
   SECTORS.filter((s) => s.kind === 'corner').map((s) => [s.shortLabel, s.label]),
   [['NE', 'Nord-Est'], ['NO', 'Nord-Ovest'], ['SE', 'Sud-Est'], ['SO', 'Sud-Ovest']],
 );
-assert.deepEqual(SECTOR_TYPES.map((t) => t.id), ['none', 'open', 'covered', 'double']);
-assert.deepEqual(SERVICES.map((s) => s.id), ['bar', 'restaurant', 'shop']);
+assert.deepEqual(SECTOR_TYPES.map((t) => t.id), ['none', 'open', 'covered', 'double', 'triple']);
+assert.deepEqual(SERVICES.map((s) => s.id), ['bar', 'restaurant', 'shop', 'vip']);
 assert.equal(FACILITIES.length, 5);
 assert.equal(NAMING_OFFERS.length, 4);
 assert.equal(sectorCapacity('nord', 'open'), 9500);
@@ -210,7 +210,7 @@ assert.deepEqual(userStadium.appearance, DEFAULT_APPEARANCE);
 assert.deepEqual(normalizeAppearance({ style: 'bogus', scene: 'night', banners: false }),
   { ...DEFAULT_APPEARANCE, scene: 'night', banners: false });
 assert.deepEqual(Object.keys(APPEARANCE_OPTIONS),
-  ['style', 'seatPattern', 'roofColor', 'fieldPattern', 'endZones', 'scene']);
+  ['style', 'seatPattern', 'roofShape', 'roofColor', 'fieldPattern', 'endZones', 'scene']);
 const appearanceTeam = { ...user, color: '#0e7c86', accent: '#ffc21c', logo: '🦈',
   stadium: stadiumWith(() => 'covered', 3) };
 delete appearanceTeam.stadium.appearance;
@@ -221,11 +221,12 @@ const effectsBefore = stadiumEffects(state, appearanceTeam);
 const estimateBefore = estimateProject(appearanceTeam.stadium,
   appearanceTeam.stadium.sectors, appearanceTeam.stadium.facilities);
 setStadiumAppearance(state, appearanceTeam, {
-  style: 'futuristic', seatPattern: 'checker', roofColor: 'dark',
+  style: 'futuristic', seatPattern: 'checker', roofShape: 'curved', roofColor: 'dark',
   fieldPattern: 'horizontal', endZones: 'inverse', scene: 'night',
   midfieldLogo: false, banners: false,
 });
 assert.equal(appearanceTeam.stadium.appearance.style, 'futuristic');
+assert.equal(appearanceTeam.stadium.appearance.roofShape, 'curved');
 assert.deepEqual(stadiumEffects(state, appearanceTeam), effectsBefore,
   'aspetto senza effetti su atmosfera/incassi/manutenzione');
 assert.deepEqual(estimateProject(appearanceTeam.stadium,
@@ -286,8 +287,117 @@ for (const vendor of ['three.module.min.js', 'three.core.min.js']) {
   assert.match(readFileSync(path, 'utf8').slice(0, 200), /SPDX-License-Identifier: MIT/);
 }
 const sw = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
-assert.match(sw, /tank-bowl-v87/);
+assert.match(sw, /tank-bowl-v88/);
 assert.ok(sw.includes("'./src/ui/components/stadium-3d.js'"));
 assert.ok(sw.includes("'./src/engine/stadium-visual.js'"));
 assert.doesNotMatch(sw, /assets\/vendor\/three/, 'vendor fuori precache, runtime cache');
 console.log('stadium-3d appearance/visual PASS');
+
+// Terzo anello, box VIP e forma del tetto (2026-12-21).
+assert.equal(SECTOR_TYPES.find((t) => t.id === 'triple').label, 'Triplo anello');
+assert.equal(SERVICES.find((s) => s.id === 'vip').label, 'Box VIP');
+assert.equal(sectorCapacity('nord', 'triple'), 21500);
+assert.equal(sectorCapacity('nord-est', 'triple'), 9500);
+const tripleTeam = { ...user, stadium: stadiumWith(() => 'triple', 2) };
+assert.equal(stadiumCapacity(tripleTeam.stadium), 124000, 'tutto triplo = 124.000 posti');
+const tripleEffects = stadiumEffects(state, tripleTeam);
+const doubleEffects = stadiumEffects(state, { ...user, stadium: stadiumWith(() => 'double', 2) });
+assert.equal(tripleEffects.roof, true);
+assert.ok(tripleEffects.atmosphere > doubleEffects.atmosphere,
+  `atmosfera triplo ${tripleEffects.atmosphere} > doppio ${doubleEffects.atmosphere}`);
+assert.ok(tripleEffects.weeklyMaintenance > doubleEffects.weeklyMaintenance);
+// Tetto anche misto doppio/triplo; un settore coperto lo rompe.
+const mixedRoof = stadiumWith((sector) => (sector.kind === 'side' ? 'triple' : 'double'), 2);
+assert.equal(stadiumEffects(state, { ...user, stadium: mixedRoof }).roof, true,
+  'misto doppio/triplo = catino con tetto');
+mixedRoof.sectors.nord.type = 'covered';
+assert.equal(stadiumEffects(state, { ...user, stadium: mixedRoof }).roof, false);
+// Costi terzo anello: lato doppio->triplo 34 M€, angolo 14 M€.
+const doubleStadium = stadiumWith(() => 'double', 2);
+const tripleSideDraft = structuredClone(doubleStadium.sectors);
+tripleSideDraft.nord = { type: 'triple', services: ['bar', 'shop'] };
+assert.equal(estimateProject(doubleStadium, tripleSideDraft,
+  doubleStadium.facilities).cost, 34);
+const tripleCornerDraft = structuredClone(doubleStadium.sectors);
+tripleCornerDraft['nord-est'] = { type: 'triple', services: ['bar', 'shop'] };
+assert.equal(estimateProject(doubleStadium, tripleCornerDraft,
+  doubleStadium.facilities).cost, 14);
+
+// Box VIP: solo doppio/triplo, costo 4,5 M€, downgrade lo perde.
+const vipNormalizeTeam = { ...user, stadium: stadiumWith(() => 'covered', 2) };
+vipNormalizeTeam.stadium.sectors.nord = { type: 'covered', services: ['bar', 'vip'] };
+vipNormalizeTeam.stadium.sectors.sud = { type: 'double', services: ['vip'] };
+vipNormalizeTeam.stadium.sectors.est = { type: 'triple', services: ['vip'] };
+ensureStadium(state, vipNormalizeTeam);
+assert.deepEqual(vipNormalizeTeam.stadium.sectors.nord.services, ['bar'],
+  'VIP rimosso su settore coperto');
+assert.deepEqual(vipNormalizeTeam.stadium.sectors.sud.services, ['vip']);
+assert.deepEqual(vipNormalizeTeam.stadium.sectors.est.services, ['vip']);
+const vipDraft = structuredClone(doubleStadium.sectors);
+vipDraft.nord = { type: 'double', services: ['bar', 'shop', 'vip'] };
+assert.equal(estimateProject(doubleStadium, vipDraft, doubleStadium.facilities).cost, 4.5,
+  'box VIP costa 4,5 M€');
+const vipStadium = stadiumWith(() => 'double', 2);
+for (const sector of SECTORS) vipStadium.sectors[sector.id].services = ['vip'];
+const noVipStadium = stadiumWith(() => 'double', 2);
+for (const sector of SECTORS) noVipStadium.sectors[sector.id].services = [];
+const vipEffects = stadiumEffects(state, { ...user, stadium: vipStadium });
+const noVipEffects = stadiumEffects(state, { ...user, stadium: noVipStadium });
+assert.equal(vipEffects.vipCount, 8);
+assert.equal(vipEffects.servicesCount, 8);
+assert.ok(vipEffects.atmosphere > noVipEffects.atmosphere, 'VIP alza atmosfera');
+assert.ok(vipEffects.demandFactor > noVipEffects.demandFactor, 'VIP alza domanda');
+assert.ok(vipEffects.foodMultiplier > noVipEffects.foodMultiplier, 'VIP alza catering');
+assert.ok(vipEffects.weeklyMaintenance > noVipEffects.weeklyMaintenance, 'VIP costa manutenzione');
+const downgradeDraft = structuredClone(vipStadium.sectors);
+downgradeDraft.nord = { type: 'covered', services: ['vip'] };
+const downgradeTeam = { ...user, stadium: structuredClone(vipStadium) };
+const downgrade = startStadiumProject(state, downgradeTeam,
+  { sectors: downgradeDraft, facilities: vipStadium.facilities });
+assert.equal(downgrade.ok, true);
+assert.deepEqual(downgradeTeam.stadium.sectors.nord.services, [],
+  'downgrade sotto il doppio anello perde il box VIP');
+
+// Forma del tetto: default rettangolare, vecchi salvataggi, opzioni.
+assert.equal(DEFAULT_APPEARANCE.roofShape, 'rectangular');
+assert.deepEqual(APPEARANCE_OPTIONS.roofShape,
+  [{ id: 'rectangular', label: 'Rettangolare' }, { id: 'curved', label: 'Curvo' }]);
+assert.equal(normalizeAppearance({ roofShape: 'bogus' }).roofShape, 'rectangular');
+assert.equal(normalizeAppearance({ roofShape: 'curved' }).roofShape, 'curved');
+assert.equal(normalizeAppearance(undefined).roofShape, 'rectangular',
+  'vecchio salvataggio senza roofShape = rettangolare');
+
+// Modello visivo: triplo, tetto curvo, VIP filtrato fuori fascia.
+const tripleModel = deriveStadiumVisualModel({
+  team: appearanceTeam,
+  stadium: { ...tripleTeam.stadium, appearance: { ...DEFAULT_APPEARANCE, roofShape: 'curved' } },
+});
+assert.equal(tripleModel.sectors[0].height, 37);
+assert.equal(tripleModel.sectors[0].depth, 25);
+assert.equal(tripleModel.roof, true);
+assert.equal(tripleModel.roofShape, 'curved');
+assert.match(tripleModel.description, /Nord triplo anello/);
+assert.match(tripleModel.description, /tetto curvo/);
+const vipVisualStadium = stadiumWith(() => 'double', 2);
+vipVisualStadium.sectors.nord = { type: 'covered', services: ['vip'] };
+vipVisualStadium.sectors.sud = { type: 'triple', services: ['vip'] };
+const vipModel = deriveStadiumVisualModel({ team: appearanceTeam, stadium: vipVisualStadium });
+assert.equal(vipModel.vipCount, 1, 'VIP visivo solo su doppio/triplo');
+assert.deepEqual(vipModel.sectors[0].services, []);
+assert.match(vipModel.description, /box VIP in 1 settore/);
+
+// UI e renderer: controllo forma tetto, preset triplo, niente torus.
+for (const label of ['Forma del tetto', 'Tutto triplo anello', 'Box VIP (4,5 M€)']) {
+  assert.ok(page.includes(label), `UI contiene ${label}`);
+}
+assert.match(page, /input\.dataset\.service === 'vip'/, 'dialog disabilita VIP fuori fascia');
+assert.match(renderer, /roofShape === 'curved'/);
+assert.match(renderer, /function addRoofs\(\)/);
+assert.match(renderer, /function roofAnnulus\(/, 'angolo curvo = segmento anulare');
+assert.match(renderer, /info\.owner/, 'angolo rettangolare squadrato con proprietario');
+assert.doesNotMatch(renderer, /TorusGeometry/, 'vecchio anello torus rimosso');
+for (const marker of ['hospitalityLevels', 'Box VIP', 'ledMaterial', 'beacon', 'vipGlass']) {
+  assert.ok(renderer.includes(marker), `dettaglio 3D presente: ${marker}`);
+}
+assert.match(css, /\.stadium-swatch\.is-triple/);
+console.log('stadium triple/vip/roof-shape PASS');

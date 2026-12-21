@@ -2,6 +2,7 @@
 // casa/trasferta), classifiche, tiebreaker NFL e ordine draft.
 // Esegui: node tests/league-32-test.js
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import {
   CONFERENCES, DIVISIONS, LEAGUE_TEAMS_COUNT, PLAYOFF_TEAMS_PER_CONFERENCE,
   computeLeagueRecords, conferenceLabel, conferenceStandings,
@@ -586,6 +587,49 @@ for (let season = 2028; season < 2038; season++) {
   assert.equal(order[31], championId, 'campione ultimo');
   // Senza informazioni playoff: proiezione completa.
   assert.equal(draftOrder(state).length, 32);
+}
+
+
+// --- Calendario Lega a tabelle (come le classifiche) -----------------
+{
+  const leagueUi = readFileSync(new URL('../src/ui/pages/league.js', import.meta.url), 'utf8');
+  const matchCss = readFileSync(new URL('../assets/css/match.css', import.meta.url), 'utf8');
+  // Niente lista testuale residua nel pannello calendario.
+  assert.doesNotMatch(leagueUi, /fixture-list|league-fixture-list|fixtureItem/);
+  // Una tabella per giornata, stessa cornice delle classifiche.
+  assert.match(leagueUi, /function calendarDayTable\(state, date, fixtures, week\)/);
+  assert.match(leagueUi, /'table-wrap league-calendar-wrap'/);
+  assert.match(leagueUi, /'data-table season-table league-calendar-table'/);
+  assert.match(leagueUi, /formatDate\(date\)/);
+  assert.match(leagueUi, /posticipo in prima TV/);
+  for (const header of ['Ora', 'Casa', 'Risultato', 'Ospite', 'Contesto']) {
+    assert.match(leagueUi, new RegExp(`\\['${header}',`), `colonna ${header}`);
+  }
+  // Squadre linkate alla rosa, punteggio linkato al box score, vs se da giocare.
+  assert.match(leagueUi, /function fixtureTeamCell[\s\S]*?teamRosterLink\(team\)/);
+  assert.match(leagueUi, /link\.href = `#\/partita\/\$\{fixture\.id\}`/);
+  assert.match(leagueUi, /apri box score/);
+  assert.match(leagueUi, /'league-calendar-vs', 'vs'/);
+  // Vincitore/perdente/pareggio e riga utente evidenziati.
+  assert.match(leagueUi, /fixture-winner/);
+  assert.match(leagueUi, /fixture-loser/);
+  assert.match(leagueUi, /fixture-tie/);
+  assert.match(leagueUi, /'user-row user-fixture'/);
+  assert.match(leagueUi, /pareggio/);
+  // Selettori, filtri, summary e stato vuoto/bye invariati.
+  for (const scope of ['all', 'user-division-teams', 'division-games', 'user-team']) {
+    assert.match(leagueUi, new RegExp(`'${scope}'`), `filtro ${scope}`);
+  }
+  assert.match(leagueUi, /week <= 18/);
+  assert.match(leagueUi, /league-calendar-summary/);
+  assert.match(leagueUi, /Settimana di bye per la tua squadra/);
+  assert.match(leagueUi, /league-calendar-empty/);
+  // CSS: tabella che sta nella card e mobile senza Contesto/overflow.
+  assert.match(matchCss, /\.league-calendar-card \.league-calendar-table \{\s*\n\s*min-width: 0; width: 100%; table-layout: fixed;/);
+  const mobile = matchCss.slice(matchCss.indexOf('@media (max-width: 859px)', matchCss.indexOf('Calendario Lega a tabelle')));
+  assert.match(mobile, /th\.league-calendar-context,[\s\S]*?td\.league-calendar-context \{\s*\n\s*display: none;/);
+  assert.match(mobile, /\.league-calendar-table \.team-badge \{[\s\S]*?font-size: \.84rem;/);
+  assert.match(mobile, /min-height: 44px/);
 }
 
 console.log('league-32-test: PASS');

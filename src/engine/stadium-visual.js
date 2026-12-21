@@ -5,10 +5,11 @@ import {
   FACILITIES, SECTORS, normalizeAppearance, sectorCapacity, stadiumCapacity,
 } from './stadium.js';
 
-const HEIGHT = { none: 0, open: 11, covered: 17, double: 27 };
-const DEPTH = { none: 0, open: 15, covered: 17, double: 21 };
+const HEIGHT = { none: 0, open: 11, covered: 17, double: 27, triple: 37 };
+const DEPTH = { none: 0, open: 15, covered: 17, double: 21, triple: 25 };
 const TYPE_LABEL = {
-  none: 'nessuna tribuna', open: 'scoperta', covered: 'coperta', double: 'doppio anello',
+  none: 'nessuna tribuna', open: 'scoperta', covered: 'coperta',
+  double: 'doppio anello', triple: 'triplo anello',
 };
 
 const clone = (value) => JSON.parse(JSON.stringify(value));
@@ -37,7 +38,10 @@ export function deriveStadiumVisualModel({
       label: sector.label,
       kind: sector.kind,
       type,
-      services: type === 'none' ? [] : [...(shown.services ?? [])],
+      // Box VIP visibile solo su doppio/triplo, come nel motore.
+      services: type === 'none' ? []
+        : [...(shown.services ?? [])].filter((id) =>
+          id !== 'vip' || type === 'double' || type === 'triple'),
       height: HEIGHT[type],
       depth: DEPTH[type],
       capacity: sectorCapacity(sector.id, type),
@@ -55,12 +59,18 @@ export function deriveStadiumVisualModel({
   }
   const capacity = stadiumCapacity({ sectors: shownSectors });
   const built = sectorModels.filter((sector) => sector.type !== 'none');
-  const doubles = sectorModels.filter((sector) => sector.type === 'double').length;
+  const roofed = sectorModels.filter((sector) =>
+    sector.type === 'double' || sector.type === 'triple').length;
+  const vipCount = sectorModels.filter((sector) => sector.services.includes('vip')).length;
   const description = [
     `Stadio ${stadium?.name ?? 'Tank Bowl'} da ${capacity.toLocaleString('it-IT')} posti`,
     built.length
       ? sectorModels.map((sector) => `${sector.label} ${TYPE_LABEL[sector.type]}`).join(', ')
       : 'nessuna tribuna costruita',
+    roofed === SECTORS.length
+      ? `tetto ${appearance.roofShape === 'curved' ? 'curvo' : 'rettangolare'}`
+      : null,
+    vipCount ? `box VIP in ${vipCount} ${vipCount === 1 ? 'settore' : 'settori'}` : null,
     `Maxischermo livello ${facilityModels.screen}, parcheggi livello ${facilityModels.parking}`,
     project ? `cantiere in corso: ${project.label}` : null,
     draft ? 'anteprima della bozza non ancora confermata' : null,
@@ -76,7 +86,9 @@ export function deriveStadiumVisualModel({
     facilities: facilityModels,
     capacity,
     closedBowl: built.length === SECTORS.length,
-    roof: doubles === SECTORS.length,
+    roof: roofed === SECTORS.length,
+    roofShape: appearance.roofShape,
+    vipCount,
     project: project ? clone({
       label: project.label,
       weeksLeft: project.weeksLeft,

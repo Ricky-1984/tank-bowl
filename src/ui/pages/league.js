@@ -300,26 +300,110 @@ function fixtureContext(state, fixture) {
   return '';
 }
 
-function fixtureItem(state, fixture) {
-  const item = el('li', fixture.homeId === state.userTeamId || fixture.awayId === state.userTeamId
-    ? 'fixture-item user-fixture' : 'fixture-item');
-  const label = fixtureLabel(state, fixture);
-  if (fixture.played) {
-    const link = el('a', null, label);
-    link.href = `#/partita/${fixture.id}`;
-    link.setAttribute('aria-label', `${label}: apri box score`);
-    item.append(link);
-  } else {
-    item.append(el('span', null, label));
+function fixtureTeamCell(state, fixture, side) {
+  const teamId = side === 'home' ? fixture.homeId : fixture.awayId;
+  const team = state.teams.find((candidate) => candidate.id === teamId);
+  const cell = el('td', `league-calendar-team league-calendar-${side}`);
+  if (!team) {
+    cell.textContent = teamId ?? '—';
+    return cell;
   }
-  const seeds = fixture.homeSeed ? ` · n. ${fixture.homeSeed} contro n. ${fixture.awaySeed}` : '';
+  const link = teamRosterLink(team);
+  const played = Boolean(fixture.played && Array.isArray(fixture.score));
+  const winnerId = fixture.winnerId
+    ?? (played && fixture.score[0] !== fixture.score[1]
+      ? (fixture.score[0] > fixture.score[1] ? fixture.homeId : fixture.awayId)
+      : null);
+  if (winnerId === teamId) link.classList.add('fixture-winner');
+  else if (winnerId) link.classList.add('fixture-loser');
+  cell.append(link);
+  return cell;
+}
+
+function fixtureResultCell(state, fixture) {
+  const cell = el('td', 'league-calendar-result');
+  if (!fixture.played) {
+    cell.append(el('span', 'league-calendar-vs', 'vs'));
+    return cell;
+  }
+  const score = Array.isArray(fixture.score)
+    ? `${fixture.score[0]}–${fixture.score[1]}`
+    : 'finale';
+  const link = el('a', 'league-calendar-score', score);
+  link.href = `#/partita/${fixture.id}`;
+  link.setAttribute('aria-label', `${fixtureLabel(state, fixture)}: apri box score`);
+  cell.append(link);
+  return cell;
+}
+
+function fixtureContextLabel(state, fixture) {
+  const parts = [];
   const context = fixtureContext(state, fixture);
-  const when = fixture.date
-    ? `${fixture.time ? ` · ${fixture.time}` : ''}${fixture.primeTime ? ' · 📺 Prima TV' : ''}`
-    : '';
-  item.append(el('span', 'muted',
-    `${context ? ` · ${context}` : ''}${when}${fixture.played ? ' · finale' : ' · da giocare'}${seeds}`));
-  return item;
+  if (context) parts.push(context);
+  if (fixture.primeTime) parts.push('📺 Prima TV');
+  const tie = fixture.played && Array.isArray(fixture.score)
+    && fixture.score[0] === fixture.score[1];
+  parts.push(tie ? 'pareggio' : fixture.played ? 'finale' : 'da giocare');
+  if (fixture.homeSeed) parts.push(`n. ${fixture.homeSeed} contro n. ${fixture.awaySeed}`);
+  return parts.join(' · ');
+}
+
+function fixtureRow(state, fixture) {
+  const isUser = fixture.homeId === state.userTeamId
+    || fixture.awayId === state.userTeamId;
+  const tie = fixture.played && Array.isArray(fixture.score)
+    && fixture.score[0] === fixture.score[1];
+  const classes = [
+    isUser ? 'user-row user-fixture' : '',
+    tie ? 'fixture-tie' : '',
+    fixture.played ? 'fixture-played' : 'fixture-upcoming',
+  ].join(' ').trim();
+  const row = el('tr', classes || null);
+  const time = el('td', 'league-calendar-time', fixture.time ?? '—');
+  const context = el('td', 'league-calendar-context', fixtureContextLabel(state, fixture));
+  row.append(
+    time,
+    fixtureTeamCell(state, fixture, 'home'),
+    fixtureResultCell(state, fixture),
+    fixtureTeamCell(state, fixture, 'away'),
+    context,
+  );
+  return row;
+}
+
+// Una tabella per giornata, come le classifiche Division/Conference:
+// stessa cornice .table-wrap/.data-table.season-table, badge squadra
+// linkati alla rosa, punteggio linkato al box score.
+function calendarDayTable(state, date, fixtures, week) {
+  const monday = fixtures.some((fixture) => fixture.slot === 'monday');
+  const caption = date
+    ? `${formatDate(date)}${monday ? ' · posticipo in prima TV' : ''}`
+    : `Settimana ${week}`;
+  const wrap = el('div', 'table-wrap league-calendar-wrap');
+  wrap.tabIndex = 0;
+  wrap.setAttribute('role', 'region');
+  wrap.setAttribute('aria-label', caption);
+  const node = el('table', 'data-table season-table league-calendar-table');
+  node.append(el('caption', null, caption));
+  const thead = el('thead');
+  const headRow = el('tr');
+  for (const [label, className] of [
+    ['Ora', 'league-calendar-time'],
+    ['Casa', 'league-calendar-team league-calendar-home'],
+    ['Risultato', 'league-calendar-result'],
+    ['Ospite', 'league-calendar-team league-calendar-away'],
+    ['Contesto', 'league-calendar-context'],
+  ]) {
+    const th = el('th', className, label);
+    th.scope = 'col';
+    headRow.append(th);
+  }
+  thead.append(headRow);
+  const tbody = el('tbody');
+  for (const fixture of fixtures) tbody.append(fixtureRow(state, fixture));
+  node.append(thead, tbody);
+  wrap.append(node);
+  return wrap;
 }
 
 function calendarPanel(state) {
@@ -363,8 +447,8 @@ function calendarPanel(state) {
 
   const summary = el('p', 'muted league-calendar-summary');
   summary.setAttribute('aria-live', 'polite');
-  const list = el('ul', 'fixture-list league-fixture-list');
-  list.setAttribute('aria-live', 'polite');
+  const days = el('div', 'league-calendar-days');
+  days.setAttribute('aria-live', 'polite');
 
   const inUserDivision = (teamId) => {
     const team = state.teams.find((candidate) => candidate.id === teamId);
@@ -395,28 +479,28 @@ function calendarPanel(state) {
         || String(a.time ?? '').localeCompare(String(b.time ?? ''))
         || String(a.id).localeCompare(String(b.id)));
     const nodes = [];
-    let currentDate = null;
+    const byDate = new Map();
     for (const fixture of fixtures) {
-      if (fixture.date && fixture.date !== currentDate) {
-        currentDate = fixture.date;
-        nodes.push(el('li', 'fixture-day-heading',
-          `${formatDate(fixture.date)}${fixture.slot === 'monday' ? ' · posticipo in prima TV' : ''}`));
-      }
-      nodes.push(fixtureItem(state, fixture));
+      const date = fixture.date ?? '';
+      if (!byDate.has(date)) byDate.set(date, []);
+      byDate.get(date).push(fixture);
+    }
+    for (const [date, dayFixtures] of byDate) {
+      nodes.push(calendarDayTable(state, date || null, dayFixtures, week));
     }
     if (!fixtures.length) {
-      nodes.push(el('li', 'fixture-empty',
+      nodes.push(el('p', 'fixture-empty league-calendar-empty',
         scopeSelect.value === 'user-team'
           ? `Settimana di bye per la tua squadra: nessuna partita in settimana ${week}.`
           : `Nessuna partita con questo filtro in settimana ${week}.`));
     }
-    list.replaceChildren(...nodes);
+    days.replaceChildren(...nodes);
     summary.textContent = `${fixtures.length} ${fixtures.length === 1 ? 'partita' : 'partite'} · settimana ${week}. Tocca un risultato per il box score.`;
   };
   weekSelect.addEventListener('change', renderWeek);
   scopeSelect.addEventListener('change', renderWeek);
   renderWeek();
-  calendar.append(summary, list);
+  calendar.append(summary, days);
   return calendar;
 }
 

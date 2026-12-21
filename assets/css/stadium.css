@@ -53,6 +53,8 @@
 .stadium-swatch.is-open { opacity: .38; }
 .stadium-swatch.is-covered { opacity: .68; }
 .stadium-swatch.is-double { opacity: 1; box-shadow: inset 0 0 0 2px var(--surface); }
+.stadium-swatch.is-triple { opacity: 1; border-width: 3px; border-color: var(--accent); box-shadow: inset 0 0 0 2px var(--surface), inset 0 0 0 5px var(--accent); }
+.stadium-vip-note { margin: 0 0 .5rem; }
 .stadium-sector-list { display: grid; gap: .5rem; }
 .stadium-sector-row {
   display: flex; align-items: center; justify-content: space-between;
