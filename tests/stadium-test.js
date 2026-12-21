@@ -270,6 +270,14 @@ assert.doesNotMatch(renderer, /https?:\/\//, 'niente CDN a runtime');
 assert.match(renderer, /IntersectionObserver/, 'carica solo quando la vista è visibile');
 assert.match(renderer, /preserveDrawingBuffer: true/);
 assert.match(renderer, /showFallback/);
+// Grafica 3D: tribune orientate col lato basso verso il campo,
+// gradoni con pubblico, pali, LED ribbon, cielo e skyline.
+assert.match(renderer, /nord: \{ x: 0, z: -1, ry: Math\.PI/, 'nord: facciata fuori, gradinate verso il campo');
+assert.match(renderer, /sud: \{ x: 0, z: 1, ry: 0/, 'sud: facciata fuori, gradinate verso il campo');
+for (const marker of ['addGoalpost', 'ledRibbon', 'stepTopMaterial', 'roofTexture',
+  'skyTexture', 'skylineMaterial', 'yardNumbers', 'lampMaterial']) {
+  assert.ok(renderer.includes(marker), `dettaglio grafico 3D presente: ${marker}`);
+}
 assert.match(page, /createStadium3dView/);
 assert.match(page, /label: 'Aspetto'/);
 for (const vendor of ['three.module.min.js', 'three.core.min.js']) {
@@ -278,7 +286,7 @@ for (const vendor of ['three.module.min.js', 'three.core.min.js']) {
   assert.match(readFileSync(path, 'utf8').slice(0, 200), /SPDX-License-Identifier: MIT/);
 }
 const sw = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
-assert.match(sw, /tank-bowl-v78/);
+assert.match(sw, /tank-bowl-v79/);
 assert.ok(sw.includes("'./src/ui/components/stadium-3d.js'"));
 assert.ok(sw.includes("'./src/engine/stadium-visual.js'"));
 assert.doesNotMatch(sw, /assets\/vendor\/three/, 'vendor fuori precache, runtime cache');

@@ -6,9 +6,9 @@ import { el } from './team-badge.js';
 import { deriveStadiumVisualModel } from '../../engine/stadium-visual.js';
 
 const SCENES = {
-  day: { bg: 0x9fd3f2, fog: 0xbfe3f7, ground: 0x5d9c59, sun: 2.3, amb: 0.85, sunColor: 0xffffff },
-  sunset: { bg: 0xf6c48b, fog: 0xf2cf9f, ground: 0x6d9455, sun: 1.7, amb: 0.6, sunColor: 0xffb36b },
-  night: { bg: 0x16264d, fog: 0x1d2f57, ground: 0x33513a, sun: 0.35, amb: 0.42, sunColor: 0xbfd4ff },
+  day: { bg: 0x9fd3f2, skyTop: '#4f9fd8', skyBottom: '#dff2fb', fog: 0xbfe3f7, ground: 0xffffff, sun: 2.5, amb: 0.9, sunColor: 0xffffff, cloud: 0xffffff },
+  sunset: { bg: 0xf6c48b, skyTop: '#7a6bb5', skyBottom: '#ffc98a', fog: 0xf2cf9f, ground: 0xffdfba, sun: 1.9, amb: 0.62, sunColor: 0xffb36b, cloud: 0xffd9b0 },
+  night: { bg: 0x16264d, skyTop: '#060d24', skyBottom: '#27406e', fog: 0x1d2f57, ground: 0x667fa3, sun: 0.4, amb: 0.5, sunColor: 0xbfd4ff, cloud: 0x33456e },
 };
 const SERVICE_SIGN = {
   bar: { icon: '🍺', color: '#f59e0b' },
@@ -71,7 +71,7 @@ export function createStadium3dView({ fallback = null, className = '' } = {}) {
   let failed = false;
   let disposed = false;
   let frame = 0;
-  const orbit = { azimuth: 0.72, polar: 1.0, radius: 188 };
+  const orbit = { azimuth: 0.72, polar: 0.86, radius: 178 };
   const homeOrbit = { ...orbit };
   const pointers = new Map();
   let pinchDistance = 0;
@@ -112,7 +112,7 @@ export function createStadium3dView({ fallback = null, className = '' } = {}) {
       renderer.shadowMap.enabled = true;
       renderer.shadowMap.type = THREE.PCFSoftShadowMap;
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = 1.05;
+      renderer.toneMappingExposure = 1.14;
       renderer.domElement.className = 'stadium-3d-canvas';
       renderer.domElement.tabIndex = 0;
       renderer.domElement.setAttribute('role', 'img');
@@ -293,16 +293,50 @@ export function createStadium3dView({ fallback = null, className = '' } = {}) {
     sun.position.set(appearance.scene === 'sunset' ? -130 : 95, appearance.scene === 'night' ? 90 : 135, 65);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.bias = -0.0004;
+    sun.shadow.normalBias = 1.4;
     Object.assign(sun.shadow.camera, { left: -145, right: 145, top: 145, bottom: -145, far: 420 });
     world.add(sun);
+    const skyTexture = canvasTexture(THREE, 64, 512, (g, w, h) => {
+      const gradient = g.createLinearGradient(0, 0, 0, h);
+      gradient.addColorStop(0, sceneStyle.skyTop);
+      gradient.addColorStop(0.55, sceneStyle.skyBottom);
+      gradient.addColorStop(1, sceneStyle.skyBottom);
+      g.fillStyle = gradient; g.fillRect(0, 0, w, h);
+    });
+    const sky = new THREE.Mesh(new THREE.SphereGeometry(430, 28, 14),
+      new THREE.MeshBasicMaterial({ map: skyTexture, side: THREE.BackSide, fog: false }));
+    world.add(sky);
+    // Nuvole piatte low-poly, tinte dalla scena.
+    const cloudMaterial = new THREE.MeshStandardMaterial({
+      color: sceneStyle.cloud, roughness: 1, transparent: true,
+      opacity: appearance.scene === 'night' ? 0.35 : 0.88,
+    });
+    for (let i = 0; i < 9; i++) {
+      const cloud = new THREE.Group();
+      const puffs = 3 + (i % 3);
+      for (let j = 0; j < puffs; j++) {
+        const puff = new THREE.Mesh(new THREE.SphereGeometry(9 + ((i + j) % 4) * 3.4, 12, 9), cloudMaterial);
+        puff.scale.y = 0.42;
+        puff.position.set(j * 13 - puffs * 6, (j % 2) * 2.4, (j % 3) * 4);
+        cloud.add(puff);
+      }
+      const angle = i / 9 * Math.PI * 2 + 0.4;
+      cloud.position.set(Math.cos(angle) * 295, 118 + (i % 4) * 22, Math.sin(angle) * 295);
+      world.add(cloud);
+    }
     if (appearance.scene !== 'night') {
       const orb = new THREE.Mesh(
         new THREE.SphereGeometry(appearance.scene === 'sunset' ? 13 : 10, 20, 14),
-        new THREE.MeshBasicMaterial({ color: appearance.scene === 'sunset' ? 0xffdf9e : 0xfff6c9 }),
+        new THREE.MeshBasicMaterial({ color: appearance.scene === 'sunset' ? 0xffdf9e : 0xfff6c9, fog: false }),
       );
-      orb.position.set(appearance.scene === 'sunset' ? -190 : 180, appearance.scene === 'sunset' ? 62 : 145, -210);
+      orb.position.set(appearance.scene === 'sunset' ? -250 : 235, appearance.scene === 'sunset' ? 74 : 175, -275);
       world.add(orb);
     } else {
+      const moon = new THREE.Mesh(new THREE.SphereGeometry(11, 20, 14),
+        new THREE.MeshBasicMaterial({ color: 0xf4f7ff, fog: false }));
+      moon.position.set(235, 185, -275);
+      world.add(moon);
       const starGeometry = new THREE.BufferGeometry();
       const positions = [];
       for (let i = 0; i < 260; i++) {
@@ -325,12 +359,36 @@ export function createStadium3dView({ fallback = null, className = '' } = {}) {
       return mesh;
     };
 
-    const ground = new THREE.Mesh(new THREE.CircleGeometry(230, 56), mat(sceneStyle.ground, 1));
+    const groundTexture = canvasTexture(THREE, 512, 512, (g, w, h) => {
+      g.fillStyle = '#5d9c59'; g.fillRect(0, 0, w, h);
+      for (let i = 0; i < 2600; i++) {
+        const x = (i * 197) % w; const y = (i * 131) % h;
+        g.fillStyle = i % 3 ? 'rgba(38,96,42,.35)' : 'rgba(140,190,110,.32)';
+        g.fillRect(x, y, 5, 3);
+      }
+    });
+    groundTexture.wrapS = groundTexture.wrapT = THREE.RepeatWrapping;
+    groundTexture.repeat.set(9, 9);
+    const ground = new THREE.Mesh(new THREE.CircleGeometry(330, 56),
+      new THREE.MeshStandardMaterial({ map: groundTexture, color: sceneStyle.ground, roughness: 1 }));
     ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true;
     world.add(ground);
-    const apron = box(205, 0.7, 146, mat(0x9aa0a3, 1), 0, 0.35, 0);
+    const apron = box(208, 0.7, 150, mat(0x8f979e, 1), 0, 0.35, 0);
     apron.castShadow = false;
     world.add(apron);
+    const apronTrim = box(212, 0.34, 154, mat(model.accent, 0.7), 0, 0.17, 0);
+    apronTrim.castShadow = false;
+    world.add(apronTrim);
+    // Strada ad anello e viali verso gli ingressi.
+    const ringRoad = new THREE.Mesh(new THREE.RingGeometry(118, 132, 64), mat(0x3d454d, 1));
+    ringRoad.rotation.x = -Math.PI / 2; ringRoad.scale.set(1.22, 0.86, 1);
+    ringRoad.position.y = 0.12; ringRoad.receiveShadow = true;
+    world.add(ringRoad);
+    for (const [w, d, x, z] of [[150, 9, 0, 88], [150, 9, 0, -88], [9, 104, 116, 0], [9, 104, -116, 0]]) {
+      const path = box(w, 0.3, d, mat(0xb9c0c6, 1), x, 0.15, z);
+      path.castShadow = false;
+      world.add(path);
+    }
 
     // Campo con pattern, end zone e logo personalizzabili.
     const fieldTexture = canvasTexture(THREE, 1024, 576, (g, w, h) => {
@@ -355,6 +413,24 @@ export function createStadium3dView({ fallback = null, className = '' } = {}) {
         g.beginPath(); g.moveTo(i * w / 10, 0); g.lineTo(i * w / 10, h); g.stroke();
       }
       g.strokeStyle = '#ffffff'; g.lineWidth = 6; g.strokeRect(4, 4, w - 8, h - 8);
+      // Hash marks e numeri delle yard, come un campo vero.
+      g.fillStyle = 'rgba(255,255,255,.9)';
+      for (let yard = 1; yard < 100; yard++) {
+        const x = 104 + yard * (w - 208) / 100;
+        const long = yard % 5 === 0;
+        g.fillRect(x - 1.5, h * 0.40, 3, long ? 22 : 13);
+        g.fillRect(x - 1.5, h * 0.60 - (long ? 22 : 13), 3, long ? 22 : 13);
+        g.fillRect(x - 1.5, 8, 3, long ? 18 : 10);
+        g.fillRect(x - 1.5, h - 8 - (long ? 18 : 10), 3, long ? 18 : 10);
+      }
+      g.font = '900 44px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      const yardNumbers = [10, 20, 30, 40, 50, 40, 30, 20, 10];
+      yardNumbers.forEach((number, i) => {
+        const x = 104 + (i + 1) * (w - 208) / 10;
+        g.fillText(String(number), x, h * 0.17);
+        g.save(); g.translate(x, h * 0.83); g.rotate(Math.PI);
+        g.fillText(String(number), 0, 0); g.restore();
+      });
       g.fillStyle = 'rgba(255,255,255,.92)';
       g.font = '900 46px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle';
       const words = model.teamName.toUpperCase().split(' ');
@@ -372,6 +448,51 @@ export function createStadium3dView({ fallback = null, className = '' } = {}) {
       new THREE.MeshStandardMaterial({ map: fieldTexture, roughness: 1 }));
     field.rotation.x = -Math.PI / 2; field.position.y = 0.78; field.receiveShadow = true;
     world.add(field);
+
+    // Pali da football americano, panchine e piloni d'angolo.
+    const postMaterial = mat(0xffd21f, 0.4, { emissive: 0x8a6d00, emissiveIntensity: 0.35 });
+    function addGoalpost(sign) {
+      const group = new THREE.Group();
+      const post = (w2, h2, d2, x, y, z) => group.add(box(w2, h2, d2, postMaterial, x, y, z));
+      post(0.55, 7, 0.55, 0, 3.5, 0);
+      post(0.55, 0.55, 11.4, 0, 7, 0);
+      post(0.5, 8.5, 0.5, 0, 11.2, -5.45);
+      post(0.5, 8.5, 0.5, 0, 11.2, 5.45);
+      group.position.set(sign * 52.5, 0.7, 0);
+      world.add(group);
+    }
+    addGoalpost(-1); addGoalpost(1);
+    for (const side of [-1, 1]) {
+      for (const benchX of [-26, 0, 26]) {
+        world.add(box(17, 1.1, 2.2, mat(model.color, 0.7), benchX, 1.35, side * 31.4));
+        world.add(box(17, 0.4, 3.4, mat(0xe8eef2, 0.6), benchX, 4.6, side * 33.2));
+        for (const legX of [-7.5, 7.5]) {
+          world.add(box(0.4, 3.8, 0.4, mat(0x9fb3bd, 0.45), benchX + legX, 2.6, side * 34.2));
+        }
+      }
+      for (const cornerX of [-53.4, 53.4]) {
+        world.add(box(1.1, 2.6, 1.1, mat(0xf26a21, 0.6), cornerX, 2, side * 29.4));
+      }
+    }
+    // LED ribbon intorno al campo col nome squadra.
+    const ribbonTexture = canvasTexture(THREE, 1024, 64, (g, w, h) => {
+      g.fillStyle = '#0b1526'; g.fillRect(0, 0, w, h);
+      g.fillStyle = model.accent; g.fillRect(0, 0, w, 5); g.fillRect(0, h - 5, w, 5);
+      g.font = '900 36px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillStyle = '#ffffff';
+      g.fillText(`${model.logo} ${model.teamName.toUpperCase()} · TANK BOWL · ${model.logo} ${model.teamName.toUpperCase()} · TANK BOWL`, w / 2, h / 2 + 1, w - 24);
+    });
+    ribbonTexture.wrapS = THREE.RepeatWrapping;
+    const ribbonMaterial = new THREE.MeshStandardMaterial({
+      map: ribbonTexture, emissive: 0xffffff, emissiveMap: ribbonTexture,
+      emissiveIntensity: appearance.scene === 'night' ? 0.95 : 0.45, roughness: 0.5,
+    });
+    const ledRibbon = new THREE.Group();
+    for (const side of [-1, 1]) {
+      ledRibbon.add(box(111.5, 2.3, 0.7, ribbonMaterial, 0, 1.9, side * 32.6));
+      ledRibbon.add(box(0.7, 2.3, 65.9, ribbonMaterial, side * 55.9, 1.9, 0));
+    }
+    world.add(ledRibbon);
 
     const seatTexture = canvasTexture(THREE, 256, 128, (g, w, h) => {
       const primary = model.color; const accent = model.accent;
@@ -392,6 +513,16 @@ export function createStadium3dView({ fallback = null, className = '' } = {}) {
         if (appearance.seatPattern === 'uniform' && (x * 7 + y * 11) % 23 === 0) fill = accent;
         g.fillStyle = fill;
         g.fillRect(x * 8 + 1, y * (h / detail) + 1, 6, Math.max(2, h / detail - 3));
+      }
+      // Pubblico: teste e maglie colorate, densità dal comfort.
+      const crowdColors = ['#f2c9a0', '#c98d64', '#8a5a3b', '#ffffff', accent, '#22303d', '#d64545', '#3b82c4'];
+      const crowd = 900 + model.facilities.comfort * 260;
+      for (let i = 0; i < crowd; i++) {
+        const x = (i * 73 + ((i * i) % 31)) % w;
+        const y = (i * 41 + ((i * 7) % 23)) % h;
+        g.fillStyle = crowdColors[i % crowdColors.length];
+        g.beginPath(); g.arc(x, y, 3, 0, Math.PI * 2); g.fill();
+        g.fillRect(x - 3.4, y + 2.2, 6.8, 4.6);
       }
     });
     seatTexture.wrapS = seatTexture.wrapT = THREE.RepeatWrapping;
@@ -440,7 +571,23 @@ export function createStadium3dView({ fallback = null, className = '' } = {}) {
     const roofColors = {
       accent: model.accent, team: model.color, light: '#e8eef2', dark: '#26313a',
     };
-    const roofMaterial = mat(roofColors[appearance.roofColor] ?? model.accent, 0.52, {
+    const roofTexture = canvasTexture(THREE, 512, 256, (g, w, h) => {
+      g.fillStyle = roofColors[appearance.roofColor] ?? model.accent;
+      g.fillRect(0, 0, w, h);
+      const sheen = g.createLinearGradient(0, 0, 0, h);
+      sheen.addColorStop(0, 'rgba(255,255,255,.38)');
+      sheen.addColorStop(0.5, 'rgba(255,255,255,0)');
+      sheen.addColorStop(1, 'rgba(0,0,0,.20)');
+      g.fillStyle = sheen; g.fillRect(0, 0, w, h);
+      g.strokeStyle = 'rgba(30,45,60,.38)'; g.lineWidth = 3;
+      for (let x = 0; x <= w; x += 42) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke(); }
+      g.strokeStyle = 'rgba(30,45,60,.22)';
+      for (let y = 0; y <= h; y += 64) { g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); }
+      g.fillStyle = model.accent; g.fillRect(0, h - 16, w, 16);
+    });
+    roofTexture.wrapS = roofTexture.wrapT = THREE.RepeatWrapping;
+    const roofMaterial = new THREE.MeshStandardMaterial({
+      map: roofTexture, roughness: 0.46, metalness: 0.18,
       emissive: new THREE.Color(appearance.style === 'futuristic' ? model.accent : '#000000'),
       emissiveIntensity: appearance.style === 'futuristic' ? 0.22 : 0,
     });
@@ -496,15 +643,17 @@ export function createStadium3dView({ fallback = null, className = '' } = {}) {
         }));
     }
 
+    // ry orienta il +z locale verso l'esterno: lato basso delle
+    // gradinate verso il campo, facciata e servizi fuori.
     const placements = {
-      nord: { x: 0, z: -1, ry: 0, length: 112 },
-      sud: { x: 0, z: 1, ry: Math.PI, length: 112 },
-      est: { x: 1, z: 0, ry: -Math.PI / 2, length: 62 },
-      ovest: { x: -1, z: 0, ry: Math.PI / 2, length: 62 },
-      'nord-est': { x: 1, z: -1, ry: -Math.PI / 4, length: 34 },
-      'nord-ovest': { x: -1, z: -1, ry: Math.PI / 4, length: 34 },
-      'sud-est': { x: 1, z: 1, ry: -Math.PI * 0.75, length: 34 },
-      'sud-ovest': { x: -1, z: 1, ry: Math.PI * 0.75, length: 34 },
+      nord: { x: 0, z: -1, ry: Math.PI, length: 112 },
+      sud: { x: 0, z: 1, ry: 0, length: 112 },
+      est: { x: 1, z: 0, ry: Math.PI / 2, length: 62 },
+      ovest: { x: -1, z: 0, ry: -Math.PI / 2, length: 62 },
+      'nord-est': { x: 1, z: -1, ry: Math.PI * 0.75, length: 34 },
+      'nord-ovest': { x: -1, z: -1, ry: -Math.PI * 0.75, length: 34 },
+      'sud-est': { x: 1, z: 1, ry: Math.PI / 4, length: 34 },
+      'sud-ovest': { x: -1, z: 1, ry: -Math.PI / 4, length: 34 },
     };
 
     function addStand(sector) {
@@ -534,9 +683,61 @@ export function createStadium3dView({ fallback = null, className = '' } = {}) {
       ]);
       body.castShadow = true; body.receiveShadow = true;
       group.add(body);
+      // Gradoni veri con pubblico sopra la pendenza, corridoi e muretto.
+      const steps = sector.type === 'double' ? 8 : 6;
+      const riserMaterial = mat(shade(model.color, 0.62), 0.9);
+      const stepTexture = seatTexture.clone();
+      stepTexture.needsUpdate = true;
+      stepTexture.repeat.set(Math.max(3, place.length / 15), 1);
+      const stepTopMaterial = new THREE.MeshStandardMaterial({
+        map: stepTexture, roughness: 0.92,
+        emissive: new THREE.Color(model.color),
+        emissiveIntensity: appearance.scene === 'night' ? 0.13 : 0.04,
+      });
+      const aisleMaterial = mat(0x39434c, 0.95);
+      for (let i = 0; i < steps; i++) {
+        const top = 2.5 + (height - 2.5) * (i + 1) / steps;
+        const stepDepth = depth / steps;
+        const step = new THREE.Mesh(new THREE.BoxGeometry(place.length, top, stepDepth + 0.18), [
+          riserMaterial, riserMaterial, stepTopMaterial, riserMaterial, riserMaterial, riserMaterial,
+        ]);
+        step.position.set(0, top / 2, -depth / 2 + stepDepth * (i + 0.5));
+        step.castShadow = true; step.receiveShadow = true;
+        group.add(step);
+        const aisles = Math.max(2, Math.round(place.length / 24));
+        for (let a = 0; a <= aisles; a++) {
+          const aisle = box(1.7, 0.32, stepDepth + 0.2, aisleMaterial,
+            -place.length / 2 + a * place.length / aisles, top + 0.16,
+            -depth / 2 + stepDepth * (i + 0.5));
+          aisle.castShadow = false;
+          group.add(aisle);
+        }
+      }
+      const innerWall = box(place.length, 2.4, 0.8, accentMaterial,
+        0, 1.2, -depth / 2 - 0.5);
+      group.add(innerWall);
       const band = box(place.length, Math.max(1.2, height * 0.1), 0.55, accentMaterial,
         0, height * 0.68, depth / 2 + 0.65);
       group.add(band);
+      // Alette verticali e ingressi sulla facciata esterna.
+      const finMaterial = appearance.style === 'classic' ? mat(0x8c6647, 0.8)
+        : appearance.style === 'industrial' ? mat(0x24282d, 0.6) : steelMaterial;
+      const fins = Math.max(4, Math.round(place.length / 11));
+      for (let i = 0; i <= fins; i++) {
+        group.add(box(0.85, height * 0.94, 0.85, finMaterial,
+          -place.length / 2 + i * place.length / fins, height * 0.47, depth / 2 + 0.55));
+      }
+      const entrances = sector.kind === 'corner' ? 1 : 3;
+      for (let i = 0; i < entrances; i++) {
+        const ex = entrances === 1 ? 0 : (i - 1) * place.length * 0.3;
+        group.add(box(9.5, 6.4, 0.7, mat(0x14202c, 0.5, {
+          emissive: appearance.scene === 'night' ? 0xffd98a : 0x000000,
+          emissiveIntensity: 0.55,
+        }), ex, 3.2, depth / 2 + 0.75));
+        const canopy = box(12, 0.55, 3.6, accentMaterial, ex, 7.1, depth / 2 + 2);
+        canopy.rotation.x = 0.16;
+        group.add(canopy);
+      }
       if (sector.type === 'double') {
         const hospitality = box(place.length, 2.3, 0.65, paleMaterial, 0, height * 0.56, -depth * 0.02);
         group.add(hospitality);
@@ -544,11 +745,30 @@ export function createStadium3dView({ fallback = null, className = '' } = {}) {
         group.add(glass);
       }
       if (sector.type === 'covered' || sector.type === 'double') {
-        const roof = box(place.length + 2.5, 0.85, depth * 0.62, roofMaterial, 0, height + 2.7, depth * 0.14);
-        roof.rotation.x = 0.1;
+        const roof = box(place.length + 3, 0.55, depth * 0.78, roofMaterial, 0, height + 3.6, depth * 0.1);
+        roof.rotation.x = -0.09;
         group.add(roof);
-        const lip = box(place.length + 2.5, 1.15, 0.75, accentMaterial, 0, height + 1.75, -depth * 0.2);
+        const ribs = Math.max(4, Math.round(place.length / 13));
+        for (let i = 0; i <= ribs; i++) {
+          const rib = box(0.6, 0.65, depth * 0.8,
+            appearance.style === 'futuristic' ? accentMaterial : steelMaterial,
+            -place.length / 2 + i * place.length / ribs, height + 3.95, depth * 0.1);
+          rib.rotation.x = -0.09;
+          group.add(rib);
+        }
+        const lip = box(place.length + 3, 1.5, 0.8, accentMaterial, 0, height + 2.55, -depth * 0.29);
         group.add(lip);
+        // Fila di luci sotto il bordo interno della copertura.
+        const lampMaterial = new THREE.MeshStandardMaterial({
+          color: 0xfff6d8, emissive: 0xffeeb8,
+          emissiveIntensity: appearance.scene === 'night' ? 2.2 : 0.7, roughness: 0.4,
+        });
+        const lamps = Math.max(4, Math.round(place.length / 12));
+        for (let i = 0; i <= lamps; i++) {
+          const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.55, 10, 8), lampMaterial);
+          lamp.position.set(-place.length / 2 + i * place.length / lamps, height + 1.7, -depth * 0.29);
+          group.add(lamp);
+        }
         for (let i = -2; i <= 2; i++) {
           const column = new THREE.Mesh(
             new THREE.CylinderGeometry(0.45, 0.45, height + 2, 8),
@@ -634,13 +854,16 @@ export function createStadium3dView({ fallback = null, className = '' } = {}) {
     if (screenLevel > 0) {
       const width = 17 + screenLevel * 6;
       const height = 9 + screenLevel * 4;
-      const pole = new THREE.Mesh(new THREE.CylinderGeometry(1, 1.5, 27, 10), mat(0x33404d, 0.6));
-      pole.position.set(-72, 13.5, -62); pole.castShadow = true;
-      world.add(pole);
+      for (const offset of [-width * 0.3, width * 0.3]) {
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1.4, 27, 10), mat(0x33404d, 0.6));
+        pole.position.set(-72 + offset * Math.cos(0.62), 13.5, -62 - offset * Math.sin(0.62));
+        pole.castShadow = true;
+        world.add(pole);
+      }
       const screen = textPlane(model.name, width, height, {
         bg: '#10233f', sub: `${model.logo} ${model.teamName}`,
       });
-      const screenBack = box(width + 1.2, height + 1.2, 1.4, mat(0x22303d, 0.6), -72, 27 + height / 2, -62);
+      const screenBack = box(width + 2.2, height + 2.2, 1.4, accentMaterial, -72, 27 + height / 2, -62);
       screenBack.rotation.y = 0.62;
       screen.position.set(-72, 27 + height / 2, -62);
       screen.rotation.y = 0.62;
@@ -659,10 +882,11 @@ export function createStadium3dView({ fallback = null, className = '' } = {}) {
       const cars = parkingLevel * 6;
       for (let i = 0; i < cars; i++) {
         const columns = Math.max(4, parkingLevel + 4);
-        const car = box(5, 1.7, 2.4, mat(carColors[i % carColors.length], 0.4),
-          -88 - lotWidth / 2 + 6 + (i % columns) * (lotWidth - 10) / Math.max(columns - 1, 1),
-          1.25, 67 - lotDepth / 2 + 5 + Math.floor(i / columns) * 8);
-        world.add(car);
+        const carX = -88 - lotWidth / 2 + 6 + (i % columns) * (lotWidth - 10) / Math.max(columns - 1, 1);
+        const carZ = 67 - lotDepth / 2 + 5 + Math.floor(i / columns) * 8;
+        const car = box(5, 1.5, 2.4, mat(carColors[i % carColors.length], 0.35), carX, 1.15, carZ);
+        const cabin = box(2.6, 1.1, 2.1, mat(0x1d2b38, 0.25), carX - 0.2, 2.3, carZ);
+        world.add(car, cabin);
       }
     }
 
@@ -700,7 +924,25 @@ export function createStadium3dView({ fallback = null, className = '' } = {}) {
       }), x, 47, z);
       head.lookAt(0, 0, 0);
       world.add(head);
+      const lampMaterial = new THREE.MeshStandardMaterial({
+        color: 0xfff6d8, emissive: 0xffeeb8,
+        emissiveIntensity: appearance.scene === 'night' ? 2.6 : 0.35, roughness: 0.4,
+      });
+      for (let lx = -2; lx <= 2; lx++) for (let ly = -1; ly <= 1; ly++) {
+        const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.62, 8, 6), lampMaterial);
+        lamp.position.set(lx * 2.5, ly * 1.5, 0.85);
+        head.add(lamp);
+      }
       if (appearance.scene === 'night') {
+        const cone = new THREE.Mesh(new THREE.ConeGeometry(34, 105, 24, 1, true),
+          new THREE.MeshBasicMaterial({
+            color: 0xfff2c0, transparent: true, opacity: 0.09,
+            blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
+          }));
+        cone.position.set(x * 0.55, 24, z * 0.55);
+        cone.lookAt(0, 2, 0);
+        cone.rotateX(-Math.PI / 2);
+        world.add(cone);
         const spot = new THREE.SpotLight(0xfff2c0, 2600, 330, 0.72, 0.55, 1.6);
         spot.position.set(x, 47, z);
         spot.target.position.set(0, 0, 0);
@@ -719,24 +961,71 @@ export function createStadium3dView({ fallback = null, className = '' } = {}) {
           g.font = '64px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle';
           g.fillText(model.logo, w / 2, h / 2);
         });
-        const flag = new THREE.Mesh(new THREE.PlaneGeometry(8.5, 5.4),
+        const flagGeometry = new THREE.PlaneGeometry(8.5, 5.4, 8, 1);
+        const flagPositions = flagGeometry.attributes.position;
+        for (let v = 0; v < flagPositions.count; v++) {
+          const fx = flagPositions.getX(v);
+          flagPositions.setZ(v, Math.sin((fx + 4.25) / 8.5 * Math.PI * 1.6) * 0.85);
+        }
+        flagGeometry.computeVertexNormals();
+        const flag = new THREE.Mesh(flagGeometry,
           new THREE.MeshStandardMaterial({ map: flagTexture, side: THREE.DoubleSide, roughness: 0.8 }));
         flag.position.set(x + 4.4, 16.4, z);
         flag.rotation.y = -angle;
         world.add(pole, flag);
       }
     }
-    for (let i = 0; i < 34; i++) {
-      const angle = i / 34 * Math.PI * 2;
+    // Colline e skyline lontani: lo stadio non galleggia nel vuoto.
+    for (let i = 0; i < 7; i++) {
+      const angle = i / 7 * Math.PI * 2 + 0.5;
+      const hill = new THREE.Mesh(new THREE.SphereGeometry(85 + (i % 3) * 34, 18, 10),
+        mat(appearance.scene === 'night' ? 0x1e3a2c : 0x4d8452, 1));
+      hill.scale.y = 0.16;
+      hill.position.set(Math.cos(angle) * 365, -14, Math.sin(angle) * 365);
+      world.add(hill);
+    }
+    const skylineTexture = canvasTexture(THREE, 128, 256, (g, w, h) => {
+      g.fillStyle = appearance.scene === 'night' ? '#1b2a44' : '#7d97ad';
+      g.fillRect(0, 0, w, h);
+      for (let y = 12; y < h - 12; y += 22) for (let x = 10; x < w - 10; x += 20) {
+        g.fillStyle = appearance.scene === 'night' && (x * y) % 3
+          ? 'rgba(255,220,140,.95)' : 'rgba(220,238,250,.55)';
+        g.fillRect(x, y, 11, 13);
+      }
+    });
+    const skylineMaterial = new THREE.MeshStandardMaterial({ map: skylineTexture, roughness: 0.9 });
+    for (let i = 0; i < 26; i++) {
+      const angle = Math.PI * (0.72 + i / 26 * 0.95);
+      const radius = 232 + (i % 4) * 15;
+      const towerHeight = 34 + ((i * 37) % 58);
+      const tower = box(17 + (i % 3) * 6, towerHeight, 17, skylineMaterial,
+        Math.cos(angle) * radius, towerHeight / 2, Math.sin(angle) * radius);
+      tower.rotation.y = -angle;
+      tower.castShadow = false;
+      world.add(tower);
+    }
+    for (let i = 0; i < 40; i++) {
+      const angle = i / 40 * Math.PI * 2;
       const radius = 126 + (i % 3) * 16;
       const x = Math.cos(angle) * radius; const z = Math.sin(angle) * radius * 0.72;
       if (Math.abs(x) < 112 && Math.abs(z) < 82) continue;
       if (x < -55 && z > 42) continue; // parcheggio
       const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.75, 4.5, 6), mat(0x6b4a2f, 1));
       trunk.position.set(x, 2.25, z);
-      const crown = new THREE.Mesh(new THREE.SphereGeometry(3.8 + (i % 3), 10, 8), mat(0x2f7a3d, 1));
-      crown.position.set(x, 7.6, z); crown.castShadow = true;
-      world.add(trunk, crown);
+      world.add(trunk);
+      if (i % 3 === 0) {
+        const pine = new THREE.Mesh(new THREE.ConeGeometry(3.6, 10.5, 9), mat(0x256b3a, 1));
+        pine.position.set(x, 9, z); pine.castShadow = true;
+        world.add(pine);
+      } else {
+        const crown = new THREE.Mesh(new THREE.SphereGeometry(3.8 + (i % 3), 10, 8),
+          mat(i % 2 ? 0x2f7a3d : 0x3d9150, 1));
+        crown.scale.y = 0.86;
+        crown.position.set(x, 7.6, z); crown.castShadow = true;
+        const crown2 = new THREE.Mesh(new THREE.SphereGeometry(2.7, 9, 7), mat(0x358549, 1));
+        crown2.position.set(x + 2.4, 9.3, z + 1.2); crown2.castShadow = true;
+        world.add(crown, crown2);
+      }
     }
     if (model.project) {
       const changed = model.sectors.find((sector) => sector.changed) ?? model.sectors[0];
