@@ -14,7 +14,7 @@ import {
   applyWeeklyManagement, autoDepthChart, effectiveOverall,
   ensureManagement, fieldStarters, hireStaff, injuredPlayers,
   potentialEstimate, setStarter, setTactic, setTraining,
-  staffCandidates, starterIds,
+  staffCandidates, starterIds, turnoverDepthChart,
 } from '../src/engine/management.js';
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
@@ -67,6 +67,55 @@ const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf
   assert.equal(team.depthChart.QB[0], starterQb.id, 'titolare nominale conservato al rientro');
   assert.ok(!simulateMatch(team, state.teams[1], { seed: 'qb-infortunato' })
     .playerStats[0].some((row) => row.playerId === starterQb.id), 'infortunato non registra prestazioni');
+}
+
+// Turnover automatico: riposano i titolari in campo con riserva
+// disponibile, resta chi non ha riserva (specialisti unici e, con
+// 9 OL per 5 slot, l'OL titolare che vale meno). Formazione
+// automatica rimette i migliori disponibili.
+{
+  const state = createCareer({ seed: 'gestione-turnover' });
+  const team = state.teams[0];
+  autoDepthChart(team);
+  const before = fieldStarters(team);
+  const beforeIds = new Set(before.map((p) => p.id));
+  const result = turnoverDepthChart(team);
+  const after = fieldStarters(team);
+  assert.equal(after.length, 25, 'turnover: sempre 25 in campo');
+  assert.equal(new Set(after.map((p) => p.id)).size, 25, 'turnover: niente duplicati');
+  assert.ok(result.rested.length >= 18, `turnover ampio: ${result.rested.length} a riposo`);
+  assert.equal(result.rested.length + result.kept.length, 25, 'riposo + restano = 25');
+  for (const player of result.rested) {
+    assert.ok(!after.some((p) => p.id === player.id), `${player.name} a riposo fuori dal campo`);
+  }
+  for (const player of result.kept) {
+    assert.ok(after.some((p) => p.id === player.id), `${player.name} senza riserva resta in campo`);
+  }
+  for (const player of result.replacements) {
+    assert.ok(!beforeIds.has(player.id), 'sostituto era una riserva');
+    assert.ok(after.some((p) => p.id === player.id), 'sostituto in campo');
+  }
+  // Specialisti unici in rosa tipo: restano, non c'e riserva.
+  for (const role of ['K', 'P', 'LS']) {
+    if (team.roster.filter((p) => p.role === role).length === 1) {
+      assert.ok(result.kept.some((p) => p.role === role), `${role} unico resta in campo`);
+    }
+  }
+  // Titolare nominale infortunato: riposa chi scenderebbe in campo
+  // al suo posto, non il nome in depth chart.
+  autoDepthChart(team);
+  const qbStarter = team.roster.find((p) => p.id === team.depthChart.QB[0]);
+  qbStarter.injuredWeeks = 2;
+  qbStarter.injuryLabel = 'spalla contusa';
+  const fieldQb = fieldStarters(team).find((p) => p.role === 'QB');
+  const second = turnoverDepthChart(team);
+  assert.ok(second.rested.some((p) => p.id === fieldQb.id),
+    'turnover riposa il QB che giocherebbe, non l\'infortunato nominale');
+  assert.notEqual(fieldStarters(team).find((p) => p.role === 'QB').id, fieldQb.id);
+  // Formazione automatica rimette il miglior QB disponibile.
+  autoDepthChart(team);
+  assert.equal(fieldStarters(team).find((p) => p.role === 'QB').id, fieldQb.id,
+    'formazione automatica ripristina il migliore disponibile');
 }
 
 // Tattiche: passaggio/corsa cambiano davvero il mix di giocate.
@@ -176,6 +225,11 @@ const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf
   const app = read('src/ui/app.js');
   const index = read('gioco.html');
   assert.match(tactics, /renderTabs\('Tattiche'/);
+  assert.match(tactics, /'Formazione automatica'/, 'pulsante formazione automatica');
+  assert.match(tactics, /'Turnover automatico'/, 'pulsante turnover vicino a formazione automatica');
+  assert.match(tactics, /actions\.append\(auto, turnover\)/, 'turnover subito accanto a formazione automatica');
+  assert.match(tactics, /turnoverDepthChart\(team\)/, 'turnover applica il motore');
+  assert.match(tactics, /titolari a riposo/, 'esito turnover dichiarato in pagina');
   assert.match(tactics, /label: 'Formazione'/);
   assert.match(tactics, /label: 'Piano gara'/);
   assert.match(tactics, /label: 'Avversaria'/);

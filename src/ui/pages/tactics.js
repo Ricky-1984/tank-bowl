@@ -12,6 +12,7 @@ import {
   effectiveOverall, ensureManagement, injuredPlayers, isAvailable,
   managementSummary, matchupCorner, matchupTarget, saveFormation,
   setMatchup, setSituationPackage, setStarter, setTactic, sortedByRole,
+  turnoverDepthChart,
 } from '../../engine/management.js';
 import { ROLE_LABELS } from './roster.js';
 import { opponentScoutingHistory, tendencyIdentity } from '../../engine/scouting.js';
@@ -689,9 +690,28 @@ export function renderTactics(root, ctx) {
     ctx.save();
     ctx.refresh?.();
   });
+  const turnover = el('button', 'button', 'Turnover automatico');
+  turnover.type = 'button';
+  turnover.disabled = locked;
+  turnover.title = 'Manda a riposo i titolari sostituendoli con le migliori riserve disponibili: utile a qualificazione o seed già bloccati, prima dei playoff. Chi non ha riserva resta in campo.';
+  turnover.setAttribute('aria-label',
+    'Turnover automatico: manda a riposo i titolari sostituendoli con le migliori riserve disponibili. Chi non ha riserva resta in campo.');
+  turnover.addEventListener('click', () => {
+    const result = turnoverDepthChart(team);
+    ctx.save();
+    ctx.refresh?.();
+    const nextStatus = document.querySelector('.management-status');
+    if (nextStatus) {
+      nextStatus.textContent = result.rested.length
+        ? `Turnover automatico: ${result.rested.length} titolari a riposo, sostituiti dalle migliori riserve disponibili` +
+          (result.kept.length ? `; ${result.kept.length} restano in campo perché senza riserva disponibile` : '') +
+          '. Formazione automatica rimette i migliori.'
+        : 'Turnover automatico: nessuna riserva disponibile, formazione invariata.';
+    }
+  });
   const trainingLink = el('a', 'button', 'Allenamento');
   trainingLink.href = '#/allenamento';
-  actions.append(auto);
+  actions.append(auto, turnover);
   if (fixture) {
     const matchLink = el('a', 'button', 'Vai alla partita');
     matchLink.href = '#/partita';

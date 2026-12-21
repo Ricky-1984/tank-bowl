@@ -512,6 +512,46 @@ export function fieldStarters(team) {
   return result;
 }
 
+// Turnover automatico: manda a riposo i titolari che scenderebbero
+// in campo, sostituendoli con la migliore riserva disponibile dello
+// stesso ruolo. Serve prima dei playoff (o a qualificazione
+// bloccata) per evitare infortuni e arrivare piu freschi: chi non
+// ha una riserva disponibile resta titolare. Se le riserve non
+// bastano per tutti gli slot di un ruolo (es. 5 OL con 4 riserve),
+// riposa prima chi vale di piu in campo. Formazione automatica
+// rimette i migliori disponibili.
+export function turnoverDepthChart(team) {
+  team.depthChart ??= {};
+  const field = fieldStarters(team);
+  const fieldIds = new Set(field.map((player) => player.id));
+  const rested = [];
+  const kept = [];
+  const replacements = [];
+  for (const [role] of STARTER_SLOTS) {
+    const starters = field.filter((player) => player.role === role);
+    const reserves = sortedByRole(team, role, { availableOnly: true })
+      .filter((player) => !fieldIds.has(player.id));
+    const next = [...starters];
+    const order = starters
+      .map((player, slot) => ({ player, slot }))
+      .sort((a, b) => effectiveOverall(b.player) - effectiveOverall(a.player)
+        || (a.player.condition ?? 85) - (b.player.condition ?? 85)
+        || a.slot - b.slot);
+    for (const { player, slot } of order) {
+      const reserve = isAvailable(player) ? reserves.shift() : null;
+      if (reserve) {
+        next[slot] = reserve;
+        rested.push(player);
+        replacements.push(reserve);
+      } else {
+        kept.push(player);
+      }
+    }
+    team.depthChart[role] = next.map((player) => player.id);
+  }
+  return { rested, kept, replacements };
+}
+
 export function setStarter(team, role, slotIndex, playerId) {
   autoDepthChart(team, { onlyMissing: true });
   const player = team.roster.find((candidate) => candidate.id === playerId);
