@@ -651,8 +651,22 @@ export function beginOffseason(state, { standingsRows, archiveSeason }) {
     }
     team.roster = staying;
     // Practice squad: contratti rinnovati a basso costo, restano.
+    // Si allenano a ritmo ridotto (metà della rosa): in offseason
+    // stessa variazione annuale ma attenuata, niente overall congelato.
     for (const player of team.practiceSquad ?? []) {
       player.age++;
+      player.injuredWeeks = 0;
+      player.injuryDays = 0;
+      delete player.injuryLabel;
+      delete player.injuryReturnDate;
+      delete player.injurySetKey;
+      player.condition = clamp(Math.round(86 + random.normal() * 6), 70, 98);
+      player.form = clamp(Math.round(58 + random.normal() * 12), 35, 95);
+      player.morale = clamp(Math.round(66 + random.normal() * 11), 40, 95);
+      const drift = player.age <= 27
+        ? Math.sign(player.potential - player.overall) * random.int(0, 1)
+        : -random.int(0, player.age >= 34 ? 2 : 1);
+      player.overall = clamp(player.overall + drift, 45, 99);
       player.contract = { salary: 0.35, yearsLeft: 1, type: 'practice' };
     }
     for (const member of Object.values(team.staff ?? {})) member.age = Math.min(75, (member.age ?? 45) + 1);

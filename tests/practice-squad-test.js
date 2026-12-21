@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createCareer } from '../src/state/game-state.js';
 import { payroll } from '../src/engine/finances.js';
+import { PRACTICE_TRAINING_FACTOR, applyWeeklyManagement } from '../src/engine/management.js';
 import {
   PRACTICE_SQUAD_LIMIT, acceptPracticeOffer, cutPlayer, dismissPracticeOffer,
   ensureInSeasonFreeAgents, freeAgentPoolTargets, maintainCpuRosters, practiceContractSalary, practiceSquadOffers,
@@ -189,5 +190,30 @@ assert.equal(pool.filter(isRookieFreeAgent).length, 2, 'filtro Solo rookie');
 assert.match(marketPage, /Solo rookie \(/);
 assert.match(marketPage, /rookie-badge/);
 assert.match(marketPage, /Ordina free agent/);
+
+// Allenamento practice a ritmo ridotto: cresce, ma meno della rosa.
+assert.equal(PRACTICE_TRAINING_FACTOR, 0.5);
+{
+  const trainingState = createCareer({ seed: 'practice-allenamento' });
+  const team = trainingState.teams[0];
+  const prepare = (player) => {
+    player.age = 22; player.overall = 60; player.potential = 95;
+    player.personality = 'Professionista'; player.injuryDays = 0;
+    player.condition = 50; player.form = 30; player.morale = 50;
+  };
+  team.roster.slice(0, 10).forEach(prepare);
+  team.practiceSquad = team.roster.slice(10, 20).map((player) => ({
+    ...player, contract: { salary: 0.35, yearsLeft: 1, type: 'practice' },
+  }));
+  team.practiceSquad.forEach(prepare);
+  for (let week = 1; week <= 52; week++) applyWeeklyManagement(trainingState, `practice-test-${week}`);
+  const rosterGrowth = team.roster.slice(0, 10).reduce((sum, p) => sum + p.overall - 60, 0);
+  const practiceGrowth = team.practiceSquad.reduce((sum, p) => sum + p.overall - 60, 0);
+  assert.ok(practiceGrowth > 0, `practice cresce: +${practiceGrowth}`);
+  assert.ok(practiceGrowth < rosterGrowth,
+    `practice cresce meno della rosa: +${practiceGrowth} contro +${rosterGrowth}`);
+  assert.ok(team.practiceSquad.some((p) => p.form !== 30), 'forma practice aggiornata');
+}
+assert.match(marketPage, /ci si allena a ritmo ridotto/);
 
 console.log('practice-squad-test PASS · firma/promozione/taglio/offerte CPU in stagione');
