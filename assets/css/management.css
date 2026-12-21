@@ -6,6 +6,7 @@
   margin: 0 0 1rem; padding: .7rem .9rem; border-left: 5px solid var(--accent);
   background: var(--surface); border-radius: 10px; font-weight: 650;
 }
+.management-status:empty { display: none; }
 .management-summary h3, .management-panel h4 { margin-top: 0; }
 .management-metrics {
   display: grid; grid-template-columns: repeat(auto-fit, minmax(min(140px, 100%), 1fr)); gap: .55rem;

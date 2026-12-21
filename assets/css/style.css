@@ -697,15 +697,16 @@ p + .button, ul + .button, ol + .button { margin-top: .7rem; }
     width: 25%;
     min-width: 0;
   }
-  .roster-table th:nth-child(2), .roster-table td:nth-child(2) { width: 8%; }
-  .roster-table th:nth-child(3), .roster-table td:nth-child(3) { width: 8%; }
-  .roster-table th:nth-child(4), .roster-table td:nth-child(4) { width: 11%; }
+  .roster-table th:nth-child(2), .roster-table td:nth-child(2) { width: 7%; }
+  .roster-table th:nth-child(3), .roster-table td:nth-child(3) { width: 7%; }
+  .roster-table th:nth-child(4), .roster-table td:nth-child(4) { width: 10%; }
   .roster-table th:nth-child(5), .roster-table td:nth-child(5) { width: 10%; }
   .roster-table th:nth-child(6), .roster-table td:nth-child(6) { width: 9%; }
-  .roster-table th:nth-child(7), .roster-table td:nth-child(7) { width: 12%; }
-  .roster-table th:nth-child(8), .roster-table td:nth-child(8) { width: 17%; }
-  .roster-table th:nth-child(n+2):nth-child(-n+7),
-  .roster-table td:nth-child(n+2):nth-child(-n+7) {
+  .roster-table th:nth-child(7), .roster-table td:nth-child(7) { width: 8%; }
+  .roster-table th:nth-child(8), .roster-table td:nth-child(8) { width: 11%; }
+  .roster-table th:nth-child(9), .roster-table td:nth-child(9) { width: 13%; }
+  .roster-table th:nth-child(n+2):nth-child(-n+8),
+  .roster-table td:nth-child(n+2):nth-child(-n+8) {
     text-align: center;
     font-variant-numeric: tabular-nums;
   }

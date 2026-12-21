@@ -3,6 +3,7 @@ import { playerNumber } from '../components/player-avatar.js';
 import { userTeam } from '../../state/game-state.js';
 import { managementSummary, starterIds } from '../../engine/management.js';
 import { compareButton } from '../components/player-compare.js';
+import { formatMoney } from '../../engine/finances.js';
 
 export const ROLE_LABELS = {
   QB: 'Quarterback', RB: 'Running back', WR: 'Wide receiver', TE: 'Tight end',
@@ -16,6 +17,7 @@ export const ROSTER_COLUMNS = [
   { key: 'role', label: 'Ruolo', type: 'text' },
   { key: 'age', label: 'Età', type: 'number' },
   { key: 'overall', label: 'Overall', type: 'number' },
+  { key: 'salary', label: 'Salario', type: 'number', value: (player) => player.contract?.salary ?? 0 },
   { key: 'morale', label: 'Morale', type: 'number' },
   { key: 'form', label: 'Forma', type: 'number' },
   { key: 'condition', label: 'Condizione', type: 'number' },
@@ -28,7 +30,8 @@ export function sortPlayers(players, key, direction) {
   const column = ROSTER_COLUMNS.find((c) => c.key === key) ?? ROSTER_COLUMNS[3];
   const sign = direction === 'desc' ? -1 : 1;
   return [...players].sort((a, b) => {
-    const va = a[column.key]; const vb = b[column.key];
+    const va = column.value ? column.value(a) : a[column.key];
+    const vb = column.value ? column.value(b) : b[column.key];
     const cmp = column.type === 'number'
       ? (Number(va) || 0) - (Number(vb) || 0)
       : String(va ?? '').localeCompare(String(vb ?? ''), 'it');
@@ -144,7 +147,7 @@ export function renderRoster(root, ctx, teamId = null) {
   let sortDirection = 'desc';
   sortSelect.addEventListener('change', () => {
     sortKey = sortSelect.value;
-    sortDirection = ['overall', 'morale', 'form', 'condition'].includes(sortKey) ? 'desc' : 'asc';
+    sortDirection = ['overall', 'salary', 'morale', 'form', 'condition'].includes(sortKey) ? 'desc' : 'asc';
     updateHeaders();
     renderRows();
   });
@@ -168,7 +171,7 @@ export function renderRoster(root, ctx, teamId = null) {
         sortDirection = sortDirection === 'asc' ? 'desc' : 'asc';
       } else {
         sortKey = column.key;
-        sortDirection = ['overall', 'morale', 'form', 'condition'].includes(column.key) ? 'desc' : 'asc';
+        sortDirection = ['overall', 'salary', 'morale', 'form', 'condition'].includes(column.key) ? 'desc' : 'asc';
       }
       updateHeaders();
       renderRows();
@@ -217,7 +220,7 @@ export function renderRoster(root, ctx, teamId = null) {
         el('span', 'player-number', `#${playerNumber(player)}`));
       nameCell.append(link);
       row.append(nameCell);
-      for (const value of [player.role, player.age, player.overall, player.morale, player.form, player.condition, player.personality]) {
+      for (const value of [player.role, player.age, player.overall, formatMoney(player.contract?.salary ?? 0), player.morale, player.form, player.condition, player.personality]) {
         row.append(el('td', null, String(value)));
       }
       body.append(row);
