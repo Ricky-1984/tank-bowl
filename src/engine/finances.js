@@ -112,25 +112,19 @@ export function retainedCashForSeason(team, season) {
     .reduce((sum, entry) => sum + (Number(entry.cashDue) || 0), 0));
 }
 
-// Riepilogo per stagione del peso cap già impegnato oltre gli
-// stipendi base: un unico totale corretto e aggiornato subito,
-// che somma dead money già registrato e quote bonus da
-// ristrutturazione ancora sui contratti in rosa, inclusa la
-// quota oltre la scadenza (anno void). Niente scomposizione:
-// a Riccardo interessa il totale per stagione.
-export function capCommitmentsBySeason(team, currentSeason) {
+// Riepilogo dead money per stagione: solo il dead money già
+// registrato (buyout, bonus di chi è uscito, salario trattenuto,
+// quota void già convertita). Le quote bonus di chi è ancora in
+// rosa non compaiono: sono già dentro il suo cap hit, e sommarle
+// qui farebbe divergere il totale dal dead money della stagione
+// mostrato in sintesi (richiesta Riccardo 2026-12-21: solo dead
+// money, niente cose superflue).
+export function deadMoneyBySeason(team, currentSeason) {
   const bySeason = new Map();
-  const add = (season, amount) => {
-    if (!Number.isInteger(season) || season < currentSeason || !amount) return;
-    bySeason.set(season, (bySeason.get(season) ?? 0) + amount);
-  };
   for (const entry of deadMoneyEntries(team)) {
-    add(entry.season, Number(entry.amount) || 0);
-  }
-  for (const player of team?.roster ?? []) {
-    for (const entry of player.contract?.bonusProration ?? []) {
-      add(entry.season, Number(entry.amount) || 0);
-    }
+    const amount = Number(entry.amount) || 0;
+    if (!Number.isInteger(entry.season) || entry.season < currentSeason || !amount) continue;
+    bySeason.set(entry.season, (bySeason.get(entry.season) ?? 0) + amount);
   }
   return [...bySeason.entries()]
     .sort(([a], [b]) => a - b)

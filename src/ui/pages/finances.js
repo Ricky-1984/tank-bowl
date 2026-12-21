@@ -9,7 +9,7 @@ import { showChoiceDialog } from '../components/message-dialog.js';
 import { userTeam } from '../../state/game-state.js';
 import { STAFF_ROLES, starterIds } from '../../engine/management.js';
 import {
-  SPONSOR_OFFERS, capCommitmentsBySeason, chooseSponsor, contractCapHit,
+  SPONSOR_OFFERS, deadMoneyBySeason, chooseSponsor, contractCapHit,
   expectedAttendance, financeSummary, formatMoney, guaranteedRemaining,
   setMerchLevel, setTicketPrice, staffSalary,
 } from '../../engine/finances.js';
@@ -270,11 +270,11 @@ function contractsPanel(ctx, team, summary, refresh) {
   players.append(el('p', 'muted contracts-help',
     'Chi è nell’ultimo anno è evidenziato e si può rinnovare subito con Rinnova. Ristruttura converte stipendio in bonus pagato in cassa e spalmato sul cap, con opzione anno void. ★ = titolare scelto.'));
 
-  const commitments = capCommitmentsBySeason(team, state.season);
-  if (commitments.length) {
-    const lines = commitments.map((row) => `${row.season}: ${formatMoney(row.total)}`);
+  const deadMoneyRows = deadMoneyBySeason(team, state.season);
+  if (deadMoneyRows.length) {
+    const lines = deadMoneyRows.map((row) => `${row.season}: ${formatMoney(row.total)}`);
     players.append(el('p', 'muted contracts-dead-money',
-      `Peso cap già impegnato: ${lines.join(' · ')}.`));
+      `Dead money: ${lines.join(' · ')}.`));
   }
   const controls = el('div', 'contracts-controls');
   const filters = el('div', 'chip-group contracts-filters');

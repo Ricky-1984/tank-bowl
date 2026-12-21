@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { createCareer, userTeam } from '../src/state/game-state.js';
 import {
-  capCommitmentsBySeason, capPayroll, capSummary, contractCapHit, deadMoneyForSeason,
+  deadMoneyBySeason, capPayroll, capSummary, contractCapHit, deadMoneyForSeason,
   guaranteedRemaining, retainedCashForSeason,
 } from '../src/engine/finances.js';
 import {
@@ -219,48 +219,32 @@ const read = (path) => readFile(new URL(path, import.meta.url), 'utf8');
   assert.ok(capSummary(state, cpu).capSpace >= 0);
 }
 
-// Riepilogo anni successivi: due ristrutturazioni appena fatte
-// devono comparire subito nei totali futuri, anche se le quote
-// bonus non sono ancora dead money. Un unico totale per stagione,
-// senza scomposizione (richiesta Riccardo 2026-12-21).
+// Riepilogo dead money per stagione: solo dead money registrato.
+// Le quote bonus delle ristrutturazioni di chi è ancora in rosa
+// NON compaiono (sono già nel cap hit): il totale della stagione
+// corrente deve coincidere col dead money mostrato in sintesi
+// (richiesta Riccardo 2026-12-21: solo dead money).
 {
-  const state = createCareer({ seed: 'contract-commitments-summary' });
+  const state = createCareer({ seed: 'dead-money-summary' });
   const team = userTeam(state);
   team.finance.cash = 100;
-  team.finance.deadMoney = [{
-    season: state.season + 1, amount: 1.5, cashDue: 0,
-    playerId: null, playerName: 'Ex giocatore', kind: 'buyout',
-  }];
+  team.finance.deadMoney = [
+    { season: state.season, amount: 17.1, cashDue: 0, playerId: null, playerName: 'Ex A', kind: 'buyout' },
+    { season: state.season + 1, amount: 1.5, cashDue: 0, playerId: null, playerName: 'Ex B', kind: 'buyout' },
+    { season: state.season - 1, amount: 9, cashDue: 0, playerId: null, playerName: 'Vecchio', kind: 'buyout' },
+  ];
   const [first, second] = team.roster.slice(0, 2);
   first.contract = { salary: 12, baseSalary: 12, yearsLeft: 4, type: 'veteran', guaranteedPct: 0.4, bonusProration: [] };
   second.contract = { salary: 6.5, baseSalary: 6.5, yearsLeft: 2, type: 'veteran', guaranteedPct: 0.4, bonusProration: [] };
   assert.equal(restructureContract(state, team.id, first.id).ok, true);
   assert.equal(restructureContract(state, team.id, second.id, { voidYear: true }).ok, true);
-  const rows = capCommitmentsBySeason(team, state.season);
-  // Totale atteso ricalcolato in modo indipendente: dead money
-  // registrato + tutte le quote bonus in rosa, void inclusa.
-  const expected = new Map();
-  const addExpected = (season, amount) => {
-    if (season >= state.season && amount) {
-      expected.set(season, Math.round(((expected.get(season) ?? 0) + amount) * 100) / 100);
-    }
-  };
-  for (const entry of team.finance.deadMoney) addExpected(entry.season, entry.amount);
-  for (const player of team.roster) {
-    for (const entry of player.contract?.bonusProration ?? []) {
-      addExpected(entry.season, entry.amount);
-    }
-  }
-  assert.deepEqual(
-    rows,
-    [...expected.entries()].sort(([a], [b]) => a - b)
-      .map(([season, total]) => ({ season, total })),
-    'totali per stagione corretti e aggiornati subito');
-  const next = rows.find((row) => row.season === state.season + 1);
-  assert.ok(next && next.total > 1.5 + 2.25,
-    'anno successivo include dead money e quote delle due ristrutturazioni');
-  assert.ok(rows.some((row) => row.season === state.season + 2),
-    'quota anno void inclusa nel totale futuro');
+  const rows = deadMoneyBySeason(team, state.season);
+  assert.deepEqual(rows, [
+    { season: state.season, total: 17.1 },
+    { season: state.season + 1, total: 1.5 },
+  ], 'solo dead money registrato, niente quote ristrutturazioni in rosa');
+  assert.equal(rows[0].total, deadMoneyForSeason(team, state.season),
+    'totale stagione corrente coincide col dead money in sintesi');
 }
 
 // UI: controlli dove si decide, niente funzioni nascoste.
@@ -273,7 +257,8 @@ assert.match(finances, /Ristruttura/);
 assert.match(finances, /Aggiungi anno void/);
 assert.match(finances, /dead money sul cap anche se non rinnova/);
 assert.match(finances, /showChoiceDialog/);
-assert.match(finances, /Peso cap già impegnato/);
+assert.match(finances, /Dead money: \$\{lines\.join/);
+assert.doesNotMatch(finances, /Peso cap già impegnato/);
 assert.doesNotMatch(finances, /quote bonus ristrutturazioni/);
 assert.doesNotMatch(finances, /quota anno void/);
 assert.match(market, /Stipendio che trattieni tu/);

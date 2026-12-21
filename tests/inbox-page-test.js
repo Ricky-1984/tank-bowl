@@ -133,7 +133,7 @@ assert.doesNotMatch(css, /inbox-dialog|inbox-read-all/);
 
 // I messaggi mercato portano la data, come quelli stagione.
 assert.match(market, /date: state\.calendar\?\.date \?\? null/);
-assert.match(sw, /tank-bowl-v86/);
+assert.match(sw, /tank-bowl-v87/);
 // I nuovi Rapporti disponibilità nascono già un giocatore per riga.
 assert.match(season, /Rapporto disponibilità',[\s\S]*?join\('\\n'\)/);
 // Nuovi messaggi offseason/scadenze e news Home nascono a righe e
