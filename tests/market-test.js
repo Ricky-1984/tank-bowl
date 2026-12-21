@@ -250,4 +250,34 @@ const financePage = readFileSync(new URL('../src/ui/pages/finances.js', import.m
 assert.match(financePage, /Prezzi e sponsor/);
 assert.match(financePage, /type = 'range'/);
 
+// Draft e free agency facili da gestire: ordinamenti prospetti
+// sulle stime scout, bisogni rosa, filtri rapidi e lista personale.
+const { sortDraftProspects, rosterRoleNeeds } = await import('../src/ui/pages/market.js');
+const draftEntries = [
+  { prospect: { name: 'Alfa', role: 'WR', age: 22 }, estimate: { overall: 80, potentialMin: 82, potentialMax: 86 }, need: 0 },
+  { prospect: { name: 'Beta', role: 'OL', age: 21 }, estimate: { overall: 76, potentialMin: 84, potentialMax: 88 }, need: 3 },
+  { prospect: { name: 'Gamma', role: 'CB', age: 23 }, estimate: { overall: 78, potentialMin: 79, potentialMax: 81 }, need: 1 },
+];
+const draftNames = (list) => list.map((entry) => entry.prospect.name);
+assert.deepEqual(draftNames(sortDraftProspects(draftEntries, 'stima')),
+  ['Alfa', 'Gamma', 'Beta'], 'draft: stima scout prima');
+assert.deepEqual(draftNames(sortDraftProspects(draftEntries, 'potenziale')),
+  ['Beta', 'Alfa', 'Gamma'], 'draft: potenziale stimato');
+assert.deepEqual(draftNames(sortDraftProspects(draftEntries, 'bisogni')),
+  ['Beta', 'Gamma', 'Alfa'], 'draft: bisogni rosa prima');
+assert.deepEqual(draftNames(sortDraftProspects(draftEntries, 'eta')),
+  ['Beta', 'Alfa', 'Gamma'], 'draft: più giovani');
+const needs = rosterRoleNeeds({ roster: [{ role: 'QB' }, { role: 'WR' }, { role: 'WR' }] });
+assert.equal(needs.QB, 2, 'bisogni: QB mancano 2 su 3');
+assert.equal(needs.WR, 4, 'bisogni: WR mancano 4 su 6');
+assert.equal(needs.LS, 1, 'bisogni: LS mancante');
+assert.match(marketPage, /Solo bisogni rosa/);
+assert.match(marketPage, /Solo la mia lista/);
+assert.match(marketPage, /Entro spazio cap/);
+assert.match(marketPage, /Azzera filtri/);
+assert.match(marketPage, /Bisogni rosa:/);
+assert.match(marketPage, /Tue scelte rimaste/);
+assert.match(marketCss, /\.market-needs \{/);
+assert.match(marketCss, /\.market-star-button \{/);
+
 console.log(`market-test PASS · cassa massa min ${cashMin.toFixed(1)} max ${cashMax.toFixed(1)} M€`);
