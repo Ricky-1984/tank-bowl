@@ -80,31 +80,37 @@ function roleChips(onChange, { counts = null, current = 'Tutti' } = {}) {
   return wrap;
 }
 
-function searchBox(label, onInput, { value = '', placeholder = 'Cerca per nome…' } = {}) {
-  const wrap = el('label', 'market-search');
-  wrap.append(el('span', null, label));
-  const input = el('input');
-  input.type = 'search';
-  input.placeholder = placeholder;
-  input.autocomplete = 'off';
-  input.value = value;
-  input.addEventListener('input', () => onInput(input.value.trim().toLowerCase()));
-  wrap.append(input);
-  return wrap;
-}
-
 // Bisogni rosa rispetto alla rosa tipo da 53: quanti mancano per
 // ruolo. Serve a draft e free agency per evidenziare chi copre
-// un buco vero, invece di scorrere la lista a memoria.
-export function rosterRoleNeeds(team) {
+// un buco vero, invece di scorrere la lista a memoria. Conta solo
+// la rosa principale: la practice squad non copre il bisogno
+// finché il giocatore non viene promosso.
+export function rosterRoleStatus(team) {
   const counts = {};
   for (const player of team.roster) counts[player.role] = (counts[player.role] ?? 0) + 1;
-  const needs = {};
-  for (const [role, target] of ROSTER_TEMPLATE) {
-    needs[role] = Math.max(0, target - (counts[role] ?? 0));
-  }
-  return needs;
+  return Object.fromEntries(ROSTER_TEMPLATE.map(([role, target]) => {
+    const current = counts[role] ?? 0;
+    return [role, { current, target, missing: Math.max(0, target - current) }];
+  }));
 }
+
+export function rosterRoleNeeds(team) {
+  return Object.fromEntries(Object.entries(rosterRoleStatus(team))
+    .map(([role, status]) => [role, status.missing]));
+}
+
+// Spiegazione dei bisogni rosa, con i numeri presi dalla rosa tipo
+// così non possono sfasarsi dal conteggio vero dei chip.
+const templateByRole = Object.fromEntries(ROSTER_TEMPLATE);
+export const ROSTER_NEEDS_INFO =
+  'Confronto con la rosa tipo da 53: '
+  + `QB ${templateByRole.QB}, RB ${templateByRole.RB}, WR ${templateByRole.WR}, `
+  + `TE ${templateByRole.TE}, OL ${templateByRole.OL} · `
+  + `DL ${templateByRole.DL}, LB ${templateByRole.LB}, CB ${templateByRole.CB}, `
+  + `S ${templateByRole.S} · K, P e LS ${templateByRole.K} ciascuno. `
+  + 'È una guida, non un obbligo: puoi tenere più giocatori in un ruolo '
+  + 'e meno in un altro. Conta solo la rosa principale: la practice squad '
+  + 'non copre il bisogno finché non promuovi il giocatore.';
 
 function roleCounts(players) {
   const counts = { total: players.length };
@@ -112,30 +118,42 @@ function roleCounts(players) {
   return counts;
 }
 
-// Riga bisogni cliccabile: un chip per ruolo scoperto, click =
-// filtro su quel ruolo. Se la rosa è completa lo dice e basta.
+// Riga bisogni cliccabile: un chip per ruolo scoperto con
+// attuale/obiettivo (es. "WR 4/6 · mancano 2"), click = filtro su
+// quel ruolo. Accanto all'etichetta l'icona info spiega la rosa
+// tipo, così non serve chiedere cosa significa "bisogni".
 function needsSummary(team, onPickRole) {
-  const needs = rosterRoleNeeds(team);
-  const missing = Object.entries(needs).filter(([, count]) => count > 0);
+  const status = rosterRoleStatus(team);
+  const missing = Object.entries(status).filter(([, roleStatus]) => roleStatus.missing > 0);
   const wrap = el('div', 'market-needs');
-  wrap.append(el('span', 'market-needs-label', 'Bisogni rosa:'));
+  wrap.append(
+    el('span', 'market-needs-label', 'Bisogni rosa:'),
+    infoTooltip('Bisogni rosa', ROSTER_NEEDS_INFO),
+  );
   if (!missing.length) {
-    wrap.append(el('span', 'muted', 'rosa completa per ruolo'));
+    wrap.append(el('span', 'muted',
+      'rosa completa per ruolo: almeno il numero tipo in ogni ruolo'));
     return wrap;
   }
-  for (const [role, count] of missing) {
-    const chip = el('button', 'chip market-chip market-need-chip', `${role} mancano ${count}`);
+  for (const [role, { current, target, missing: count }] of missing) {
+    const chip = el('button', 'chip market-chip market-need-chip',
+      `${role} ${current}/${target} · mancano ${count}`);
     chip.type = 'button';
-    chip.setAttribute('aria-label', `Filtra i ${role}: in rosa ne mancano ${count}`);
+    chip.setAttribute('aria-label',
+      `Filtra i ${role}: in rosa ${current} su ${target} della rosa tipo, ne mancano ${count}`);
     chip.addEventListener('click', () => onPickRole(role));
     wrap.append(chip);
   }
   return wrap;
 }
 
-function needBadge(needs, role) {
-  return needs[role] > 0
-    ? el('span', 'need-badge', `Bisogno rosa · mancano ${needs[role]}`)
+// Badge in riga su prospetti/free agent: stesso attuale/obiettivo
+// dei chip, così il bisogno si legge senza risalire alla riga sopra.
+function needBadge(status, role) {
+  const roleStatus = status[role];
+  return roleStatus?.missing > 0
+    ? el('span', 'need-badge',
+      `Bisogno rosa · ${role} ${roleStatus.current}/${roleStatus.target} · mancano ${roleStatus.missing}`)
     : null;
 }
 
@@ -206,7 +224,7 @@ const freeAgentViews = new Map();
 function freeAgentView(key) {
   if (!freeAgentViews.has(key)) {
     freeAgentViews.set(key, {
-      sort: 'overall', rookieOnly: false, role: 'Tutti', query: '',
+      sort: 'overall', rookieOnly: false, role: 'Tutti',
       needsOnly: false, affordableOnly: false, maxAge: 0, years: 2,
     });
   }
@@ -215,7 +233,7 @@ function freeAgentView(key) {
 
 function resetFreeAgentView(view) {
   Object.assign(view, {
-    sort: 'overall', rookieOnly: false, role: 'Tutti', query: '',
+    sort: 'overall', rookieOnly: false, role: 'Tutti',
     needsOnly: false, affordableOnly: false, maxAge: 0,
   });
 }
@@ -262,10 +280,7 @@ function filterFreeAgents(players, view, needs, costOf, capSpace) {
     .filter((player) => !view.needsOnly || needs[player.role] > 0)
     .filter((player) => !view.maxAge || player.age <= view.maxAge)
     .filter((player) => !view.affordableOnly || capSpace === null
-      || costOf(player) <= capSpace)
-    .filter((player) => !view.query
-      || player.name.toLowerCase().includes(view.query)
-      || player.role.toLowerCase() === view.query);
+      || costOf(player) <= capSpace);
 }
 
 function freeAgentNameLine(player) {
@@ -448,7 +463,7 @@ const draftViews = new Map();
 function draftView(year) {
   if (!draftViews.has(year)) {
     draftViews.set(year, {
-      role: 'Tutti', query: '', sort: 'stima',
+      role: 'Tutti', sort: 'stima',
       needsOnly: false, shortlistOnly: false, shortlist: new Set(),
     });
   }
@@ -505,6 +520,7 @@ function draftPanel(ctx, team, refresh, status) {
 
   const view = draftView(state.draft.year);
   const needs = rosterRoleNeeds(team);
+  const roleStatus = rosterRoleStatus(team);
   const undrafted = state.draft.prospects.filter((prospect) => !prospect.draftedBy);
   const listWrap = el('div', 'market-list market-scroll-list');
   listWrap.setAttribute('aria-label', 'Prospetti disponibili');
@@ -516,10 +532,6 @@ function draftPanel(ctx, team, refresh, status) {
       .filter((prospect) => view.role === 'Tutti' || prospect.role === view.role)
       .filter((prospect) => !view.needsOnly || needs[prospect.role] > 0)
       .filter((prospect) => !view.shortlistOnly || view.shortlist.has(prospect.id))
-      .filter((prospect) => !view.query
-        || prospect.name.toLowerCase().includes(view.query)
-        || prospect.college.toLowerCase().includes(view.query)
-        || prospect.role.toLowerCase() === view.query)
       .map((prospect) => ({
         prospect,
         estimate: scoutEstimate(state, team, prospect),
@@ -540,7 +552,7 @@ function draftPanel(ctx, team, refresh, status) {
       const text = el('div', 'market-row-text');
       const title = el('strong', null,
         `${prospect.name} · ${prospect.role} · ${prospect.age} anni`);
-      const badge = needBadge(needs, prospect.role);
+      const badge = needBadge(roleStatus, prospect.role);
       if (badge) title.append(badge);
       if (view.shortlist.has(prospect.id)) {
         title.append(el('span', 'shortlist-badge', '★ In lista'));
@@ -619,9 +631,6 @@ function draftPanel(ctx, team, refresh, status) {
   const filters = el('div', 'market-filters');
   const chips = roleChips((role) => { view.role = role; renderList(); },
     { counts: roleCounts(undrafted), current: view.role });
-  filters.append(searchBox('Cerca prospetto',
-    (value) => { view.query = value; renderList(); },
-    { value: view.query, placeholder: 'Nome, college o ruolo…' }));
   filters.append(chips);
   const controls = el('div', 'market-sort-controls');
   controls.append(sortSelect('Ordina prospetti', DRAFT_SORT_OPTIONS, view.sort,
@@ -636,7 +645,7 @@ function draftPanel(ctx, team, refresh, status) {
   reset.type = 'button';
   reset.addEventListener('click', () => {
     Object.assign(view, {
-      role: 'Tutti', query: '', sort: 'stima', needsOnly: false, shortlistOnly: false,
+      role: 'Tutti', sort: 'stima', needsOnly: false, shortlistOnly: false,
     });
     refresh('Filtri draft azzerati. La tua lista personale resta.');
   });
@@ -677,6 +686,7 @@ function freeAgencyPanel(ctx, team, refresh, status) {
   }
   const view = freeAgentView('free-agency');
   const needs = rosterRoleNeeds(team);
+  const roleStatus = rosterRoleStatus(team);
   const capSpace = financeSummary(state, team).capSpace;
   const yearsWrap = el('div', 'chip-group');
   yearsWrap.setAttribute('role', 'group');
@@ -721,7 +731,7 @@ function freeAgencyPanel(ctx, team, refresh, status) {
       const row = el('article', 'card market-row');
       const text = el('div', 'market-row-text');
       const title = freeAgentNameLine(player);
-      const badge = needBadge(needs, player.role);
+      const badge = needBadge(roleStatus, player.role);
       if (badge) title.append(badge);
       if (capSpace !== null) {
         title.append(el('span',
@@ -749,9 +759,6 @@ function freeAgencyPanel(ctx, team, refresh, status) {
   const filters = el('div', 'market-filters');
   const chips = roleChips((role) => { view.role = role; renderList(); },
     { counts: roleCounts(state.freeAgents), current: view.role });
-  filters.append(searchBox('Cerca free agent',
-    (value) => { view.query = value; renderList(); },
-    { value: view.query, placeholder: 'Nome o ruolo…' }));
   filters.append(chips);
   filters.append(freeAgentSortControls(view,
     state.freeAgents.filter(isRookieFreeAgent).length,
@@ -1482,7 +1489,7 @@ function tradesPanel(ctx, team, refresh, status) {
 }
 
 // Firma in practice squad a stagione in corso: lista
-// con scroll interno, ricerca e filtri ruolo, costo practice in
+// con scroll interno e filtri ruolo, costo practice in
 // chiaro prima di firmare. Stessa card in preseason.
 function practiceSigningCard(ctx, team, refresh, status) {
   const state = ctx.state;
@@ -1496,6 +1503,7 @@ function practiceSigningCard(ctx, team, refresh, status) {
     'In practice squad ci si allena a ritmo ridotto: la crescita vale circa metà rispetto alla rosa.'));
   const view = freeAgentView('practice');
   const needs = rosterRoleNeeds(team);
+  const roleStatus = rosterRoleStatus(team);
   const listWrap = el('div', 'market-list market-scroll-list');
   listWrap.setAttribute('aria-label', 'Free agent firmabili in practice squad');
   const resultCount = el('p', 'muted market-result-count');
@@ -1518,7 +1526,7 @@ function practiceSigningCard(ctx, team, refresh, status) {
       const row = el('article', 'card market-row');
       const text = el('div', 'market-row-text');
       const title = freeAgentNameLine(player);
-      const badge = needBadge(needs, player.role);
+      const badge = needBadge(roleStatus, player.role);
       if (badge) title.append(badge);
       text.append(
         title,
@@ -1541,9 +1549,6 @@ function practiceSigningCard(ctx, team, refresh, status) {
   const filters = el('div', 'market-filters');
   const chips = roleChips((role) => { view.role = role; renderList(); },
     { counts: roleCounts(state.freeAgents), current: view.role });
-  filters.append(searchBox('Cerca free agent',
-    (value) => { view.query = value; renderList(); },
-    { value: view.query, placeholder: 'Nome o ruolo…' }));
   filters.append(chips);
   filters.append(freeAgentSortControls(view,
     state.freeAgents.filter(isRookieFreeAgent).length,

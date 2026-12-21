@@ -252,7 +252,8 @@ assert.match(financePage, /type = 'range'/);
 
 // Draft e free agency facili da gestire: ordinamenti prospetti
 // sulle stime scout, bisogni rosa, filtri rapidi e lista personale.
-const { sortDraftProspects, rosterRoleNeeds } = await import('../src/ui/pages/market.js');
+const { sortDraftProspects, rosterRoleNeeds, rosterRoleStatus, ROSTER_NEEDS_INFO } =
+  await import('../src/ui/pages/market.js');
 const draftEntries = [
   { prospect: { name: 'Alfa', role: 'WR', age: 22 }, estimate: { overall: 80, potentialMin: 82, potentialMax: 86 }, need: 0 },
   { prospect: { name: 'Beta', role: 'OL', age: 21 }, estimate: { overall: 76, potentialMin: 84, potentialMax: 88 }, need: 3 },
@@ -279,5 +280,58 @@ assert.match(marketPage, /Bisogni rosa:/);
 assert.match(marketPage, /Tue scelte rimaste/);
 assert.match(marketCss, /\.market-needs \{/);
 assert.match(marketCss, /\.market-star-button \{/);
+// Bisogni rosa autoesplicativi: chip e badge mostrano
+// attuale/obiettivo (es. WR 4/6), l'icona info accanto
+// all'etichetta spiega rosa tipo/guida/practice, e la rosa
+// completa chiarisce "almeno il numero tipo in ogni ruolo".
+const status = rosterRoleStatus({
+  roster: [{ role: 'WR' }, { role: 'WR' }, { role: 'WR' }, { role: 'WR' }],
+  practiceSquad: [{ role: 'WR' }, { role: 'WR' }],
+});
+assert.deepEqual(status.WR, { current: 4, target: 6, missing: 2 },
+  'bisogni: WR 4/6 mancano 2, practice non conta');
+assert.match(ROSTER_NEEDS_INFO, /rosa tipo da 53/);
+assert.match(ROSTER_NEEDS_INFO, /QB 3, RB 4, WR 6, TE 3, OL 9/);
+assert.match(ROSTER_NEEDS_INFO, /DL 8, LB 7, CB 6, S 4/);
+assert.match(ROSTER_NEEDS_INFO, /K, P e LS 1 ciascuno/);
+assert.match(ROSTER_NEEDS_INFO, /guida, non un obbligo/);
+assert.match(ROSTER_NEEDS_INFO, /practice squad non copre il bisogno finché non promuovi/);
+assert.match(marketPage, /infoTooltip\('Bisogni rosa', ROSTER_NEEDS_INFO\)/,
+  'tooltip bisogni rosa accanto all’etichetta');
+assert.match(marketPage, /\$\{role\} \$\{current\}\/\$\{target\} · mancano \$\{count\}/,
+  'chip bisogni con attuale/obiettivo');
+assert.match(marketPage,
+  /Bisogno rosa · \$\{role\} \$\{roleStatus\.current\}\/\$\{roleStatus\.target\} · mancano/,
+  'badge bisogni con attuale/obiettivo');
+assert.match(marketPage, /rosa completa per ruolo: almeno il numero tipo in ogni ruolo/);
+assert.equal((marketPage.match(/(?:wrap|card)\.append\(needsSummary\(team,/g) ?? []).length, 3,
+  'riga bisogni in draft, free agency e firma practice');
+assert.equal((marketPage.match(/needBadge\(roleStatus,/g) ?? []).length, 3,
+  'badge bisogni in draft, free agency e firma practice');
+assert.match(marketCss, /\.market-needs \.info-tooltip-text \{[^}]*top: calc\(44px \+ \.45rem\);/,
+  'tooltip bisogni si apre sotto la prima riga, non tagliato in alto');
+assert.match(marketCss, /\.market-needs \.info-tooltip-text \{[^}]*left: 0;/,
+  'tooltip bisogni allineato a sinistra, non fuori schermo');
+assert.match(marketCss, /\.market-needs \.info-tooltip-button \{[^}]*border: 1px solid var\(--border\);/,
+  'icona info bisogni visibile con bordo');
+assert.match(marketCss,
+  /@media \(max-width: 859px\) \{[\s\S]*?\.market-needs \.info-tooltip-button \{\s*width: 44px; height: 44px;/,
+  'icona info bisogni target touch 44px su mobile');
+// Filtri ruolo draft/free agency/practice: niente ricerca testuale
+// in nessuna delle tre viste, allineate tra loro; chip a tutta
+// larghezza e su una riga sola da 1024px, mai ammucchiati a destra
+// su due righe.
+assert.doesNotMatch(marketPage, /Cerca (prospetto|free agent)|searchBox|market-search/,
+  'draft, free agency e firma practice senza campo di ricerca');
+assert.doesNotMatch(marketCss, /market-search/,
+  'niente CSS morto per la ricerca mercato rimossa');
+assert.doesNotMatch(marketCss, /\.market-role-chips \{[^}]*justify-content: flex-end;/,
+  'chip ruolo mai allineati a destra');
+assert.match(marketCss,
+  /@media \(min-width: 860px\) \{[\s\S]*?\.market-filters \{ grid-template-columns: minmax\(0, 1fr\); \}/,
+  'filtri mercato a colonna singola su desktop');
+assert.match(marketCss,
+  /@media \(min-width: 1024px\) \{[\s\S]*?\.market-role-chips \{\s*display: grid;\s*grid-template-columns: 1\.6fr repeat\(12, minmax\(0, 1fr\)\);/,
+  '13 chip ruolo su una riga sola da 1024px');
 
 console.log(`market-test PASS · cassa massa min ${cashMin.toFixed(1)} max ${cashMax.toFixed(1)} M€`);
