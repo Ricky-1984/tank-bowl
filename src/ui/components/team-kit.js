@@ -52,74 +52,103 @@ function defs(id, base, accent) {
       <stop offset="0" stop-color="${lighten(accent, .18)}"/>
       <stop offset="1" stop-color="${darken(accent, .18)}"/>
     </linearGradient>
-    <pattern id="${id}-mesh" width="7" height="7" patternUnits="userSpaceOnUse">
-      <circle cx="1.6" cy="1.6" r="1.15" fill="#000000" opacity=".16"/>
-      <circle cx="5.1" cy="5.1" r="1.15" fill="#ffffff" opacity=".10"/>
+    <pattern id="${id}-mesh" width="6" height="6" patternUnits="userSpaceOnUse">
+      <circle cx="1.4" cy="1.4" r=".85" fill="#000000" opacity=".09"/>
+      <circle cx="4.4" cy="4.4" r=".85" fill="#ffffff" opacity=".06"/>
     </pattern>
   </defs>`;
 }
 
-function patchMarkup(colors, { captain, championPatch }) {
-  let markup = '';
-  if (captain) {
-    markup += `<g class="kit-patch kit-patch-captain" aria-hidden="true">
-      <circle cx="178" cy="108" r="15" fill="#ffffff" stroke="${colors.trim}" stroke-width="3.5"/>
-      <circle cx="178" cy="108" r="11.5" fill="none" stroke="${darken(colors.trim, .15)}" stroke-width="1.4" stroke-dasharray="2.5 2.5"/>
-      <text x="178" y="115" text-anchor="middle" font-family="${DISPLAY_FONT}" font-size="17" font-weight="900" fill="#111111">C</text>
+// Patch e monogrammi stanno sulle maniche, cuciti lungo la linea
+// della spalla: mai adesivi galleggianti sul petto. Se una manica
+// non ha patch, porta il monogramma ricamato sul polsino.
+function sleeveIdentityMarkup(team, colors, { captain, championPatch }) {
+  const letters = escapeHtml(monogramFor(team));
+  const monoColor = readableOn(colors.trim, ['#ffffff', '#111111']);
+  let left = `<g class="kit-sleeve-monogram" transform="rotate(-24 42 88)" aria-hidden="true">
+      <text x="42" y="94" text-anchor="middle" font-family="${DISPLAY_FONT}" font-size="15" font-weight="900" letter-spacing=".5" fill="${monoColor}" stroke="${darken(colors.trim, .35)}" stroke-width=".8" paint-order="stroke">${letters}</text>
     </g>`;
-  }
+  let right = `<g class="kit-sleeve-monogram" transform="rotate(24 198 88)" aria-hidden="true">
+      <text x="198" y="94" text-anchor="middle" font-family="${DISPLAY_FONT}" font-size="15" font-weight="900" letter-spacing=".5" fill="${monoColor}" stroke="${darken(colors.trim, .35)}" stroke-width=".8" paint-order="stroke">${letters}</text>
+    </g>`;
   if (championPatch) {
     const season = Number.isFinite(championPatch) ? championPatch : '';
-    markup += `<g class="kit-patch kit-patch-champion" aria-hidden="true">
-      <path d="M44 94 h34 v20 q0 16 -17 22 q-17 -6 -17 -22z" fill="#f2c14e" stroke="#8a5a00" stroke-width="3" stroke-linejoin="round"/>
-      <path d="M48 98 h26 v15 q0 12 -13 17 q-13 -5 -13 -17z" fill="none" stroke="#fff3c4" stroke-width="1.6"/>
-      <text x="61" y="114" text-anchor="middle" font-size="16" fill="#5c3a00">★</text>
-      ${season ? `<text x="61" y="127" text-anchor="middle" font-family="${FONT}" font-size="8.5" font-weight="900" letter-spacing=".5" fill="#5c3a00">${season}</text>` : ''}
+    left = `<g class="kit-patch kit-patch-champion" transform="rotate(-18 43 82)" aria-hidden="true">
+      <path d="M28 64 h30 v17 q0 14 -15 20 q-15 -6 -15 -20z" fill="#f2c14e" stroke="#8a5a00" stroke-width="2.6" stroke-linejoin="round"/>
+      <path d="M31.5 67.5 h23 v13 q0 11 -11.5 15.5 q-11.5 -4.5 -11.5 -15.5z" fill="none" stroke="#fff3c4" stroke-width="1.3" stroke-dasharray="2.4 2.2"/>
+      <text x="43" y="82" text-anchor="middle" font-size="14" fill="#5c3a00">★</text>
+      ${season ? `<text x="43" y="93" text-anchor="middle" font-family="${FONT}" font-size="7.5" font-weight="900" letter-spacing=".4" fill="#5c3a00">${season}</text>` : ''}
     </g>`;
   }
-  return markup;
+  if (captain) {
+    right = `<g class="kit-patch kit-patch-captain" transform="rotate(18 197 82)" aria-hidden="true">
+      <circle cx="197" cy="82" r="14" fill="#ffffff" stroke="${colors.trim}" stroke-width="3.2"/>
+      <circle cx="197" cy="82" r="10.6" fill="none" stroke="${darken(colors.trim, .15)}" stroke-width="1.3" stroke-dasharray="2.4 2.4"/>
+      <text x="197" y="88.5" text-anchor="middle" font-family="${DISPLAY_FONT}" font-size="15" font-weight="900" fill="#111111">C</text>
+    </g>`;
+  }
+  return left + right;
+}
+
+// Stemma cucito nel colletto: lo scudo nasce dalla V, con piping
+// che lo collega alle cuciture delle spalle. Non è un logo appoggiato
+// sopra la maglia, è parte della costruzione del capo.
+function integratedCrestMarkup(team, colors, id, scale = 1, dy = 0) {
+  const letters = escapeHtml(monogramFor(team));
+  const field = darken(colors.jersey, .16);
+  const letterColor = readableOn(field, ['#ffffff', colors.trim]);
+  const shield = 'M120 30 L138 37 v15 q0 14 -18 21 q-18 -7 -18 -21 V37 Z';
+  return `<g class="kit-integrated-crest" transform="translate(120 ${51 + dy}) scale(${scale}) translate(-120 -51)" aria-hidden="true">
+    <path d="M102 38 C88 34 72 36 58 44 M138 38 C152 34 168 36 182 44" fill="none" stroke="${colors.trim}" stroke-width="3" stroke-linecap="round"/>
+    <path d="${shield}" fill="${field}" stroke="${colors.trim}" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M120 35 L133 40 v12 q0 11 -13 16 q-13 -5 -13 -16 V40 Z" fill="none" stroke="${lighten(colors.trim, .35)}" stroke-width="1.4" stroke-dasharray="2.6 2.4" stroke-linejoin="round"/>
+    <path d="${shield}" fill="url(#${id}-mesh)"/>
+    <path d="M104 58 q16 7 32 0 l-2 7 q-14 6 -28 0z" fill="${colors.trim}" opacity=".9"/>
+    <text x="120" y="57" text-anchor="middle" font-family="${DISPLAY_FONT}" font-size="16" font-weight="900" letter-spacing=".5" fill="${letterColor}" stroke="${darken(field, .4)}" stroke-width=".8" paint-order="stroke">${letters}</text>
+  </g>`;
 }
 
 // Motivi dei sei modelli, disegnati dentro la silhouette (clip).
+// Le strisce seguono polsini e cuciture, non galleggiano sul tessuto.
 function modelMarkup(kit, colors, id) {
   const trim = `url(#${id}-trim)`;
   const detail = colors.detail;
   switch (kit.model) {
     case 'maniche-strisce':
       return `<g fill="none" stroke-linecap="round">
-        <path d="M24 82 l34 18 M20 98 l36 18 M216 82 l-34 18 M220 98 l-36 18" stroke="${trim}" stroke-width="9"/>
-        <path d="M22 90 l35 18 M218 90 l-35 18" stroke="${detail}" stroke-width="3.5"/>
-        <path d="M58 122 q-4 44 -2 88 M182 122 q4 44 2 88" stroke="${trim}" stroke-width="4" opacity=".75"/>
+        <path d="M22 78 L62 96 M27 94 L64 110 M218 78 L178 96 M213 94 L176 110" stroke="${trim}" stroke-width="8"/>
+        <path d="M24 86 L63 103 M216 86 L177 103" stroke="${detail}" stroke-width="3"/>
+        <path d="M62 124 q-3 42 -1 84 M178 124 q3 42 1 84" stroke="${trim}" stroke-width="4" opacity=".7"/>
       </g>`;
     case 'spalle-contrasto':
-      return `<path d="M42 34 q78 -22 156 0 l26 62 -38 24 q-66 -30 -132 0 L16 96z" fill="${trim}"/>
-        <path d="M54 120 q66 -30 132 0" fill="none" stroke="${detail}" stroke-width="5"/>
-        <path d="M54 128 q66 -28 132 0" fill="none" stroke="${colors.jersey}" stroke-width="2.5" opacity=".65"/>`;
+      return `<path d="M40 34 Q120 16 200 34 L224 82 L184 104 Q120 78 56 104 L16 82 Z" fill="${trim}"/>
+        <path d="M56 104 Q120 78 184 104" fill="none" stroke="${detail}" stroke-width="5"/>
+        <path d="M56 112 Q120 87 184 112" fill="none" stroke="${colors.jersey}" stroke-width="2.5" opacity=".6"/>`;
     case 'banda-diagonale':
-      return `<path d="M34 214 L168 18 h42 L76 214z" fill="${trim}"/>
-        <path d="M84 214 L208 34 l10 16 L104 214z" fill="${detail}" opacity=".92"/>
-        <path d="M28 214 L162 18" stroke="${lighten(colors.trim, .35)}" stroke-width="3" opacity=".8"/>`;
+      return `<path d="M48 216 L154 24 h40 L88 216z" fill="${trim}"/>
+        <path d="M96 216 L198 42 l12 18 L118 216z" fill="${detail}" opacity=".92"/>
+        <path d="M42 216 L148 24" stroke="${lighten(colors.trim, .35)}" stroke-width="3" opacity=".75"/>`;
     case 'pannelli-laterali':
-      return `<path d="M52 108 q14 8 16 30 l2 76 h-18 q-2 -54 0 -106z M188 108 q-14 8 -16 30 l-2 76 h18 q2 -54 0 -106z" fill="${trim}"/>
-        <path d="M70 124 q4 44 4 90 M170 124 q-4 44 -4 90" fill="none" stroke="${detail}" stroke-width="4"/>
-        <path d="M22 92 l34 20 M218 92 l-34 20" stroke="${trim}" stroke-width="8" fill="none"/>`;
+      return `<path d="M56 106 q13 9 15 32 l2 76 h-17 q-3 -56 0 -108z M184 106 q-13 9 -15 32 l-2 76 h17 q3 -56 0 -108z" fill="${trim}"/>
+        <path d="M73 124 q4 44 4 90 M167 124 q-4 44 -4 90" fill="none" stroke="${detail}" stroke-width="4"/>
+        <path d="M22 88 L62 104 M218 88 L178 104" stroke="${trim}" stroke-width="8" fill="none"/>`;
     case 'retro':
-      return `<path d="M52 92 h136 v13 H52z M52 112 h136 v7 H52z" fill="${trim}"/>
-        <path d="M52 105 h136" stroke="${detail}" stroke-width="3"/>
+      return `<path d="M54 96 h132 v12 H54z M54 114 h132 v6 H54z" fill="${trim}"/>
+        <path d="M54 108 h132" stroke="${detail}" stroke-width="3"/>
         <g fill="none" stroke-linecap="round">
-          <path d="M24 84 l34 18 M216 84 l-34 18" stroke="${trim}" stroke-width="7"/>
-          <path d="M21 96 l35 18 M219 96 l-35 18" stroke="${detail}" stroke-width="3"/>
+          <path d="M23 82 L62 99 M217 82 L178 99" stroke="${trim}" stroke-width="7"/>
+          <path d="M26 94 L63 109 M214 94 L177 109" stroke="${detail}" stroke-width="3"/>
         </g>`;
     default: // classica: polsini doppi e piping laterale
       return `<g fill="none" stroke-linecap="round">
-        <path d="M22 92 l36 20 M218 92 l-36 20" stroke="${trim}" stroke-width="9"/>
-        <path d="M19 104 l37 20 M221 104 l-37 20" stroke="${detail}" stroke-width="3.5"/>
-        <path d="M60 124 q-5 44 -3 86 M180 124 q5 44 3 86" stroke="${trim}" stroke-width="3.5" opacity=".8"/>
+        <path d="M24 88 L63 104 M216 88 L177 104" stroke="${trim}" stroke-width="9"/>
+        <path d="M28 100 L64 114 M212 100 L176 114" stroke="${detail}" stroke-width="3.5"/>
+        <path d="M63 126 q-4 42 -2 82 M177 126 q4 42 2 82" stroke="${trim}" stroke-width="3.5" opacity=".75"/>
       </g>`;
   }
 }
 
-function numberMarkup(kit, colors, number, y = 176, size = 78) {
+function numberMarkup(kit, colors, number, y = 184, size = 76) {
   if (number === null || number === undefined || number === '') return '';
   const text = escapeHtml(number);
   const common = `text-anchor="middle" font-family="${DISPLAY_FONT}" font-size="${size}" font-weight="900" letter-spacing="-3"`;
@@ -138,6 +167,9 @@ function numberMarkup(kit, colors, number, y = 176, size = 78) {
 // Maglia fronte/retro. options: number, name, captain,
 // championPatch (true o stagione; default dalla patch salvata),
 // view 'front'|'back', className.
+// Il nome sta su un pannello petto cucito (bordo, piping, impunture)
+// e nome/numero/patch vengono coperti da mesh, pieghe e luce:
+// sembrano ricamati nel tessuto, non incollati sopra.
 export function kitSvg(team, type = 'home', options = {}) {
   const identity = ensureTeamIdentity(team);
   const kit = kitFor(team, type);
@@ -148,141 +180,205 @@ export function kitSvg(team, type = 'home', options = {}) {
   const championPatch = options.championPatch ?? identity?.championPatchSeason ?? false;
   svgInstance += 1;
   const id = `kit-${svgInstance}`;
-  // Silhouette atletica: spalle larghe da paraspalle, vita stretta.
-  const jerseyPath = 'M82 22 C94 38 146 38 158 22 L198 38 C212 56 222 78 226 100 '
-    + 'L188 124 C184 152 182 182 185 210 C150 219 90 219 55 210 '
-    + 'C58 182 56 152 52 124 L14 100 C18 78 28 56 42 38 Z';
+  // Silhouette da paraspalle: spalle larghe e piatte, maniche corte
+  // angolate, torso che si stringe in vita.
+  const jerseyPath = 'M84 20 C96 34 144 34 156 20 L196 32 C210 46 220 66 226 88 '
+    + 'L190 112 C186 132 184 168 186 208 C150 217 90 217 54 208 '
+    + 'C56 168 54 132 50 112 L14 88 C20 66 30 46 44 32 Z';
   const label = options.label
     ?? `Divisa ${type} ${wordmarkFor(team)}, modello ${kit.model}, ${view === 'back' ? 'retro' : 'fronte'}`;
   const teamName = String(team?.name ?? '').toUpperCase();
-  const nameSize = teamName.length > 12 ? 15 : teamName.length > 8 ? 18 : 21;
+  const nameSize = teamName.length > 12 ? 14 : teamName.length > 8 ? 17 : 20;
   const surname = String(name).toUpperCase();
   const surnameSize = surname.length > 12 ? 15 : surname.length > 8 ? 18 : 21;
+  const panelFill = darken(colors.jersey, .13);
   const topText = view === 'back'
-    ? (name ? `<g>
-        <path d="M58 58 q62 -14 124 0 l-4 30 q-58 -12 -116 0z" fill="${darken(colors.jersey, .18)}" stroke="${colors.trim}" stroke-width="2.5"/>
-        <text x="120" y="80" text-anchor="middle" font-family="${FONT}" font-size="${surnameSize}" font-weight="900" letter-spacing="1.5" textLength="${Math.min(106, Math.max(54, surname.length * surnameSize * .62))}" lengthAdjust="spacingAndGlyphs" fill="${colors.number}">${escapeHtml(surname)}</text>
+    ? (name ? `<g class="kit-chest-panel">
+        <path d="M56 54 Q120 40 184 54 L181 92 Q120 78 59 92 Z" fill="${panelFill}"/>
+        <path d="M56 54 Q120 40 184 54 M59 92 Q120 78 181 92" fill="none" stroke="${colors.trim}" stroke-width="3"/>
+        <path d="M61 60 Q120 47 179 60 M63 86 Q120 73 177 86" fill="none" stroke="${lighten(colors.trim, .3)}" stroke-width="1.4" stroke-dasharray="4 3" opacity=".8"/>
+        <path id="${id}-arc" d="M64 82 Q120 66 176 82" fill="none"/>
+        <text font-family="${FONT}" font-size="${surnameSize}" font-weight="900" letter-spacing="1.5" fill="${colors.number}" stroke="${darken(colors.jersey, .35)}" stroke-width=".8" paint-order="stroke"><textPath href="#${id}-arc" startOffset="50%" text-anchor="middle">${escapeHtml(surname)}</textPath></text>
       </g>` : '')
-    : `<path id="${id}-arc" d="M52 88 q68 -30 136 0" fill="none"/>
-      <text font-family="${DISPLAY_FONT}" font-size="${nameSize}" font-weight="900" letter-spacing="2.5" fill="${colors.number}" stroke="${darken(colors.jersey, .3)}" stroke-width=".8" paint-order="stroke"><textPath href="#${id}-arc" startOffset="50%" text-anchor="middle">${escapeHtml(teamName)}</textPath></text>
-`;
+    : `<g class="kit-chest-panel">
+        <path d="M54 66 Q120 50 186 66 L183 106 Q120 90 57 106 Z" fill="${panelFill}" opacity=".92"/>
+        <path d="M54 66 Q120 50 186 66 M57 106 Q120 90 183 106" fill="none" stroke="${colors.trim}" stroke-width="3"/>
+        <path d="M59 72 Q120 57 181 72 M61 100 Q120 85 179 100" fill="none" stroke="${lighten(colors.trim, .3)}" stroke-width="1.4" stroke-dasharray="4 3" opacity=".8"/>
+        <path id="${id}-arc" d="M64 97 Q120 79 176 97" fill="none"/>
+        <text font-family="${DISPLAY_FONT}" font-size="${nameSize}" font-weight="900" letter-spacing="2.5" fill="${colors.number}" stroke="${darken(colors.jersey, .35)}" stroke-width=".8" paint-order="stroke"><textPath href="#${id}-arc" startOffset="50%" text-anchor="middle">${escapeHtml(teamName)}</textPath></text>
+      </g>`;
   return `<svg class="identity-kit-svg ${escapeHtml(options.className ?? '')}" viewBox="0 0 240 230" role="img" aria-label="${escapeHtml(label)}" data-kit-type="${escapeHtml(type)}" data-kit-model="${escapeHtml(kit.model)}" data-kit-view="${view}" xmlns="http://www.w3.org/2000/svg">
     ${defs(id, colors.jersey, colors.trim)}
     <clipPath id="${id}-clip"><path d="${jerseyPath}"/></clipPath>
     <ellipse cx="120" cy="220" rx="82" ry="8" fill="#000000" opacity=".28"/>
     <path d="${jerseyPath}" fill="url(#${id}-fabric)" stroke="${darken(colors.jersey, .45)}" stroke-width="3" stroke-linejoin="round"/>
     <g clip-path="url(#${id}-clip)">
-      <rect x="0" y="0" width="240" height="230" fill="url(#${id}-mesh)"/>
       ${modelMarkup(kit, colors, id)}
-      <path d="M52 124 q10 46 8 88 l-8 2 q-4 -46 0 -90z M188 124 q-10 46 -8 88 l8 2 q4 -46 0 -90z" fill="#000000" opacity=".16"/>
-      <path d="M76 96 q-6 52 2 108 M164 96 q6 52 -2 108" fill="none" stroke="#ffffff" stroke-width="7" opacity=".10" stroke-linecap="round"/>
-      <path d="M70 150 q50 12 100 0" fill="none" stroke="#000000" stroke-width="6" opacity=".10" stroke-linecap="round"/>
+      <path d="M44 32 Q84 52 96 34 M196 32 Q156 52 144 34" fill="none" stroke="#000000" stroke-width="10" opacity=".10"/>
+      ${topText}
+      ${numberMarkup(kit, colors, number, view === 'back' ? 188 : 184, view === 'back' ? 82 : 76)}
+      ${sleeveIdentityMarkup(team, colors, { captain: options.captain === true, championPatch })}
+      <rect x="0" y="0" width="240" height="230" fill="url(#${id}-mesh)"/>
+      <path d="M50 112 q8 48 6 96 l-7 2 q-4 -50 1 -98z M190 112 q-8 48 -6 96 l7 2 q4 -50 -1 -98z" fill="#000000" opacity=".16"/>
+      <path d="M78 104 q-5 50 1 102 M162 104 q5 50 -1 102" fill="none" stroke="#ffffff" stroke-width="7" opacity=".09" stroke-linecap="round"/>
+      <path d="M70 154 q50 11 100 0" fill="none" stroke="#000000" stroke-width="6" opacity=".10" stroke-linecap="round"/>
       <rect x="38" y="0" width="164" height="230" fill="url(#${id}-sheen)"/>
-      <path d="M55 202 q65 10 130 0 l1 10 q-66 10 -132 0z" fill="${colors.trim}"/>
-      <path d="M55 202 q65 10 130 0" fill="none" stroke="${lighten(colors.trim, .4)}" stroke-width="2"/>
+      <path d="M54 200 q66 10 132 0 l1 10 q-67 10 -134 0z" fill="${colors.trim}"/>
+      <path d="M54 200 q66 10 132 0" fill="none" stroke="${lighten(colors.trim, .4)}" stroke-width="2"/>
+      <text x="120" y="211" text-anchor="middle" font-family="${DISPLAY_FONT}" font-size="9.5" font-weight="900" letter-spacing="1" fill="${readableOn(colors.trim, ['#ffffff', '#111111'])}">${escapeHtml(monogramFor(team))}</text>
     </g>
-    <path d="M42 38 q28 34 34 78 M198 38 q-28 34 -34 78" fill="none" stroke="${darken(colors.jersey, .4)}" stroke-width="2.5" stroke-dasharray="5 4" opacity=".75"/>
-    <path d="M82 22 C94 38 146 38 158 22 L146 16 C136 29 104 29 94 16 Z" fill="${colors.trim}" stroke="${darken(colors.trim, .3)}" stroke-width="2.5" stroke-linejoin="round"/>
-    <path d="M94 16 C104 29 136 29 146 16 L140 26 C131 36 109 36 100 26 Z" fill="${darken(colors.jersey, .35)}"/>
-    ${topText}
-    ${numberMarkup(kit, colors, number, view === 'back' ? 184 : 180, view === 'back' ? 84 : 78)}
-    ${patchMarkup(colors, { captain: options.captain === true, championPatch })}
+    <path d="M44 32 q24 30 30 72 M196 32 q-24 30 -30 72" fill="none" stroke="${darken(colors.jersey, .4)}" stroke-width="2.5" stroke-dasharray="5 4" opacity=".75"/>
+    <path d="M84 20 C96 34 144 34 156 20 L144 14 C134 26 106 26 96 14 Z" fill="${colors.trim}" stroke="${darken(colors.trim, .3)}" stroke-width="2.5" stroke-linejoin="round"/>
+    <path d="M96 14 C106 26 134 26 144 14 L138 24 C129 33 111 33 102 24 Z" fill="${darken(colors.jersey, .35)}"/>
+    ${integratedCrestMarkup(team, colors, id, view === 'back' ? .52 : 1, view === 'back' ? -10 : 0)}
   </svg>`;
 }
 
+// Pantaloni da football veri: un capo solo, fianchi e cosce con
+// protezioni, gamba che si stringe al ginocchio, striscia laterale
+// continua dalla cintura all'orlo, calze affusolate.
 export function pantsSvg(team, type = 'home', options = {}) {
   const colors = resolvedKitColors(team, type);
   svgInstance += 1;
   const id = `pants-${svgInstance}`;
   const label = options.label ?? `Pantaloni divisa ${type} ${wordmarkFor(team)}`;
-  const leg = (side) => {
-    const flip = side === 'right';
-    const x = flip ? 148 : 72;
-    const outer = flip ? 184 : 36;
-    const inner = flip ? 126 : 94;
-    return `<path d="M${x} 34 L${outer} 40 C${flip ? 188 : 32} 82 ${flip ? 184 : 36} 122 ${flip ? 180 : 40} 158 L${inner} 158 C${flip ? 122 : 98} 118 ${flip ? 124 : 96} 76 ${x} 34 Z"
-      fill="url(#${id}-fabric)" stroke="${darken(colors.pants, .45)}" stroke-width="3" stroke-linejoin="round"/>
-      <path d="M${flip ? 176 : 44} 48 C${flip ? 180 : 40} 88 ${flip ? 176 : 44} 124 ${flip ? 172 : 48} 150" fill="none" stroke="${colors.trim}" stroke-width="8"/>
-      <path d="M${flip ? 166 : 54} 50 C${flip ? 170 : 50} 88 ${flip ? 166 : 54} 122 ${flip ? 163 : 57} 148" fill="none" stroke="${colors.detail}" stroke-width="3"/>
-      <ellipse cx="${flip ? 150 : 70}" cy="112" rx="24" ry="30" fill="#ffffff" opacity=".13"/>
-      <ellipse cx="${flip ? 150 : 70}" cy="112" rx="24" ry="30" fill="none" stroke="${darken(colors.pants, .35)}" stroke-width="2" stroke-dasharray="5 4" opacity=".7"/>
-      <path d="M${flip ? 128 : 42} 146 h50 l-2 14 h-46z" fill="${colors.trim}"/>
-      <path d="M${flip ? 132 : 46} 164 h42 l-3 30 h-36z" fill="${lighten(colors.pants, .08)}" stroke="${darken(colors.pants, .4)}" stroke-width="2.5"/>
-      <path d="M${flip ? 133 : 47} 176 h40 M${flip ? 134 : 48} 186 h38" stroke="${colors.trim}" stroke-width="6"/>`;
+  const letters = escapeHtml(monogramFor(team));
+  const silhouette = 'M58 24 h104 l12 30 c7 36 5 76 -5 116 l-42 3 c-4 -34 -9 -58 -17 -78 '
+    + 'c-8 20 -13 44 -17 78 l-42 -3 c-10 -40 -12 -80 -5 -116 Z';
+  const legShade = (flip) => `<path d="${flip
+    ? 'M127 96 c7 24 11 48 14 76 l24 -2 c5 -34 6 -66 2 -98 c-14 10 -27 17 -40 24z'
+    : 'M113 96 c-7 24 -11 48 -14 76 l-24 -2 c-5 -34 -6 -66 -2 -98 c14 10 27 17 40 24z'}"
+    fill="#ffffff" opacity=".10"/>`;
+  const thighPad = (flip) => {
+    const cx = flip ? 148 : 72;
+    const pad = flip
+      ? 'M126 78 q24 -8 42 2 c3 30 1 58 -4 84 l-34 2 c-5 -30 -7 -60 -4 -88z'
+      : 'M94 78 q-24 -8 -42 2 c-3 30 -1 58 4 84 l34 2 c5 -30 7 -60 4 -88z';
+    return `<path class="pants-thigh-pad" d="${pad}" fill="${lighten(colors.pants, .07)}" stroke="${darken(colors.pants, .38)}" stroke-width="2" stroke-linejoin="round"/>
+      <path d="${flip ? 'M132 88 q18 -6 31 1 M131 154 q17 3 31 0' : 'M88 88 q-18 -6 -31 1 M89 154 q-17 3 -31 0'}" fill="none" stroke="${darken(colors.pants, .3)}" stroke-width="1.8" opacity=".65"/>
+      <ellipse class="pants-knee-pad" cx="${cx}" cy="146" rx="17" ry="13" fill="#ffffff" opacity=".13"/>
+      <ellipse cx="${cx}" cy="146" rx="17" ry="13" fill="none" stroke="${darken(colors.pants, .35)}" stroke-width="1.6" opacity=".55"/>`;
   };
-  return `<svg class="identity-pants-svg ${escapeHtml(options.className ?? '')}" viewBox="0 0 220 210" role="img" aria-label="${escapeHtml(label)}" data-kit-type="${escapeHtml(type)}" xmlns="http://www.w3.org/2000/svg">
+  const sideStripe = (flip) => `<path class="pants-side-stripe" d="${flip
+    ? 'M162 26 l10 32 c6 34 4 72 -3 112 l-13 1 c6 -40 7 -78 1 -112 l-7 -33z'
+    : 'M58 26 l-10 32 c-6 34 -4 72 3 112 l13 1 c-6 -40 -7 -78 -1 -112 l7 -33z'}"
+    fill="${colors.trim}"/>
+    <path d="${flip ? 'M156 28 l8 31 c5 33 4 70 -2 110' : 'M64 28 l-8 31 c-5 33 -4 70 2 110'}"
+      fill="none" stroke="${colors.detail}" stroke-width="3"/>`;
+  const sock = (flip) => {
+    const x = flip ? 128 : 52;
+    return `<g class="pants-sock">
+      <path d="M${x} 164 h38 l-4 48 q-15 6 -30 0z" fill="${lighten(colors.pants, .1)}" stroke="${darken(colors.pants, .42)}" stroke-width="2.6" stroke-linejoin="round"/>
+      <path d="M${x + 1} 184 h36 M${x + 2} 193 h34" stroke="${colors.trim}" stroke-width="6"/>
+      <path d="M${x + 8} 178 q-2 16 1 32 M${x + 30} 178 q2 16 -1 32" fill="none" stroke="#000000" stroke-width="4" opacity=".12"/>
+    </g>`;
+  };
+  return `<svg class="identity-pants-svg ${escapeHtml(options.className ?? '')}" viewBox="0 0 220 228" role="img" aria-label="${escapeHtml(label)}" data-kit-type="${escapeHtml(type)}" xmlns="http://www.w3.org/2000/svg">
     ${defs(id, colors.pants, colors.trim)}
-    <ellipse cx="110" cy="202" rx="76" ry="7" fill="#000000" opacity=".28"/>
-    ${leg('left')}${leg('right')}
-    <path d="M58 22 h104 l8 24 q-60 12 -120 0z" fill="url(#${id}-fabric)" stroke="${darken(colors.pants, .45)}" stroke-width="3" stroke-linejoin="round"/>
-    <path d="M58 22 h104 v15 H58z" fill="${colors.trim}"/>
-    <g fill="${darken(colors.trim, .3)}">
-      <rect x="68" y="20" width="7" height="22" rx="2"/><rect x="94" y="20" width="7" height="22" rx="2"/>
-      <rect x="120" y="20" width="7" height="22" rx="2"/><rect x="146" y="20" width="7" height="22" rx="2"/>
+    <clipPath id="${id}-clip"><path d="${silhouette}"/></clipPath>
+    <ellipse cx="110" cy="219" rx="78" ry="7" fill="#000000" opacity=".28"/>
+    ${sock(false)}${sock(true)}
+    <path d="${silhouette}" fill="url(#${id}-fabric)" stroke="${darken(colors.pants, .45)}" stroke-width="3" stroke-linejoin="round"/>
+    <g clip-path="url(#${id}-clip)">
+      ${legShade(false)}${legShade(true)}
+      ${sideStripe(false)}${sideStripe(true)}
+      ${thighPad(false)}${thighPad(true)}
+      <path d="M110 58 v38 M96 96 q14 10 28 0" fill="none" stroke="${darken(colors.pants, .42)}" stroke-width="2.4" stroke-dasharray="5 4"/>
+      <path d="M62 62 q20 14 40 12 M158 62 q-20 14 -40 12" fill="none" stroke="#000000" stroke-width="6" opacity=".12" stroke-linecap="round"/>
+      <path d="M58 122 q16 6 34 2 M162 122 q-16 6 -34 2" fill="none" stroke="#000000" stroke-width="5" opacity=".10" stroke-linecap="round"/>
+      <rect x="34" y="20" width="152" height="156" fill="url(#${id}-mesh)"/>
+      <rect x="42" y="20" width="136" height="156" fill="url(#${id}-sheen)"/>
+      <path d="M50 166 l43 3 M170 166 l-43 3" stroke="${colors.trim}" stroke-width="5"/>
     </g>
-    <rect x="99" y="23" width="22" height="13" rx="3" fill="none" stroke="#e8edf2" stroke-width="3"/>
-    <text x="110" y="56" text-anchor="middle" font-family="${DISPLAY_FONT}" font-size="12" font-weight="900" fill="${readableOn(colors.pants, ['#ffffff', '#111111', colors.trim])}">${escapeHtml(monogramFor(team))}</text>
-    <path d="M110 62 v34" stroke="${darken(colors.pants, .4)}" stroke-width="2.5" stroke-dasharray="5 4"/>
+    <path d="M56 22 h108 l4 24 q-58 10 -116 0z" fill="url(#${id}-fabric)" stroke="${darken(colors.pants, .45)}" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M56 22 h108 v5 H56z M56 40 h108 v4 H56z" fill="${colors.trim}"/>
+    <path d="M57 28 h106 v8 H57z" fill="${darken(colors.trim, .12)}"/>
+    <g fill="${darken(colors.pants, .18)}" stroke="${darken(colors.pants, .42)}" stroke-width="1.4">
+      <rect x="68" y="20" width="6" height="24" rx="2"/><rect x="90" y="20" width="6" height="24" rx="2"/>
+      <rect x="124" y="20" width="6" height="24" rx="2"/><rect x="146" y="20" width="6" height="24" rx="2"/>
+    </g>
+    <rect x="101" y="26" width="18" height="11" rx="3" fill="none" stroke="#c7d0da" stroke-width="2.6"/>
+    <path d="M103 48 l7 7 7 -7 M103 57 l7 7 7 -7" fill="none" stroke="${colors.trim}" stroke-width="2.2" stroke-linecap="round"/>
+    <g class="pants-thigh-crest" aria-hidden="true">
+      <path d="M60 52 l13 -4 13 4 v11 q0 10 -13 15 q-13 -5 -13 -15z" fill="${colors.trim}" stroke="${darken(colors.trim, .35)}" stroke-width="2.2" stroke-linejoin="round"/>
+      <text x="73" y="70" text-anchor="middle" font-family="${DISPLAY_FONT}" font-size="11" font-weight="900" fill="${readableOn(colors.trim, ['#ffffff', '#111111'])}">${letters}</text>
+    </g>
   </svg>`;
 }
 
-// Casco di profilo: calotta lucida, striscia sul colmo, decal con
-// monogramma, foro orecchio, griglia a barre con attacchi e
-// sottogola. Di lato si legge come un casco vero anche a 36px.
+// Casco di profilo con volume: calotta allungata, decal dipinta
+// sulla scocca (lettere + pennellata, niente adesivo circolare),
+// griglia grande ancorata a fronte e mascella, sottogola e
+// mentoniera collegati. Di lato si legge anche a 36px.
 export function helmetSvg(team, type = 'home', options = {}) {
   const kit = kitFor(team, type);
   const colors = resolvedKitColors(team, type);
   svgInstance += 1;
   const id = `helmet-${svgInstance}`;
-  const stripeColor = colors.helmetStripe;
+  const dist = (a, b) => Math.hypot(...rgb(a).map((v, i) => v - rgb(b)[i]));
+  const pickPaint = (candidates) => candidates.find((c) => dist(c, colors.helmet) > 72) ?? '#ffffff';
+  const stripeColor = pickPaint([colors.trim, colors.accent, colors.primary, '#ffffff']);
+  const swooshColor = pickPaint([colors.trim, colors.accent, '#ffffff']);
+  const shellLum = rgb(colors.helmet).reduce((sum, v, i) => sum + v * [.299, .587, .114][i], 0);
+  const decalColor = shellLum > 190 ? colors.primary : '#ffffff';
   const stripes = kit.helmetStripe === 'single'
-    ? `<path d="M104 12 C142 6 184 30 204 70 L186 80 C166 44 134 26 100 30 Z" fill="${stripeColor}"/>
-       <path d="M100 30 C134 26 166 44 186 80" fill="none" stroke="${darken(stripeColor, .3)}" stroke-width="2"/>`
+    ? `<path class="helmet-crown-stripe" d="M56 44 C96 15 156 13 198 46 L190 55 C151 27 99 28 63 52 Z" fill="${stripeColor}"/>`
     : kit.helmetStripe === 'double'
-      ? `<path d="M92 16 C132 6 178 30 200 70 L188 78 C166 42 128 24 90 30 Z" fill="${stripeColor}"/>
-         <path d="M116 12 C150 10 188 34 206 70 L196 76 C178 42 146 24 114 26 Z" fill="${stripeColor}"/>`
+      ? `<path class="helmet-crown-stripe" d="M50 50 C92 19 152 15 196 46 L189 54 C149 28 97 31 57 57 Z" fill="${stripeColor}"/>
+         <path class="helmet-crown-stripe" d="M72 31 C110 11 162 15 203 50 L196 58 C159 28 113 24 79 39 Z" fill="${stripeColor}"/>`
       : '';
-  const decalText = readableOn(colors.trim, ['#ffffff', '#111111']);
   const logo = kit.helmetLogo
-    ? `<g aria-hidden="true">
-        <circle cx="92" cy="86" r="32" fill="${colors.trim}" stroke="${darken(colors.trim, .35)}" stroke-width="3"/>
-        <circle cx="92" cy="86" r="26.5" fill="none" stroke="${lighten(colors.trim, .45)}" stroke-width="2"/>
-        <path d="M65 102 q27 12 54 0 l-4 10 q-23 9 -46 0z" fill="${darken(colors.trim, .22)}"/>
-        <text x="92" y="98" text-anchor="middle" font-family="${DISPLAY_FONT}" font-size="27" font-weight="900" letter-spacing="1" fill="${decalText}">${escapeHtml(monogramFor(team))}</text>
+    ? `<g class="helmet-painted-decal" aria-hidden="true">
+        <path d="M26 118 C70 88 128 76 184 86 L176 102 C122 92 70 102 34 130 Z" fill="${swooshColor}" opacity=".95"/>
+        <path d="M34 130 C70 102 122 92 176 102 L173 110 C120 100 72 110 40 136 Z" fill="${darken(swooshColor, .25)}" opacity=".85"/>
+        <g transform="translate(98 96) skewX(-9)">
+          <text x="3" y="17" text-anchor="middle" font-family="${DISPLAY_FONT}" font-size="46" font-weight="900" letter-spacing="1" fill="${darken(colors.helmet, .5)}" opacity=".55">${escapeHtml(monogramFor(team))}</text>
+          <text x="0" y="14" text-anchor="middle" font-family="${DISPLAY_FONT}" font-size="46" font-weight="900" letter-spacing="1" fill="${decalColor}" stroke="${darken(colors.helmet, .45)}" stroke-width="1.6" paint-order="stroke">${escapeHtml(monogramFor(team))}</text>
+        </g>
       </g>`
     : '';
   const label = options.label ?? `Casco divisa ${type} ${wordmarkFor(team)}`;
-  const shell = 'M30 150 C14 94 42 38 96 19 C148 1 202 36 210 88 C214 118 205 143 186 153 '
-    + 'L130 157 C113 157 102 146 96 129 C90 112 75 105 60 112 C46 119 42 134 45 152 Z';
-  return `<svg class="identity-helmet-svg ${escapeHtml(options.className ?? '')}" viewBox="0 0 252 190" role="img" aria-label="${escapeHtml(label)}" data-kit-type="${escapeHtml(type)}" data-helmet-shell="${escapeHtml(kit.helmetShell)}" data-helmet-stripe="${escapeHtml(kit.helmetStripe)}" xmlns="http://www.w3.org/2000/svg">
+  const shell = 'M40 150 C24 112 30 66 62 40 C96 12 152 10 186 38 '
+    + 'C206 54 214 76 210 98 C207 120 198 138 182 148 L142 156 '
+    + 'C126 158 114 148 108 132 C102 116 88 108 74 114 '
+    + 'C58 121 50 134 52 152 Z';
+  const mask = colors.facemask;
+  return `<svg class="identity-helmet-svg ${escapeHtml(options.className ?? '')}" viewBox="0 0 268 196" role="img" aria-label="${escapeHtml(label)}" data-kit-type="${escapeHtml(type)}" data-helmet-shell="${escapeHtml(kit.helmetShell)}" data-helmet-stripe="${escapeHtml(kit.helmetStripe)}" xmlns="http://www.w3.org/2000/svg">
     ${defs(id, colors.helmet, colors.trim)}
     <clipPath id="${id}-clip"><path d="${shell}"/></clipPath>
-    <ellipse cx="118" cy="178" rx="92" ry="8" fill="#000000" opacity=".28"/>
-    <path d="${shell}" fill="url(#${id}-fabric)" stroke="${darken(colors.helmet, .5)}" stroke-width="3.5" stroke-linejoin="round"/>
+    <ellipse cx="126" cy="184" rx="104" ry="8" fill="#000000" opacity=".28"/>
+    <path d="${shell}" fill="url(#${id}-fabric)" stroke="${darken(colors.helmet, .52)}" stroke-width="3.5" stroke-linejoin="round"/>
     <g clip-path="url(#${id}-clip)">
       ${stripes}
-      <ellipse cx="88" cy="48" rx="62" ry="24" fill="#ffffff" opacity=".26" transform="rotate(-18 88 48)"/>
-      <path d="M28 150 C70 128 150 128 210 96 L214 160 L20 160Z" fill="#000000" opacity=".14"/>
-      <g fill="${darken(colors.helmet, .45)}" opacity=".8">
-        <ellipse cx="66" cy="52" rx="7" ry="4" transform="rotate(-24 66 52)"/>
-        <ellipse cx="142" cy="34" rx="7" ry="4" transform="rotate(14 142 34)"/>
-        <ellipse cx="176" cy="58" rx="6" ry="3.6" transform="rotate(34 176 58)"/>
+      ${logo}
+      <ellipse cx="92" cy="42" rx="70" ry="24" fill="#ffffff" opacity=".28" transform="rotate(-16 92 42)"/>
+      <path d="M24 150 C78 130 158 128 214 98 L218 164 L16 164Z" fill="#000000" opacity=".10"/>
+      <path d="M52 152 C70 132 96 124 122 130 L118 160 L44 160Z" fill="#000000" opacity=".18"/>
+      <g fill="${darken(colors.helmet, .5)}" opacity=".85">
+        <ellipse cx="70" cy="52" rx="7" ry="4" transform="rotate(-28 70 52)"/>
+        <ellipse cx="150" cy="34" rx="7" ry="4" transform="rotate(12 150 34)"/>
+        <ellipse cx="184" cy="58" rx="6" ry="3.6" transform="rotate(36 184 58)"/>
       </g>
+      <path d="M58 44 C92 22 146 20 184 44" fill="none" stroke="#ffffff" stroke-width="3" opacity=".35" stroke-linecap="round"/>
     </g>
-    ${logo}
-    <path d="M45 152 q42 10 88 6 l-4 12 q-46 4 -86 -4z" fill="${darken(colors.helmet, .3)}"/>
-    <circle cx="118" cy="126" r="13" fill="${darken(colors.helmet, .55)}" stroke="${lighten(colors.helmet, .35)}" stroke-width="3"/>
-    <circle cx="118" cy="126" r="6" fill="#0b0e13"/>
-    <path d="M118 139 q34 22 74 18" fill="none" stroke="#e8edf2" stroke-width="7" stroke-linecap="round"/>
-    <circle cx="158" cy="152" r="6" fill="${colors.trim}" stroke="${darken(colors.trim, .35)}" stroke-width="2"/>
-    <g fill="none" stroke="${colors.facemask}" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M194 78 L238 92 M206 84 L214 136 M196 110 L240 116 M226 90 L232 136 M188 140 h50"/>
+    <path d="M40 150 q6 14 24 15 l-2 -15z" fill="${darken(colors.helmet, .38)}"/>
+    <path d="M132 154 q34 4 58 -8 l4 12 q-30 14 -64 8z" fill="${darken(colors.helmet, .3)}"/>
+    <circle cx="112" cy="124" r="12" fill="${darken(colors.helmet, .42)}" stroke="${lighten(colors.helmet, .35)}" stroke-width="2.6"/>
+    <circle cx="112" cy="124" r="5.5" fill="#0b0e13"/>
+    <path d="M112 138 C140 156 176 162 212 156" fill="none" stroke="#10151c" stroke-width="10" stroke-linecap="round" opacity=".35"/>
+    <path d="M112 136 C140 154 176 160 212 154" fill="none" stroke="#e8edf2" stroke-width="7" stroke-linecap="round"/>
+    <path d="M180 148 q20 -3 31 6 q-3 13 -20 14 q-15 -3 -17 -12z" fill="#e8edf2" stroke="#9aa7b4" stroke-width="2.2" stroke-linejoin="round"/>
+    <circle cx="150" cy="151" r="6.5" fill="${colors.trim}" stroke="${darken(colors.trim, .4)}" stroke-width="2"/>
+    <g class="helmet-facemask" fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M198 72 L252 86 L254 142 L196 150 M204 104 L253 108 M226 80 L230 146 M240 84 L242 144" stroke="#05070a" stroke-width="10" opacity=".35" transform="translate(2 3)"/>
+      <path d="M198 72 L252 86 L254 142 L196 150 M204 104 L253 108 M226 80 L230 146 M240 84 L242 144" stroke="${mask}" stroke-width="7"/>
+      <path d="M198 72 L252 86 M204 104 L253 108" stroke="${lighten(mask, .45)}" stroke-width="2"/>
     </g>
-    <g fill="${darken(colors.facemask, .25)}">
-      <circle cx="196" cy="76" r="7"/><circle cx="188" cy="140" r="7"/>
+    <g fill="${darken(mask, .25)}" stroke="${darken(mask, .5)}" stroke-width="1.5">
+      <circle cx="198" cy="72" r="8"/><circle cx="196" cy="150" r="8"/>
     </g>
-    <path d="M188 62 q16 -6 24 4 l-4 14 q-12 -8 -24 -4z" fill="${colors.trim}" stroke="${darken(colors.trim, .35)}" stroke-width="2"/>
-    <text x="199" y="75" text-anchor="middle" font-size="11" fill="${decalText}">★</text>
+    <path d="M184 56 q18 -8 30 2 l-3 16 q-15 -9 -30 -3z" fill="${darken(colors.helmet, .28)}" stroke="${darken(colors.helmet, .5)}" stroke-width="2.2" stroke-linejoin="round"/>
+    <path d="M186 63 q13 -5 24 1" fill="none" stroke="${stripeColor}" stroke-width="3.4" stroke-linecap="round"/>
   </svg>`;
 }
 

@@ -51,12 +51,12 @@
   text-transform: uppercase;
 }
 .identity-kit-front {
-  z-index: 3; left: 50%; top: 21%; width: min(47%, 300px);
+  z-index: 3; left: 51%; top: 23%; width: min(43%, 282px);
   transform: translateX(-50%);
   filter: drop-shadow(0 18px 22px rgb(0 0 0 / .42));
 }
 .identity-kit-helmet {
-  z-index: 4; left: 1%; top: 19%; width: min(34%, 205px);
+  z-index: 4; left: -1%; top: 18%; width: min(36%, 222px);
   transform: rotate(-4deg);
   filter: drop-shadow(0 14px 18px rgb(0 0 0 / .4));
 }
@@ -66,7 +66,7 @@
   filter: drop-shadow(0 14px 18px rgb(0 0 0 / .38));
 }
 .identity-kit-pants {
-  z-index: 2; left: 4%; bottom: 4%; width: min(23%, 135px);
+  z-index: 2; left: 2%; bottom: 1%; width: min(29%, 168px);
   opacity: .96;
   filter: drop-shadow(0 12px 16px rgb(0 0 0 / .36));
 }
@@ -154,10 +154,10 @@
      resta una composizione sola, più alta e con fronte dominante. */
   .identity-editor-grid, .identity-brand-grid { grid-template-columns: minmax(0, 1fr); }
   .identity-kit-preview { aspect-ratio: 1 / 1.04; min-height: 330px; border-radius: 14px; }
-  .identity-kit-front { width: 52%; top: 22%; }
-  .identity-kit-helmet { width: 39%; left: 0; top: 18%; }
+  .identity-kit-front { width: 48%; top: 24%; left: 52%; }
+  .identity-kit-helmet { width: 40%; left: -1%; top: 18%; }
   .identity-kit-back { width: 38%; right: 0; top: 15%; }
-  .identity-kit-pants { width: 26%; left: 2%; bottom: 4%; }
+  .identity-kit-pants { width: 32%; left: 0; bottom: 1%; }
   .identity-kit-figure figcaption { font-size: .66rem; padding-inline: .42rem; }
   .identity-kit-selector { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .4rem; }
   .identity-kit-selector .button { min-height: 48px; font-size: .92rem; }
