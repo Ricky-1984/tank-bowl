@@ -9,7 +9,7 @@ import { showChoiceDialog } from '../components/message-dialog.js';
 import { userTeam } from '../../state/game-state.js';
 import { STAFF_ROLES, starterIds } from '../../engine/management.js';
 import {
-  SPONSOR_OFFERS, chooseSponsor, contractCapHit, deadMoneyEntries,
+  SPONSOR_OFFERS, capCommitmentsBySeason, chooseSponsor, contractCapHit,
   expectedAttendance, financeSummary, formatMoney, guaranteedRemaining,
   setMerchLevel, setTicketPrice, staffSalary,
 } from '../../engine/finances.js';
@@ -270,17 +270,19 @@ function contractsPanel(ctx, team, summary, refresh) {
   players.append(el('p', 'muted contracts-help',
     'Chi è nell’ultimo anno è evidenziato e si può rinnovare subito con Rinnova. Ristruttura converte stipendio in bonus pagato in cassa e spalmato sul cap, con opzione anno void. ★ = titolare scelto.'));
 
-  const deadEntries = deadMoneyEntries(team)
-    .filter((entry) => entry.season >= state.season);
-  if (deadEntries.length) {
-    const bySeason = new Map();
-    for (const entry of deadEntries) {
-      bySeason.set(entry.season, (bySeason.get(entry.season) ?? 0) + entry.amount);
-    }
+  const commitments = capCommitmentsBySeason(team, state.season);
+  if (commitments.length) {
+    const lines = commitments.map((row) => {
+      const parts = [];
+      if (row.deadMoney > 0) parts.push(`dead money ${formatMoney(row.deadMoney)}`);
+      if (row.bonusQuota > 0) parts.push(`quote bonus ristrutturazioni ${formatMoney(row.bonusQuota)}`);
+      if (row.voidQuota > 0) parts.push(`quota anno void ${formatMoney(row.voidQuota)}`);
+      return `${row.season}: totale ${formatMoney(row.total)} (${parts.join(' · ')})`;
+    });
     players.append(el('p', 'muted contracts-dead-money',
-      `Dead money: ${[...bySeason.entries()].sort((a, b) => a[0] - b[0])
-        .map(([season, amount]) => `${season} ${formatMoney(amount)}`).join(' · ')}. `
-      + 'Conta sul cap anche se il giocatore non è più in rosa.'));
+      `Peso cap già impegnato: ${lines.join(' · ')}. `
+      + 'Le quote bonus sono già incluse nei cap hit dei giocatori in rosa; '
+      + 'dead money e quota anno void contano sul cap anche se il giocatore non è più in rosa.'));
   }
   const controls = el('div', 'contracts-controls');
   const filters = el('div', 'chip-group contracts-filters');

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { createCareer, userTeam } from '../src/state/game-state.js';
 import {
-  capPayroll, capSummary, contractCapHit, deadMoneyForSeason,
+  capCommitmentsBySeason, capPayroll, capSummary, contractCapHit, deadMoneyForSeason,
   guaranteedRemaining, retainedCashForSeason,
 } from '../src/engine/finances.js';
 import {
@@ -219,6 +219,33 @@ const read = (path) => readFile(new URL(path, import.meta.url), 'utf8');
   assert.ok(capSummary(state, cpu).capSpace >= 0);
 }
 
+// Riepilogo anni successivi: due ristrutturazioni appena fatte
+// devono comparire subito nei totali futuri, anche se le quote
+// bonus non sono ancora dead money. La quota void è distinta.
+{
+  const state = createCareer({ seed: 'contract-commitments-summary' });
+  const team = userTeam(state);
+  team.finance.cash = 100;
+  team.finance.deadMoney = [{
+    season: state.season + 1, amount: 1.5, cashDue: 0,
+    playerId: null, playerName: 'Ex giocatore', kind: 'buyout',
+  }];
+  const [first, second] = team.roster.slice(0, 2);
+  first.contract = { salary: 12, baseSalary: 12, yearsLeft: 4, type: 'veteran', guaranteedPct: 0.4, bonusProration: [] };
+  second.contract = { salary: 6.5, baseSalary: 6.5, yearsLeft: 2, type: 'veteran', guaranteedPct: 0.4, bonusProration: [] };
+  assert.equal(restructureContract(state, team.id, first.id).ok, true);
+  assert.equal(restructureContract(state, team.id, second.id, { voidYear: true }).ok, true);
+  const rows = capCommitmentsBySeason(team, state.season);
+  const next = rows.find((row) => row.season === state.season + 1);
+  const voidRow = rows.find((row) => row.season === state.season + 2);
+  assert.ok(next, 'anno successivo presente nel riepilogo');
+  assert.equal(next.deadMoney, 1.5);
+  assert.ok(next.bonusQuota > 2.25, 'quote delle due ristrutturazioni sommate');
+  assert.equal(next.total, Math.round((next.deadMoney + next.bonusQuota + next.voidQuota) * 100) / 100);
+  assert.ok(voidRow?.voidQuota > 0, 'quota anno void nel totale futuro');
+  assert.ok(voidRow.total >= voidRow.voidQuota);
+}
+
 // UI: controlli dove si decide, niente funzioni nascoste.
 const [finances, market, playerPage] = await Promise.all([
   read('../src/ui/pages/finances.js'),
@@ -229,7 +256,9 @@ assert.match(finances, /Ristruttura/);
 assert.match(finances, /Aggiungi anno void/);
 assert.match(finances, /dead money sul cap anche se non rinnova/);
 assert.match(finances, /showChoiceDialog/);
-assert.match(finances, /Dead money/);
+assert.match(finances, /Peso cap già impegnato/);
+assert.match(finances, /quote bonus ristrutturazioni/);
+assert.match(finances, /quota anno void/);
 assert.match(market, /Stipendio che trattieni tu/);
 assert.match(market, /Buyout in cassa/);
 assert.match(playerPage, /garantito residuo/);
