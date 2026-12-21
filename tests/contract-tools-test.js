@@ -8,7 +8,7 @@ import {
   guaranteedRemaining, retainedCashForSeason,
 } from '../src/engine/finances.js';
 import {
-  buyoutQuote, cutPlayer, evaluateTrade, executeTrade,
+  beginOffseason as beginOffseasonMarket, buyoutQuote, cutPlayer, evaluateTrade, executeTrade,
   restructureContract, restructureQuote, restructureTeamForCap,
 } from '../src/engine/market.js';
 
@@ -129,6 +129,96 @@ const read = (path) => readFile(new URL(path, import.meta.url), 'utf8');
   assert.ok(cpu.finance.cash < 100, 'bonus pagati in cassa');
 }
 
+
+// Anno void: spalmo su anni rimasti +1, durata vera invariata,
+// dead money finale dichiarato; ultimo anno ristrutturabile solo così.
+{
+  const state = createCareer({ seed: 'contract-void-year' });
+  const team = userTeam(state);
+  team.finance.cash = 80;
+  const player = team.roster.find((item) => item.role === 'WR') ?? team.roster[0];
+  player.contract = { salary: 6.5, baseSalary: 6.5, yearsLeft: 2, type: 'veteran', guaranteedPct: 0.4, bonusProration: [] };
+  const standard = restructureQuote(state, team, player);
+  const voidQuote = restructureQuote(state, team, player, null, { voidYear: true });
+  assert.equal(standard.ok, true);
+  assert.equal(voidQuote.ok, true);
+  assert.equal(voidQuote.contractYears, 2);
+  assert.equal(voidQuote.spreadYears, 3);
+  assert.equal(voidQuote.voidSeason, state.season + 2);
+  assert.ok(voidQuote.capSavings > standard.capSavings, 'void libera di più ora');
+  assert.ok(voidQuote.schedule[1].capHit < standard.schedule[1].capHit, 'void abbassa il picco');
+  assert.equal(voidQuote.schedule.at(-1).voidYear, true);
+  assert.equal(voidQuote.voidDeadMoney, voidQuote.schedule.at(-1).quota);
+  const totalQuota = voidQuote.schedule.reduce((sum, entry) => sum + entry.quota, 0);
+  assert.ok(Math.abs(totalQuota - voidQuote.amount) < 0.02, 'totale cap invariato');
+  const result = restructureContract(state, team.id, player.id, { voidYear: true });
+  assert.equal(result.ok, true);
+  assert.equal(player.contract.yearsLeft, 2, 'durata vera invariata');
+  assert.equal(player.contract.voidYearUsed, true);
+  assert.equal(player.contract.bonusProration.length, 3);
+  assert.equal(contractCapHit(player, state.season), voidQuote.capHitAfter);
+  // Un solo void per contratto, anche la stagione dopo.
+  player.contract.restructuredSeason = state.season - 1;
+  const again = restructureQuote(state, team, player, null, { voidYear: true });
+  assert.equal(again.ok, false);
+  assert.match(again.reason, /già usato/);
+  // Taglio: anche la quota void diventa dead money.
+  const cut = cutPlayer(state, team.id, player.id);
+  assert.equal(cut.ok, true);
+  assert.ok(deadMoneyForSeason(team, state.season + 2) >= voidQuote.voidDeadMoney - 0.01);
+}
+{
+  const state = createCareer({ seed: 'contract-void-last-year' });
+  const team = userTeam(state);
+  team.finance.cash = 80;
+  const player = team.roster.find((item) => item.role === 'WR') ?? team.roster[0];
+  player.contract = { salary: 8, baseSalary: 8, yearsLeft: 1, type: 'veteran', guaranteedPct: 0.4, bonusProration: [] };
+  assert.equal(restructureQuote(state, team, player).ok, false, 'ultimo anno senza void: no');
+  const voidQuote = restructureQuote(state, team, player, null, { voidYear: true });
+  assert.equal(voidQuote.ok, true, 'ultimo anno con void: sì');
+  assert.equal(voidQuote.spreadYears, 2);
+  // Spalmo massimo 5 anni: niente void su contratto da 5.
+  player.contract = { salary: 8, baseSalary: 8, yearsLeft: 5, type: 'veteran', guaranteedPct: 0.4, bonusProration: [] };
+  assert.equal(restructureQuote(state, team, player, null, { voidYear: true }).ok, false);
+}
+// Scadenza con anno void: il giocatore va in free agency, la quota
+// void resta dead money sul cap della squadra che l'ha creata.
+{
+  const state = createCareer({ seed: 'contract-void-expiry' });
+  const team = userTeam(state);
+  team.finance.cash = 80;
+  const player = team.roster.find((item) => item.role === 'WR') ?? team.roster[0];
+  player.age = 27;
+  player.contract = { salary: 8, baseSalary: 8, yearsLeft: 1, type: 'veteran', guaranteedPct: 0.4, bonusProration: [] };
+  const result = restructureContract(state, team.id, player.id, { voidYear: true });
+  assert.equal(result.ok, true);
+  const voidAmount = result.quote.voidDeadMoney;
+  state.phase = 'season-end';
+  const started = beginOffseasonMarket(state, {
+    standingsRows: [], archiveSeason: () => {},
+  });
+  assert.equal(started, true);
+  assert.ok(!team.roster.some((item) => item.id === player.id), 'scaduto fuori rosa');
+  assert.equal(deadMoneyForSeason(team, state.season), voidAmount,
+    'quota void resta dead money nella stagione void');
+  assert.ok(capSummary(state, team).deadMoney >= voidAmount - 0.01);
+}
+// CPU sopra cap con contratti all'ultimo anno: usa l'anno void,
+// stessa regola dell'utente.
+{
+  const state = createCareer({ seed: 'contract-cpu-void' });
+  const cpu = state.teams[1];
+  cpu.finance.cash = 200;
+  cpu.roster.forEach((player) => {
+    player.contract = { salary: 2.55, baseSalary: 2.55, yearsLeft: 1, type: 'veteran', guaranteedPct: 0.4, bonusProration: [] };
+  });
+  assert.ok(capSummary(state, cpu).capSpace < 0);
+  const moves = restructureTeamForCap(state, cpu, { targetSpace: 0 });
+  assert.ok(moves.length >= 1);
+  assert.ok(moves.some((move) => move.quote.voidYear), 'CPU usa anno void se serve');
+  assert.ok(capSummary(state, cpu).capSpace >= 0);
+}
+
 // UI: controlli dove si decide, niente funzioni nascoste.
 const [finances, market, playerPage] = await Promise.all([
   read('../src/ui/pages/finances.js'),
@@ -136,6 +226,9 @@ const [finances, market, playerPage] = await Promise.all([
   read('../src/ui/pages/player.js'),
 ]);
 assert.match(finances, /Ristruttura/);
+assert.match(finances, /Aggiungi anno void/);
+assert.match(finances, /dead money sul cap anche se non rinnova/);
+assert.match(finances, /showChoiceDialog/);
 assert.match(finances, /Dead money/);
 assert.match(market, /Stipendio che trattieni tu/);
 assert.match(market, /Buyout in cassa/);

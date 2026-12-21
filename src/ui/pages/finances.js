@@ -5,7 +5,7 @@ import { el } from '../components/team-badge.js';
 import { renderTabs } from '../components/tabs.js';
 import { renewalControl } from '../components/renewal-dialog.js';
 import { infoTooltip, labelWithInfo } from '../components/info-tooltip.js';
-import { showConfirmDialog } from '../components/message-dialog.js';
+import { showChoiceDialog } from '../components/message-dialog.js';
 import { userTeam } from '../../state/game-state.js';
 import { STAFF_ROLES, starterIds } from '../../engine/management.js';
 import {
@@ -268,7 +268,7 @@ function contractsPanel(ctx, team, summary, refresh) {
   );
   players.append(stats);
   players.append(el('p', 'muted contracts-help',
-    'Chi è nell’ultimo anno è evidenziato e si può rinnovare subito con Rinnova. Ristruttura converte stipendio in bonus pagato in cassa e spalmato sul cap. ★ = titolare scelto.'));
+    'Chi è nell’ultimo anno è evidenziato e si può rinnovare subito con Rinnova. Ristruttura converte stipendio in bonus pagato in cassa e spalmato sul cap, con opzione anno void. ★ = titolare scelto.'));
 
   const deadEntries = deadMoneyEntries(team)
     .filter((entry) => entry.season >= state.season);
@@ -448,26 +448,52 @@ function contractsPanel(ctx, team, summary, refresh) {
       });
       if (control.childElementCount) actions.append(control);
       const quote = restructureQuote(state, team, player);
-      if (quote.ok && quote.capSavings >= 0.5) {
+      const voidQuote = restructureQuote(state, team, player, null, { voidYear: true });
+      const bestQuote = [quote, voidQuote]
+        .filter((candidate) => candidate.ok && candidate.capSavings >= 0.5)
+        .sort((a, b) => b.capSavings - a.capSavings)[0];
+      if (bestQuote) {
         const button = el('button', 'button contracts-restructure', 'Ristruttura');
         button.type = 'button';
         button.setAttribute('aria-label',
-          `Ristruttura contratto di ${player.name}: liberi ${formatMoney(quote.capSavings)} di cap`);
+          `Ristruttura contratto di ${player.name}: liberi fino a ${formatMoney(bestQuote.capSavings)} di cap`);
         button.addEventListener('click', async () => {
-          const confirmed = await showConfirmDialog({
+          const scheduleText = (candidate) => candidate.schedule
+            .map((entry) => entry.voidYear
+              ? `${entry.season} void: ${formatMoney(entry.quota)} dead money`
+              : `${entry.season}: cap hit ${formatMoney(entry.capHit)}`)
+            .join('\n');
+          const choices = [];
+          if (quote.ok && quote.capSavings >= 0.5) {
+            choices.push({
+              value: 'standard',
+              label: `Spalma sugli anni rimasti (${quote.contractYears})`,
+              detail: `Cap hit quest'anno ${formatMoney(quote.capHitBefore)} → ${formatMoney(quote.capHitAfter)} (liberi ${formatMoney(quote.capSavings)}).\n${scheduleText(quote)}`,
+            });
+          }
+          if (voidQuote.ok && voidQuote.capSavings >= 0.5) {
+            choices.push({
+              value: 'void',
+              label: `Aggiungi anno void (${voidQuote.spreadYears} anni di spalmo)`,
+              detail: `Cap hit quest'anno ${formatMoney(voidQuote.capHitBefore)} → ${formatMoney(voidQuote.capHitAfter)} (liberi ${formatMoney(voidQuote.capSavings)}). Durata vera invariata: nel ${voidQuote.voidSeason} restano ${formatMoney(voidQuote.voidDeadMoney)} di dead money sul cap anche se non rinnova.\n${scheduleText(voidQuote)}`,
+            });
+          }
+          const selected = await showChoiceDialog({
             title: `Ristrutturare ${player.name}?`,
-            message: [
-              `Converti ${formatMoney(quote.amount)} di stipendio in bonus pagato subito dalla cassa.`,
-              `Cap hit quest'anno: ${formatMoney(quote.capHitBefore)} → ${formatMoney(quote.capHitAfter)} (liberi ${formatMoney(quote.capSavings)}).`,
-              `Quota bonus sul cap: ${formatMoney(quote.annualProration)}/anno per ${quote.years} anni; se lo tagli o lo scambi, le quote restanti diventano dead money.`,
-            ].join('\n'),
+            message: `Converti ${formatMoney(bestQuote.amount)} di stipendio in bonus pagato subito dalla cassa. `
+              + 'Il giocatore non perde soldi e la durata non cambia: cambia solo la distribuzione del peso cap. '
+              + 'Se lo tagli o lo scambi, le quote restanti diventano dead money.',
+            choices,
+            choicesLabel: 'Formula di ristrutturazione',
+            selectedChoice: choices[0]?.value,
             confirmLabel: 'Ristruttura',
             opener: button,
           });
-          if (!confirmed) return;
-          const result = restructureContract(state, team.id, player.id);
+          if (!selected) return;
+          const result = restructureContract(state, team.id, player.id,
+            { voidYear: selected === 'void' });
           refresh(result.ok
-            ? `${player.name} ristrutturato: liberati ${formatMoney(result.quote.capSavings)} di cap.`
+            ? `${player.name} ristrutturato${result.quote.voidYear ? ` con anno void ${result.quote.voidSeason}` : ''}: liberati ${formatMoney(result.quote.capSavings)} di cap.`
             : result.reason);
         });
         actions.append(button);
