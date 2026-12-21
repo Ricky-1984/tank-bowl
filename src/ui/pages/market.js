@@ -1,7 +1,7 @@
 // Pagina Mercato (fase 4): draft, free agency unica, scambi, tagli
 // e registro scelte in tab. Azioni in alto, liste lunghe con scroll
 // interno o modale: niente pagine infinite, scelte facili da toccare.
-import { el } from '../components/team-badge.js';
+import { el, teamBadge } from '../components/team-badge.js';
 import { renderTabs } from '../components/tabs.js';
 import { infoTooltip } from '../components/info-tooltip.js';
 import { compareButton } from '../components/player-compare.js';
@@ -470,6 +470,153 @@ function draftView(year) {
   return draftViews.get(year);
 }
 
+// Riepilogo dell'ultimo draft completato, mostrato quando il
+// draft non è attivo. La squadra è quella che ha effettuato la
+// scelta; ruolo, overall e valore sono invece quelli attuali del
+// giocatore, cercato in rosa, practice squad e free agency. Se
+// non è più nel gioco (ritirato o rimosso), il valore resta "—"
+// invece di riproporre un numero vecchio come fosse attuale.
+export function previousDraftRows(state) {
+  const picks = (state?.draft?.picks ?? [])
+    .filter((pick) => pick.prospectId)
+    .sort((a, b) => (a.overallPick ?? 0) - (b.overallPick ?? 0));
+  if (!picks.length) return [];
+  const teamsById = new Map((state.teams ?? []).map((team) => [team.id, team]));
+  const prospectsById = new Map(
+    (state.draft.prospects ?? []).map((prospect) => [prospect.id, prospect]));
+  const currentById = new Map();
+  for (const team of state.teams ?? []) {
+    for (const player of team.roster ?? []) currentById.set(player.id, player);
+    for (const player of team.practiceSquad ?? []) currentById.set(player.id, player);
+  }
+  for (const player of state.freeAgents ?? []) currentById.set(player.id, player);
+  return picks.map((pick) => {
+    const player = currentById.get(pick.prospectId) ?? null;
+    const prospect = prospectsById.get(pick.prospectId) ?? null;
+    return {
+      overallPick: pick.overallPick,
+      round: pick.round,
+      team: teamsById.get(pick.ownerTeamId) ?? null,
+      teamId: pick.ownerTeamId,
+      playerId: pick.prospectId,
+      playerName: player?.name ?? pick.prospectName ?? prospect?.name ?? 'Giocatore',
+      role: player?.role ?? prospect?.role ?? '—',
+      overall: player?.overall ?? null,
+      currentValue: player ? playerTradeValue(player) : null,
+      isUserTeam: pick.ownerTeamId === state.userTeamId,
+    };
+  });
+}
+
+function previousDraftSummary(state) {
+  const rows = previousDraftRows(state);
+  const card = el('section', 'card previous-draft-card');
+  if (!rows.length) {
+    card.append(
+      el('h4', null, 'Draft precedente'),
+      el('p', 'muted',
+        'Nessun draft completato in questa carriera: il riepilogo delle scelte apparirà qui dopo il primo draft.'),
+    );
+    return card;
+  }
+  const year = state.draft.year ?? state.season;
+  const heading = el('div', 'previous-draft-heading');
+  heading.append(
+    el('h4', null, `Draft ${year} · scelte effettuate`),
+    el('span', 'previous-draft-count', `${rows.length} scelte · 7 round`),
+  );
+  card.append(
+    heading,
+    el('p', 'muted previous-draft-note',
+      'Squadra che ha effettuato la scelta, con logo. Valore attuale = valore di mercato del giocatore oggi, sulla stessa scala degli scambi.'),
+  );
+
+  const filters = el('div', 'chip-group previous-draft-filters');
+  filters.setAttribute('role', 'group');
+  filters.setAttribute('aria-label', 'Filtra le scelte per round');
+  const scroll = el('div', 'previous-draft-scroll');
+  scroll.tabIndex = 0;
+  scroll.setAttribute('aria-label', `Tabella scelte draft ${year}`);
+  const table = el('table', 'previous-draft-table');
+  const caption = el('caption', null,
+    `Scelte del draft ${year}: numero, round, squadra, giocatore, ruolo, overall e valore attuale`);
+  const thead = el('thead');
+  const headRow = el('tr');
+  for (const [label, className] of [
+    ['#', 'numeric'], ['Round', 'numeric'], ['Squadra', null],
+    ['Giocatore', null], ['Ruolo', 'center'], ['Overall', 'numeric'],
+    ['Valore attuale', 'numeric'],
+  ]) {
+    const th = el('th', className, label);
+    th.scope = 'col';
+    headRow.append(th);
+  }
+  thead.append(headRow);
+  const tbody = el('tbody');
+  table.append(caption, thead, tbody);
+  scroll.append(table);
+
+  const formatValue = (value) => value === null ? '—'
+    : value.toLocaleString('it-IT', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  function renderRows(round = 0) {
+    tbody.replaceChildren();
+    const visible = round ? rows.filter((row) => row.round === round) : rows;
+    for (const row of visible) {
+      const tr = el('tr', row.isUserTeam ? 'is-user-team' : null);
+      const pickCell = el('td', 'numeric previous-draft-pick', String(row.overallPick));
+      pickCell.dataset.round = `R${row.round}`;
+      tr.append(pickCell, el('td', 'numeric', String(row.round)));
+      const teamCell = el('td', 'previous-draft-team');
+      if (row.team) {
+        const link = el('a', 'previous-draft-team-link');
+        link.href = `#/squadra/${encodeURIComponent(row.team.id)}`;
+        link.setAttribute('aria-label',
+          `Apri la rosa di ${row.team.city} ${row.team.name}`.trim());
+        link.append(teamBadge(row.team));
+        teamCell.append(link);
+      } else {
+        teamCell.textContent = teamLabel(state, row.teamId);
+      }
+      const playerCell = el('td', 'previous-draft-player');
+      if (row.currentValue !== null) {
+        const link = el('a', null, row.playerName);
+        link.href = `#/giocatore/${encodeURIComponent(row.playerId)}`;
+        playerCell.append(link);
+      } else {
+        playerCell.append(el('span', null, row.playerName));
+        playerCell.append(el('small', null, 'non più in lega'));
+      }
+      tr.append(
+        teamCell,
+        playerCell,
+        el('td', 'center previous-draft-role', row.role),
+        el('td', 'numeric', row.overall === null ? '—' : String(row.overall)),
+        el('td', 'numeric previous-draft-value', formatValue(row.currentValue)),
+      );
+      tbody.append(tr);
+    }
+  }
+
+  for (const round of [0, 1, 2, 3, 4, 5, 6, 7]) {
+    const count = round ? rows.filter((row) => row.round === round).length : rows.length;
+    const button = el('button', 'chip market-chip previous-draft-filter',
+      round ? `Round ${round} (${count})` : `Tutti (${count})`);
+    button.type = 'button';
+    button.setAttribute('aria-pressed', String(round === 0));
+    button.addEventListener('click', () => {
+      filters.querySelectorAll('.previous-draft-filter').forEach((chip) => {
+        chip.setAttribute('aria-pressed', String(chip === button));
+      });
+      renderRows(round);
+      scroll.scrollTop = 0;
+    });
+    filters.append(button);
+  }
+  renderRows();
+  card.append(filters, scroll);
+  return card;
+}
+
 function draftPanel(ctx, team, refresh, status) {
   const state = ctx.state;
   const wrap = el('div', 'management-panel');
@@ -480,7 +627,7 @@ function draftPanel(ctx, team, refresh, status) {
       el('p', null, 'Ordine inverso alla classifica, scouting imperfetto secondo il livello del tuo scout, contratti rookie economici di 4 anni. Bust e steal sono possibili: la stima non è il talento vero.'),
       el('p', 'muted', 'Le tue scelte future e le protezioni top-3 sono nella tab Scelte.'),
     );
-    wrap.append(card);
+    wrap.append(card, previousDraftSummary(state));
     return wrap;
   }
   const pick = currentDraftPick(state);

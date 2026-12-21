@@ -252,7 +252,10 @@ assert.match(financePage, /type = 'range'/);
 
 // Draft e free agency facili da gestire: ordinamenti prospetti
 // sulle stime scout, bisogni rosa, filtri rapidi e lista personale.
-const { sortDraftProspects, rosterRoleNeeds, rosterRoleStatus, ROSTER_NEEDS_INFO } =
+const {
+  sortDraftProspects, rosterRoleNeeds, rosterRoleStatus, ROSTER_NEEDS_INFO,
+  previousDraftRows,
+} =
   await import('../src/ui/pages/market.js');
 const draftEntries = [
   { prospect: { name: 'Alfa', role: 'WR', age: 22 }, estimate: { overall: 80, potentialMin: 82, potentialMax: 86 }, need: 0 },
@@ -333,6 +336,73 @@ assert.match(marketCss,
 assert.match(marketCss,
   /@media \(min-width: 1024px\) \{[\s\S]*?\.market-role-chips \{\s*display: grid;\s*grid-template-columns: 1\.6fr repeat\(12, minmax\(0, 1fr\)\);/,
   '13 chip ruolo su una riga sola da 1024px');
+
+// Draft precedente fuori finestra: tabella riepilogativa delle
+// scelte dei 7 round con squadra/logo di chi ha scelto, giocatore,
+// ruolo e valore attuale. Il valore segue il giocatore oggi
+// (anche se scambiato o free agent); chi non è più in lega non
+// mostra un valore vecchio.
+const previousPlayer = {
+  id: 'prev-1', name: 'Stella Attuale', role: 'QB', age: 23,
+  overall: 86, potential: 91, contract: { salary: 3, yearsLeft: 3, type: 'rookie' },
+};
+const previousState = {
+  season: 2028,
+  userTeamId: 'team-a',
+  teams: [
+    {
+      id: 'team-a', city: 'Alfa', name: 'Bulls', logo: '🐂',
+      color: '#123456', accent: '#abcdef', roster: [], practiceSquad: [],
+    },
+    {
+      id: 'team-b', city: 'Beta', name: 'Wolves', logo: '🐺',
+      color: '#654321', accent: '#fedcba', roster: [previousPlayer], practiceSquad: [],
+    },
+  ],
+  freeAgents: [{
+    id: 'prev-2', name: 'Libero Attuale', role: 'WR', age: 24,
+    overall: 78, potential: 83, contract: { salary: 0.8, yearsLeft: 0, type: 'rookie' },
+  }],
+  draft: {
+    year: 2027,
+    prospects: [
+      { id: 'prev-1', name: 'Stella Attuale', role: 'QB' },
+      { id: 'prev-2', name: 'Libero Attuale', role: 'WR' },
+      { id: 'prev-3', name: 'Uscito Lega', role: 'CB' },
+    ],
+    picks: [
+      { overallPick: 224, round: 7, ownerTeamId: 'team-b', prospectId: 'prev-3', prospectName: 'Uscito Lega' },
+      { overallPick: 1, round: 1, ownerTeamId: 'team-a', prospectId: 'prev-1', prospectName: 'Stella Attuale' },
+      { overallPick: 33, round: 2, ownerTeamId: 'team-b', prospectId: 'prev-2', prospectName: 'Libero Attuale' },
+      { overallPick: 225, round: 7, ownerTeamId: 'team-a', prospectId: null },
+    ],
+  },
+};
+const previousRows = previousDraftRows(previousState);
+assert.deepEqual(previousRows.map((row) => row.overallPick), [1, 33, 224],
+  'draft precedente: solo scelte effettuate, ordinate per numero');
+assert.equal(previousRows[0].team.logo, '🐂',
+  'draft precedente: logo della squadra che ha scelto');
+assert.equal(previousRows[0].isUserTeam, true,
+  'draft precedente: scelte utente riconoscibili');
+assert.equal(previousRows[0].role, 'QB', 'draft precedente: ruolo giocatore');
+assert.equal(previousRows[0].overall, 86, 'draft precedente: overall attuale');
+assert.ok(previousRows[0].currentValue > 30,
+  'draft precedente: valore attuale anche dopo uno scambio');
+assert.ok(previousRows[1].currentValue > 0,
+  'draft precedente: valore attuale da free agent');
+assert.equal(previousRows[2].currentValue, null,
+  'draft precedente: nessun valore inventato per chi è uscito dalla lega');
+assert.match(marketPage, /previousDraftSummary\(state\)/,
+  'tabella draft precedente nella pagina Draft non attiva');
+assert.match(marketPage, /Valore attuale = valore di mercato del giocatore oggi/,
+  'valore attuale spiegato in tabella');
+assert.match(marketPage, /teamBadge\(row\.team\)/,
+  'logo e nome squadra in tabella draft precedente');
+assert.match(marketCss, /\.previous-draft-scroll \{[^}]*overflow: auto;/,
+  'tabella draft precedente con scroll interno');
+assert.match(marketCss, /\.previous-draft-table thead th \{[^}]*position: sticky;/,
+  'intestazione tabella draft precedente fissa');
 
 // Tagli in free agency: il pulsante Taglia è attivo già nella
 // finestra (libera cap per firmare il sostituto), mentre practice

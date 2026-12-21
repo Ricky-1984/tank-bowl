@@ -275,6 +275,99 @@
 }
 .draft-cut-list { max-height: min(55vh, 560px); overflow-y: auto; }
 
+/* Draft precedente fuori finestra: riepilogo completo delle
+   scelte dei 7 round senza allungare la pagina. Filtro round,
+   scroll interno, intestazione fissa e righe della squadra
+   utente evidenziate. */
+.previous-draft-card { margin-top: .8rem; }
+.previous-draft-heading {
+  display: flex; align-items: baseline; justify-content: space-between;
+  gap: .8rem; flex-wrap: wrap;
+}
+.previous-draft-heading h4 { margin: 0; }
+.previous-draft-count {
+  color: var(--muted); font-size: .9rem; font-weight: 800;
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.previous-draft-note { margin: .35rem 0 .65rem; }
+.previous-draft-filters {
+  display: flex; flex-wrap: wrap; gap: .4rem; margin-bottom: .6rem;
+}
+.previous-draft-filter { min-height: 40px; padding: .35rem .65rem; }
+.previous-draft-scroll {
+  max-height: min(34rem, calc(100dvh - 22rem)); min-height: 14rem;
+  overflow: auto; border: 1px solid var(--border); border-radius: 12px;
+  scrollbar-gutter: stable;
+}
+.previous-draft-scroll:focus-visible {
+  outline: 3px solid var(--focus, var(--accent)); outline-offset: 2px;
+}
+.previous-draft-table {
+  width: 100%; min-width: 0; table-layout: fixed; border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.previous-draft-table th:nth-child(1), .previous-draft-table td:nth-child(1) { width: 6%; }
+.previous-draft-table th:nth-child(2), .previous-draft-table td:nth-child(2) { width: 8%; }
+.previous-draft-table th:nth-child(3), .previous-draft-table td:nth-child(3) { width: 27%; }
+.previous-draft-table th:nth-child(4), .previous-draft-table td:nth-child(4) { width: 27%; }
+.previous-draft-table th:nth-child(5), .previous-draft-table td:nth-child(5) { width: 8%; }
+.previous-draft-table th:nth-child(6), .previous-draft-table td:nth-child(6) { width: 9%; }
+.previous-draft-table th:nth-child(7), .previous-draft-table td:nth-child(7) { width: 15%; }
+.previous-draft-table caption {
+  position: absolute; width: 1px; height: 1px; overflow: hidden;
+  clip-path: inset(50%); white-space: nowrap;
+}
+.previous-draft-table th, .previous-draft-table td {
+  padding: .34rem .5rem; border-bottom: 1px solid var(--border);
+  text-align: left; vertical-align: middle;
+}
+.previous-draft-table thead th {
+  position: sticky; top: 0; z-index: 1;
+  background: var(--surface); color: var(--muted);
+  font-size: .82rem; font-weight: 850; border-bottom-width: 2px;
+}
+.previous-draft-table tbody tr:hover {
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+}
+.previous-draft-table tbody tr.is-user-team {
+  background: color-mix(in srgb, var(--accent) 11%, transparent);
+  box-shadow: inset 4px 0 0 var(--accent);
+}
+.previous-draft-table .numeric { text-align: right; }
+.previous-draft-table .center { text-align: center; }
+.previous-draft-pick, .previous-draft-role, .previous-draft-value { font-weight: 850; }
+.previous-draft-team, .previous-draft-player { min-width: 0; overflow-wrap: anywhere; }
+.previous-draft-team-link, .previous-draft-player a {
+  display: inline-flex; align-items: center; min-height: 32px; font-weight: 750;
+}
+.previous-draft-player small {
+  display: block; color: var(--muted); font-size: .78rem;
+}
+@media (max-width: 859px) {
+  .previous-draft-filters {
+    flex-wrap: nowrap; overflow-x: auto; padding-bottom: .25rem;
+    scrollbar-gutter: stable;
+  }
+  .previous-draft-filter { flex: 0 0 auto; min-height: 44px; }
+  .previous-draft-scroll { max-height: 62dvh; }
+  .previous-draft-table { min-width: 0; font-size: .82rem; }
+  .previous-draft-table th, .previous-draft-table td { padding: .38rem .3rem; }
+  .previous-draft-table th:nth-child(2), .previous-draft-table td:nth-child(2),
+  .previous-draft-table th:nth-child(6), .previous-draft-table td:nth-child(6) { display: none; }
+  .previous-draft-table th:nth-child(1), .previous-draft-table td:nth-child(1) { width: 9%; }
+  .previous-draft-table th:nth-child(3), .previous-draft-table td:nth-child(3) { width: 32%; }
+  .previous-draft-table th:nth-child(4), .previous-draft-table td:nth-child(4) { width: 28%; }
+  .previous-draft-table th:nth-child(5), .previous-draft-table td:nth-child(5) { width: 12%; }
+  .previous-draft-table th:nth-child(7), .previous-draft-table td:nth-child(7) { width: 19%; }
+  .previous-draft-table thead th { font-size: .76rem; }
+  .previous-draft-pick::after {
+    content: attr(data-round); display: block;
+    color: var(--muted); font-size: .72rem; font-weight: 750;
+  }
+  .previous-draft-team .team-badge { gap: .3rem; padding-left: .35rem; }
+  .previous-draft-team-link, .previous-draft-player a { min-height: 44px; }
+}
+
 /* Proponi scambi comodo (desktop): squadra da menu raggruppato,
    due colonne Tu dai / Loro danno con ricerca, filtro ruolo e
    ordinamento, scelte a chip e riepilogo pacchetti sticky in basso
