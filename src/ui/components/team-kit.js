@@ -306,17 +306,18 @@ export function pantsSvg(team, type = 'home', options = {}) {
   </svg>`;
 }
 
-// Casco di profilo, quinto ridisegno su correzione Riccardo:
-// meno schiacciato e griglia non "a museruola". La scocca è alta
-// e quasi tonda (non un ovale lungo e basso), con fronte ripida,
-// guancia/mascella coperte e apertura viso leggibile. La griglia
-// riprende la logica dell'avatar frontale dei giocatori, che
-// Riccardo ha riconosciuto come riuscita: barre dritte e angolari,
-// traversa superiore, due montanti verticali, traversa centrale e
-// traversa inferiore, fronte verticale e compatta. Niente telaio
-// trapezoidale arrotondato che sporge come un muso.
-// Leggibile anche a 36px: silhouette alta, apertura e griglia
-// angolare dominano; dettagli solo dove non sporcano.
+// Casco di profilo, sesto ridisegno su richiesta Riccardo
+// ("realistico al 100%"): anatomia da casco vero, non icona.
+// Scocca alta con fronte ripida e bumper, colmo domato, occipite
+// pieno, flap mascella che avanza sotto lo zigomo, apertura viso
+// con imbottitura visibile, foro orecchio incassato al centro,
+// striscia corona come fascia che segue il profilo del colmo dal
+// bumper al retro, decal dipinta sulla fiancata, griglia solo
+// inferiore (occhi liberi, correzione Riccardo) ma ancorata alla
+// mascella con barre dritte e angolari come l'avatar frontale,
+// mentoniera sotto la traversa inferiore e sottogola a V dai
+// bottoni laterali. Luce lucida da vernice: riflesso morbido sul
+// colmo, bordo inferiore in ombra, trim in gomma.
 export function helmetSvg(team, type = 'home', options = {}) {
   const kit = kitFor(team, type);
   const colors = resolvedKitColors(team, type);
@@ -329,101 +330,123 @@ export function helmetSvg(team, type = 'home', options = {}) {
   const decalColor = shellLum > 190 ? colors.primary : '#ffffff';
   const decalOutline = shellLum > 190 ? colors.accent : stripeColor;
   const dark = darken(colors.helmet, .55);
-  // Striscia corona: segue il colmo alto della scocca, dal retro
-  // alla fronte, affusolata alle estremità.
+  const letters = escapeHtml(monogramFor(team));
+  // Striscia corona: fascia piena che segue il profilo del colmo,
+  // dal bumper frontale fino al retro, come la striscia centrale
+  // vista di profilo. Singola larga o doppia sottile con luce.
+  const stripeBand = (inner) => `M246 84 C224 52 188 34 146 36 C104 38 72 60 56 98 `
+    + `L${inner} C84 66 112 50 146 48 C184 46 214 60 234 90 Z`;
   const stripes = kit.helmetStripe === 'single'
-    ? `<path class="helmet-crown-stripe" d="M74 104 C100 58 144 40 190 46 C217 50 238 64 250 87" fill="none" stroke="${stripeColor}" stroke-width="10" stroke-linecap="butt"/>`
+    ? `<path class="helmet-crown-stripe" d="${stripeBand('70 104')}" fill="${stripeColor}"/>`
     : kit.helmetStripe === 'double'
-      ? `<path class="helmet-crown-stripe" d="M62 126 C88 72 138 48 191 54 C220 58 243 73 255 97" fill="none" stroke="${stripeColor}" stroke-width="7" stroke-linecap="butt"/>
-         <path class="helmet-crown-stripe" d="M88 84 C112 48 150 35 190 40 C214 43 233 55 244 74" fill="none" stroke="${stripeColor}" stroke-width="7" stroke-linecap="butt"/>`
+      ? `<path class="helmet-crown-stripe" d="M246 84 C224 52 188 34 146 36 C104 38 72 60 56 98 L63 102 C79 66 110 45 146 43 C186 41 218 56 238 88 Z" fill="${stripeColor}"/>
+         <path class="helmet-crown-stripe" d="M232 92 C212 64 182 50 146 52 C112 54 88 70 74 100 L81 104 C95 78 118 63 146 61 C178 59 204 71 222 96 Z" fill="${stripeColor}"/>`
       : '';
   const logo = kit.helmetLogo
     ? `<g class="helmet-painted-decal" aria-hidden="true">
-        <path d="M76 154 L188 142 L180 152 L84 164 Z" fill="${stripeColor}" opacity=".92"/>
-        <g transform="translate(130 118) rotate(-3) skewX(-7)">
-          <text x="3" y="25" text-anchor="middle" font-family="${DISPLAY_FONT}" font-size="56" font-weight="900" letter-spacing="-2" fill="#000000" opacity=".28">${escapeHtml(monogramFor(team))}</text>
-          <text x="0" y="22" text-anchor="middle" font-family="${DISPLAY_FONT}" font-size="56" font-weight="900" letter-spacing="-2" fill="${decalColor}" stroke="${decalOutline}" stroke-width="2.2" paint-order="stroke">${escapeHtml(monogramFor(team))}</text>
+        <g transform="translate(126 120) rotate(-4) skewX(-8)">
+          <text x="3" y="27" text-anchor="middle" font-family="${DISPLAY_FONT}" font-size="64" font-weight="900" letter-spacing="-2" fill="#000000" opacity=".30">${letters}</text>
+          <text x="0" y="24" text-anchor="middle" font-family="${DISPLAY_FONT}" font-size="64" font-weight="900" letter-spacing="-2" fill="${decalColor}" stroke="${decalOutline}" stroke-width="2.4" paint-order="stroke">${letters}</text>
         </g>
       </g>`
     : '';
   const label = options.label ?? `Casco divisa ${type} ${wordmarkFor(team)}`;
-  // Silhouette alta e quasi tonda: occipite a sinistra, colmo
-  // domato, fronte ripida a destra, incavo viso, flap mascella,
-  // bordo inferiore curvo. Rapporto scocca circa 1:1, non ovale.
-  const shell = 'M66 208 C44 178 40 126 60 84 C82 42 126 22 176 28 '
-    + 'C216 33 246 56 256 92 L234 104 C228 124 220 140 208 154 '
-    + 'C226 160 238 174 236 192 C234 210 218 220 192 222 '
-    + 'C142 226 94 222 66 208 Z';
+  // Silhouette: occipite pieno a sinistra, colmo domato, fronte
+  // ripida a destra che scende alla visiera, incavo viso, flap
+  // mascella avanzato, bordo inferiore curvo con trim.
+  const shell = 'M62 214 C46 186 42 140 54 102 C68 58 104 30 152 28 '
+    + 'C198 26 234 50 248 86 L252 118 C240 128 232 140 230 152 '
+    + 'C242 158 248 172 244 188 C240 206 224 216 196 220 '
+    + 'C140 226 92 224 62 214 Z';
   const mask = colors.facemask;
-  // Solo metà inferiore della griglia: niente traversa superiore
-  // né montanti davanti agli occhi. Resta la gabbia sotto la linea
-  // centrale, ancorata lateralmente e alla mascella, con barre
-  // dritte e angoli netti come l'avatar frontale.
-  const maskFrame = 'M238 142 L308 142 L308 188 L234 184';
-  const maskBars = 'M274 142 L274 186 M292 142 L292 187';
+  // Griglia solo inferiore: traversa alta a livello bocca ancorata
+  // al flap mascella, montanti verticali, traversa centrale e
+  // inferiore che rientra verso il mento. Barre dritte, angoli
+  // netti, niente davanti agli occhi.
+  const maskFrame = 'M234 146 L316 146 L316 210 L244 202';
+  const maskBars = 'M268 146 L268 204 M284 146 L284 207 M300 146 L300 208 M268 178 L316 178 M234 146 L268 178';
   return `<svg class="identity-helmet-svg ${escapeHtml(options.className ?? '')}" viewBox="0 0 340 292" role="img" aria-label="${escapeHtml(label)}" data-kit-type="${escapeHtml(type)}" data-helmet-shell="${escapeHtml(kit.helmetShell)}" data-helmet-stripe="${escapeHtml(kit.helmetStripe)}" xmlns="http://www.w3.org/2000/svg">
     <defs>
-      <linearGradient id="${id}-shell" x1="0" y1="0" x2=".65" y2="1">
-        <stop offset="0" stop-color="${lighten(colors.helmet, .34)}"/>
-        <stop offset=".26" stop-color="${colors.helmet}"/>
-        <stop offset=".68" stop-color="${colors.helmet}"/>
-        <stop offset="1" stop-color="${darken(colors.helmet, .38)}"/>
+      <linearGradient id="${id}-shell" x1="0" y1="0" x2=".55" y2="1">
+        <stop offset="0" stop-color="${lighten(colors.helmet, .30)}"/>
+        <stop offset=".30" stop-color="${colors.helmet}"/>
+        <stop offset=".72" stop-color="${colors.helmet}"/>
+        <stop offset="1" stop-color="${darken(colors.helmet, .42)}"/>
       </linearGradient>
-      <radialGradient id="${id}-gloss" cx=".34" cy=".18" r=".78">
-        <stop offset="0" stop-color="#ffffff" stop-opacity=".34"/>
-        <stop offset=".45" stop-color="#ffffff" stop-opacity=".08"/>
+      <radialGradient id="${id}-gloss" cx=".36" cy=".16" r=".72">
+        <stop offset="0" stop-color="#ffffff" stop-opacity=".38"/>
+        <stop offset=".42" stop-color="#ffffff" stop-opacity=".10"/>
         <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
       </radialGradient>
       <linearGradient id="${id}-mask" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0" stop-color="${lighten(mask, .45)}"/>
+        <stop offset="0" stop-color="${lighten(mask, .50)}"/>
         <stop offset=".45" stop-color="${mask}"/>
-        <stop offset="1" stop-color="${darken(mask, .32)}"/>
+        <stop offset="1" stop-color="${darken(mask, .34)}"/>
+      </linearGradient>
+      <linearGradient id="${id}-pad" x1="0" y1="0" x2="1" y2="0">
+        <stop offset="0" stop-color="#232f3e"/>
+        <stop offset="1" stop-color="#0b1017"/>
       </linearGradient>
       <clipPath id="${id}-clip"><path d="${shell}"/></clipPath>
     </defs>
-    <ellipse cx="172" cy="262" rx="122" ry="9" fill="#000000" opacity=".30"/>
-    <path class="helmet-face-opening" d="M234 98 C252 102 264 118 267 140 C269 162 262 180 246 188 L220 186 C230 158 234 128 234 98 Z" fill="#0b1017"/>
-    <path d="M234 98 C252 102 264 118 267 140 C269 162 262 180 246 188 L238 187 C252 166 253 138 244 118 C240 109 237 102 234 98 Z" fill="#1b2634"/>
+    <ellipse cx="176" cy="252" rx="126" ry="9" fill="#000000" opacity=".30"/>
+    <path class="helmet-face-opening" d="M252 118 C270 130 278 150 276 172 C274 194 260 208 244 210 L228 204 C238 176 246 146 252 118 Z" fill="url(#${id}-pad)"/>
+    <path d="M252 118 C262 126 268 138 269 152 L252 154 C250 140 250 128 252 118 Z" fill="#2c3a4c"/>
     <g class="helmet-facemask helmet-facemask-angular helmet-facemask-lower-only" fill="none" stroke-linecap="square" stroke-linejoin="miter">
-      <path d="${maskFrame}" stroke="#05080d" stroke-width="12" opacity=".35" transform="translate(2 3)"/>
-      <path d="${maskFrame}" stroke="url(#${id}-mask)" stroke-width="7.5"/>
-      <path d="${maskBars}" stroke="url(#${id}-mask)" stroke-width="6"/>
-      <path d="M240 142 L306 142" stroke="#ffffff" stroke-width="2" opacity=".55"/>
+      <path d="${maskFrame}" stroke="#05080d" stroke-width="13" opacity=".35" transform="translate(2 3)"/>
+      <path d="M238 190 L282 206" stroke="url(#${id}-mask)" stroke-width="6"/>
+      <path d="${maskFrame}" stroke="url(#${id}-mask)" stroke-width="9"/>
+      <path d="${maskBars}" stroke="url(#${id}-mask)" stroke-width="7.5"/>
+      <path d="M240 146 L314 146" stroke="#ffffff" stroke-width="2.2" opacity=".55"/>
+      <path d="M316 148 L316 208" stroke="#ffffff" stroke-width="2" opacity=".35"/>
     </g>
     <path class="helmet-shell-profile helmet-shell-tall" d="${shell}" fill="url(#${id}-shell)" stroke="${dark}" stroke-width="3" stroke-linejoin="round"/>
     <g clip-path="url(#${id}-clip)">
       ${stripes}
       ${logo}
-      <rect x="30" y="14" width="240" height="220" fill="url(#${id}-gloss)"/>
-      <path d="M76 78 C106 44 152 34 200 44" fill="none" stroke="#ffffff" stroke-width="3.5" opacity=".34" stroke-linecap="round"/>
-      <path class="helmet-crown-ridge" d="M68 112 C96 62 146 42 198 50 C222 54 240 68 250 88" fill="none" stroke="#000000" stroke-width="2.4" opacity=".18"/>
-      <path d="M98 42 C88 92 88 150 100 204" fill="none" stroke="#000000" stroke-width="2.2" opacity=".14"/>
-      <path class="helmet-side-seam" d="M84 58 C68 104 68 158 82 202" fill="none" stroke="#000000" stroke-width="2.4" opacity=".16"/>
-      <path d="M88 58 C72 104 72 158 86 202" fill="none" stroke="#ffffff" stroke-width="1.8" opacity=".20"/>
-      <path d="M42 202 C104 220 184 222 244 206 L244 238 L42 238 Z" fill="#000000" opacity=".16"/>
-      <g fill="#000000" opacity=".30">
-        <ellipse cx="112" cy="52" rx="8" ry="3.6" transform="rotate(-24 112 52)"/>
-        <ellipse cx="198" cy="46" rx="8" ry="3.6" transform="rotate(14 198 46)"/>
-        <ellipse cx="66" cy="122" rx="6" ry="3" transform="rotate(-52 66 122)"/>
+      <rect x="34" y="16" width="230" height="216" fill="url(#${id}-gloss)"/>
+      <path d="M78 66 C108 40 156 32 202 44" fill="none" stroke="#ffffff" stroke-width="4" opacity=".30" stroke-linecap="round"/>
+      <path class="helmet-crown-ridge" d="M66 118 C84 72 122 46 170 46 C206 46 232 64 244 92" fill="none" stroke="#000000" stroke-width="2.4" opacity=".16"/>
+      <path class="helmet-side-seam" d="M92 52 C78 102 78 162 90 210" fill="none" stroke="#000000" stroke-width="2.4" opacity=".15"/>
+      <path d="M97 52 C84 102 84 162 95 210" fill="none" stroke="#ffffff" stroke-width="1.8" opacity=".18"/>
+      <path d="M206 58 C224 84 232 116 228 150" fill="none" stroke="#000000" stroke-width="2.2" opacity=".13"/>
+      <path d="M40 206 C104 224 188 226 250 210 L250 240 L40 240 Z" fill="#000000" opacity=".17"/>
+      <g fill="#000000" opacity=".34">
+        <ellipse cx="118" cy="46" rx="9" ry="3.8" transform="rotate(-18 118 46)"/>
+        <ellipse cx="196" cy="48" rx="9" ry="3.8" transform="rotate(16 196 48)"/>
+        <ellipse cx="64" cy="126" rx="6.5" ry="3.2" transform="rotate(-58 64 126)"/>
+        <ellipse cx="222" cy="96" rx="7" ry="3.2" transform="rotate(38 222 96)"/>
+      </g>
+      <g fill="#ffffff" opacity=".22">
+        <ellipse cx="118" cy="44.4" rx="9" ry="1.6" transform="rotate(-18 118 44)"/>
+        <ellipse cx="196" cy="46.4" rx="9" ry="1.6" transform="rotate(16 196 46)"/>
       </g>
     </g>
-    <path class="helmet-jaw-pad" d="M208 154 C226 160 238 174 236 192 C234 210 218 220 192 222 C186 222 180 221 174 220 C185 198 196 176 208 154 Z" fill="#000000" opacity=".20"/>
-    <path d="M208 154 C196 176 185 198 174 220" fill="none" stroke="#ffffff" stroke-width="2.4" opacity=".28"/>
-    <path d="M234 104 C228 124 220 140 208 154" fill="none" stroke="#ffffff" stroke-width="3" opacity=".36" stroke-linecap="round"/>
-    <ellipse cx="128" cy="166" rx="11" ry="9" fill="#000000" opacity=".30" stroke="#ffffff" stroke-width="2.4" stroke-opacity=".40"/>
-    <ellipse cx="128" cy="166" rx="5" ry="4" fill="#0a0f16" opacity=".88"/>
-    <path d="M226 76 q16 -6 28 2 l-2 15 q-13 -7 -27 -3 Z" fill="${stripeColor}" stroke="${darken(stripeColor, .38)}" stroke-width="2.4" stroke-linejoin="round"/>
-    <path d="M230 82 q10 -3 20 1" fill="none" stroke="#ffffff" stroke-width="2.8" opacity=".75" stroke-linecap="round"/>
-    <path d="M128 180 L194 200 L244 204" fill="none" stroke="#0a0e14" stroke-width="10" stroke-linecap="round" opacity=".30"/>
-    <path d="M128 177 L194 197 L244 201" fill="none" stroke="#eef3f7" stroke-width="6.5" stroke-linecap="round"/>
-    <path class="helmet-chin-cup" d="M236 186 L276 189 L269 208 Q253 214 239 205 Z" fill="#dfe7ee" stroke="#8d99a6" stroke-width="2.6" stroke-linejoin="round"/>
-    <circle cx="184" cy="204" r="6.5" fill="${stripeColor}" stroke="${darken(stripeColor, .4)}" stroke-width="2.4"/>
-    <g class="helmet-mask-clip" fill="#394656" stroke="#111923" stroke-width="2.4">
-      <rect x="230" y="134" width="15" height="15" rx="4" transform="rotate(4 237 141)"/>
-      <rect x="226" y="176" width="15" height="15" rx="4" transform="rotate(-8 233 183)"/>
+    <path class="helmet-jaw-pad" d="M230 152 C242 158 248 172 244 188 C240 206 224 216 196 220 C190 220 184 220 178 219 C192 198 212 174 230 152 Z" fill="#000000" opacity=".20"/>
+    <path d="M230 152 C212 174 192 198 178 219" fill="none" stroke="#ffffff" stroke-width="2.4" opacity=".26"/>
+    <path d="M252 118 C240 128 232 140 230 152" fill="none" stroke="#ffffff" stroke-width="3" opacity=".34" stroke-linecap="round"/>
+    <path d="M62 214 C92 224 140 226 196 220 C224 216 240 206 244 188" fill="none" stroke="${dark}" stroke-width="4" opacity=".55" stroke-linecap="round"/>
+    <ellipse cx="138" cy="166" rx="14" ry="12" fill="${darken(colors.helmet, .28)}" stroke="#ffffff" stroke-width="2.6" stroke-opacity=".42"/>
+    <ellipse cx="138" cy="166" rx="7" ry="5.5" fill="#0a0f16" opacity=".92"/>
+    <path d="M129 158 q9 -5 18 0" fill="none" stroke="#ffffff" stroke-width="2" opacity=".35" stroke-linecap="round"/>
+    <g class="helmet-front-bumper">
+      <path d="M220 90 C234 84 246 90 252 102 L250 118 C238 110 228 106 220 106 Z" fill="${darken(colors.helmet, .18)}" stroke="${stripeColor}" stroke-width="2.6" stroke-linejoin="round"/>
+      <path d="M226 94 C236 90 244 95 248 104" fill="none" stroke="#ffffff" stroke-width="2.6" opacity=".70" stroke-linecap="round"/>
+      <circle cx="228" cy="98" r="2.2" fill="${stripeColor}"/>
+      <circle cx="244" cy="106" r="2.2" fill="${stripeColor}"/>
     </g>
-    <circle cx="237" cy="141" r="3.4" fill="#dbe4ee"/>
-    <circle cx="233" cy="183" r="3.4" fill="#dbe4ee"/>
+    <path d="M182 199 L242 212 M204 173 L246 208" fill="none" stroke="#0a0e14" stroke-width="9" stroke-linecap="round" opacity=".28"/>
+    <path d="M182 196 L242 209 M204 170 L246 205" fill="none" stroke="#e8eef4" stroke-width="4.5" stroke-linecap="round"/>
+    <path class="helmet-chin-cup" d="M242 198 L282 201 L274 219 Q256 225 246 215 Z" fill="#dfe7ee" stroke="#8d99a6" stroke-width="2.6" stroke-linejoin="round"/>
+    <path d="M248 204 L276 206" stroke="#aeb9c6" stroke-width="2.4" stroke-linecap="round"/>
+    <circle cx="182" cy="196" r="5.5" fill="#394656" stroke="${stripeColor}" stroke-width="2.2"/>
+    <circle cx="204" cy="170" r="5.5" fill="#394656" stroke="${stripeColor}" stroke-width="2.2"/>
+    <g class="helmet-mask-clip" fill="#394656" stroke="#111923" stroke-width="2.4">
+      <rect x="226" y="138" width="16" height="16" rx="4" transform="rotate(3 234 146)"/>
+      <rect x="232" y="194" width="16" height="16" rx="4" transform="rotate(-6 240 202)"/>
+    </g>
+    <circle cx="234" cy="146" r="3.4" fill="#dbe4ee"/>
+    <circle cx="240" cy="202" r="3.4" fill="#dbe4ee"/>
   </svg>`;
 }
 
