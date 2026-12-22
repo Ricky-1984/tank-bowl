@@ -569,22 +569,74 @@ p + .button, ul + .button, ol + .button { margin-top: .7rem; }
   .global-search-empty { margin: 0; padding: .7rem; color: var(--muted); }
 }
 
-/* Cronologia carriera: riepilogo, filtri e linea del tempo. */
-.career-summary { margin-bottom: 1rem; }
-.career-summary-card { display: grid; gap: .15rem; margin: 0; }
-.career-summary-card strong { font-size: 1.5rem; }
-.career-filters { margin-bottom: 1rem; }
-.career-timeline { list-style: none; margin: 0; padding: 0; display: grid; gap: .75rem; }
-.career-season-heading { margin-top: .5rem; }
-.career-season-heading h3 { margin: 0; }
-.career-event { margin: 0; border-left: 6px solid var(--border); }
-.career-event-titolo { border-left-color: var(--header-accent, var(--accent)); }
-.career-event-head { display: flex; gap: .6rem; align-items: baseline; margin: 0; font-weight: 700; }
-.career-event-icon { flex: 0 0 auto; }
-.career-event p { margin: .25rem 0 0; }
-@media (min-width: 860px) {
-  .career-timeline { grid-template-columns: 1fr 1fr; align-items: start; }
-  .career-season-heading { grid-column: 1 / -1; }
+/* Cronologia carriera: striscia riepilogo, filtri con conteggi e
+   tabella unica tipo/evento/dettaglio con bande per stagione,
+   come le tabelle di Albo d'oro e Statistiche. */
+.career-summary {
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: .5rem; padding: .7rem 1rem; margin-bottom: .8rem;
+}
+.career-summary-stat {
+  display: flex; align-items: baseline; justify-content: center;
+  gap: .45rem; min-width: 0; white-space: nowrap;
+}
+.career-summary-stat + .career-summary-stat { border-left: 1px solid var(--border); }
+.career-summary-icon { font-size: 1.05rem; }
+.career-summary-stat strong { font-size: 1.35rem; line-height: 1.1; }
+.career-filters { margin-bottom: .8rem; }
+.career-table { min-width: 0; }
+.career-table th, .career-table td { padding: .45rem .7rem; vertical-align: middle; }
+.career-table thead th {
+  font-size: .82rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted);
+}
+.career-kind-cell { width: 8.5rem; white-space: nowrap; }
+.career-table th:nth-child(2) { width: 54%; }
+.career-kind {
+  display: inline-flex; align-items: center; gap: .4rem;
+  padding: .18rem .6rem; border: 1px solid var(--border); border-radius: 999px;
+  background: var(--bg); font-size: .85rem; font-weight: 700; white-space: nowrap;
+}
+.career-kind-titolo { border-color: var(--header-accent, var(--accent)); }
+.career-event-title { font-weight: 650; }
+.career-event-detail-inline { display: none; }
+.career-season-band th {
+  background: var(--bg); padding-top: .6rem; padding-bottom: .6rem;
+  border-bottom: 2px solid var(--border);
+}
+.career-season-name { font-size: 1.05rem; font-weight: 800; }
+.career-season-title {
+  margin-left: .7rem; padding: .12rem .55rem; border-radius: 999px;
+  background: var(--accent); color: var(--accent-text);
+  font-size: .8rem; font-weight: 800; white-space: nowrap;
+}
+.career-season-count { float: right; color: var(--muted); font-weight: 600; font-size: .88rem; }
+.career-event-titolo td, .career-event-titolo th {
+  background: color-mix(in srgb, var(--header-accent, var(--accent)) 14%, var(--surface));
+}
+.career-event-titolo .career-kind-cell {
+  border-left: 6px solid var(--header-accent, var(--accent));
+}
+.career-event-titolo .career-event-title { font-size: 1.02rem; font-weight: 800; }
+@media (max-width: 859px) {
+  .career-summary {
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, .7fr);
+    row-gap: .6rem; padding-inline: .6rem;
+  }
+  .career-summary-stat {
+    justify-content: flex-start; gap: .35rem; padding-left: .5rem;
+    white-space: normal; font-size: .92rem;
+  }
+  .career-summary-stat strong { font-size: 1.15rem; }
+  .career-summary-stat:nth-child(3) { border-left: 0; }
+  .career-detail-col { display: none; }
+  .career-event-detail-inline {
+    display: block; margin-top: .15rem; font-size: .9rem; font-weight: 400;
+  }
+  .career-kind-cell { width: 3.4rem; }
+  .career-table th:nth-child(2) { width: auto; }
+  .career-kind-label { display: none; }
+  .career-kind { padding: .18rem .45rem; }
+  .career-table th, .career-table td { padding: .45rem .5rem; }
 }
 
 /* Ritest 2026-12-19 */

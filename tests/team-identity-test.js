@@ -179,11 +179,14 @@ for (const marker of [
   'helmet-shell-profile', 'helmet-jaw-pad', 'helmet-chin-cup',
   'helmet-mask-clip', 'helmet-face-opening', 'helmet-side-seam',
   'helmet-crown-ridge', 'helmet-shell-tall',
-  'helmet-facemask-angular', 'viewBox="0 0 340 292"',
+  'helmet-facemask-angular',
+  'viewBox="0 0 340 292"',
 ]) {
   assert.ok(helmetSvg(svgTeam, 'home').includes(marker),
     `casco profilo reale: ${marker}`);
 }
+assert.ok(!helmetSvg(svgTeam, 'home').includes('M246 94 L308 106'),
+  'niente metà superiore della griglia davanti agli occhi');
 for (const marker of ['pants-thigh-pad', 'pants-side-stripe', 'pants-sock', 'pants-thigh-crest']) {
   assert.ok(pantsSvg(svgTeam, 'home').includes(marker), `pantaloni: ${marker}`);
 }
@@ -235,7 +238,7 @@ assert.match(css, /\.identity-editor-grid, \.identity-brand-grid \{ grid-templat
   'controlli impilati su mobile');
 assert.ok(!/(^|\n)\.card \{|(^|\n)body \{/.test(css), 'nessuna regola globale fuori identity');
 const sw = read('service-worker.js');
-assert.match(sw, /tank-bowl-v95/, 'cache v95');
+assert.match(sw, /tank-bowl-v96/, 'cache v96');
 for (const asset of ['identity.css', 'team-identity.js', 'team-kit.js']) {
   assert.ok(sw.includes(asset), `precache ${asset}`);
 }
