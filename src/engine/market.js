@@ -952,6 +952,24 @@ export function freeAgentAskingPrice(player, state = null) {
   return askingPriceWithFactor(player, marketPriceFactor(state));
 }
 
+// Verifica cap reale di una firma free agency allo stipendio
+// `asking`: stessa identica di signFreeAgent. Non basta confrontare
+// asking con lo spazio cap: contano solo i 53 cap hit più cari,
+// quindi firmando il contratto più economico esce dal conteggio e
+// il costo reale può essere minore dell'asking; in più il contratto
+// minimo (<= 1,2 M€) è sempre firmabile e chi è già sopra cap in
+// transizione può firmare se non peggiora. Badge e filtro in UI
+// devono usare questa, non asking <= spazio.
+export function freeAgentCapCheck(state, team, asking) {
+  return checkSalaryCap(state, team,
+    [...team.roster.map((item) => contractCapHit(item, state.season)), asking],
+    { incomingSalary: asking });
+}
+
+export function freeAgentWithinCap(state, team, asking) {
+  return freeAgentCapCheck(state, team, asking).ok;
+}
+
 export function signFreeAgent(state, teamId, playerId, years = 2) {
   ensureMarket(state);
   if (state.phase !== 'offseason-free-agency') return { ok: false, reason: 'Free agency chiusa: la finestra è unica, dopo il draft' };
@@ -961,9 +979,7 @@ export function signFreeAgent(state, teamId, playerId, years = 2) {
   if (team.roster.length >= PRESEASON_LIMIT) return { ok: false, reason: 'Rosa già a 60: taglia qualcuno in preseason' };
   const player = state.freeAgents[index];
   const salary = freeAgentAskingPrice(player, state);
-  const capCheck = checkSalaryCap(state, team,
-    [...team.roster.map((item) => contractCapHit(item, state.season)), salary],
-    { incomingSalary: salary });
+  const capCheck = freeAgentCapCheck(state, team, salary);
   if (!capCheck.ok) return { ok: false, reason: capCheck.reason, capCheck };
   const signingBonus = Math.round(salary * 0.18 * 100) / 100;
   // Contratti minimi sempre firmabili: una rosa incompleta è peggio

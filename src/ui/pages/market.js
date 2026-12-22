@@ -17,7 +17,7 @@ import {
   DRAFT_ROUNDS, IN_SEASON_PHASES, PRACTICE_SQUAD_LIMIT, PRESEASON_LIMIT, ROSTER_LIMIT,
   acceptPracticeOffer, autoCutRoster, buyoutQuote, closeFreeAgency, currentDraftPick,
   cutPlayer, dismissPracticeOffer, ensureInSeasonFreeAgents, evaluateTrade,
-  executeTrade, freeAgentAskingPrice, generateTradeOffers, makeDraftPick,
+  executeTrade, freeAgentAskingPrice, freeAgentWithinCap, generateTradeOffers, makeDraftPick,
   pickLabel, pickValue, playerTradeValue, practiceContractSalary,
   practiceSquadOffers, promotePracticePlayer, releasePracticePlayer, retainedSalaryPlan,
   scoutEstimate, signFreeAgent, signFreeAgentToPracticeSquad,
@@ -378,14 +378,19 @@ function freeAgentSortControls(view, rookieCount, onChange, { capFilter = false 
   return wrap;
 }
 
-function filterFreeAgents(players, view, needs, costOf, capSpace) {
+// `withinCap` è la verifica cap reale del motore (regola dei 53,
+// eccezione minimo, transizione sopra cap), non asking <= spazio:
+// firmando il contratto più economico esce dai 53 conteggiati,
+// quindi un asking sopra lo spazio può essere firmabile. Null
+// dove il filtro cap non esiste (Firma practice).
+function filterFreeAgents(players, view, needs, costOf, withinCap) {
   return players
     .filter((player) => view.role === 'Tutti' || player.role === view.role)
     .filter((player) => !view.rookieOnly || isRookieFreeAgent(player))
     .filter((player) => !view.needsOnly || needs[player.role] > 0)
     .filter((player) => !view.maxAge || player.age <= view.maxAge)
-    .filter((player) => !view.affordableOnly || capSpace === null
-      || costOf(player) <= capSpace);
+    .filter((player) => !view.affordableOnly || withinCap === null
+      || withinCap(player));
 }
 
 function freeAgentNameLine(player) {
@@ -977,8 +982,11 @@ function freeAgencyPanel(ctx, team, refresh, status) {
     const scrollTop = listWrap.scrollTop;
     listWrap.replaceChildren();
     const costOf = (player) => freeAgentAskingPrice(player, state);
+    // Badge e filtro sulla verifica reale di signFreeAgent:
+    // asking sopra lo spazio può stare entro cap (regola dei 53).
+    const withinCap = (player) => freeAgentWithinCap(state, team, costOf(player));
     const available = sortFreeAgents(
-      filterFreeAgents(state.freeAgents, view, needs, costOf, capSpace),
+      filterFreeAgents(state.freeAgents, view, needs, costOf, withinCap),
       view.sort, costOf);
     resultCount.textContent = `${available.length} free agent`
       + (view.role !== 'Tutti' ? ` · ruolo ${view.role}` : '')
@@ -997,9 +1005,10 @@ function freeAgencyPanel(ctx, team, refresh, status) {
       const badge = needBadge(roleStatus, player.role);
       if (badge) title.append(badge);
       if (capSpace !== null) {
+        const within = withinCap(player);
         title.append(el('span',
-          asking <= capSpace ? 'cap-badge is-ok' : 'cap-badge is-over',
-          asking <= capSpace ? 'Entro cap' : 'Oltre spazio cap'));
+          within ? 'cap-badge is-ok' : 'cap-badge is-over',
+          within ? 'Entro cap' : 'Oltre spazio cap'));
       }
       text.append(
         title,

@@ -11,8 +11,8 @@ import {
   salaryFor,
 } from '../src/engine/finances.js';
 import {
-  enforceSalaryCap, evaluateTrade, freeAgentAskingPrice, promotePracticePlayer,
-  proposeRenewal, signFreeAgent,
+  enforceSalaryCap, evaluateTrade, freeAgentAskingPrice, freeAgentCapCheck,
+  freeAgentWithinCap, promotePracticePlayer, proposeRenewal, signFreeAgent,
 } from '../src/engine/market.js';
 import { beginOffseason, ensureSeason, simulateSeason, startNextSeason } from '../src/engine/season.js';
 import { validateNewCareerChoice } from '../src/ui/components/new-career-dialog.js';
@@ -86,6 +86,52 @@ const cheap = { ...signTeam.roster[0], id: 'fa-cheap-cap', name: 'Minimo Cap', o
 signState.freeAgents = [star, cheap];
 assert.equal(signFreeAgent(signState, 'user', star.id, 2).ok, false);
 assert.equal(signFreeAgent(signState, 'user', cheap.id, 1).ok, true);
+
+// Badge/filtro Free agency sulla verifica reale, non asking <=
+// spazio: rosa 53, monte 127,5 (spazio 2,5), contratto più
+// economico 0,62. Asking 3,0 > spazio ma firmabile: il più
+// economico esce dai 53 conteggiati, costo reale 2,38, monte
+// proiettato 129,88, spazio dopo +0,12.
+const faCapState = createCareer({ seed: 'fa-cap-reale' });
+faCapState.phase = 'offseason-free-agency';
+const faCapTeam = userTeam(faCapState);
+faCapTeam.roster = faCapTeam.roster.slice(0, 53);
+faCapTeam.roster.forEach((player, index) => {
+  player.contract.salary = index === 52 ? 0.62 : 2.44;
+  player.contract.baseSalary = player.contract.salary;
+  player.contract.bonusProration = [];
+});
+faCapTeam.finance.deadMoney = [];
+assert.equal(capSummary(faCapState, faCapTeam).capPayroll, 127.5);
+assert.equal(capSummary(faCapState, faCapTeam).capSpace, 2.5);
+assert.ok(3 > capSummary(faCapState, faCapTeam).capSpace, 'asking sopra lo spazio');
+assert.equal(freeAgentWithinCap(faCapState, faCapTeam, 3), true,
+  'asking 3,0 con spazio 2,5 è entro cap reale (regola dei 53)');
+assert.equal(freeAgentCapCheck(faCapState, faCapTeam, 3).projectedCapPayroll, 129.88);
+assert.equal(freeAgentCapCheck(faCapState, faCapTeam, 3).projectedCapSpace, 0.12);
+// Davvero oltre cap: resta oltre anche col più economico fuori.
+assert.equal(freeAgentWithinCap(faCapState, faCapTeam, 9), false,
+  'asking 9,0 resta oltre spazio cap');
+// Minimo <= 1,2 sempre firmabile, anche a spazio negativo;
+// appena sopra il minimo, sopra cap e in peggioramento: no.
+faCapTeam.roster.forEach((player, index) => {
+  player.contract.salary = index === 52 ? 0.62 : 2.51;
+  player.contract.baseSalary = player.contract.salary;
+});
+assert.ok(capSummary(faCapState, faCapTeam).capSpace < 0, 'spazio negativo');
+assert.equal(freeAgentWithinCap(faCapState, faCapTeam, 1.2), true,
+  'contratto minimo firmabile a spazio negativo');
+assert.equal(freeAgentCapCheck(faCapState, faCapTeam, 1.2).minimumException, true);
+assert.equal(freeAgentWithinCap(faCapState, faCapTeam, 1.21), false,
+  'sopra il minimo e sopra cap in peggioramento: oltre');
+// Transizione già sopra cap: firma che non peggiora il monte ok.
+faCapTeam.roster.forEach((player) => {
+  player.contract.salary = 2.6;
+  player.contract.baseSalary = 2.6;
+});
+assert.equal(freeAgentWithinCap(faCapState, faCapTeam, 1.3), true,
+  'già sopra cap ma la firma abbassa il monte: entro');
+assert.equal(freeAgentCapCheck(faCapState, faCapTeam, 1.3).transition, true);
 
 // Rinnovo bloccato prima di tentativi/morale.
 const renewalState = createCareer({ seed: 'salary-renewal', salaryCapMode: 'cap130' });
@@ -165,6 +211,15 @@ assert.doesNotMatch(dialog, /data-salary-cap-mode/);
 assert.match(dialog, /Salary cap obbligatorio: 130 M€/);
 assert.match(finances, /Spazio cap/);
 assert.match(market, /Spazio cap/);
+// Badge e filtro Free agency usano la verifica reale del motore
+// (stessa di signFreeAgent), mai il confronto asking <= spazio.
+assert.match(market, /freeAgentWithinCap\(state, team, costOf\(player\)\)/,
+  'UI free agency: badge/filtro su freeAgentWithinCap');
+assert.doesNotMatch(market, /asking <= capSpace|costOf\(player\) <= capSpace/,
+  'UI free agency: niente confronto asking <= spazio cap');
+const marketEngine = await read('../src/engine/market.js');
+assert.match(marketEngine, /const capCheck = freeAgentCapCheck\(state, team, salary\)/,
+  'signFreeAgent usa lo stesso helper di badge/filtro');
 assert.match(home, /spazio cap/);
 assert.match(renewalDialog, /Spazio cap dopo/);
 assert.equal(financeSummary(capped, userTeam(capped)).cap, 130);
