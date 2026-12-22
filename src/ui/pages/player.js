@@ -4,7 +4,9 @@ import { ROLE_LABELS, teamRosterHref } from './roster.js';
 import { renderTabs } from '../components/tabs.js';
 import { STAT_SCOPES, playerStatsForScope } from '../../data/statistics.js';
 import { PERSONALITY_EFFECTS, effectiveOverall, potentialEstimate, starterIds } from '../../engine/management.js';
-import { contractCapHit, formatMoney, guaranteedRemaining } from '../../engine/finances.js';
+import {
+  contractCapHit, formatMoney, formatSignedMoney, guaranteedRemaining,
+} from '../../engine/finances.js';
 import { renewalControl } from '../components/renewal-dialog.js';
 import { compareButton } from '../components/player-compare.js';
 import {
@@ -277,8 +279,18 @@ export function renderPlayer(root, ctx, playerId) {
         ? 'Rosa e practice si gestiscono in preseason e durante la stagione.'
         : null;
     const buyout = found.practice ? null : buyoutQuote(ctx.state, team, player);
+    // Previsione reale con la regola dei primi 53: un esubero fuori
+    // dai 53 cap hit più cari non libera spazio, il suo dead money
+    // lo riduce; dentro i 53 entra nel conteggio il 54° contratto.
+    const buyoutCapNote = !buyout || buyout.rosterSize <= 53
+      ? ''
+      : buyout.countsInTop53
+        ? ` Il 54° contratto (${formatMoney(buyout.replacementCapHit)}) entra nel conteggio dei 53.`
+        : ' È fuori dai 53 cap hit più cari: il suo stipendio non occupa cap, ma il dead money sì.';
     const buyoutText = buyout
-      ? ` Buyout in cassa ${formatMoney(buyout.cash)}, dead cap quest'anno ${formatMoney(buyout.currentDead)} (futuro ${formatMoney(buyout.futureDead)}), cap liberato netto ${formatMoney(buyout.capSavings)}.`
+      ? ` Buyout in cassa ${formatMoney(buyout.cash)}, dead cap quest'anno ${formatMoney(buyout.currentDead)} (futuro ${formatMoney(buyout.futureDead)}). `
+        + `Variazione reale spazio cap: ${formatSignedMoney(buyout.capSpaceDelta)} `
+        + `(spazio ${formatMoney(buyout.capSpaceBefore)} → ${formatMoney(buyout.capSpaceAfter)}).${buyoutCapNote}`
       : '';
     const actions = el('div', 'action-row player-management-actions');
     const addAction = (label, { disabled = false, confirm, run }) => {

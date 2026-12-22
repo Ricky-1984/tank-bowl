@@ -219,11 +219,12 @@ const read = (path) => readFile(new URL(path, import.meta.url), 'utf8');
   assert.ok(capSummary(state, cpu).capSpace >= 0);
 }
 
-// Riepilogo dead money per stagione: solo dead money registrato.
-// Le quote bonus delle ristrutturazioni di chi è ancora in rosa
-// NON compaiono (sono già nel cap hit): il totale della stagione
-// corrente deve coincidere col dead money mostrato in sintesi
-// (richiesta Riccardo 2026-12-21: solo dead money).
+// Riepilogo dead money per stagione: dead money registrato più la
+// quota anno void oltre la scadenza, visibile subito negli anni
+// successivi. Le quote bonus dentro la durata di chi è ancora in
+// rosa NON compaiono (sono già nel cap hit): il totale della
+// stagione corrente deve coincidere col dead money mostrato in
+// sintesi (richiesta Riccardo 2026-12-21: solo dead money).
 {
   const state = createCareer({ seed: 'dead-money-summary' });
   const team = userTeam(state);
@@ -242,9 +243,93 @@ const read = (path) => readFile(new URL(path, import.meta.url), 'utf8');
   assert.deepEqual(rows, [
     { season: state.season, total: 17.1 },
     { season: state.season + 1, total: 1.5 },
-  ], 'solo dead money registrato, niente quote ristrutturazioni in rosa');
+    { season: state.season + 2, total: 1.62 },
+  ], 'quota void futura subito visibile, niente quote standard in rosa');
   assert.equal(rows[0].total, deadMoneyForSeason(team, state.season),
     'totale stagione corrente coincide col dead money in sintesi');
+  // Se rinnova e la quota void rientra nella durata del contratto,
+  // torna nel cap hit e sparisce dal riepilogo dead money.
+  second.contract.yearsLeft = 5;
+  assert.deepEqual(deadMoneyBySeason(team, state.season), [
+    { season: state.season, total: 17.1 },
+    { season: state.season + 1, total: 1.5 },
+  ], 'rinnovo: quota void riassorbita nel cap hit, niente doppio conteggio');
+}
+
+// Previsione taglio con regola dei primi 53: fuori dai 53 lo spazio
+// cala del dead money, dentro entra il 54° contratto, a 53 esatti
+// il guadagno è cap hit meno dead money. La previsione deve
+// coincidere con lo spazio reale dopo il taglio.
+{
+  const state = createCareer({ seed: 'contract-cut-preview-53' });
+  const team = userTeam(state);
+  assert.equal(team.roster.length, 53);
+  for (const player of team.roster) {
+    player.contract = {
+      salary: 2, baseSalary: 2, yearsLeft: 2, type: 'veteran',
+      guaranteedPct: 0.4, bonusProration: [],
+    };
+  }
+  const template = team.roster.find((player) => player.role === 'WR') ?? team.roster[0];
+  const extras = [0.65, 0.7, 0.75, 0.8, 0.85, 0.9, 0.95].map((salary, index) => {
+    const extra = structuredClone(template);
+    extra.id = `extra-cap-${index}`;
+    extra.name = `Esubero ${index + 1}`;
+    extra.contract = {
+      salary, baseSalary: salary, yearsLeft: 1,
+      type: index % 2 ? 'veteran' : 'rookie',
+      guaranteedPct: index % 2 ? 0.4 : 0.65, bonusProration: [],
+    };
+    return extra;
+  });
+  team.roster.push(...extras);
+  assert.equal(team.roster.length, 60);
+  assert.equal(capSummary(state, team).capSpace, 24, 'contano solo i 53 più cari');
+
+  const outsideQuote = buyoutQuote(state, team, extras[0]);
+  assert.equal(outsideQuote.countsInTop53, false);
+  assert.equal(outsideQuote.currentDead, 0.42);
+  assert.equal(outsideQuote.capSpaceDelta, -0.42,
+    'esubero fuori dai 53: lo spazio diminuisce, non aumenta');
+  assert.equal(outsideQuote.capSavings, -0.42);
+  assert.equal(outsideQuote.capSpaceAfter, 23.58);
+  assert.equal(cutPlayer(state, team.id, extras[0].id).ok, true);
+  assert.equal(capSummary(state, team).capSpace, outsideQuote.capSpaceAfter,
+    'previsione fuori dai 53 uguale allo spazio reale dopo il taglio');
+
+  const inside = team.roster.find((player) => player.id === template.id);
+  inside.contract = {
+    salary: 3, baseSalary: 3, yearsLeft: 1, type: 'veteran',
+    guaranteedPct: 0.4, bonusProration: [],
+  };
+  const insideQuote = buyoutQuote(state, team, inside);
+  assert.equal(insideQuote.countsInTop53, true);
+  assert.equal(insideQuote.replacementCapHit, 0.95, 'il 54° contratto entra nel conteggio');
+  assert.equal(insideQuote.capSpaceDelta, 0.85, '3,00 − 0,95 − 1,20 dead money');
+  assert.equal(cutPlayer(state, team.id, inside.id).ok, true);
+  assert.equal(capSummary(state, team).capSpace, insideQuote.capSpaceAfter,
+    'previsione dentro i 53 uguale allo spazio reale dopo il taglio');
+}
+{
+  const state = createCareer({ seed: 'contract-cut-preview-53-exact' });
+  const team = userTeam(state);
+  for (const player of team.roster) {
+    player.contract = {
+      salary: 2, baseSalary: 2, yearsLeft: 2, type: 'veteran',
+      guaranteedPct: 0.4, bonusProration: [],
+    };
+  }
+  const player = team.roster.find((candidate) => candidate.role === 'WR') ?? team.roster[0];
+  player.contract = {
+    salary: 3, baseSalary: 3, yearsLeft: 1, type: 'veteran',
+    guaranteedPct: 0.4, bonusProration: [],
+  };
+  const quote = buyoutQuote(state, team, player);
+  assert.equal(quote.rosterSize, 53);
+  assert.equal(quote.replacementCapHit, 0);
+  assert.equal(quote.capSpaceDelta, 1.8, 'a 53 esatti: 3,00 − 1,20 dead money');
+  assert.equal(cutPlayer(state, team.id, player.id).ok, true);
+  assert.equal(capSummary(state, team).capSpace, quote.capSpaceAfter);
 }
 
 // UI: controlli dove si decide, niente funzioni nascoste.
@@ -263,6 +348,12 @@ assert.doesNotMatch(finances, /quote bonus ristrutturazioni/);
 assert.doesNotMatch(finances, /quota anno void/);
 assert.match(market, /Stipendio che trattieni tu/);
 assert.match(market, /Buyout in cassa/);
+assert.match(market, /Variazione reale spazio cap/);
+assert.match(market, /fuori dai 53 cap hit più cari/);
+assert.match(market, /54° contratto/);
+assert.doesNotMatch(market, /Cap hit liberato netto/);
 assert.match(playerPage, /garantito residuo/);
+assert.match(playerPage, /Variazione reale spazio cap/);
+assert.doesNotMatch(playerPage, /cap liberato netto/);
 
 console.log('contract-tools-test: PASS');

@@ -116,19 +116,41 @@ export function retainedCashForSeason(team, season) {
     .reduce((sum, entry) => sum + (Number(entry.cashDue) || 0), 0));
 }
 
-// Riepilogo dead money per stagione: solo il dead money già
-// registrato (buyout, bonus di chi è uscito, salario trattenuto,
-// quota void già convertita). Le quote bonus di chi è ancora in
-// rosa non compaiono: sono già dentro il suo cap hit, e sommarle
-// qui farebbe divergere il totale dal dead money della stagione
-// mostrato in sintesi (richiesta Riccardo 2026-12-21: solo dead
-// money, niente cose superflue).
+// Riepilogo dead money per stagione: dead money già registrato
+// (buyout, bonus di chi è uscito, salario trattenuto) più la quota
+// dell'anno void oltre la scadenza del contratto, che è dead money
+// futuro già dichiarato in ristrutturazione e deve comparire subito
+// negli anni successivi, non solo quando a scadenza viene convertita
+// in voce registrata. Le quote bonus dentro la durata di chi è
+// ancora in rosa non compaiono: sono già dentro il suo cap hit, e
+// sommarle qui farebbe divergere il totale dal dead money della
+// stagione mostrato in sintesi (richiesta Riccardo 2026-12-21: solo
+// dead money, niente cose superflue). Se il giocatore rinnova e la
+// quota void rientra nella durata, torna nel cap hit e sparisce da
+// questo riepilogo; a scadenza/taglio/scambio la conversione in voce
+// registrata azzera la proration, quindi niente doppi conteggi.
 export function deadMoneyBySeason(team, currentSeason) {
   const bySeason = new Map();
-  for (const entry of deadMoneyEntries(team)) {
+  const registered = deadMoneyEntries(team);
+  for (const entry of registered) {
     const amount = Number(entry.amount) || 0;
     if (!Number.isInteger(entry.season) || entry.season < currentSeason || !amount) continue;
     bySeason.set(entry.season, (bySeason.get(entry.season) ?? 0) + amount);
+  }
+  for (const player of team?.roster ?? []) {
+    const contract = player.contract ?? {};
+    const yearsLeft = Math.max(0, Math.trunc(Number(contract.yearsLeft) || 0));
+    const expirySeason = currentSeason + yearsLeft;
+    for (const entry of contract.bonusProration ?? []) {
+      const amount = Number(entry.amount) || 0;
+      if (!Number.isInteger(entry.season) || !amount) continue;
+      if (entry.season <= currentSeason || entry.season < expirySeason) continue;
+      const alreadyRegistered = registered.some((dead) => dead.playerId === player.id
+        && dead.season === entry.season
+        && Math.abs((Number(dead.amount) || 0) - amount) < 0.005);
+      if (alreadyRegistered) continue;
+      bySeason.set(entry.season, (bySeason.get(entry.season) ?? 0) + amount);
+    }
   }
   return [...bySeason.entries()]
     .sort(([a], [b]) => a - b)
@@ -227,6 +249,13 @@ export function formatMoney(value) {
   const amount = Number(value) || 0;
   const sign = amount < 0 ? '−' : '';
   return `${sign}${Math.abs(amount).toLocaleString('it-IT', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} M€`;
+}
+
+// Variazioni con segno esplicito (+/−): per le previsioni cap un
+// guadagno e una perdita devono distinguersi a colpo d'occhio.
+export function formatSignedMoney(value) {
+  const amount = Number(value) || 0;
+  return amount > 0 ? `+${formatMoney(amount)}` : formatMoney(amount);
 }
 
 // Stipendio annuo in milioni: overall, età, ruolo (QB premium) e

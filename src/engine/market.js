@@ -1321,9 +1321,44 @@ export function buyoutQuote(state, team, player) {
     .filter((entry) => entry.season === state.season)
     .reduce((sum, entry) => sum + entry.amount, 0));
   const capHit = contractCapHit(player, state.season);
+  // Variazione reale dello spazio cap, con la regola dei primi 53:
+  // in preseason gli esuberi economici fuori dai 53 cap hit più cari
+  // non occupano cap finché restano in rosa, ma il loro dead money
+  // entra subito quando vengono tagliati; tagliando invece un
+  // contratto dentro i 53, il 54° entra nel conteggio e riduce il
+  // guadagno. La previsione mostrata prima del taglio deve quindi
+  // ricalcolare il monte proiettato, non fare capHit - dead money.
+  const ranked = [...(team?.roster ?? [])]
+    .map((candidate) => ({
+      candidate,
+      hit: contractCapHit(candidate, state.season),
+    }))
+    .sort((a, b) => b.hit - a.hit);
+  const rank = ranked.findIndex((entry) => entry.candidate === player
+    || entry.candidate.id === player.id);
+  const countsInTop53 = rank >= 0 && rank < ROSTER_LIMIT;
+  const replacementCapHit = countsInTop53 && ranked.length > ROSTER_LIMIT
+    ? ranked[ROSTER_LIMIT].hit
+    : 0;
+  const cap = salaryCapForSeason(state);
+  const capPayrollBefore = capPayroll(team, null, state.season);
+  const projectedSalaries = ranked
+    .filter((entry) => entry.candidate !== player && entry.candidate.id !== player.id)
+    .map((entry) => entry.hit);
+  const capPayrollAfter = roundMoney(
+    capPayroll(team, projectedSalaries, state.season) + currentDead);
+  const capSpaceBefore = roundMoney(cap - capPayrollBefore);
+  const capSpaceAfter = roundMoney(cap - capPayrollAfter);
+  const capSpaceDelta = roundMoney(capSpaceAfter - capSpaceBefore);
   return {
     cash, entries, currentDead, capHit,
-    capSavings: roundMoney(capHit - currentDead),
+    // capSavings resta il nome storico del campo, ma ora è la
+    // variazione reale dello spazio cap (può essere negativa).
+    capSavings: capSpaceDelta,
+    capSpaceDelta, capSpaceBefore, capSpaceAfter,
+    capPayrollBefore, capPayrollAfter,
+    countsInTop53, replacementCapHit: roundMoney(replacementCapHit),
+    rosterSize: ranked.length,
     futureDead: roundMoney(entries
       .filter((entry) => entry.season > state.season)
       .reduce((sum, entry) => sum + entry.amount, 0)),

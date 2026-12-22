@@ -10,7 +10,9 @@ import { userTeam } from '../../state/game-state.js';
 import { conferenceLabel, divisionLabel } from '../../data/names.js';
 import { calendarInfo, startRegularSeason } from '../../engine/season.js';
 import { formatDateShort } from '../../engine/calendar.js';
-import { capSummary, financeSummary, formatMoney } from '../../engine/finances.js';
+import {
+  capSummary, financeSummary, formatMoney, formatSignedMoney,
+} from '../../engine/finances.js';
 import {
   DRAFT_ROUNDS, IN_SEASON_PHASES, PRACTICE_SQUAD_LIMIT, PRESEASON_LIMIT, ROSTER_LIMIT,
   acceptPracticeOffer, autoCutRoster, buyoutQuote, closeFreeAgency, currentDraftPick,
@@ -841,12 +843,14 @@ function draftPanel(ctx, team, refresh, status) {
             if (preview) body.append(preview);
             const list = el('div', 'market-list market-scroll-list draft-cut-list');
             for (const candidate of result.candidates) {
+              const quote = buyoutQuote(state, team, candidate);
               const row = el('article', 'card market-row');
               const text = el('div', 'market-row-text');
               text.append(
                 el('strong', null, `${candidate.name} · ${candidate.role} · ${candidate.age} anni`),
                 el('small', null, `Overall ${candidate.overall} · ${formatMoney(candidate.contract?.salary ?? 0)}/anno · `
-                  + `${candidate.contract?.yearsLeft ?? 0} anni · buyout ${formatMoney(buyoutQuote(state, team, candidate).cash)} · dead cap ${formatMoney(buyoutQuote(state, team, candidate).currentDead)}`),
+                  + `${candidate.contract?.yearsLeft ?? 0} anni · buyout ${formatMoney(quote.cash)} · dead cap ${formatMoney(quote.currentDead)} · `
+                  + `variazione spazio cap ${formatSignedMoney(quote.capSpaceDelta)}`),
               );
               const cut = el('button', 'button market-row-action', 'Taglia e scegli');
               cut.type = 'button';
@@ -1848,12 +1852,21 @@ function cutsPanel(ctx, team, refresh, status) {
   const confirmCut = async (player, practiceSquad, opener) => {
     const quote = buyoutQuote(state, team, player);
     if (!quote.cash && !quote.currentDead) return true;
+    // Previsione reale con la regola dei primi 53, non cap hit meno
+    // dead money: fuori dai 53 lo spazio cala, dentro entra il 54°.
+    const capNote = quote.rosterSize <= ROSTER_LIMIT
+      ? null
+      : quote.countsInTop53
+        ? `Il 54° contratto (${formatMoney(quote.replacementCapHit)}) entra nel conteggio dei 53.`
+        : 'È fuori dai 53 cap hit più cari: il suo stipendio non occupa cap, ma il dead money sì.';
     return showConfirmDialog({
       title: practiceSquad ? `Tagliare ${player.name} in practice squad?` : `Tagliare ${player.name}?`,
       message: [
         `Buyout in cassa (garantito residuo): ${formatMoney(quote.cash)}.`,
         `Dead cap quest'anno: ${formatMoney(quote.currentDead)}; futuro: ${formatMoney(quote.futureDead)}.`,
-        `Cap hit liberato netto quest'anno: ${formatMoney(quote.capSavings)}.`,
+        `Variazione reale spazio cap: ${formatSignedMoney(quote.capSpaceDelta)} `
+          + `(spazio ${formatMoney(quote.capSpaceBefore)} → ${formatMoney(quote.capSpaceAfter)}).`,
+        ...(capNote ? [capNote] : []),
       ].join('\n'),
       confirmLabel: practiceSquad ? 'Taglia in practice' : 'Taglia',
       danger: true,
