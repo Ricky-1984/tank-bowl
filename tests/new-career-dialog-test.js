@@ -137,7 +137,7 @@ assert.match(dialog, /opener\?\.isConnected\) opener\.focus\(\)/);
 // Niente scelta cap libero/cap né conference/Division: cap
 // obbligatorio e posizione casuale fissa spiegati in maschera.
 assert.doesNotMatch(dialog, /data-salary-cap-mode/);
-assert.match(dialog, /Salary cap obbligatorio: 130 M€/);
+assert.match(dialog, /Salary cap obbligatorio: 132,5 M€/);
 assert.doesNotMatch(dialog, /data-conference|data-division/);
 assert.match(dialog, /Posizione casuale, fissa per tutta la carriera/);
 assert.match(dialog, /assegnato a sorte a uno dei 32 slot/);

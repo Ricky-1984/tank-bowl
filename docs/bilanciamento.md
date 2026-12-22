@@ -421,3 +421,26 @@ L'intenso continuo continua a costare condizione e rischio
 infortuni invariati: in simulazione condizione la spinta intensa
 ogni settimana fa crollare la condizione, quindi 80+ va gestito a
 spinte, non tenuto gratis tutta la stagione.
+
+## Cap 132,5 / introiti +4,2% (2026-12-22, branch frizz/stadio-3d)
+
+Simulazioni appaiate, 4 carriere × 10 stagioni per scenario,
+stessi seed `cap135-0`…`cap135-3`, 32 squadre (1.280
+squadre-stagione per scenario), utente e CPU automatici, nessuna
+costruzione straordinaria dello stadio. Confronto stagione 10:
+
+| Scenario | Cassa mediana | In rosso | Spazio cap mediano | Dead money mediano stag. 7–10 |
+|---|---:|---:|---:|---:|
+| Cap 130, cap +4%, introiti +5% (prima) | 50,8 M€ | 18,0% | 1,5 M€ | 6,9 M€ |
+| Cap 135, cap +4%, introiti +3,8% | 17,1 M€ | 35,2% | 2,3 M€ | 7,0 M€ |
+| Cap 132,5, cap +4%, introiti +3,8% | 27,3 M€ | 25,8% | 2,1 M€ | 7,2 M€ |
+| Cap 132,5, cap +4%, introiti +4,2% (adottato) | 33,7 M€ | 25,8% | 1,8 M€ | 6,9 M€ |
+
+Cap adottato: 132,5 → 137,8 → 143,31 → 149,04 M€ alla decima
+stagione; moltiplicatore introiti ×1,042 / ×1,086 / ×1,131 ai
+gradini. Lo spazio cap si richiude intorno a 2 M€ in tutti gli
+scenari perché le squadre spendono fino al tetto, e il dead money
+non cambia in modo sostanziale: il blocco da ristrutturazioni non
+si corregge con questi parametri. Qualità invariata (overall
+medio migliori 22 alla stagione 10: 89,57 adottato contro 89,41
+prima), nessuna squadra sopra cap, rose sempre a 53.

@@ -18,7 +18,7 @@ export const TEAM_COLOR_PAIRS = [
 const HEX = /^#[0-9a-f]{6}$/i;
 
 // Firma retrocompatibile: salaryCapMode e conference/division
-// sono accettati ma ignorati (cap obbligatorio 130 M€ e posizione
+// sono accettati ma ignorati (cap obbligatorio 132,5 M€ e posizione
 // in lega assegnata a sorte all'avvio, nessuna delle due si
 // sceglie). Il valore confermato non li contiene, così
 // createCareer assegna lo slot casuale dal seed.
@@ -67,7 +67,7 @@ export function openNewCareerDialog({
       <header class="new-career-header">
         <div>
           <h2 id="new-career-title">Crea la tua squadra</h2>
-          <p id="new-career-description" class="muted">Scegli nome, logo e colori: potrai cambiarli in seguito. Conference e Division ti vengono assegnate a sorte all'avvio e restano fisse per tutta la carriera. Il salary cap è obbligatorio: 130 M€.</p>
+          <p id="new-career-description" class="muted">Scegli nome, logo e colori: potrai cambiarli in seguito. Conference e Division ti vengono assegnate a sorte all'avvio e restano fisse per tutta la carriera. Il salary cap è obbligatorio: 132,5 M€.</p>
           ${warning ? '<p class="new-career-warning"></p>' : ''}
         </div>
         <section class="new-career-preview" aria-label="Anteprima squadra">
@@ -106,7 +106,7 @@ export function openNewCareerDialog({
 
       <fieldset class="new-career-field new-career-cap-field" aria-describedby="new-career-cap-help">
         <legend>Salary cap</legend>
-        <p class="new-career-cap-mandatory"><strong>Salary cap obbligatorio: 130 M€</strong></p>
+        <p class="new-career-cap-mandatory"><strong>Salary cap obbligatorio: 132,5 M€</strong></p>
         <p id="new-career-cap-help" class="muted new-career-help">Nessuna scelta cap libero: il tetto vale per tutte le squadre, sui 53 contratti più cari, e cresce nel tempo con gli introiti di lega.</p>
       </fieldset>
 
@@ -168,7 +168,7 @@ export function openNewCareerDialog({
     previewDetail.textContent = [
       selectedLogo ? `Logo: ${logoLabel(selectedLogo)}` : 'Logo da scegliere',
       'Posizione casuale in lega a 32',
-      'Salary cap obbligatorio 130 M€',
+      'Salary cap obbligatorio 132,5 M€',
     ].join(' · ');
     preview.style.background = colorsChosen
       ? `linear-gradient(135deg, ${colorInput.value} 0 72%, ${accentInput.value} 72% 100%)`

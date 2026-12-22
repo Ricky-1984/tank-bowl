@@ -1352,7 +1352,7 @@ export function beginOffseason(state) {
         id: `economia-gradino-${step}-${state.season}`,
         kind: 'news',
         title: 'Nuovo accordo TV: introiti in aumento',
-        body: `La lega annuncia introiti generici in aumento del 5% e salary cap obbligatorio aggiornato a ${formatMoney(cap)} da questa stagione. Controlla lo spazio cap in Finanze e Mercato prima di firmare.`,
+        body: `La lega annuncia introiti generici in aumento del 4,2% e salary cap obbligatorio aggiornato a ${formatMoney(cap)} da questa stagione. Controlla lo spazio cap in Finanze e Mercato prima di firmare.`,
       });
     }
     addInbox(state, {

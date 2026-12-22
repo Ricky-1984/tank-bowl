@@ -1,4 +1,4 @@
-// Pagina Finanze: salary cap obbligatorio da 130 M€ iniziali.
+// Pagina Finanze: salary cap obbligatorio da 132,5 M€ iniziali.
 // Tab Panoramica / Bilancio / Prezzi e sponsor / Contratti, card
 // affiancate e liste con scroll interno: poco scrolling di pagina.
 import { el } from '../components/team-badge.js';

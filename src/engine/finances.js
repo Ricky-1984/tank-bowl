@@ -1,7 +1,8 @@
-// Finanze: salary cap obbligatorio di 130 M€ per ogni carriera,
+// Finanze: salary cap obbligatorio di 132,5 M€ per ogni carriera,
 // senza scelta a inizio carriera. Gli introiti generici crescono
-// del 5% ogni 3 stagioni e il tetto sale del 4% ogni 3 stagioni
-// (rialzo deciso da Riccardo il 2026-12-20: prima 3% e 2,5%).
+// del 4,2% ogni 3 stagioni e il tetto sale del 4% ogni 3 stagioni
+// (parametri decisi da Riccardo il 2026-12-22 dopo simulazioni
+// appaiate: prima cap 130 M€, introiti +5% e cap +4%).
 // Il freno resta anche la cassa: entrate da biglietti,
 // merchandising, sponsor, diritti TV, premi e servizi stadio;
 // uscite stipendi giocatori e staff, manutenzione e interessi se
@@ -24,9 +25,9 @@ const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 export const roundMoney = (value) => Math.round(value * 100) / 100;
 
 export const SALARY_CAP_MODES = ['cap130'];
-export const SALARY_CAP_BASE = 130;
+export const SALARY_CAP_BASE = 132.5;
 export const SALARY_CAP_MINIMUM_EXCEPTION = 1.2;
-export const INCOME_GROWTH_STEP = 1.05;
+export const INCOME_GROWTH_STEP = 1.042;
 export const SALARY_CAP_GROWTH_STEP = 1.04;
 
 // Economia di carriera: salary cap obbligatorio, nessuna scelta
@@ -587,7 +588,7 @@ const GENERIC_REVENUE_KINDS = new Set(['biglietti', 'merch', 'servizi', 'tv', 's
 export function addLedger(state, team, label, amount, kind = 'varie') {
   ensureTeamFinances(state, team);
   ensureEconomy(state);
-  // Aumento generico degli introiti: +5% ogni 3 stagioni su tutte
+  // Aumento generico degli introiti: +4,2% ogni 3 stagioni su tutte
   // le entrate di lega/stadio. I
   // trasferimenti tra squadre (kind mercato) non sono introiti.
   const scaled = amount > 0 && (GENERIC_REVENUE_KINDS.has(kind)

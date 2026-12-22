@@ -304,7 +304,7 @@ const read = (path) => readFile(new URL(path, import.meta.url), 'utf8');
   });
   team.roster.push(...extras);
   assert.equal(team.roster.length, 60);
-  assert.equal(capSummary(state, team).capSpace, 24, 'contano solo i 53 più cari');
+  assert.equal(capSummary(state, team).capSpace, 26.5, 'contano solo i 53 più cari');
 
   const outsideQuote = buyoutQuote(state, team, extras[0]);
   assert.equal(outsideQuote.countsInTop53, false);
@@ -312,7 +312,7 @@ const read = (path) => readFile(new URL(path, import.meta.url), 'utf8');
   assert.equal(outsideQuote.capSpaceDelta, -0.42,
     'esubero fuori dai 53: lo spazio diminuisce, non aumenta');
   assert.equal(outsideQuote.capSavings, -0.42);
-  assert.equal(outsideQuote.capSpaceAfter, 23.58);
+  assert.equal(outsideQuote.capSpaceAfter, 26.08);
   assert.equal(cutPlayer(state, team.id, extras[0].id).ok, true);
   assert.equal(capSummary(state, team).capSpace, outsideQuote.capSpaceAfter,
     'previsione fuori dai 53 uguale allo spazio reale dopo il taglio');

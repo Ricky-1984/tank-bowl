@@ -1,4 +1,4 @@
-// Salary cap obbligatorio 130 M€ (niente cap libero): gradini
+// Salary cap obbligatorio 132,5 M€ (niente cap libero): gradini
 // introiti/cap, controlli firme/rinnovi/scambi/promozioni, rientro
 // preseason, adattamento prezzi e massa breve.
 // Esegui: node tests/salary-cap-test.js
@@ -34,18 +34,18 @@ assert.equal(choice.valid, true);
 assert.equal(choice.value.salaryCapMode, 'cap130');
 const capped = createCareer({ seed: 'salary-cap', salaryCapMode: 'cap130' });
 assert.equal(capped.economy.salaryCapMode, 'cap130');
-assert.equal(salaryCapForSeason(capped), 130);
+assert.equal(salaryCapForSeason(capped), 132.5);
 const free = createCareer({ seed: 'salary-free', salaryCapMode: 'free' });
 assert.equal(free.economy.salaryCapMode, 'cap130', 'cap libero non esiste più');
-assert.equal(salaryCapForSeason(free), 130);
+assert.equal(salaryCapForSeason(free), 132.5);
 
-// Gradini ogni 3 stagioni: introiti +5%, cap +4% (rialzo 2026-12-20).
+// Gradini ogni 3 stagioni: introiti +4,2%, cap +4% (decisione 2026-12-22).
 assert.equal(economyStep(capped, 2028), 0);
 assert.equal(economyStep(capped, 2029), 1);
-assert.equal(salaryCapForSeason(capped, 2029), 135.2);
-assert.equal(salaryCapForSeason(capped, 2032), 140.61);
-assert.ok(Math.abs(incomeMultiplier(capped, 2029) - 1.05) < 1e-9);
-assert.ok(Math.abs(incomeMultiplier(free, 2032) - 1.1025) < 1e-9);
+assert.equal(salaryCapForSeason(capped, 2029), 137.8);
+assert.equal(salaryCapForSeason(capped, 2032), 143.31);
+assert.ok(Math.abs(incomeMultiplier(capped, 2029) - 1.042) < 1e-9);
+assert.ok(Math.abs(incomeMultiplier(free, 2032) - 1.085764) < 1e-9);
 
 // Introiti generici scalati, trasferimenti e spese no.
 const incomeState = createCareer({ seed: 'salary-income', salaryCapMode: 'free' });
@@ -56,7 +56,7 @@ incomeTeam.finance.seasonIncome = 0;
 addLedger(incomeState, incomeTeam, 'Diritti TV', 100, 'tv');
 addLedger(incomeState, incomeTeam, 'Indennizzo practice squad X', 100, 'mercato');
 addLedger(incomeState, incomeTeam, 'Stipendi', -100, 'stipendi');
-assert.equal(incomeTeam.finance.cash, 105);
+assert.equal(incomeTeam.finance.cash, 104.2);
 
 // Stato senza economy (o con vecchia modalità libera): forzato a
 // cap130, niente gradini retroattivi.
@@ -74,7 +74,7 @@ const payrollTeam = userTeam(payrollState);
 payrollTeam.roster.forEach((player, index) => { player.contract.salary = index < 53 ? 2 : 50; });
 payrollTeam.practiceSquad = [{ ...payrollTeam.roster[0], id: 'practice-cap', contract: { salary: 99, yearsLeft: 1, type: 'practice' } }];
 assert.equal(capPayroll(payrollTeam), 106);
-assert.equal(capSummary(payrollState, payrollTeam).capSpace, 24);
+assert.equal(capSummary(payrollState, payrollTeam).capSpace, 26.5);
 
 // Firma bloccata oltre cap, eccezione contratto minimo.
 const signState = createCareer({ seed: 'salary-sign', salaryCapMode: 'cap130' });
@@ -88,34 +88,34 @@ assert.equal(signFreeAgent(signState, 'user', star.id, 2).ok, false);
 assert.equal(signFreeAgent(signState, 'user', cheap.id, 1).ok, true);
 
 // Badge/filtro Free agency sulla verifica reale, non asking <=
-// spazio: rosa 53, monte 127,5 (spazio 2,5), contratto più
+// spazio: rosa 53, monte 130,1 (spazio 2,4), contratto più
 // economico 0,62. Asking 3,0 > spazio ma firmabile: il più
 // economico esce dai 53 conteggiati, costo reale 2,38, monte
-// proiettato 129,88, spazio dopo +0,12.
+// proiettato 132,48, spazio dopo +0,02.
 const faCapState = createCareer({ seed: 'fa-cap-reale' });
 faCapState.phase = 'offseason-free-agency';
 const faCapTeam = userTeam(faCapState);
 faCapTeam.roster = faCapTeam.roster.slice(0, 53);
 faCapTeam.roster.forEach((player, index) => {
-  player.contract.salary = index === 52 ? 0.62 : 2.44;
+  player.contract.salary = index === 52 ? 0.62 : 2.49;
   player.contract.baseSalary = player.contract.salary;
   player.contract.bonusProration = [];
 });
 faCapTeam.finance.deadMoney = [];
-assert.equal(capSummary(faCapState, faCapTeam).capPayroll, 127.5);
-assert.equal(capSummary(faCapState, faCapTeam).capSpace, 2.5);
+assert.equal(capSummary(faCapState, faCapTeam).capPayroll, 130.1);
+assert.equal(capSummary(faCapState, faCapTeam).capSpace, 2.4);
 assert.ok(3 > capSummary(faCapState, faCapTeam).capSpace, 'asking sopra lo spazio');
 assert.equal(freeAgentWithinCap(faCapState, faCapTeam, 3), true,
-  'asking 3,0 con spazio 2,5 è entro cap reale (regola dei 53)');
-assert.equal(freeAgentCapCheck(faCapState, faCapTeam, 3).projectedCapPayroll, 129.88);
-assert.equal(freeAgentCapCheck(faCapState, faCapTeam, 3).projectedCapSpace, 0.12);
+  'asking 3,0 con spazio 2,4 è entro cap reale (regola dei 53)');
+assert.equal(freeAgentCapCheck(faCapState, faCapTeam, 3).projectedCapPayroll, 132.48);
+assert.equal(freeAgentCapCheck(faCapState, faCapTeam, 3).projectedCapSpace, 0.02);
 // Davvero oltre cap: resta oltre anche col più economico fuori.
 assert.equal(freeAgentWithinCap(faCapState, faCapTeam, 9), false,
   'asking 9,0 resta oltre spazio cap');
 // Minimo <= 1,2 sempre firmabile, anche a spazio negativo;
 // appena sopra il minimo, sopra cap e in peggioramento: no.
 faCapTeam.roster.forEach((player, index) => {
-  player.contract.salary = index === 52 ? 0.62 : 2.51;
+  player.contract.salary = index === 52 ? 0.62 : 2.56;
   player.contract.baseSalary = player.contract.salary;
 });
 assert.ok(capSummary(faCapState, faCapTeam).capSpace < 0, 'spazio negativo');
@@ -181,7 +181,7 @@ const enforceTeam = userTeam(enforceState);
 enforceTeam.roster.forEach((player) => { player.contract.salary = 3; });
 enforceSalaryCap(enforceState, 'user');
 assert.equal(enforceTeam.roster.length, 53);
-assert.ok(capPayroll(enforceTeam, null, enforceState.season) <= 130.001, `capPayroll ${capPayroll(enforceTeam, null, enforceState.season)}`);
+assert.ok(capPayroll(enforceTeam, null, enforceState.season) <= 132.501, `capPayroll ${capPayroll(enforceTeam, null, enforceState.season)}`);
 
 // Prezzi free agent adattati quando lo spazio cap in lega è poco.
 const priceState = createCareer({ seed: 'salary-prices', salaryCapMode: 'cap130' });
@@ -195,9 +195,9 @@ newsState.season = 2028;
 newsState.phase = 'season-end';
 assert.equal(beginOffseason(newsState), true);
 assert.equal(newsState.season, 2029);
-assert.equal(salaryCapForSeason(newsState), 135.2);
+assert.equal(salaryCapForSeason(newsState), 137.8);
 assert.ok(newsState.inbox.some((item) => item.id.startsWith('economia-gradino-1-')
-  && /Nuovo accordo TV/.test(item.title) && /135,2 M€/.test(item.body)));
+  && /Nuovo accordo TV/.test(item.title) && /4,2%/.test(item.body) && /137,8 M€/.test(item.body)));
 
 // UI: spazio cap visibile dove si decide, cap obbligatorio in maschera.
 const [dialog, finances, market, home, renewalDialog] = await Promise.all([
@@ -208,7 +208,7 @@ const [dialog, finances, market, home, renewalDialog] = await Promise.all([
   read('../src/ui/components/renewal-dialog.js'),
 ]);
 assert.doesNotMatch(dialog, /data-salary-cap-mode/);
-assert.match(dialog, /Salary cap obbligatorio: 130 M€/);
+assert.match(dialog, /Salary cap obbligatorio: 132,5 M€/);
 assert.match(finances, /Spazio cap/);
 assert.match(market, /Spazio cap/);
 // Badge e filtro Free agency usano la verifica reale del motore
@@ -222,7 +222,7 @@ assert.match(marketEngine, /const capCheck = freeAgentCapCheck\(state, team, sal
   'signFreeAgent usa lo stesso helper di badge/filtro');
 assert.match(home, /spazio cap/);
 assert.match(renewalDialog, /Spazio cap dopo/);
-assert.equal(financeSummary(capped, userTeam(capped)).cap, 130);
+assert.equal(financeSummary(capped, userTeam(capped)).cap, 132.5);
 assert.equal(checkSalaryCap(free, userTeam(free), [999]).ok, false, 'anche la ex-cap-libero è sotto cap');
 
 // Massa breve: carriera completa resta a 53 e sotto il cap dopo
