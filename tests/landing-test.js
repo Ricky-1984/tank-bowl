@@ -50,7 +50,7 @@ assert.match(js, /display-mode: standalone/, 'riconosce app installata');
 assert.ok(sw.includes("'./index.html'"), 'precache pagina iniziale (root)');
 assert.ok(sw.includes("'./gioco.html'"), 'precache gioco');
 assert.ok(sw.includes("'./assets/css/landing.css'"), 'precache css landing');
-assert.match(sw, /tank-bowl-v99/);
+assert.match(sw, /tank-bowl-v100/);
 
 // Immagini reali del gioco e grafica neutra palla/pali
 for (const shot of ['screenshot-home', 'screenshot-lega', 'screenshot-stadio']) {

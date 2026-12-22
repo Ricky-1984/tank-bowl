@@ -55,4 +55,12 @@ assert.match(tactics, /ensureTeamIdentity\(team\)/);
 assert.match(tactics, /roleBadge\.textContent = `\$\{label\} ·/);
 assert.match(tactics, /pointer-events:none/);
 
+// Contrasto token: testo scelto sul fondo effettivo (colore
+// principale chiaro/bianco -> testo scuro), badge ruolo bianco sul
+// suo fondo scuro. Niente bianco fisso sul token.
+assert.match(tactics, /readableOn\(tokenColor, \['#ffffff', '#101820'\]\)/);
+assert.match(tactics, /--team-text'/);
+assert.match(css, /\.formation-player-button \{[^}]*color: var\(--team-text, #fff\);/s);
+assert.match(css, /\.formation-token-role \{[^}]*color: #fff;/s);
+
 console.log('OK formazione immersiva: schema campo attacco/difesa/speciali, gettoni modale, mini-maglia identità');

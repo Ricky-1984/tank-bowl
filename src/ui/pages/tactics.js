@@ -18,7 +18,7 @@ import { ROLE_LABELS } from './roster.js';
 import { opponentScoutingHistory, tendencyIdentity } from '../../engine/scouting.js';
 import { playerNumber } from '../components/player-avatar.js';
 import {
-  ensureTeamIdentity, identityFor, isCaptain, resolvedKitColors,
+  ensureTeamIdentity, identityFor, isCaptain, readableOn, resolvedKitColors,
 } from '../../engine/team-identity.js';
 import { kitSvg } from '../components/team-kit.js';
 
@@ -324,8 +324,17 @@ function formationPanel(ctx, team, locked, status, onFormationChange) {
     field.setAttribute('aria-label', FIELD_CAPTIONS[unit]);
     // Fondo token dai colori risolti della divisa casa (fallback ai
     // colori squadra storici per i vecchi salvataggi).
-    field.style.setProperty('--team-color',
-      homeKitColor(team, ['jersey', 'primary', 'shirt', 'main', 'body'], team.color));
+    const tokenColor = homeKitColor(
+      team, ['jersey', 'primary', 'shirt', 'main', 'body'], team.color);
+    field.style.setProperty('--team-color', tokenColor);
+    // Testo token per contrasto sul fondo effettivo, come il banner
+    // partita: colore principale chiaro/bianco scelto dall'utente
+    // -> testo scuro, mai bianco su bianco. Il badge ruolo resta
+    // bianco sul suo fondo scuro (CSS).
+    const tokenText = readableOn(tokenColor, ['#ffffff', '#101820']);
+    field.style.setProperty('--team-text', tokenText);
+    field.style.setProperty('--team-text-shadow', tokenText === '#ffffff'
+      ? '0 1px 2px rgb(0 0 0 / .6)' : '0 1px 2px rgb(255 255 255 / .45)');
     field.style.setProperty('--team-accent',
       homeKitColor(team, ['accent', 'trim', 'secondary', 'stripe'], team.accent));
     const los = el('div', 'formation-los');
