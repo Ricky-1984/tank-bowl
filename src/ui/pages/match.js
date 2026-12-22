@@ -36,6 +36,41 @@ function kitColor(colors, keys, fallback) {
   }
   return fallback;
 }
+// Testo leggibile sul banner punti: lo sfondo è il colore maglia del
+// kit indossato, che in trasferta è bianco (o comunque chiaro per
+// alcune squadre), quindi il bianco fisso spariva. Scelta per
+// contrasto WCAG tra bianco e quasi-nero sullo sfondo effettivo:
+// banner chiaro -> testo scuro, banner scuro -> testo bianco.
+// Sfondo banner: colore maglia del kit, ma la divisa trasferta è
+// sempre bianca, quindi chi segna in trasferta aveva sempre il
+// banner bianco. Con maglia bianca/quasi bianca si usa il colore
+// primario della squadra (il trim della trasferta): banner con
+// identità anche in trasferta, testo poi scelto per contrasto.
+export function bannerBackgroundColor(colors, fallback) {
+  const jersey = kitColor(colors, ['jersey', 'shirt', 'body'], null);
+  const primary = kitColor(colors, ['primary', 'main', 'trim'], fallback);
+  if (jersey && readableBannerTextColor(jersey) === '#101820'
+    && /^#[0-9a-f]{6}$/i.test(jersey)
+    && parseInt(jersey.slice(1, 3), 16) > 240
+    && parseInt(jersey.slice(3, 5), 16) > 240
+    && parseInt(jersey.slice(5, 7), 16) > 240) {
+    return primary;
+  }
+  return jersey ?? primary;
+}
+export function readableBannerTextColor(background) {
+  if (!/^#[0-9a-f]{6}$/i.test(background ?? '')) return '#ffffff';
+  const channel = (value) => {
+    const srgb = value / 255;
+    return srgb <= 0.03928 ? srgb / 12.92 : ((srgb + 0.055) / 1.055) ** 2.4;
+  };
+  const luminance = 0.2126 * channel(parseInt(background.slice(1, 3), 16))
+    + 0.7152 * channel(parseInt(background.slice(3, 5), 16))
+    + 0.0722 * channel(parseInt(background.slice(5, 7), 16));
+  const contrastWithWhite = 1.05 / (luminance + 0.05);
+  const contrastWithDark = (luminance + 0.05) / 0.055;
+  return contrastWithDark > contrastWithWhite ? '#101820' : '#ffffff';
+}
 function kitsForFixture(state, fixture, home, away, kitChoice) {
   try { ensureTeamIdentity(home); } catch { /* identità opzionale */ }
   try { ensureTeamIdentity(away); } catch { /* identità opzionale */ }
@@ -451,8 +486,7 @@ export function renderMatch(root, ctx, fixtureId = null) {
     const scoringTeam = scoring.teamId === home.id ? home
       : scoring.teamId === away.id ? away : null;
     const sideKit = scoring.teamId === home.id ? currentKits.home : currentKits.away;
-    const bannerColor = kitColor(sideKit?.colors,
-      ['jersey', 'primary', 'shirt', 'main', 'body'], scoring.color);
+    const bannerColor = bannerBackgroundColor(sideKit?.colors, scoring.color);
     const bannerAccent = kitColor(sideKit?.colors,
       ['accent', 'trim', 'secondary', 'stripe'], scoring.accent);
     const content = el('span', 'score-banner-content');
@@ -468,8 +502,10 @@ export function renderMatch(root, ctx, fixtureId = null) {
     content.append(el('span', 'score-banner-text',
       `${SCORING_LABEL[scoring.kind] ?? 'PUNTI!'} ${scoring.teamName}`));
     banner.replaceChildren(content);
+    const bannerText = readableBannerTextColor(bannerColor);
     banner.style.setProperty('--team-color', bannerColor);
     banner.style.setProperty('--team-accent', bannerAccent);
+    banner.style.setProperty('--team-text', bannerText);
     banner.classList.remove('celebrate', 'celebrate-fast', 'celebrate-static');
     void banner.offsetWidth;
     banner.classList.add(reducedMotion ? 'celebrate-static' : speed >= 3 ? 'celebrate-fast' : 'celebrate');
@@ -477,7 +513,9 @@ export function renderMatch(root, ctx, fixtureId = null) {
       for (let i = 0; i < (speed >= 3 ? 10 : 24); i++) {
         const piece = el('span', 'confetti');
         piece.style.left = `${Math.random() * 100}%`;
-        piece.style.background = i % 2 ? bannerColor : bannerAccent;
+        // Coriandoli accent/testo: mai il colore di sfondo, che sul
+        // banner (bianco in trasferta) sarebbe invisibile.
+        piece.style.background = i % 2 ? bannerText : bannerAccent;
         piece.style.animationDelay = `${Math.random() * 0.25}s`;
         banner.append(piece);
       }

@@ -4,7 +4,9 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { createCareer } from '../src/state/game-state.js';
 import { scoringByQuarter, simulateMatch } from '../src/engine/match-engine.js';
-import { scoreQuarterLabels } from '../src/ui/pages/match.js';
+import {
+  bannerBackgroundColor, readableBannerTextColor, scoreQuarterLabels,
+} from '../src/ui/pages/match.js';
 
 const state = createCareer({ seed: 'quarti' });
 const [home, away] = state.teams;
@@ -120,4 +122,49 @@ assert.match(match, /showScore\(last\.score, last\.quarter, last\.clock, liveRes
 assert.match(match, /showScore\(item\.score, item\.quarter, item\.clock, result\.events\.slice\(0, liveIndex\)\)/);
 assert.match(match, /showScore\(result\.score, 'Fine', '', result\.events\)/);
 assert.match(css, /\.score-quarters \{\s*justify-self: center;/);
+
+// Banner punti leggibile: sfondo = colore maglia kit, bianco in
+// trasferta. Testo scelto per contrasto WCAG, mai bianco su bianco.
+assert.equal(readableBannerTextColor('#ffffff'), '#101820', 'banner bianco: testo scuro');
+assert.equal(readableBannerTextColor('#f4f6f8'), '#101820', 'banner quasi bianco: testo scuro');
+assert.equal(readableBannerTextColor('#ffd23f'), '#101820', 'banner giallo chiaro: testo scuro');
+assert.equal(readableBannerTextColor('#0b2a4a'), '#ffffff', 'banner scuro: testo bianco');
+assert.equal(readableBannerTextColor('#006d77'), '#ffffff', 'banner teal: testo bianco');
+assert.equal(readableBannerTextColor(''), '#ffffff', 'fallback sfondo scuro di default');
+assert.equal(readableBannerTextColor(undefined), '#ffffff');
+// Contrasto effettivo >= 4.5 su un campione di sfondi chiari e scuri.
+{
+  const luminance = (hex) => [1, 3, 5].reduce((sum, at, i) => {
+    const srgb = parseInt(hex.slice(at, at + 2), 16) / 255;
+    const linear = srgb <= 0.03928 ? srgb / 12.92 : ((srgb + 0.055) / 1.055) ** 2.4;
+    return sum + linear * [0.2126, 0.7152, 0.0722][i];
+  }, 0);
+  for (const bg of ['#ffffff', '#e8edf2', '#ffd23f', '#8ecae6', '#7fb069',
+    '#f26a21', '#c1121f', '#006d77', '#0b2a4a', '#101820']) {
+    const fg = readableBannerTextColor(bg);
+    const [hi, lo] = [luminance(bg), luminance(fg)].sort((a, b) => b - a);
+    assert.ok((hi + 0.05) / (lo + 0.05) >= 4.5,
+      `contrasto banner ${bg} con testo ${fg}: ${((hi + 0.05) / (lo + 0.05)).toFixed(2)}`);
+  }
+}
+// Trasferta: maglia sempre bianca, banner nel colore primario
+// squadra invece che bianco costante; casa/alternativa invariate.
+assert.equal(bannerBackgroundColor(
+  { jersey: '#ffffff', primary: '#0b2a4a', trim: '#0b2a4a', accent: '#f26a21' }, '#000000'),
+'#0b2a4a', 'trasferta bianca: banner primario squadra');
+assert.equal(bannerBackgroundColor(
+  { jersey: '#0b2a4a', primary: '#0b2a4a', accent: '#f26a21' }, '#000000'),
+'#0b2a4a', 'casa scura: banner maglia');
+assert.equal(bannerBackgroundColor(
+  { jersey: '#ffd23f', primary: '#0b2a4a', accent: '#ffd23f' }, '#000000'),
+'#ffd23f', 'alternativa gialla: banner maglia con testo scuro');
+assert.equal(bannerBackgroundColor({}, '#006d77'), '#006d77', 'fallback colori evento');
+assert.equal(bannerBackgroundColor(undefined, '#006d77'), '#006d77');
+assert.match(match, /bannerBackgroundColor\(sideKit\?\.colors, scoring\.color\)/);
+assert.match(match, /banner\.style\.setProperty\('--team-text', bannerText\)/);
+assert.match(match, /piece\.style\.background = i % 2 \? bannerText : bannerAccent/,
+  'coriandoli mai del colore di sfondo');
+assert.match(css, /\.score-banner \{[^}]*color: var\(--team-text, #fff\)/);
+assert.doesNotMatch(css, /\.score-banner \{[^}]*color: #fff;/,
+  'niente testo bianco fisso sul banner');
 console.log(`score-quarters-test: PASS (overtime nel campione: ${overtimeMatches})`);

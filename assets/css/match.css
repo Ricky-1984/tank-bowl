@@ -23,7 +23,11 @@
 .match-log .turnover { border-left: 6px solid #b35400; }
 .match-log .scoring { border-left: 6px solid var(--accent); font-weight: 750; }
 .match-summary { font-weight: 700; }
-.score-banner { position: relative; overflow: hidden; text-align: center; font-size: clamp(1.3rem, 6vw, 2.4rem); font-weight: 900; letter-spacing: .02em; color: #fff; background: var(--team-color, #006d77); border-bottom: 8px solid var(--team-accent, #f26a21); border-radius: 14px; padding: 1rem; margin-bottom: 1rem; }
+/* Testo da --team-text, scelto per contrasto sullo sfondo kit:
+   bianco su maglia scura, scuro su maglia bianca/chiara (trasferta).
+   L'ombra interna sottile definisce il bordo anche quando il banner
+   è bianco su pagina chiara. */
+.score-banner { position: relative; overflow: hidden; text-align: center; font-size: clamp(1.3rem, 6vw, 2.4rem); font-weight: 900; letter-spacing: .02em; color: var(--team-text, #fff); background: var(--team-color, #006d77); border-bottom: 8px solid var(--team-accent, #f26a21); border-radius: 14px; box-shadow: inset 0 0 0 1px rgb(0 0 0 / .18); padding: 1rem; margin-bottom: 1rem; }
 .score-banner[hidden] { display: none; }
 .celebrate { animation: banner-pop .45s ease-out; }
 .celebrate-fast { animation: banner-pop .22s ease-out; }

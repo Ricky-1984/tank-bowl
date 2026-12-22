@@ -238,7 +238,7 @@ assert.match(css, /\.identity-editor-grid, \.identity-brand-grid \{ grid-templat
   'controlli impilati su mobile');
 assert.ok(!/(^|\n)\.card \{|(^|\n)body \{/.test(css), 'nessuna regola globale fuori identity');
 const sw = read('service-worker.js');
-assert.match(sw, /tank-bowl-v97/, 'cache v97');
+assert.match(sw, /tank-bowl-v98/, 'cache v98');
 for (const asset of ['identity.css', 'team-identity.js', 'team-kit.js']) {
   assert.ok(sw.includes(asset), `precache ${asset}`);
 }
