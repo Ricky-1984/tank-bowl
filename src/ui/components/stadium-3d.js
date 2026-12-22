@@ -1353,7 +1353,10 @@ export function createStadium3dView({ fallback = null, className = '' } = {}) {
         light.position.set(x, y, z);
         blimp.add(light);
       }
-      blimp.position.set(-52, 59, -48);
+      // Lato opposto al maxischermo (angolo nord-ovest, -72,-62):
+      // nella vista iniziale dirigibile e tabellone si vedono
+      // entrambi, senza che uno copra l'altro.
+      blimp.position.set(24, 61, -56);
       blimp.rotation.set(0, 0.52, 0.035);
       world.add(blimp);
     }

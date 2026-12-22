@@ -458,6 +458,12 @@ for (const marker of ['function addBlimp()', 'dirigibile-sponsor', 'model.blimpL
   assert.ok(renderer.includes(marker), `dirigibile 3D presente: ${marker}`);
 }
 assert.match(css, /\.stadium-blimp/);
+// Dirigibile lontano dal maxischermo (angolo nord-ovest): nella
+// vista iniziale si vedono entrambi, uno non copre l'altro.
+assert.match(renderer, /blimp\.position\.set\(24, 61, -56\)/,
+  'dirigibile sul lato opposto al maxischermo');
+assert.doesNotMatch(renderer, /blimp\.position\.set\(-52, 59, -48\)/,
+  'vecchia posizione davanti al maxischermo rimossa');
 console.log('stadium blimp sponsor PASS');
 
 // Bacheca identità: titoli/finali dalla history reale, numeri
