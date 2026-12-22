@@ -131,11 +131,19 @@ export function retainedCashForSeason(team, season) {
 // registrata azzera la proration, quindi niente doppi conteggi.
 export function deadMoneyBySeason(team, currentSeason) {
   const bySeason = new Map();
+  const add = (season, detail) => {
+    if (!bySeason.has(season)) bySeason.set(season, []);
+    bySeason.get(season).push(detail);
+  };
   const registered = deadMoneyEntries(team);
   for (const entry of registered) {
     const amount = Number(entry.amount) || 0;
     if (!Number.isInteger(entry.season) || entry.season < currentSeason || !amount) continue;
-    bySeason.set(entry.season, (bySeason.get(entry.season) ?? 0) + amount);
+    add(entry.season, {
+      playerName: entry.playerName ?? '',
+      kind: entry.kind ?? 'dead-money',
+      amount: roundMoney(amount),
+    });
   }
   for (const player of team?.roster ?? []) {
     const contract = player.contract ?? {};
@@ -149,12 +157,28 @@ export function deadMoneyBySeason(team, currentSeason) {
         && dead.season === entry.season
         && Math.abs((Number(dead.amount) || 0) - amount) < 0.005);
       if (alreadyRegistered) continue;
-      bySeason.set(entry.season, (bySeason.get(entry.season) ?? 0) + amount);
+      add(entry.season, {
+        playerName: player.name ?? '',
+        kind: 'anno-void',
+        amount: roundMoney(amount),
+      });
     }
   }
+  // Ogni riga porta anche il dettaglio delle voci che formano il
+  // totale (giocatore, tipo, importo, dalla più pesante): è quello
+  // che il tooltip in Finanze mostra, e la somma delle voci deve
+  // coincidere col totale dichiarato.
   return [...bySeason.entries()]
     .sort(([a], [b]) => a - b)
-    .map(([season, total]) => ({ season, total: roundMoney(total) }))
+    .map(([season, entries]) => {
+      const sorted = entries.sort((a, b) => b.amount - a.amount
+        || a.playerName.localeCompare(b.playerName, 'it-IT'));
+      return {
+        season,
+        total: roundMoney(sorted.reduce((sum, entry) => sum + entry.amount, 0)),
+        entries: sorted,
+      };
+    })
     .filter((row) => row.total > 0);
 }
 

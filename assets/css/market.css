@@ -652,6 +652,19 @@
 /* Ristrutturazioni/dead money: cap hit e garantito leggibili in
    tabella, azioni affiancate senza attaccarsi. */
 .contracts-dead-money { margin: .2rem 0 .55rem; }
+.contracts-dead-money-season {
+  display: inline-flex; align-items: center; gap: .15rem; white-space: nowrap;
+}
+/* Tooltip dettaglio dead money: una voce per riga, icona visibile. */
+.dead-money-tooltip .info-tooltip-text {
+  white-space: pre-line; text-align: left;
+  max-width: min(340px, calc(100vw - 24px));
+  /* Vince sul colore muted ereditato dalle metriche Panoramica. */
+  color: var(--bg);
+}
+.dead-money-tooltip .info-tooltip-button {
+  color: var(--accent); font-weight: 800;
+}
 .contracts-cap-hit small {
   display: block; color: var(--muted); font-size: .76rem; white-space: nowrap;
 }

@@ -240,20 +240,40 @@ const read = (path) => readFile(new URL(path, import.meta.url), 'utf8');
   assert.equal(restructureContract(state, team.id, first.id).ok, true);
   assert.equal(restructureContract(state, team.id, second.id, { voidYear: true }).ok, true);
   const rows = deadMoneyBySeason(team, state.season);
-  assert.deepEqual(rows, [
+  assert.deepEqual(rows.map(({ season, total }) => ({ season, total })), [
     { season: state.season, total: 17.1 },
     { season: state.season + 1, total: 1.5 },
     { season: state.season + 2, total: 1.62 },
   ], 'quota void futura subito visibile, niente quote standard in rosa');
   assert.equal(rows[0].total, deadMoneyForSeason(team, state.season),
     'totale stagione corrente coincide col dead money in sintesi');
+  // Dettaglio per il tooltip: voci che formano ogni totale, con
+  // giocatore e tipo; la somma delle voci coincide col totale.
+  for (const row of rows) {
+    assert.equal(
+      Math.round(row.entries.reduce((sum, entry) => sum + entry.amount, 0) * 100) / 100,
+      row.total, `dettaglio ${row.season}: somma voci = totale`);
+  }
+  assert.deepEqual(rows[0].entries,
+    [{ playerName: 'Ex A', kind: 'buyout', amount: 17.1 }]);
+  assert.deepEqual(rows[2].entries,
+    [{ playerName: second.name, kind: 'anno-void', amount: 1.62 }],
+    'quota void futura nel dettaglio con tipo anno void');
+  const financesUi = await read('../src/ui/pages/finances.js');
+  assert.match(financesUi, /deadMoneyTooltip\(current\)/,
+    'tooltip dettaglio dead money in Panoramica');
+  assert.match(financesUi, /deadMoneyTooltip\(row\)/,
+    'tooltip dettaglio dead money per stagione in Contratti');
+  assert.match(financesUi, /DEAD_MONEY_KIND_LABELS/,
+    'tipi dead money tradotti nel tooltip');
   // Se rinnova e la quota void rientra nella durata del contratto,
   // torna nel cap hit e sparisce dal riepilogo dead money.
   second.contract.yearsLeft = 5;
-  assert.deepEqual(deadMoneyBySeason(team, state.season), [
-    { season: state.season, total: 17.1 },
-    { season: state.season + 1, total: 1.5 },
-  ], 'rinnovo: quota void riassorbita nel cap hit, niente doppio conteggio');
+  assert.deepEqual(
+    deadMoneyBySeason(team, state.season).map(({ season, total }) => ({ season, total })), [
+      { season: state.season, total: 17.1 },
+      { season: state.season + 1, total: 1.5 },
+    ], 'rinnovo: quota void riassorbita nel cap hit, niente doppio conteggio');
 }
 
 // Previsione taglio con regola dei primi 53: fuori dai 53 lo spazio
@@ -342,7 +362,8 @@ assert.match(finances, /Ristruttura/);
 assert.match(finances, /Aggiungi anno void/);
 assert.match(finances, /dead money sul cap anche se non rinnova/);
 assert.match(finances, /showChoiceDialog/);
-assert.match(finances, /Dead money: \$\{lines\.join/);
+assert.match(finances, /contracts-dead-money-season/);
+assert.match(finances, /Dettaglio dead money/);
 assert.doesNotMatch(finances, /Peso cap già impegnato/);
 assert.doesNotMatch(finances, /quote bonus ristrutturazioni/);
 assert.doesNotMatch(finances, /quota anno void/);

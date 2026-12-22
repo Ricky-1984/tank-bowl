@@ -24,6 +24,50 @@ function metric(label, value) {
   return row;
 }
 
+const DEAD_MONEY_KIND_LABELS = {
+  buyout: 'buyout garantito',
+  'bonus-ristrutturato': 'bonus ristrutturato',
+  'anno-void': 'anno void',
+  'salario-trattenuto': 'salario trattenuto',
+  'dead-money': 'dead money',
+};
+
+// Dettaglio voci che formano il totale dead money di una stagione:
+// una voce per riga, giocatore · tipo: importo, totale in fondo.
+function deadMoneyDetailText(row) {
+  if (!row?.entries?.length) return 'Nessuna voce di dead money in questa stagione.';
+  const lines = row.entries.map((entry) => {
+    const kind = DEAD_MONEY_KIND_LABELS[entry.kind] ?? entry.kind;
+    return `${entry.playerName || 'Giocatore'} · ${kind}: ${formatMoney(entry.amount)}`;
+  });
+  lines.push(`Totale ${row.season}: ${formatMoney(row.total)}`);
+  return lines.join('\n');
+}
+
+function deadMoneyTooltip(row) {
+  const tip = infoTooltip(`Dettaglio dead money ${row.season}`, deadMoneyDetailText(row));
+  tip.classList.add('dead-money-tooltip');
+  tip.dataset.deadMoneyDetail = String(row.season);
+  // Il dettaglio è largo: sposta il riquadro quel tanto che basta
+  // per restare dentro il viewport anche su mobile, dove l'icona
+  // può stare vicino al bordo destro o sinistro.
+  const clamp = () => requestAnimationFrame(() => {
+    const text = tip.querySelector('.info-tooltip-text');
+    if (!text) return;
+    text.style.transform = '';
+    const rect = text.getBoundingClientRect();
+    const margin = 12;
+    let shift = 0;
+    if (rect.right > innerWidth - margin) shift = innerWidth - margin - rect.right;
+    if (rect.left + shift < margin) shift = margin - rect.left;
+    if (shift) text.style.transform = `translateX(calc(-50% + ${shift}px))`;
+  });
+  tip.addEventListener('mouseenter', clamp);
+  tip.addEventListener('focusin', clamp);
+  tip.addEventListener('click', clamp);
+  return tip;
+}
+
 export function renderFinances(root, ctx) {
   const state = ctx.state;
   const team = userTeam(state);
@@ -67,7 +111,17 @@ function overviewPanel(state, team, summary) {
     metric('Monte stipendi', formatMoney(summary.payroll)),
     metric('Salary cap', formatMoney(summary.cap)),
     metric('Spazio cap', formatMoney(summary.capSpace)),
-    metric('Dead money', formatMoney(summary.deadMoney)),
+    (() => {
+      const row = el('div', 'management-metric');
+      const label = el('span', 'label-with-info');
+      label.append(el('span', null, 'Dead money'));
+      const current = deadMoneyBySeason(team, state.season)
+        .find((entry) => entry.season === state.season)
+        ?? { season: state.season, total: summary.deadMoney, entries: [] };
+      label.append(deadMoneyTooltip(current));
+      row.append(label, el('strong', null, formatMoney(summary.deadMoney)));
+      return row;
+    })(),
     metric('Salario trattenuto', `${formatMoney(summary.retainedCash)}/anno`),
     metric('Staff/anno', formatMoney(summary.staffPayroll)),
   );
@@ -375,9 +429,17 @@ function contractsPanel(ctx, team, summary, refresh) {
 
   const deadMoneyRows = deadMoneyBySeason(team, state.season);
   if (deadMoneyRows.length) {
-    const lines = deadMoneyRows.map((row) => `${row.season}: ${formatMoney(row.total)}`);
-    players.append(el('p', 'muted contracts-dead-money',
-      `Dead money: ${lines.join(' · ')}.`));
+    const line = el('p', 'muted contracts-dead-money');
+    line.append(el('span', null, 'Dead money: '));
+    deadMoneyRows.forEach((row, index) => {
+      if (index) line.append(el('span', null, ' · '));
+      const segment = el('span', 'contracts-dead-money-season');
+      segment.append(el('span', null, `${row.season}: ${formatMoney(row.total)}`),
+        deadMoneyTooltip(row));
+      line.append(segment);
+    });
+    line.append(el('span', null, '.'));
+    players.append(line);
   }
   const controls = el('div', 'contracts-controls');
   const filters = el('div', 'chip-group contracts-filters');
