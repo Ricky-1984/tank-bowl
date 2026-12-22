@@ -355,11 +355,12 @@ export function helmetSvg(team, type = 'home', options = {}) {
     + 'C226 160 238 174 236 192 C234 210 218 220 192 222 '
     + 'C142 226 94 222 66 208 Z';
   const mask = colors.facemask;
-  // Griglia angolare come l'avatar frontale: traversa superiore
-  // dalla fronte, fronte verticale compatta, traversa inferiore
-  // che rientra alla mascella. Barre dritte, angoli netti.
-  const maskFrame = 'M246 94 L308 106 L308 188 L234 184';
-  const maskBars = 'M238 142 L308 142 M274 100 L274 186 M292 103 L292 187';
+  // Solo metà inferiore della griglia: niente traversa superiore
+  // né montanti davanti agli occhi. Resta la gabbia sotto la linea
+  // centrale, ancorata lateralmente e alla mascella, con barre
+  // dritte e angoli netti come l'avatar frontale.
+  const maskFrame = 'M238 142 L308 142 L308 188 L234 184';
+  const maskBars = 'M274 142 L274 186 M292 142 L292 187';
   return `<svg class="identity-helmet-svg ${escapeHtml(options.className ?? '')}" viewBox="0 0 340 292" role="img" aria-label="${escapeHtml(label)}" data-kit-type="${escapeHtml(type)}" data-helmet-shell="${escapeHtml(kit.helmetShell)}" data-helmet-stripe="${escapeHtml(kit.helmetStripe)}" xmlns="http://www.w3.org/2000/svg">
     <defs>
       <linearGradient id="${id}-shell" x1="0" y1="0" x2=".65" y2="1">
@@ -383,11 +384,11 @@ export function helmetSvg(team, type = 'home', options = {}) {
     <ellipse cx="172" cy="262" rx="122" ry="9" fill="#000000" opacity=".30"/>
     <path class="helmet-face-opening" d="M234 98 C252 102 264 118 267 140 C269 162 262 180 246 188 L220 186 C230 158 234 128 234 98 Z" fill="#0b1017"/>
     <path d="M234 98 C252 102 264 118 267 140 C269 162 262 180 246 188 L238 187 C252 166 253 138 244 118 C240 109 237 102 234 98 Z" fill="#1b2634"/>
-    <g class="helmet-facemask helmet-facemask-angular" fill="none" stroke-linecap="square" stroke-linejoin="miter">
+    <g class="helmet-facemask helmet-facemask-angular helmet-facemask-lower-only" fill="none" stroke-linecap="square" stroke-linejoin="miter">
       <path d="${maskFrame}" stroke="#05080d" stroke-width="12" opacity=".35" transform="translate(2 3)"/>
       <path d="${maskFrame}" stroke="url(#${id}-mask)" stroke-width="7.5"/>
       <path d="${maskBars}" stroke="url(#${id}-mask)" stroke-width="6"/>
-      <path d="M248 94 L306 106 M240 142 L306 142" stroke="#ffffff" stroke-width="2" opacity=".55"/>
+      <path d="M240 142 L306 142" stroke="#ffffff" stroke-width="2" opacity=".55"/>
     </g>
     <path class="helmet-shell-profile helmet-shell-tall" d="${shell}" fill="url(#${id}-shell)" stroke="${dark}" stroke-width="3" stroke-linejoin="round"/>
     <g clip-path="url(#${id}-clip)">
@@ -418,10 +419,10 @@ export function helmetSvg(team, type = 'home', options = {}) {
     <path class="helmet-chin-cup" d="M236 186 L276 189 L269 208 Q253 214 239 205 Z" fill="#dfe7ee" stroke="#8d99a6" stroke-width="2.6" stroke-linejoin="round"/>
     <circle cx="184" cy="204" r="6.5" fill="${stripeColor}" stroke="${darken(stripeColor, .4)}" stroke-width="2.4"/>
     <g class="helmet-mask-clip" fill="#394656" stroke="#111923" stroke-width="2.4">
-      <rect x="238" y="86" width="15" height="15" rx="4" transform="rotate(10 245 93)"/>
+      <rect x="230" y="134" width="15" height="15" rx="4" transform="rotate(4 237 141)"/>
       <rect x="226" y="176" width="15" height="15" rx="4" transform="rotate(-8 233 183)"/>
     </g>
-    <circle cx="245" cy="93" r="3.4" fill="#dbe4ee"/>
+    <circle cx="237" cy="141" r="3.4" fill="#dbe4ee"/>
     <circle cx="233" cy="183" r="3.4" fill="#dbe4ee"/>
   </svg>`;
 }
