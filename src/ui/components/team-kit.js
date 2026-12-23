@@ -96,7 +96,7 @@ function sleeveIdentityMarkup(team, colors, { captain, championPatch }) {
 function integratedCrestMarkup(team, colors, id, scale = 1, dy = 0) {
   const letters = escapeHtml(monogramFor(team));
   const field = darken(colors.jersey, .16);
-  const letterColor = readableOn(field, ['#ffffff', colors.trim]);
+  const letterColor = readableOn(field, ['#ffffff', colors.trim, '#111111']);
   const shield = 'M120 30 L138 37 v15 q0 14 -18 21 q-18 -7 -18 -21 V37 Z';
   return `<g class="kit-integrated-crest" transform="translate(120 ${51 + dy}) scale(${scale}) translate(-120 -51)" aria-hidden="true">
     <path d="M102 38 C88 34 72 36 58 44 M138 38 C152 34 168 36 182 44" fill="none" stroke="${colors.trim}" stroke-width="3" stroke-linecap="round"/>
