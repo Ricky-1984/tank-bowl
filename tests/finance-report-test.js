@@ -184,8 +184,8 @@ console.log('finance-report-test: OK');
   };
   const base = merchFor(false);
   const boosted = merchFor(true);
-  assert.ok(Math.abs(boosted / base - 1.18) < 0.03,
-    `merch lancio +18%: ${base} -> ${boosted}`);
+  assert.ok(Math.abs(boosted - base * 1.18) <= 0.011,
+    `merch lancio +18% (arrotondamento al centesimo di M€): ${base} -> ${boosted}`);
 
   const state = createCareer({ seed: 'merch-finale-neutra' });
   ensureFinances(state);

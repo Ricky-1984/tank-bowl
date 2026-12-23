@@ -2,8 +2,6 @@
 // naming rights e cantieri settimanali. Solo struttura ed effetti:
 // gli addebiti settimanali li applica finances.js leggendo
 // stadiumEffects() (manutenzione, naming, rata cantiere).
-import { createRandom } from '../utils/random.js';
-
 export const SECTORS = [
   { id: 'nord', label: 'Nord', kind: 'side', adjacent: [] },
   { id: 'sud', label: 'Sud', kind: 'side', adjacent: [] },
@@ -128,7 +126,7 @@ export function normalizeAppearance(input) {
   return appearance;
 }
 
-// Capienze per settore: default tutto scoperto = 4×9.500 + 4×4.000.
+// Capienze per settore: default solo Nord/Sud scoperti = 2×9.500.
 const CAPACITY = {
   side: { none: 0, open: 9500, covered: 11500, double: 17000, triple: 21500 },
   corner: { none: 0, open: 4000, covered: 5000, double: 7500, triple: 9500 },
@@ -176,36 +174,24 @@ function normalizeFacilities(input) {
   const facilities = {};
   for (const facility of FACILITIES) {
     const level = Math.round(Number(input?.[facility.id]));
-    facilities[facility.id] = Number.isFinite(level) ? clamp(level, 0, 5) : 2;
+    facilities[facility.id] = Number.isFinite(level) ? clamp(level, 0, 5) : 1;
   }
   return facilities;
 }
 
 export function defaultStadium(team, seed) {
-  const random = createRandom(`${seed ?? 'tank-bowl'}-stadio-${team?.id ?? 'squadra'}`);
-  const isUser = Boolean(team?.isUser || team?.id === 'user');
+  void seed;
   const sectors = {};
   for (const sector of SECTORS) {
-    let services = [];
-    if (isUser) {
-      // Dotazione di partenza dell'utente: bar sui lati lunghi,
-      // un negozio e un ristorante, il resto da costruire.
-      if (sector.id === 'nord' || sector.id === 'sud') services = ['bar'];
-      if (sector.id === 'est') services = ['shop'];
-      if (sector.id === 'ovest') services = ['restaurant'];
-    } else {
-      // Variazione CPU deterministica da seed + id squadra.
-      if (random.chance(0.55)) services.push('bar');
-      if (random.chance(0.28)) services.push('restaurant');
-      if (random.chance(0.38)) services.push('shop');
-    }
-    sectors[sector.id] = { type: 'open', services };
+    // Partenza uguale per utente e CPU: solo Nord e Sud scoperti,
+    // nessun servizio. Il resto va costruito con la cassa.
+    sectors[sector.id] = {
+      type: sector.id === 'nord' || sector.id === 'sud' ? 'open' : 'none',
+      services: [],
+    };
   }
   const facilities = {};
-  for (const facility of FACILITIES) {
-    // Livello 2 circa: utente esattamente 2, CPU 1–3 deterministico.
-    facilities[facility.id] = isUser ? 2 : clamp(2 + random.int(-1, 1), 0, 5);
-  }
+  for (const facility of FACILITIES) facilities[facility.id] = 1;
   const base = team?.city || team?.name || 'Tank Bowl';
   const customName = cleanName(`${base} Stadium`, 'Tank Bowl Stadium');
   return {
@@ -368,7 +354,7 @@ export function stadiumEffects(state, team) {
     + (roof ? 6 : 0),
     0, 100,
   ));
-  // Stadio di partenza (atmosfera ~57) ≈ 1,6, la base storica.
+  // Stadio di partenza ridotto (atmosfera ~20): vantaggio casa ~1,09.
   const homeAdvantage = round2(clamp(0.65 + atmosphere * 0.022, 0.9, 3.0));
   const demandFactor = round2(clamp(
     0.88 + atmosphere * 0.0024

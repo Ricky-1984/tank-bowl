@@ -444,3 +444,39 @@ non cambia in modo sostanziale: il blocco da ristrutturazioni non
 si corregge con questi parametri. Qualità invariata (overall
 medio migliori 22 alla stagione 10: 89,57 adottato contro 89,41
 prima), nessuna squadra sopra cap, rose sempre a 53.
+
+## Stadio iniziale ridotto (2026-12-23, branch frizz/stadio-3d)
+
+Nuove carriere: sole tribune Nord/Sud scoperte, 19.000 posti,
+nessun servizio, strutture livello 1 per utente e CPU. Prima:
+54.000 posti, servizi di base e strutture livello 2 (CPU variabili).
+Atmosfera 57 -> 20, vantaggio casa +1,90 -> +1,09, domanda
+x1,02 -> x0,91, manutenzione 0,42 -> 0,23 M€/settimana.
+A prezzo biglietto 55 € e record medio, una partita in casa passa
+da circa 38.228 spettatori e +1,65 M€ netti a circa 12.000
+spettatori e -0,29 M€ netti (costi organizzazione inclusi):
+l'economia iniziale si regge su TV/sponsor e sulle scelte di
+prezzo, naming e costruzione. Ricostruire la vecchia dotazione
+costa 92,2 M€; triplo anello completo, tutti i servizi e
+strutture livello 5 costano 679,5 M€ contro 587,3 (dirigibile
+escluso).
+
+Simulazione appaiata 2 carriere x 10 stagioni per scenario,
+stessi seed `cap135-0/1`, 640 squadre-stagione per scenario,
+utente e CPU automatici, nessuna costruzione dello stadio,
+vecchia dotazione standardizzata per tutte le squadre:
+
+| Fine stagione | Cassa mediana prima | Cassa mediana ora | In rosso prima | In rosso ora |
+|---|---:|---:|---:|---:|
+| 1 | 90,4 M€ | 76,3 M€ | 0,0% | 0,0% |
+| 3 | 90,6 M€ | 50,0 M€ | 0,0% | 21,9% |
+| 5 | 80,6 M€ | 11,2 M€ | 6,3% | 46,9% |
+| 7 | 54,3 M€ | -12,8 M€ | 28,1% | 75,0% |
+| 10 | 32,9 M€ | -13,2 M€ | 34,4% | 71,9% |
+
+Rose sempre a 53, nessuna squadra sopra cap a fine stagione.
+L'effetto è volutamente duro e colpisce soprattutto le CPU, che
+non costruiscono lo stadio né ritoccano il prezzo: l'utente ha
+invece prezzo biglietti, naming rights e cantieri per uscirne.
+Da verificare giocando una nuova carriera prima di eventuali
+ritocchi a TV/sponsor o costi di costruzione.

@@ -26,23 +26,32 @@ assert.equal(sectorCapacity('nord', 'open'), 9500);
 assert.equal(sectorCapacity('nord-est', 'double'), 7500);
 assert.equal(sectorCapacity('inesistente', 'open'), 0);
 
-// Default: capienza 52–56k, facilities livello 2 circa.
+// Default ridotto: solo Nord/Sud scoperti (19.000 posti),
+// nessun servizio e strutture livello 1, uguale per tutti.
 const user = { id: 'user', isUser: true, city: '', name: 'Tank Bowl FC' };
 const userStadium = defaultStadium(user, 'test-1');
 const defaultCapacity = stadiumCapacity(userStadium);
-assert.ok(defaultCapacity >= 52000 && defaultCapacity <= 56000,
-  `capienza default ${defaultCapacity}`);
-assert.ok(Object.values(userStadium.facilities).every((level) => level === 2));
+assert.equal(defaultCapacity, 19000, `capienza default ${defaultCapacity}`);
+assert.deepEqual(
+  Object.fromEntries(Object.entries(userStadium.sectors).map(([id, sector]) => [id, sector.type])),
+  {
+    nord: 'open', sud: 'open', est: 'none', ovest: 'none',
+    'nord-est': 'none', 'nord-ovest': 'none', 'sud-est': 'none', 'sud-ovest': 'none',
+  },
+);
+assert.ok(Object.values(userStadium.sectors).every((sector) => sector.services.length === 0),
+  'nessun servizio allo stadio iniziale');
+assert.ok(Object.values(userStadium.facilities).every((level) => level === 1));
 assert.equal(userStadium.project, null);
 assert.equal(userStadium.naming.offerId, null);
 
-// CPU: variazione deterministica da seed + team.id.
+// CPU: stessa dotazione iniziale dell'utente, nessuna asimmetria.
 const cpuA = { id: 'cpu-3', isUser: false, city: 'Città Alta', name: 'Rockets' };
 const cpuB = { id: 'cpu-3', isUser: false, city: 'Città Alta', name: 'Rockets' };
 assert.deepEqual(defaultStadium(cpuA, 'seed-x'), defaultStadium(cpuB, 'seed-x'),
   'stesso seed e id = stesso stadio CPU');
-const cpuLevels = Object.values(defaultStadium(cpuA, 'seed-x').facilities);
-assert.ok(cpuLevels.every((level) => level >= 1 && level <= 3), 'facilities CPU 1–3');
+assert.deepEqual(defaultStadium(cpuA, 'seed-x').sectors, userStadium.sectors);
+assert.deepEqual(defaultStadium(cpuA, 'seed-x').facilities, userStadium.facilities);
 assert.equal(stadiumCapacity(defaultStadium(cpuA, 'seed-x')), defaultCapacity);
 
 // ensure su salvataggio vecchio senza stadio + normalizzazione.
@@ -74,7 +83,7 @@ orphanCorner.est = { type: 'open', services: [] };
 assert.equal(validateStadium(orphanCorner).ok, true);
 
 // Atmosfera: catino chiuso (tutto doppio anello) > due tribune
-// altissime, e default vicino alla base vantaggio casa 1,9.
+// altissime; partenza ridotta con effetti economici contenuti.
 function stadiumWith(types, facilities = 2) {
   const stadium = defaultStadium(user, 'test-1');
   for (const sector of SECTORS) {
@@ -97,8 +106,14 @@ assert.ok(bowl.atmosphere > twoStands.atmosphere + 25,
   `catino ${bowl.atmosphere} vs due tribune ${twoStands.atmosphere}`);
 assert.ok(bowl.homeAdvantage > twoStands.homeAdvantage);
 const base = stadiumEffects(state, state.teams[0]);
-assert.ok(base.homeAdvantage >= 1.75 && base.homeAdvantage <= 2.05,
-  `vantaggio casa default ${base.homeAdvantage} vicino a 1,9`);
+assert.equal(base.capacity, 19000);
+assert.equal(base.atmosphere, 20);
+assert.equal(base.homeAdvantage, 1.09);
+assert.equal(base.demandFactor, 0.91);
+assert.equal(base.servicesCount, 0);
+assert.equal(base.trainingLevel, 1);
+assert.equal(base.medicalLevel, 1);
+assert.equal(base.weeklyMaintenance, 0.23);
 
 // Range effetti su configurazioni estreme.
 for (const effects of [bowl, twoStands, base]) {
@@ -128,8 +143,7 @@ const noChange = estimateProject(team.stadium, team.stadium.sectors, team.stadiu
 assert.equal(noChange.changed, false);
 assert.equal(noChange.cost, 0);
 const demolish = structuredClone(team.stadium.sectors);
-demolish['nord-est'] = { type: 'none', services: [] };
-demolish['sud-est'] = { type: 'none', services: [] };
+demolish.sud = { type: 'none', services: [] };
 const demolishEstimate = estimateProject(team.stadium, demolish, team.stadium.facilities);
 assert.ok(demolishEstimate.cost < 0 && demolishEstimate.cost > -3,
   `rimborso demolizione limitato: ${demolishEstimate.cost}`);
@@ -155,12 +169,12 @@ assert.deepEqual(advanceStadiumProjects(state), [], 'nessun cantiere = nessun co
 
 // Costo <= 0: applicato subito, gratis, senza cantiere.
 const shrink = structuredClone(team.stadium.sectors);
-shrink['nord-ovest'] = { type: 'none', services: [] };
+shrink.sud = { type: 'none', services: [] };
 const applied = startStadiumProject(state, team, { sectors: shrink, facilities: team.stadium.facilities });
 assert.equal(applied.ok, true);
 assert.equal(applied.applied, true);
 assert.equal(team.stadium.project, null);
-assert.equal(team.stadium.sectors['nord-ovest'].type, 'none');
+assert.equal(team.stadium.sectors.sud.type, 'none');
 // Bozza invalida rifiutata con errore in chiaro.
 const invalid = structuredClone(team.stadium.sectors);
 invalid.est = { type: 'none', services: [] };
