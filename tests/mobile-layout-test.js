@@ -16,7 +16,7 @@ const landingCss = read('assets/css/landing.css');
 assert.ok(game.indexOf('assets/css/mobile.css') > game.indexOf('assets/css/stadium.css'),
   'mobile.css caricato per ultimo, vince sulla cascata desktop');
 assert.match(game, /id="search-toggle"/, 'icona ricerca mobile in header');
-assert.match(sw, /tank-bowl-v114/, 'cache aggiornata');
+assert.match(sw, /tank-bowl-v115/, 'cache aggiornata');
 assert.match(sw, /assets\/css\/mobile\.css/, 'mobile.css in precache');
 assert.match(sw, /mobile-index\.js/, 'mobile-index in precache');
 

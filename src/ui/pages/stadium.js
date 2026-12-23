@@ -858,6 +858,87 @@ export function renderStadium(root, ctx) {
   // --- Nome ---
   function namingPanel() {
     const wrap = el('div', 'management-panel');
+
+    // Guida sponsor: prima l'esempio pratico con lo stesso marchio,
+    // poi le offerte reali. Penale e clausola playoff devono essere
+    // capibili senza conoscere già le percentuali del motore.
+    const guide = el('section', 'card stadium-naming-guide');
+    guide.append(el('h4', null, 'Come funziona lo sponsor dello stadio'));
+    guide.append(el('p', null,
+      'Il marchio compra il nome dello stadio per 4 stagioni e paga in 23 rate a stagione. '
+      + 'Per ogni marchio scegli una variante: cambia quanto incassi davvero e quanto costa uscire prima della scadenza. '
+      + 'Le offerte reali qui sotto dipendono da marchio, capienza, atmosfera, presenze, playoff e titolo.'));
+    guide.append(el('p', 'stadium-naming-example-label',
+      'Esempio pratico: stesso marchio, variante Standard da 10,0 M€/anno'));
+    const variants = el('div', 'stadium-naming-variants');
+    const variantExamples = [
+      {
+        title: 'Sicura · flessibilità',
+        lines: [
+          'Incassi 8,5 M€ a stagione, garantiti: 34,0 M€ in 4 stagioni.',
+          'Penale: 25% del residuo. Uscita subito 8,5 M€; dopo 2 stagioni 4,25 M€.',
+          'Sceglila se pensi di ampliare presto lo stadio o rinegoziare a cifre più alte.',
+        ],
+      },
+      {
+        title: 'Standard · scelta equilibrata',
+        lines: [
+          'Incassi 10,0 M€ a stagione, garantiti: 40,0 M€ in 4 stagioni.',
+          'Penale: 40% del residuo. Uscita subito 16,0 M€; dopo 2 stagioni 8,0 M€.',
+          'Sceglila se lo stadio è già ben sviluppato e non prevedi cambiamenti importanti.',
+        ],
+      },
+      {
+        title: 'Aggressiva · scommessa playoff',
+        lines: [
+          'Nominale 11,5 M€/anno, ma incasso reale 9,775 M€ senza playoff e 10,225 M€ con playoff.',
+          'Penale: 55% del residuo. Uscita subito 25,3 M€; dopo 2 stagioni 12,65 M€.',
+          'Sceglila solo se sei quasi certo dei playoff e di restare con quel marchio per 4 stagioni.',
+        ],
+      },
+    ];
+    for (const variant of variantExamples) {
+      const card = el('article', 'stadium-naming-variant');
+      card.append(el('h5', null, variant.title));
+      const list = el('ul');
+      for (const line of variant.lines) list.append(el('li', null, line));
+      card.append(list);
+      variants.append(card);
+    }
+    guide.append(variants);
+
+    const notes = el('div', 'stadium-naming-notes');
+    const penaltyNote = el('article');
+    penaltyNote.append(el('h5', null, 'Penale di uscita'));
+    const penaltyList = el('ul');
+    for (const line of [
+      'Si paga se togli lo sponsor o cambi marchio/variante prima della scadenza.',
+      'Formula: importo annuo × stagioni rimaste × percentuale della variante.',
+      'La stagione corrente conta sempre per intero: la penale scende solo al cambio di stagione, non settimana dopo settimana.',
+      'Viene tolta subito dalla cassa e non pesa sul salary cap.',
+      'Riselezionare stesso marchio e stessa variante non costa nulla, ma non allunga il contratto.',
+    ]) penaltyList.append(el('li', null, line));
+    penaltyNote.append(penaltyList);
+
+    const clauseNote = el('article');
+    clauseNote.append(el('h5', null, 'Clausola playoff · solo Aggressiva'));
+    const clauseList = el('ul');
+    for (const line of [
+      'Le prime 17 rate valgono l’85% finché non sei ufficialmente tra le qualificate ai playoff.',
+      'Quando vengono stabilite le teste di serie, se sei qualificato le ultime 6 rate tornano al 100%.',
+      'Le rate già ridotte non vengono rimborsate: per questo con i playoff incassi 10,225 M€, non 11,5 M€.',
+      'Se non ti qualifichi, tutte le 23 rate restano all’85%: incassi 9,775 M€.',
+      'Se poi vieni eliminato subito, le rate restano piene fino a fine stagione: conta la qualificazione.',
+      'La certezza matematica anticipata non basta: la rata piena parte dalle teste di serie ufficiali.',
+    ]) clauseList.append(el('li', null, line));
+    clauseNote.append(clauseList);
+    notes.append(penaltyNote, clauseNote);
+    guide.append(notes);
+    guide.append(el('p', 'muted stadium-naming-guide-footnote',
+      'Esempio con valori contrattuali di partenza: le rate seguono poi l’aumento generico degli introiti. '
+      + 'In pratica: Sicura per flessibilità, Standard nella maggior parte dei casi, Aggressiva solo da playoff quasi sicuri.'));
+    wrap.append(guide);
+
     const grid = el('div', 'management-grid');
 
     const nameCard = el('section', 'card');
@@ -889,12 +970,29 @@ export function renderStadium(root, ctx) {
     sponsorCard.append(el('h4', null, 'Sponsor'));
     const naming = stadium.naming;
     sponsorCard.append(el('p', 'muted',
-      'Contratto naming 4 anni, offerte scalate su capienza, atmosfera, presenze, playoff e titolo (tetto 18 M€/anno). '
-      + 'Sicura paga meno e costa meno uscire; aggressiva paga di più ma fuori dai playoff la rata vale l’85%. '
-      + 'Uscita anticipata: penale dichiarata sul residuo. Le CPU firmano da sole, tu scegli.'));
+      'Offerte reali per la tua squadra. Per ciascuna vedi incasso, penale subito e dopo 2 stagioni. '
+      + 'Le CPU firmano da sole, tu scegli.'));
     if (naming.offerId) {
-      sponsorCard.append(el('p', null,
-        `Attuale: ${naming.name} · ${formatMoney(naming.annual)}/anno · variante ${naming.contract?.variant ?? 'standard'} · fino al ${naming.contract?.endSeason ?? '—'} · penale di uscita ora ${formatMoney(namingExitPenalty(state, team))}${naming.contract?.grace ? ' · grazia migrazione' : ''}.`));
+      const variantLabels = { safe: 'Sicura', standard: 'Standard', aggressive: 'Aggressiva' };
+      const variant = naming.contract?.variant ?? 'standard';
+      const remaining = Math.max(0, (naming.contract?.endSeason ?? state.season) - state.season + 1);
+      const qualified = (state.playoffs?.seeds ?? []).includes(team.id);
+      const current = el('div', 'stadium-naming-current');
+      current.append(el('strong', null, `Contratto attuale: ${naming.name} Stadium`));
+      const currentList = el('ul');
+      currentList.append(el('li', null,
+        `Variante ${variantLabels[variant] ?? variant} · importo nominale ${formatMoney(naming.annual)}/anno · fino al ${naming.contract?.endSeason ?? '—'} (${remaining} ${remaining === 1 ? 'stagione rimasta' : 'stagioni rimaste'}, corrente inclusa).`));
+      if (variant === 'aggressive') {
+        currentList.append(el('li', null, qualified
+          ? 'Clausola playoff: sei qualificato, le rate restanti sono al 100%.'
+          : 'Clausola playoff: non sei ancora tra le qualificate ufficiali, le rate sono all’85%.'));
+      } else {
+        currentList.append(el('li', null, 'Nessuna clausola playoff: importo garantito.'));
+      }
+      currentList.append(el('li', null,
+        `Penale se esci o cambi ora: ${formatMoney(namingExitPenalty(state, team))}${naming.contract?.grace ? ' · grazia migrazione, uscita senza penale' : ''}.`));
+      current.append(currentList);
+      sponsorCard.append(current);
     } else {
       sponsorCard.append(el('p', null, 'Nessuno sponsor naming attivo.'));
     }
@@ -917,13 +1015,26 @@ export function renderStadium(root, ctx) {
       input.checked = chosen === offer.key;
       input.addEventListener('change', () => { chosen = offer.key; });
       const text = el('span', 'stadium-naming-text');
-      text.append(
-        el('strong', null, offer.key
-          ? `${offer.name} Stadium · ${offer.variantLabel}` : offer.name),
-        el('small', null, offer.key
-          ? `${formatMoney(offer.annual)}/anno per ${offer.years} anni · penale uscita ${formatMoney(offer.exitPenalty)} a firma · ${offer.clause} ${offer.description}`
-          : offer.description),
-      );
+      text.append(el('strong', null, offer.key
+        ? `${offer.name} Stadium · ${offer.variantLabel}` : offer.name));
+      if (offer.key) {
+        const penaltyAfterTwo = offer.annual * 2 * offer.penaltyRate;
+        const incomeLine = offer.variant === 'aggressive'
+          ? `Incasso reale: ${formatMoney(offer.annual * 0.85)}/anno senza playoff · ${formatMoney(offer.annual * (17 * 0.85 + 6) / 23)}/anno con playoff (nominale ${formatMoney(offer.annual)}/anno).`
+          : `Incasso garantito: ${formatMoney(offer.annual)}/anno · ${formatMoney(offer.annual * offer.years)} in ${offer.years} stagioni.`;
+        const clauseLine = offer.variant === 'aggressive'
+          ? 'Clausola playoff: prime 17 rate all’85%, ultime 6 al 100% solo se sei tra le qualificate ufficiali; niente rimborso delle rate ridotte.'
+          : 'Nessuna clausola playoff: importo garantito.';
+        text.append(
+          el('small', null, incomeLine),
+          el('small', null,
+            `Penale uscita: ${Math.round(offer.penaltyRate * 100)}% del residuo · subito ${formatMoney(offer.exitPenalty)} · dopo 2 stagioni ${formatMoney(penaltyAfterTwo)}.`),
+          el('small', null, clauseLine),
+          el('small', null, offer.description),
+        );
+      } else {
+        text.append(el('small', null, offer.description));
+      }
       label.append(input, text);
       offers.append(label);
     }

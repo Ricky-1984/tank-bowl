@@ -203,6 +203,23 @@ for (const label of ['Panoramica', 'Editor', 'Servizi', 'Aspetto', 'Nome', 'Ante
   'Conferma lavori', 'Annulla modifiche', 'Catino chiuso', 'Due tribune altissime']) {
   assert.ok(page.includes(label), `UI contiene ${label}`);
 }
+for (const label of ['Come funziona lo sponsor dello stadio',
+  'Esempio pratico: stesso marchio, variante Standard da 10,0 M€/anno',
+  'Sicura · flessibilità', 'Standard · scelta equilibrata',
+  'Aggressiva · scommessa playoff', '9,775 M€ senza playoff',
+  '10,225 M€ con playoff', 'Penale di uscita',
+  'Formula: importo annuo × stagioni rimaste × percentuale della variante',
+  'La stagione corrente conta sempre per intero',
+  'Clausola playoff · solo Aggressiva',
+  'Le prime 17 rate valgono l’85%',
+  'le ultime 6 rate tornano al 100%',
+  'La certezza matematica anticipata non basta',
+  'Incasso reale:', 'dopo 2 stagioni']) {
+  assert.ok(page.includes(label), `guida sponsor contiene ${label}`);
+}
+const namingCss = readFileSync(new URL('../assets/css/stadium.css', import.meta.url), 'utf8');
+assert.match(namingCss, /\.stadium-naming-variants/);
+assert.match(namingCss, /grid-template-columns: repeat\(3, minmax\(0, 1fr\)\)/);
 assert.match(page, /role', 'button'/);
 assert.match(page, /aria-label/);
 // In pianta si vede l'abbreviazione, aria-label/modale nome completo.
