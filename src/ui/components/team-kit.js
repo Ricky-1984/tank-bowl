@@ -187,8 +187,19 @@ export function kitSvg(team, type = 'home', options = {}) {
     + 'C56 168 54 132 50 112 L14 88 C20 66 30 46 44 32 Z';
   const label = options.label
     ?? `Divisa ${type} ${wordmarkFor(team)}, modello ${kit.model}, ${view === 'back' ? 'retro' : 'fronte'}`;
-  const teamName = String(team?.name ?? '').toUpperCase();
-  const nameSize = teamName.length > 12 ? 14 : teamName.length > 8 ? 17 : 20;
+  // Sul petto va solo l'ultima parola del nome squadra, come per le
+  // CPU (città e nome separati: "Porto Azzurro" + "Waves" -> WAVES).
+  // La squadra utente ha città vuota e nome intero in un campo solo
+  // ("Miami Dolphins"): senza questo taglio la scritta esce dal pannello.
+  const teamName = `${team?.city ?? ''} ${team?.name ?? ''}`.trim()
+    .split(/\s+/).filter(Boolean).at(-1)?.toUpperCase() ?? '';
+  // Parole lunghe (DOLPHINS, NAVIGATORS) rimpicciolite quanto basta
+  // per restare dentro il pannello petto, senza toccare le maniche.
+  const nameSize = Math.min(
+    teamName.length > 12 ? 14 : teamName.length > 8 ? 17 : 20,
+    Math.max(11, Math.floor(128 / Math.max(1, teamName.length))),
+  );
+  const nameSpacing = teamName.length > 7 ? 1.5 : 2.5;
   const surname = String(name).toUpperCase();
   const surnameSize = surname.length > 12 ? 15 : surname.length > 8 ? 18 : 21;
   const panelFill = darken(colors.jersey, .13);
@@ -205,7 +216,7 @@ export function kitSvg(team, type = 'home', options = {}) {
         <path d="M54 66 Q120 50 186 66 M57 106 Q120 90 183 106" fill="none" stroke="${colors.trim}" stroke-width="3"/>
         <path d="M59 72 Q120 57 181 72 M61 100 Q120 85 179 100" fill="none" stroke="${lighten(colors.trim, .3)}" stroke-width="1.4" stroke-dasharray="4 3" opacity=".8"/>
         <path id="${id}-arc" d="M64 97 Q120 79 176 97" fill="none"/>
-        <text font-family="${DISPLAY_FONT}" font-size="${nameSize}" font-weight="900" letter-spacing="2.5" fill="${colors.number}" stroke="${darken(colors.jersey, .35)}" stroke-width=".8" paint-order="stroke"><textPath href="#${id}-arc" startOffset="50%" text-anchor="middle">${escapeHtml(teamName)}</textPath></text>
+        <text class="kit-team-name" font-family="${DISPLAY_FONT}" font-size="${nameSize}" font-weight="900" letter-spacing="${nameSpacing}" fill="${colors.number}" stroke="${darken(colors.jersey, .35)}" stroke-width=".8" paint-order="stroke"><textPath href="#${id}-arc" startOffset="50%" text-anchor="middle">${escapeHtml(teamName)}</textPath></text>
       </g>`;
   return `<svg class="identity-kit-svg ${escapeHtml(options.className ?? '')}" viewBox="0 0 240 230" role="img" aria-label="${escapeHtml(label)}" data-kit-type="${escapeHtml(type)}" data-kit-model="${escapeHtml(kit.model)}" data-kit-view="${view}" xmlns="http://www.w3.org/2000/svg">
     ${defs(id, colors.jersey, colors.trim)}

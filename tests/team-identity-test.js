@@ -170,6 +170,18 @@ assert.ok(backKit.includes('kit-chest-panel') && backKit.includes('SANTANA'),
   'nameplate retro su pannello cucito');
 assert.ok(kitSvg(svgTeam, 'home', { number: 20 }).includes('kit-sleeve-monogram'),
   'monogramma ricamato sulle maniche senza patch capitano');
+// Sul petto solo l'ultima parola del nome, come le CPU: la squadra
+// utente ha città vuota e nome intero in un campo solo, e la scritta
+// completa usciva tagliata dal pannello.
+const userKit = kitSvg(
+  { id: 'user', isUser: true, city: '', name: 'Miami Dolphins', color: '#008e97', accent: '#f26a21', logo: '🐬' },
+  'home', { number: 10 },
+);
+assert.match(userKit, /class="kit-team-name"[^>]*><textPath[^>]*>DOLPHINS<\/textPath>/,
+  'maglia utente: solo ultima parola del nome sul petto');
+assert.ok(!userKit.includes('MIAMI DOLPHINS'), 'nome intero non sulla maglia utente');
+assert.match(richKit, /class="kit-team-name"[^>]*><textPath[^>]*>WAVES<\/textPath>/,
+  'maglia CPU invariata: nome squadra sul petto');
 svgTeam.identity.kits.home.helmetLogo = true;
 assert.ok(helmetSvg(svgTeam, 'home').includes('helmet-painted-decal'),
   'decal casco dipinta sulla scocca, niente adesivo circolare');
@@ -238,7 +250,7 @@ assert.match(css, /\.identity-editor-grid, \.identity-brand-grid \{ grid-templat
   'controlli impilati su mobile');
 assert.ok(!/(^|\n)\.card \{|(^|\n)body \{/.test(css), 'nessuna regola globale fuori identity');
 const sw = read('service-worker.js');
-assert.match(sw, /tank-bowl-v106/, 'cache v106');
+assert.match(sw, /tank-bowl-v107/, 'cache v107');
 assert.match(read('src/ui/components/team-kit.js'), /readableOn\(field, \['#ffffff', colors\.trim, '#111111'\]\)/, 'stemma colletto: quasi-nero tra i colori candidati delle lettere');
 for (const asset of ['identity.css', 'team-identity.js', 'team-kit.js']) {
   assert.ok(sw.includes(asset), `precache ${asset}`);
