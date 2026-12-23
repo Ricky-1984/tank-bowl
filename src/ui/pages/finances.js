@@ -4,12 +4,12 @@
 import { el } from '../components/team-badge.js';
 import { renderTabs } from '../components/tabs.js';
 import { renewalControl } from '../components/renewal-dialog.js';
-import { infoTooltip, labelWithInfo } from '../components/info-tooltip.js';
+import { infoTooltip, labelWithInfo, potentialTooltip } from '../components/info-tooltip.js';
 import { showChoiceDialog, showConfirmDialog } from '../components/message-dialog.js';
 import { kitSvg } from '../components/team-kit.js';
 import { isCaptain } from '../../engine/team-identity.js';
 import { userTeam } from '../../state/game-state.js';
-import { STAFF_ROLES, starterIds } from '../../engine/management.js';
+import { STAFF_ROLES, potentialEstimate, starterIds } from '../../engine/management.js';
 import {
   MERCH_LEVELS, alternateLaunchStatus, deadMoneyBySeason, chooseSponsor,
   contractCapHit, expectedAttendance, financeSummary, formatMoney,
@@ -435,7 +435,7 @@ function contractsPanel(ctx, team, summary, refresh) {
   );
   players.append(stats);
   players.append(el('p', 'muted contracts-help',
-    'Chi è nell’ultimo anno è evidenziato e si può rinnovare subito con Rinnova. Ristruttura converte stipendio in bonus pagato in cassa e spalmato sul cap, con opzione anno void. ★ = titolare scelto.'));
+    'Chi è nell’ultimo anno è evidenziato e si può rinnovare subito con Rinnova. Ristruttura converte stipendio in bonus pagato in cassa e spalmato sul cap, con opzione anno void. ★ = titolare scelto. 📈 = potenziale stimato: tocca l’icona per la forchetta dello scout.'));
 
   const deadMoneyRows = deadMoneyBySeason(team, state.season);
   if (deadMoneyRows.length) {
@@ -498,6 +498,7 @@ function contractsPanel(ctx, team, summary, refresh) {
     ['scadenza', 'Scadenza'],
     ['stipendio', 'Stipendio'],
     ['overall', 'Overall'],
+    ['potenziale', 'Potenziale'],
     ['eta', 'Età'],
     ['nome', 'Nome'],
   ]) {
@@ -525,20 +526,22 @@ function contractsPanel(ctx, team, summary, refresh) {
   scroll.addEventListener('scroll', () => { contractsView.scrollTop = scroll.scrollTop; });
   const table = el('table', 'contracts-table');
   const colgroup = el('colgroup');
-  for (const width of ['27%', '8%', '8%', '7%', '16%', '16%', '18%']) {
+  for (const width of ['25%', '7%', '7%', '9%', '7%', '15%', '15%', '15%']) {
     const col = el('col');
     col.style.width = width;
     colgroup.append(col);
   }
   const thead = el('thead');
   const headRow = el('tr');
-  for (const [label, className] of [
+  for (const [label, className, shortLabel] of [
     ['Giocatore', ''], ['Ruolo', 'contracts-center'], ['OVR', 'contracts-center'],
-    ['Età', 'contracts-center'], ['Scadenza', 'contracts-center'],
+    ['Potenziale', 'contracts-center', 'Pot.'], ['Età', 'contracts-center'], ['Scadenza', 'contracts-center'],
     ['Cap hit', 'contracts-right'], ['Azione', 'contracts-right'],
   ]) {
-    const th = el('th', className || null, label);
+    const th = el('th', `${className}${shortLabel ? ' has-short-label' : ''}`.trim() || null);
     th.scope = 'col';
+    th.append(el('span', 'sort-label-full', label));
+    if (shortLabel) th.append(el('span', 'sort-label-short', shortLabel));
     headRow.append(th);
   }
   thead.append(headRow);
@@ -564,6 +567,8 @@ function contractsPanel(ctx, team, summary, refresh) {
         || contractYears(a) - contractYears(b) || byName(a, b),
       overall: (a, b) => b.overall - a.overall
         || contractYears(a) - contractYears(b) || byName(a, b),
+      potenziale: (a, b) => (b.potential ?? b.overall) - (a.potential ?? a.overall)
+        || b.overall - a.overall || byName(a, b),
       eta: (a, b) => b.age - a.age || contractYears(a) - contractYears(b) || byName(a, b),
       nome: byName,
     };
@@ -586,7 +591,7 @@ function contractsPanel(ctx, team, summary, refresh) {
         contractsView.query
           ? 'Nessun nome o ruolo corrisponde alla ricerca.'
           : 'Nessun contratto in questa fascia.');
-      cell.colSpan = 7;
+      cell.colSpan = 8;
       row.append(cell);
       tbody.append(row);
     }
@@ -673,6 +678,12 @@ function contractsPanel(ctx, team, summary, refresh) {
         nameCell,
         el('td', 'contracts-center contracts-role', player.role),
         el('td', 'contracts-center contracts-number', String(player.overall)),
+        (() => {
+          const cell = el('td', 'contracts-center potential-cell');
+          cell.append(potentialTooltip(
+            player, potentialEstimate(team, player), team.staff?.scout?.level ?? 3));
+          return cell;
+        })(),
         el('td', 'contracts-center contracts-number', String(player.age)),
         expiryCell,
         (() => {

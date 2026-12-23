@@ -1,7 +1,8 @@
 import { el } from '../components/team-badge.js';
 import { playerNumber } from '../components/player-avatar.js';
 import { userTeam } from '../../state/game-state.js';
-import { managementSummary, starterIds } from '../../engine/management.js';
+import { managementSummary, potentialEstimate, starterIds } from '../../engine/management.js';
+import { potentialTooltip } from '../components/info-tooltip.js';
 import { compareButton } from '../components/player-compare.js';
 import { formatMoney } from '../../engine/finances.js';
 
@@ -16,7 +17,8 @@ export const ROSTER_COLUMNS = [
   { key: 'name', label: 'Giocatore', type: 'text' },
   { key: 'role', label: 'Ruolo', type: 'text' },
   { key: 'age', label: 'Età', type: 'number' },
-  { key: 'overall', label: 'Overall', type: 'number' },
+  { key: 'overall', label: 'Overall', shortLabel: 'OVR', type: 'number' },
+  { key: 'potential', label: 'Potenziale', shortLabel: 'Pot.', type: 'number', value: (player) => player.potential ?? player.overall },
   { key: 'salary', label: 'Salario', type: 'number', value: (player) => player.contract?.salary ?? 0 },
   { key: 'morale', label: 'Morale', type: 'number' },
   { key: 'form', label: 'Forma', type: 'number' },
@@ -62,8 +64,8 @@ export function renderRoster(root, ctx, teamId = null) {
   }
   root.append(el('h2', null, `Rosa — ${team.city} ${team.name} (${team.roster.length})`.replace(/\s+/g, ' ').trim()));
   root.append(el('p', 'muted', isUserTeam
-    ? 'Filtra per ruolo, ordina toccando le intestazioni delle colonne e tocca un giocatore per aprire la sua pagina personale.'
-    : 'Rosa avversaria: filtra per ruolo, ordina toccando le intestazioni delle colonne e tocca un giocatore per aprire la sua pagina personale con le statistiche.'));
+    ? 'Filtra per ruolo, ordina toccando le intestazioni delle colonne e tocca un giocatore per aprire la sua pagina personale. 📈 = potenziale stimato: tocca l’icona per la forchetta dello scout.'
+    : 'Rosa avversaria: filtra per ruolo, ordina toccando le intestazioni delle colonne e tocca un giocatore per aprire la sua pagina personale con le statistiche. 📈 = potenziale stimato: tocca l’icona per la forchetta dello scout.'));
 
   const summary = managementSummary(team);
   const starters = starterIds(team);
@@ -147,7 +149,7 @@ export function renderRoster(root, ctx, teamId = null) {
   let sortDirection = 'desc';
   sortSelect.addEventListener('change', () => {
     sortKey = sortSelect.value;
-    sortDirection = ['overall', 'salary', 'morale', 'form', 'condition'].includes(sortKey) ? 'desc' : 'asc';
+    sortDirection = ['overall', 'potential', 'salary', 'morale', 'form', 'condition'].includes(sortKey) ? 'desc' : 'asc';
     updateHeaders();
     renderRows();
   });
@@ -157,21 +159,22 @@ export function renderRoster(root, ctx, teamId = null) {
   const headRow = el('tr');
   const headerCells = new Map();
   for (const column of ROSTER_COLUMNS) {
-    const th = el('th');
+    const th = el('th', column.shortLabel ? 'has-short-label' : null);
     th.scope = 'col';
     const button = el('button', 'sort-button');
     button.type = 'button';
     button.dataset.sortKey = column.key;
-    const label = el('span', null, column.label);
+    const label = el('span', 'sort-label-full', column.label);
+    const shortLabel = column.shortLabel ? el('span', 'sort-label-short', column.shortLabel) : null;
     const indicator = el('span', 'sort-indicator');
     indicator.setAttribute('aria-hidden', 'true');
-    button.append(label, indicator);
+    button.append(label, ...(shortLabel ? [shortLabel] : []), indicator);
     button.addEventListener('click', () => {
       if (sortKey === column.key) {
         sortDirection = sortDirection === 'asc' ? 'desc' : 'asc';
       } else {
         sortKey = column.key;
-        sortDirection = ['overall', 'salary', 'morale', 'form', 'condition'].includes(column.key) ? 'desc' : 'asc';
+        sortDirection = ['overall', 'potential', 'salary', 'morale', 'form', 'condition'].includes(column.key) ? 'desc' : 'asc';
       }
       updateHeaders();
       renderRows();
@@ -220,9 +223,20 @@ export function renderRoster(root, ctx, teamId = null) {
         el('span', 'player-number', `#${playerNumber(player)}`));
       nameCell.append(link);
       row.append(nameCell);
-      for (const value of [player.role, player.age, player.overall, formatMoney(player.contract?.salary ?? 0), player.morale, player.form, player.condition, player.personality]) {
-        row.append(el('td', null, String(value)));
-      }
+      const potentialCell = el('td', 'potential-cell');
+      potentialCell.append(potentialTooltip(
+        player, potentialEstimate(team, player), team.staff?.scout?.level ?? 3));
+      row.append(
+        el('td', null, player.role),
+        el('td', null, String(player.age)),
+        el('td', null, String(player.overall)),
+        potentialCell,
+        el('td', null, formatMoney(player.contract?.salary ?? 0)),
+        el('td', null, String(player.morale)),
+        el('td', null, String(player.form)),
+        el('td', null, String(player.condition)),
+        el('td', null, player.personality),
+      );
       body.append(row);
     }
     const columnLabel = ROSTER_COLUMNS.find((c) => c.key === sortKey)?.label ?? sortKey;

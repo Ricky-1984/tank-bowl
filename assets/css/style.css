@@ -508,12 +508,16 @@ p + .button, ul + .button, ol + .button { margin-top: .7rem; }
   background: var(--text); color: var(--bg);
   font-size: .88rem; font-weight: 500; line-height: 1.4; text-align: left;
   box-shadow: 0 10px 28px rgb(0 0 0 / .3);
+  /* display:none da chiuso: un tooltip nascosto ma in layout oltre
+     il bordo destro allargava la pagina su mobile (dead money). */
+  display: none;
   opacity: 0; visibility: hidden; pointer-events: none;
   transition: opacity .15s ease, transform .15s ease, visibility .15s;
 }
 .info-tooltip:hover .info-tooltip-text,
 .info-tooltip:focus-within .info-tooltip-text,
 .info-tooltip.is-open .info-tooltip-text {
+  display: block;
   opacity: 1; visibility: visible; transform: translateX(-50%) translateY(0);
 }
 /* Nell'intestazione di una modale il tooltip verso l'alto uscirebbe
@@ -527,6 +531,17 @@ p + .button, ul + .button, ol + .button { margin-top: .7rem; }
 .management-dialog-header .info-tooltip.is-open .info-tooltip-text {
   transform: translateY(0);
 }
+
+/* Potenziale in tabella: icona 📈, forchetta min–max nel tooltip.
+   Riquadro fixed (posizione calcolata in info-tooltip.js) così lo
+   scroll interno delle tabelle non lo taglia. */
+.potential-cell { text-align: center; }
+.potential-tooltip .info-tooltip-button { font-size: 1rem; cursor: pointer; }
+.potential-tooltip .info-tooltip-text {
+  position: fixed; left: -9999px; bottom: auto; z-index: 60;
+  text-align: center; white-space: pre-line;
+}
+.sort-label-short { display: none; }
 
 /* Ricerca globale in header: solo desktop, subito dopo il pulsante stili. */
 .global-search { display: none; }
@@ -746,19 +761,20 @@ p + .button, ul + .button, ol + .button { margin-top: .7rem; }
     vertical-align: middle;
   }
   .roster-table th:first-child, .roster-table td:first-child {
-    width: 25%;
+    width: 23%;
     min-width: 0;
   }
-  .roster-table th:nth-child(2), .roster-table td:nth-child(2) { width: 7%; }
-  .roster-table th:nth-child(3), .roster-table td:nth-child(3) { width: 7%; }
-  .roster-table th:nth-child(4), .roster-table td:nth-child(4) { width: 10%; }
+  .roster-table th:nth-child(2), .roster-table td:nth-child(2) { width: 6%; }
+  .roster-table th:nth-child(3), .roster-table td:nth-child(3) { width: 6%; }
+  .roster-table th:nth-child(4), .roster-table td:nth-child(4) { width: 9%; }
   .roster-table th:nth-child(5), .roster-table td:nth-child(5) { width: 10%; }
   .roster-table th:nth-child(6), .roster-table td:nth-child(6) { width: 9%; }
   .roster-table th:nth-child(7), .roster-table td:nth-child(7) { width: 8%; }
-  .roster-table th:nth-child(8), .roster-table td:nth-child(8) { width: 11%; }
-  .roster-table th:nth-child(9), .roster-table td:nth-child(9) { width: 13%; }
-  .roster-table th:nth-child(n+2):nth-child(-n+8),
-  .roster-table td:nth-child(n+2):nth-child(-n+8) {
+  .roster-table th:nth-child(8), .roster-table td:nth-child(8) { width: 7%; }
+  .roster-table th:nth-child(9), .roster-table td:nth-child(9) { width: 10%; }
+  .roster-table th:nth-child(10), .roster-table td:nth-child(10) { width: 12%; }
+  .roster-table th:nth-child(n+2):nth-child(-n+9),
+  .roster-table td:nth-child(n+2):nth-child(-n+9) {
     text-align: center;
     font-variant-numeric: tabular-nums;
   }
