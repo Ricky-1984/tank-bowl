@@ -1050,6 +1050,39 @@ function freeAgencyPanel(ctx, team, refresh, status) {
   return wrap;
 }
 
+// Ricerca scambi per ruolo in tutta la lega: tutti i giocatori
+// delle altre 31 squadre (mai la propria rosa), filtrati per ruolo
+// e testo (nome o squadra) e ordinati come nelle colonne del
+// builder. Funzione pura esportata per i test: la UI la usa così
+// com'è, senza una seconda logica di filtro/ordinamento.
+export function tradeRoleSearchResults(state, { role = 'Tutti', query = '', sort = 'valore' } = {}) {
+  const needle = String(query).trim().toLowerCase();
+  const byValue = (a, b) => b.value - a.value
+    || b.player.overall - a.player.overall
+    || a.player.name.localeCompare(b.player.name);
+  const sorters = {
+    valore: byValue,
+    overall: (a, b) => b.player.overall - a.player.overall || byValue(a, b),
+    eta: (a, b) => a.player.age - b.player.age || byValue(a, b),
+    stipendio: (a, b) => (a.player.contract?.salary ?? 0) - (b.player.contract?.salary ?? 0)
+      || byValue(a, b),
+    contratto: (a, b) => (a.player.contract?.yearsLeft ?? 0) - (b.player.contract?.yearsLeft ?? 0)
+      || byValue(a, b),
+    nome: (a, b) => a.player.name.localeCompare(b.player.name),
+  };
+  const results = [];
+  for (const owner of state.teams) {
+    if (owner.isUser) continue;
+    for (const player of owner.roster) {
+      if (role !== 'Tutti' && player.role !== role) continue;
+      if (needle && !`${player.name} ${player.role} ${owner.city} ${owner.name}`
+        .toLowerCase().includes(needle)) continue;
+      results.push({ player, team: owner, value: playerTradeValue(player) });
+    }
+  }
+  return results.sort(sorters[sort] ?? sorters.valore);
+}
+
 function tradesPanel(ctx, team, refresh, status) {
   const state = ctx.state;
   const wrap = el('div', 'management-panel');
@@ -1201,16 +1234,19 @@ function tradesPanel(ctx, team, refresh, status) {
   stepNav.setAttribute('role', 'group');
   stepNav.setAttribute('aria-label', 'Passi proposta scambio');
   const stepButtons = [];
-  for (const [step, label] of [['1', '1 · Squadra'], ['2', '2 · Tu dai'], ['3', '3 · Loro danno'], ['4', '4 · Riepilogo']]) {
+  function setTradeStep(step) {
+    builder.dataset.step = step;
+    for (const item of stepButtons) {
+      item.setAttribute('aria-pressed', String(item.dataset.step === step));
+    }
+    builder.scrollIntoView({ block: 'start' });
+  }
+  for (const [step, label] of [['1', '1 · Ruolo/Squadra'], ['2', '2 · Tu dai'], ['3', '3 · Loro danno'], ['4', '4 · Riepilogo']]) {
     const button = el('button', 'chip trade-step-button', label);
     button.type = 'button';
     button.dataset.step = step;
     button.setAttribute('aria-pressed', String(step === '1'));
-    button.addEventListener('click', () => {
-      builder.dataset.step = step;
-      for (const item of stepButtons) item.setAttribute('aria-pressed', String(item.dataset.step === step));
-      builder.scrollIntoView({ block: 'start' });
-    });
+    button.addEventListener('click', () => setTradeStep(step));
     stepButtons.push(button);
     stepNav.append(button);
   }
@@ -1230,6 +1266,26 @@ function tradesPanel(ctx, team, refresh, status) {
     ricostruzione: 'Ricostruzione', spendacciona: 'Spendacciona',
     difensiva: 'Difensiva', equilibrata: 'Equilibrata',
   };
+  // Riferimenti della ricerca per ruolo (costruita più sotto, quando
+  // colonne e riepilogo esistono): updateSummary la sincronizza a
+  // ogni cambio senza ricostruirla, così filtri, scroll e focus
+  // restano dove l'utente li ha lasciati.
+  let roleSearchList = null;
+  let roleSearchNoticeText = null;
+  let roleSearchNext = null;
+  function syncTradeRoleSearch() {
+    if (!roleSearchList) return;
+    roleSearchList.querySelectorAll('.trade-role-row').forEach((row) => {
+      row.setAttribute('aria-pressed',
+        String(row.dataset.playerId === receivePlayerId && row.dataset.teamId === cpu.id));
+    });
+    const picked = receivePlayerId ? playerById(receivePlayerId) : null;
+    roleSearchNoticeText.textContent = picked
+      ? `✓ ${picked.name} è in «Loro danno» (${teamLabel(state, cpu.id)}). `
+        + 'Ora componi «Tu dai»: nessuno scambio è stato inviato.'
+      : 'Tocca un giocatore per mettere la sua squadra in «Loro danno» con lui già scelto.';
+    roleSearchNext.hidden = !picked;
+  }
 
   // Squadra da un menu raggruppato per Conference/Division: 31 chip
   // occupavano mezza pagina e non dicevano nulla sulla squadra.
@@ -1482,6 +1538,7 @@ function tradesPanel(ctx, team, refresh, status) {
     if (givePlayerId && receivePlayerId) {
       compareSlot.append(compareButton(ctx, givePlayerId, receivePlayerId, 'Confronta i due giocatori affiancati'));
     }
+    syncTradeRoleSearch();
     return evaluation;
   }
 
@@ -1742,6 +1799,215 @@ function tradesPanel(ctx, team, refresh, status) {
     if (!result.ok || !result.accepted) { status.textContent = result.reason; return; }
     refresh(`Scambio concluso con ${teamLabel(state, cpu.id)}.`);
   });
+
+  // Ricerca prima per ruolo, in tutta la lega: si parte dal ruolo
+  // che serve e si vedono le opportunità di tutte le 31 squadre,
+  // invece di aprire una squadra alla volta. Il click su un
+  // giocatore seleziona la sua squadra e lo prepara in «Loro
+  // danno»; da lì il flusso è quello di sempre (Tu dai, scelte,
+  // riepilogo) e l'invio resta manuale. Stili scoped in questa
+  // sezione: nessun CSS condiviso toccato.
+  const roleSearch = el('section', 'trade-role-search');
+  const roleSearchStyle = el('style');
+  roleSearchStyle.textContent = `
+    .trade-role-search { margin: .6rem 0 .8rem; padding: .7rem .8rem;
+      border: 1px solid var(--border); border-radius: 14px; background: var(--bg); }
+    .trade-role-search h5 { margin: 0 0 .3rem; font-size: 1.02rem; }
+    .trade-role-search-intro { margin: 0 0 .55rem; }
+    .trade-role-controls { display: grid; grid-template-columns: minmax(0, 1fr) auto;
+      gap: .45rem; margin: .55rem 0; }
+    .trade-role-count { margin: 0 0 .45rem; }
+    .trade-role-list { display: grid; gap: .3rem; max-height: 21rem; overflow-y: auto;
+      padding-right: .25rem; scrollbar-gutter: stable; }
+    .trade-role-row { display: grid; align-items: center; gap: .3rem .8rem; width: 100%;
+      grid-template-columns: minmax(10rem, 1.1fr) minmax(9rem, .9fr) auto;
+      min-height: 52px; padding: .45rem .6rem; text-align: left; box-sizing: border-box;
+      border: 1px solid var(--border); border-radius: 10px;
+      background: var(--surface); color: var(--text); font: inherit; cursor: pointer; }
+    .trade-role-row:hover { border-color: var(--accent); }
+    .trade-role-row[aria-pressed="true"] { border-color: var(--accent); font-weight: 800;
+      background: color-mix(in srgb, var(--accent) 14%, var(--surface));
+      box-shadow: inset 4px 0 0 var(--accent); }
+    .trade-role-main { display: flex; align-items: baseline; gap: .5rem; min-width: 0; }
+    .trade-role-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .trade-role-pos { font-weight: 850; white-space: nowrap; }
+    .trade-role-team { min-width: 0; }
+    .trade-role-team .team-badge { display: inline-flex; align-items: center; gap: .35rem; min-width: 0; }
+    .trade-role-team .team-badge strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .trade-role-meta { color: var(--muted); font-size: .88rem; text-align: right;
+      font-variant-numeric: tabular-nums; }
+    .trade-role-meta strong { color: var(--text); }
+    .trade-role-more { justify-self: center; margin-top: .55rem; }
+    .trade-role-notice { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-top: .55rem; }
+    .trade-role-notice-text { flex: 1 1 16rem; margin: 0; }
+    @media (max-width: 859px) {
+      .trade-builder[data-step="2"] .trade-role-search,
+      .trade-builder[data-step="3"] .trade-role-search,
+      .trade-builder[data-step="4"] .trade-role-search { display: none; }
+      .trade-role-controls { grid-template-columns: minmax(0, 1fr); }
+      .trade-role-controls .trade-sort-select { width: 100%; min-height: 44px; }
+      .trade-role-search .market-role-chips { flex-wrap: wrap; }
+      .trade-role-search .market-chip { min-height: 44px; }
+      .trade-role-list { max-height: 55dvh; }
+      .trade-role-row { grid-template-columns: minmax(0, 1fr); min-height: 56px; }
+      .trade-role-meta { text-align: left; }
+    }`;
+  roleSearch.append(roleSearchStyle, el('h5', null, 'Cerca prima per ruolo · tutta la lega'));
+  roleSearch.append(el('p', 'muted trade-role-search-intro',
+    'Scegli il ruolo che ti serve e confronta i giocatori di tutte le altre 31 squadre: '
+    + 'valore, overall, età, stipendio e contratto in una riga per giocatore. '
+    + 'Oppure salta la ricerca e scegli direttamente la squadra qui sotto.'));
+  const roleSearchState = { role: 'Tutti', query: '', sort: 'valore', shown: 120 };
+  const leaguePlayers = cpuTeams.flatMap((owner) => owner.roster);
+  const roleSearchChips = roleChips((role) => {
+    roleSearchState.role = role;
+    roleSearchState.shown = 120;
+    renderRoleSearchList();
+  }, { counts: roleCounts(leaguePlayers), current: roleSearchState.role });
+  const roleSearchControls = el('div', 'trade-role-controls');
+  const roleSearchInput = el('input', 'trade-search');
+  roleSearchInput.type = 'search';
+  roleSearchInput.placeholder = 'Cerca giocatore o squadra in lega…';
+  roleSearchInput.autocomplete = 'off';
+  roleSearchInput.setAttribute('aria-label', 'Cerca giocatore o squadra in tutta la lega');
+  const roleSearchSort = el('select', 'trade-sort-select');
+  roleSearchSort.setAttribute('aria-label', 'Ordina la ricerca per ruolo');
+  for (const [value, label] of [
+    ['valore', 'Valore'], ['overall', 'Overall'], ['eta', 'Più giovani'],
+    ['stipendio', 'Stipendio basso'], ['contratto', 'Contratto breve'], ['nome', 'Nome'],
+  ]) {
+    const option = el('option', null, label);
+    option.value = value;
+    roleSearchSort.append(option);
+  }
+  roleSearchControls.append(roleSearchInput, roleSearchSort);
+  const roleSearchCount = el('p', 'muted trade-role-count');
+  roleSearchCount.setAttribute('aria-live', 'polite');
+  roleSearchList = el('div', 'trade-role-list');
+  roleSearchList.setAttribute('role', 'group');
+  roleSearchList.setAttribute('aria-label', 'Giocatori in lega per ruolo');
+  const roleSearchMore = el('button', 'button trade-role-more', 'Mostra altri');
+  roleSearchMore.type = 'button';
+  const needs = rosterRoleNeeds(team);
+  function renderRoleSearchList() {
+    const scrollTop = roleSearchList.scrollTop;
+    const results = tradeRoleSearchResults(state, roleSearchState);
+    const visible = results.slice(0, roleSearchState.shown);
+    roleSearchCount.textContent = `${results.length} ${results.length === 1 ? 'giocatore' : 'giocatori'}`
+      + (roleSearchState.role !== 'Tutti' ? ` · ruolo ${roleSearchState.role}` : ' · tutti i ruoli')
+      + ' in 31 squadre'
+      + (visible.length < results.length ? ` · ne mostro ${visible.length}` : '');
+    roleSearchList.replaceChildren();
+    if (!visible.length) {
+      roleSearchList.append(el('p', 'muted trade-empty',
+        'Nessun giocatore con questi filtri: prova un altro ruolo o azzera la ricerca.'));
+    }
+    for (const { player, team: owner, value } of visible) {
+      const yearsLeft = player.contract?.yearsLeft ?? 0;
+      const salary = formatMoney(player.contract?.salary ?? 0);
+      const row = el('button', 'trade-role-row');
+      row.type = 'button';
+      row.dataset.playerId = player.id;
+      row.dataset.teamId = owner.id;
+      row.setAttribute('aria-pressed',
+        String(player.id === receivePlayerId && owner.id === cpu.id));
+      row.setAttribute('aria-label',
+        `${player.name}, ${player.role} ${player.overall}, ${teamLabel(state, owner.id)}, `
+        + `${player.age} anni, valore ${value}, ${salary} all'anno, `
+        + `contratto ${yearsLeft} ${yearsLeft === 1 ? 'anno' : 'anni'}. `
+        + 'Seleziona squadra e giocatore in Loro danno.');
+      const main = el('span', 'trade-role-main');
+      main.append(
+        el('strong', 'trade-role-name', player.name),
+        el('span', 'trade-role-pos', `${player.role} ${player.overall}`),
+      );
+      if (needs[player.role] > 0) main.append(el('span', 'need-badge', 'Bisogno rosa'));
+      const teamCell = el('span', 'trade-role-team');
+      teamCell.append(teamBadge(owner));
+      const meta = el('span', 'trade-role-meta');
+      const injured = (player.injuryDays ?? 0) > 0
+        ? ` · infortunato (${player.injuryDays} giorni)` : '';
+      meta.append(
+        el('span', null, 'Valore '),
+        el('strong', null, String(value)),
+        el('span', null,
+          ` · ${player.age} anni · ${salary}/anno · contratto ${yearsLeft} `
+          + `${yearsLeft === 1 ? 'anno' : 'anni'}${injured}`),
+      );
+      row.append(main, teamCell, meta);
+      row.addEventListener('click', () => pickLeaguePlayer(player, owner));
+      roleSearchList.append(row);
+    }
+    roleSearchMore.hidden = visible.length >= results.length;
+    if (!roleSearchMore.hidden) {
+      roleSearchMore.textContent = `Mostra altri (${results.length - visible.length} restanti)`;
+    }
+    roleSearchList.scrollTop = scrollTop;
+  }
+  function pickLeaguePlayer(player, owner) {
+    // Secondo click sullo stesso giocatore: lo toglie da «Loro
+    // danno» ma lascia squadra e filtri come sono.
+    if (receivePlayerId === player.id && cpu.id === owner.id) {
+      receivePlayerId = null;
+      retainedReceivePct = 0;
+      retainedFields.receive.select.value = '0';
+      sides.receive.refresh();
+      updateSummary();
+      return;
+    }
+    if (cpu.id !== owner.id) {
+      // Cambio squadra come dal menu: scelte/protezione/ritenzione
+      // del lato loro si azzerano, il resto della proposta resta.
+      cpu = owner;
+      teamSelect.value = owner.id;
+      receivePickIds.clear();
+      protectReceive = false;
+      retainedReceivePct = 0;
+      retainedFields.receive.select.value = '0';
+      renderCpuInfo();
+    }
+    receivePlayerId = player.id;
+    // In «Loro danno» il giocatore deve vedersi subito: filtro sul
+    // suo ruolo e ricerca azzerata, così è già selezionato in lista.
+    sides.receive.role = player.role;
+    sides.receive.query = '';
+    if (sides.receive.dom) {
+      sides.receive.dom.roleSelect.value = player.role;
+      sides.receive.dom.search.value = '';
+    }
+    sides.receive.refresh();
+    updateSummary();
+  }
+  roleSearchInput.addEventListener('input', () => {
+    roleSearchState.query = roleSearchInput.value.trim();
+    roleSearchState.shown = 120;
+    renderRoleSearchList();
+  });
+  roleSearchSort.addEventListener('change', () => {
+    roleSearchState.sort = roleSearchSort.value;
+    roleSearchState.shown = 120;
+    renderRoleSearchList();
+  });
+  roleSearchMore.addEventListener('click', () => {
+    roleSearchState.shown += 240;
+    renderRoleSearchList();
+  });
+  const roleSearchNotice = el('div', 'trade-role-notice');
+  roleSearchNoticeText = el('p', 'muted trade-role-notice-text');
+  roleSearchNoticeText.setAttribute('aria-live', 'polite');
+  roleSearchNext = el('button', 'button primary', 'Vai a «Tu dai»');
+  roleSearchNext.type = 'button';
+  roleSearchNext.hidden = true;
+  roleSearchNext.addEventListener('click', () => {
+    if (window.matchMedia('(max-width: 859px)').matches) setTradeStep('2');
+    else columns.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  });
+  roleSearchNotice.append(roleSearchNoticeText, roleSearchNext);
+  roleSearch.append(roleSearchChips, roleSearchControls, roleSearchCount,
+    roleSearchList, roleSearchMore, roleSearchNotice);
+  builder.insertBefore(roleSearch, toolbar);
+  renderRoleSearchList();
+  syncTradeRoleSearch();
 
   const stickyBar = el('div', 'trade-sticky-bar');
   const stickyBalance = el('strong', 'trade-sticky-balance', '—');

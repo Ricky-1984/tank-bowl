@@ -8,11 +8,38 @@
 // uscite stipendi giocatori e staff, manutenzione e interessi se
 // si va in rosso.
 import { createRandom } from '../utils/random.js';
-import { ensureStadium, stadiumEffects } from './stadium.js';
+import {
+  BLIMP, FACILITIES, SECTORS, chooseNaming, constructionCreditLimit,
+  ensureStadium, estimateProject, namingOffers, stadiumCapacity, startStadiumProject,
+  stadiumEffects,
+} from './stadium.js';
+import {
+  ensureManagement, planCpuStaff, processStaffOffseason,
+  staffContractSalary, staffMarketSalary,
+} from './management.js';
 import {
   ALTERNATE_LAUNCH_COST, alternateLaunchMultiplier, bestSellingJersey,
   ensureTeamIdentity,
 } from './team-identity.js';
+
+// Merchandising a pagamento: costo annuo dichiarato per livello
+// (rate settimanali /23). Il livello 3 conviene solo sopra una
+// certa presenza media; le CPU lo scelgono col planner.
+export const MERCH_LEVELS = [
+  { level: 1, label: 'Merch base', annualCost: 0.2 },
+  { level: 2, label: 'Merch curato', annualCost: 0.5 },
+  { level: 3, label: 'Merch spinto', annualCost: 1.2 },
+];
+export function merchAnnualCost(level) {
+  return MERCH_LEVELS.find((item) => item.level === level)?.annualCost ?? 0.5;
+}
+
+// Contratto sponsor: 3 anni, offerte scalate su vittorie/playoff
+// attesi, anticipo 15% come acconto detratto dalle rate della
+// prima stagione (non extra), penale uscita 30% del residuo.
+export const SPONSOR_CONTRACT_YEARS = 3;
+export const SPONSOR_ADVANCE_RATE = 0.15;
+export const SPONSOR_PENALTY_RATE = 0.3;
 
 export const SPONSOR_OFFERS = [
   { id: 'locale', name: 'Banca Locale', annual: 26, winBonus: 0.25, playoffBonus: 4, description: 'Sicuro e senza pretese: base solida, bonus piccoli.' },
@@ -50,7 +77,42 @@ export function ensureEconomy(state, { defaultMode = 'cap130', baseSeason = null
   if (!Number.isInteger(economy.announcedStep) || economy.announcedStep < 0) {
     economy.announcedStep = economyStep(state);
   }
+  // Regime prezzi (Fase 3 scarsità/prezzi veri): una carriera nuova
+  // parte subito a prezzi pieni; un salvataggio esistente (prima
+  // chiamata con stagione oltre la base e nessun regime registrato)
+  // entra in transizione graduale, contratti firmati invariati.
+  // Il regime viene registrato una volta sola e persiste nel save.
+  if (!economy.priceRegime) {
+    const season = Number.isInteger(state.season) ? state.season : economy.baseSeason;
+    if (season > economy.baseSeason && Array.isArray(state.teams) && state.teams.length) {
+      economy.priceRegime = 'transition';
+      economy.priceTransitionStart = season;
+      compressMaturePotential(state);
+    } else {
+      economy.priceRegime = 'full';
+    }
+  }
   return economy;
+}
+
+// Compressione invisibile una tantum del potenziale residuo dei
+// giocatori già maturi in un salvataggio pre-Fase 3: chi ha 28+ anni
+// e un gap enorme non esplode più, i giovani restano intatti.
+// Overall e contratti non si toccano.
+function compressMaturePotential(state) {
+  const compress = (player) => {
+    if (!player || !Number.isFinite(player.overall) || !Number.isFinite(player.potential)) return;
+    const gap = player.potential - player.overall;
+    if (gap <= 0) return;
+    if (player.age >= 30) player.potential = player.overall + Math.round(gap * 0.2);
+    else if (player.age >= 28) player.potential = player.overall + Math.round(gap * 0.4);
+    else if (player.age >= 26) player.potential = player.overall + Math.round(gap * 0.7);
+  };
+  for (const team of state.teams ?? []) {
+    for (const player of team.roster ?? []) compress(player);
+    for (const player of team.practiceSquad ?? []) compress(player);
+  }
+  for (const player of state.freeAgents ?? []) compress(player);
 }
 
 export function economyStep(state, season = state?.season) {
@@ -71,6 +133,48 @@ export function salaryCapForSeason(state, season = state?.season) {
   return roundMoney(SALARY_CAP_BASE * Math.pow(SALARY_CAP_GROWTH_STEP, economyStep(state, season)));
 }
 
+// Indicizzazione completa ai gradini del cap (+4% ogni 3 stagioni):
+// stipendi di mercato, rookie scale, minimo ed eccezione minimo
+// seguono lo stesso gradino, così il cap non si allenta in termini
+// reali. Gli introiti (+4,2%) corrono un filo più veloci e danno
+// respiro alla cassa, non ai prezzi.
+export function economyIndexFactor(state, season = state?.season) {
+  if (!state || typeof state !== 'object') return 1;
+  ensureEconomy(state);
+  return Math.pow(SALARY_CAP_GROWTH_STEP, economyStep(state, season));
+}
+
+// Moltiplicatore di fase per i prezzi nuovi (free agency e rinnovi)
+// in un salvataggio pre-Fase 3: 0,78 la prima offseason, 0,90 la
+// seconda, 1,0 dalla terza. I contratti già firmati non cambiano.
+export function pricePhaseMultiplier(state, season = state?.season) {
+  if (!state || typeof state !== 'object') return 1;
+  ensureEconomy(state);
+  if (state.economy.priceRegime !== 'transition') return 1;
+  const elapsed = (Number.isInteger(season) ? season : state.economy.priceTransitionStart)
+    - state.economy.priceTransitionStart;
+  return elapsed <= 0 ? 0.78 : elapsed === 1 ? 0.9 : 1;
+}
+
+// Rookie scale in transizione: 0,9 la prima offseason, poi piena.
+export function rookiePhaseMultiplier(state, season = state?.season) {
+  if (!state || typeof state !== 'object') return 1;
+  ensureEconomy(state);
+  if (state.economy.priceRegime !== 'transition') return 1;
+  const elapsed = (Number.isInteger(season) ? season : state.economy.priceTransitionStart)
+    - state.economy.priceTransitionStart;
+  return elapsed <= 0 ? 0.9 : 1;
+}
+
+// Minimo veterano ed eccezione minimo, indicizzati al gradino cap.
+export function minimumSalary(state = null) {
+  return roundMoney(0.75 * economyIndexFactor(state));
+}
+
+export function minimumException(state = null) {
+  return roundMoney(SALARY_CAP_MINIMUM_EXCEPTION * economyIndexFactor(state));
+}
+
 export function salaryCapModeLabel(state) {
   ensureEconomy(state);
   return `Salary cap ${formatMoney(salaryCapForSeason(state))}`;
@@ -82,11 +186,12 @@ export function salaryCapModeLabel(state) {
 // che decidono sul cap passano sempre state.season.
 export function contractCapHit(player, season = null) {
   const contract = ensureContract(player);
-  const proration = Number.isInteger(season)
-    ? (contract.bonusProration ?? [])
-      .filter((entry) => entry.season === season)
-      .reduce((sum, entry) => sum + (Number(entry.amount) || 0), 0)
-    : 0;
+  let proration = 0;
+  if (Number.isInteger(season)) {
+    for (const entry of contract.bonusProration ?? []) {
+      if (entry.season === season) proration += Number(entry.amount) || 0;
+    }
+  }
   const cashSalary = Number.isInteger(season)
     && Number.isInteger(contract.restructuredSeason)
     && season > contract.restructuredSeason
@@ -255,7 +360,7 @@ export function checkSalaryCap(state, team, projectedSalaries, { incomingSalary 
     capSpace: roundMoney(cap - current),
     projectedCapSpace: roundMoney(cap - projected),
   };
-  if (incomingSalary !== null && incomingSalary <= SALARY_CAP_MINIMUM_EXCEPTION) {
+  if (incomingSalary !== null && incomingSalary <= minimumException(state)) {
     return { ...result, ok: true, minimumException: true };
   }
   if (projected <= cap + 0.001) return { ...result, ok: true };
@@ -283,21 +388,133 @@ export function formatSignedMoney(value) {
   return amount > 0 ? `+${formatMoney(amount)}` : formatMoney(amount);
 }
 
-// Stipendio annuo in milioni: overall, età, ruolo (QB premium) e
-// potenziale. Scala pensata per la lega a 32 squadre: monte
-// stipendi tipico 90–130 M€, entrate annue comparabili.
-export function salaryFor(player) {
-  const roleFactor = { QB: 2.4, WR: 1.25, DL: 1.2, CB: 1.18, S: 1.02, OL: 1.05, LB: 1.0, RB: 0.9, TE: 0.85, K: 0.35, P: 0.3, LS: 0.22 }[player.role] ?? 1;
-  const base = Math.pow(Math.max(0, player.overall - 52), 1.72) / 118;
-  const potentialBonus = Math.max(0, (player.potential ?? player.overall) - player.overall) * 0.03;
-  const ageFactor = player.age <= 26 ? 1.05 : player.age >= 33 ? 0.78 : 1;
-  return roundMoney(clamp((0.35 + base + potentialBonus) * roleFactor * ageFactor, 0.3, 32));
+// Curva stipendi Fase 3 (scarsità e prezzi veri): ancore di mercato
+// a cap base 132,5 M€, fattore ruolo 1, età 27–29, potenziale =
+// overall. Ripida in alto: un 95 costa ~4,3 volte un 85 (prima
+// ~1,5), così una stella è una decisione di bilancio, non un'abitudine.
+// Interpolazione log-lineare tra le ancore.
+const SALARY_ANCHORS = [
+  [50, 0.35], [55, 0.45], [60, 0.55], [65, 0.7], [70, 0.9], [75, 1.2],
+  [80, 2.0], [83, 2.75], [85, 3.5], [87, 4.6], [88, 5.4], [90, 7.4],
+  [92, 10.0], [94, 13.2], [95, 15.0], [97, 19.0], [99, 24.0],
+];
+
+// QB con curva propria: 85 ≈ 7,3 M€, 88 ≈ 11,6, 91 ≈ 17,8,
+// 95 ≈ 29 (circa 22% del cap): il QB élite torna la decisione
+// centrale di bilancio.
+const QB_SALARY_ANCHORS = [
+  [50, 0.5], [60, 0.8], [65, 1.0], [70, 1.4], [75, 2.2], [80, 3.9],
+  [83, 5.4], [85, 7.3], [87, 9.6], [88, 11.6], [90, 15.2], [91, 17.8],
+  [92, 20.6], [94, 26.0], [95, 29.0], [97, 35.0], [99, 42.0],
+];
+
+const ROLE_SALARY_FACTOR = {
+  WR: 1.12, CB: 1.1, DL: 1.12, OL: 1.05, LB: 0.92, S: 0.95,
+  TE: 0.88, RB: 0.82, K: 0.28, P: 0.25, LS: 0.18,
+};
+
+// Età fino alla quale il prezzo è pieno, per ruolo (picco di ruolo
+// meno circa un anno; RB anticipato, QB/OL/specialisti posticipati).
+const ROLE_FULL_PRICE_AGE = {
+  RB: 27, WR: 29, CB: 29, TE: 29, LB: 29, S: 29,
+  DL: 30, OL: 30, LS: 30, QB: 31, K: 33, P: 33,
+};
+
+function anchorValue(anchors, overall) {
+  const value = clamp(Number(overall) || 50, anchors[0][0], anchors.at(-1)[0]);
+  for (let i = 1; i < anchors.length; i++) {
+    if (value <= anchors[i][0]) {
+      const [x0, y0] = anchors[i - 1];
+      const [x1, y1] = anchors[i];
+      const t = (value - x0) / (x1 - x0);
+      return Math.exp(Math.log(y0) + (Math.log(y1) - Math.log(y0)) * t);
+    }
+  }
+  return anchors.at(-1)[1];
 }
 
-export function rookieSalary(round, pickInRound = 16) {
-  const base = [3.4, 2.0, 1.3, 0.95, 0.75, 0.6, 0.5][clamp(round, 1, 7) - 1] ?? 0.5;
+// Fattore età continuo: pieno fino all'età di picco del ruolo, poi
+// sconto crescente (quadratico leggero, pavimento 0,45).
+export function salaryAgeFactor(player) {
+  const fullUntil = ROLE_FULL_PRICE_AGE[player.role] ?? 29;
+  const past = Math.max(0, (player.age ?? 28) - fullUntil);
+  return clamp(1 - 0.045 * past - 0.004 * past * past, 0.45, 1);
+}
+
+// Premio potenziale solo per giovani: +3% per punto di gap, tetto
+// +18%, con attenuazione dai 25 ai 27 anni.
+export function salaryPotentialFactor(player) {
+  const gap = Math.max(0, (player.potential ?? player.overall) - player.overall);
+  if (!gap || player.age > 27) return 1;
+  const youth = player.age <= 24 ? 1 : player.age === 25 ? 0.75
+    : player.age === 26 ? 0.5 : 0.25;
+  return 1 + Math.min(0.18, gap * 0.03) * youth;
+}
+
+// Durata prezzata: bloccare a lungo un giovane forte costa di più
+// all'anno; un veterano concede sconto in cambio di sicurezza.
+export function contractTermFactor(player, years = 2) {
+  const term = clamp(Math.round(years) || 2, 1, 5);
+  if (player.age <= 27 && player.overall >= 80) {
+    return 1 + 0.025 * Math.max(0, term - 2);
+  }
+  if (player.age >= 31) return 1 - 0.02 * Math.max(0, term - 2);
+  return 1;
+}
+
+// Stipendio annuo di mercato in milioni. Senza opzioni è il prezzo
+// a cap base (contratti iniziali, valutazioni); con { state } viene
+// indicizzato al gradino cap corrente, con { years } la durata è
+// prezzata. Il moltiplicatore di transizione NON sta qui: lo
+// applicano free agency e rinnovi, non le valutazioni.
+export function salaryFor(player, { state = null, years = null } = {}) {
+  const base = player.role === 'QB'
+    ? anchorValue(QB_SALARY_ANCHORS, player.overall)
+    : anchorValue(SALARY_ANCHORS, player.overall)
+      * (ROLE_SALARY_FACTOR[player.role] ?? 1);
+  const term = years === null ? 1 : contractTermFactor(player, years);
+  const value = base * salaryAgeFactor(player) * salaryPotentialFactor(player)
+    * term * economyIndexFactor(state);
+  return roundMoney(clamp(value, 0.3 * economyIndexFactor(state), 48));
+}
+
+// Rookie scale ripida in testa, quasi invariata dalla terza scelta
+// in giù: ancore [scelta 1, scelta 16, scelta 32] per round, a cap
+// base. Con { state }: indicizzazione e moltiplicatore transizione.
+const ROOKIE_SCALE_ANCHORS = [
+  [7.6, 4.9, 3.5], [2.7, 2.15, 1.75], [1.6, 1.38, 1.22],
+  [1.18, 1.05, 0.95], [0.96, 0.87, 0.8], [0.86, 0.79, 0.73],
+  [0.78, 0.72, 0.67],
+];
+
+export function rookieSalary(round, pickInRound = 16, { state = null } = {}) {
+  const [first, middle, last] = ROOKIE_SCALE_ANCHORS[clamp(Math.round(round) || 1, 1, 7) - 1];
   const position = clamp(Math.round(pickInRound) || 16, 1, 32);
-  return roundMoney(base * (1.18 - ((position - 1) / 31) * 0.36));
+  const value = position <= 16
+    ? first + (middle - first) * ((position - 1) / 15)
+    : middle + (last - middle) * ((position - 16) / 16);
+  return roundMoney(value * economyIndexFactor(state) * rookiePhaseMultiplier(state));
+}
+
+// Bonus firma spalmato sul cap come i bonus da ristrutturazione:
+// quote annue uguali nelle stagioni del contratto, da registrare in
+// contract.bonusProration. contractCapHit le somma allo stipendio e
+// buyoutQuote le converte in dead money all'uscita, quindi il bonus
+// non è più cassa fuori cap.
+export function signingBonusProration(state, bonus, years) {
+  const total = roundMoney(Number(bonus) || 0);
+  const term = clamp(Math.round(years) || 1, 1, 5);
+  if (total <= 0 || !Number.isInteger(state?.season)) return [];
+  const entries = [];
+  let allocated = 0;
+  for (let offset = 0; offset < term; offset++) {
+    const amount = offset === term - 1
+      ? roundMoney(total - allocated)
+      : roundMoney(total / term);
+    allocated = roundMoney(allocated + amount);
+    if (amount > 0) entries.push({ season: state.season + offset, amount });
+  }
+  return entries;
 }
 
 export function ensureContract(player, random = null) {
@@ -316,9 +533,13 @@ export function ensureContract(player, random = null) {
   }
   player.contract.guaranteedPct = clamp(player.contract.guaranteedPct, 0, 1);
   if (!Array.isArray(player.contract.bonusProration)) player.contract.bonusProration = [];
-  player.contract.bonusProration = player.contract.bonusProration
-    .filter((entry) => Number.isInteger(entry?.season) && Number.isFinite(entry?.amount) && entry.amount > 0)
-    .map((entry) => ({ season: entry.season, amount: roundMoney(entry.amount) }));
+  else if (player.contract.bonusProration.some((entry) => !Number.isInteger(entry?.season)
+    || !Number.isFinite(entry?.amount) || entry.amount <= 0
+    || entry.amount !== roundMoney(entry.amount))) {
+    player.contract.bonusProration = player.contract.bonusProration
+      .filter((entry) => Number.isInteger(entry?.season) && Number.isFinite(entry?.amount) && entry.amount > 0)
+      .map((entry) => ({ season: entry.season, amount: roundMoney(entry.amount) }));
+  }
   if (!Number.isFinite(player.contract.baseSalary)) {
     player.contract.baseSalary = player.contract.salary;
   }
@@ -337,9 +558,11 @@ export function guaranteedRemaining(player) {
   return roundMoney(base * (contract.guaranteedPct || 0));
 }
 
-export function staffSalary(member, roleId) {
-  const roleBase = { headCoach: 2.6, offensiveCoordinator: 1.5, defensiveCoordinator: 1.5, scout: 0.8, doctor: 0.9 }[roleId] ?? 1;
-  return roundMoney(roleBase * (0.45 + (member?.level ?? 3) * 0.34));
+// Stipendio staff: bloccato in contratto se presente, altrimenti
+// prezzo di mercato indicizzato (candidati). Fuori dal salary cap.
+export function staffSalary(member, roleId, state = null) {
+  if (Number.isFinite(member?.contract?.salary)) return member.contract.salary;
+  return staffMarketSalary(state, member, roleId, 2);
 }
 
 export function payroll(team, season = null) {
@@ -351,14 +574,94 @@ export function payroll(team, season = null) {
     ? retainedCashForSeason(team, season) : 0));
 }
 
-export function staffPayroll(team) {
+export function staffPayroll(team, state = null) {
+  void state;
   return roundMoney(Object.entries(team.staff ?? {})
-    .reduce((sum, [roleId, member]) => sum + staffSalary(member, roleId), 0));
+    .reduce((sum, [roleId, member]) => sum + staffContractSalary(member, roleId), 0));
 }
 
 function defaultSponsor(team, seed) {
   const random = createRandom(`${seed}-sponsor-${team.id}`);
   return { ...random.pick(SPONSOR_OFFERS) };
+}
+
+const seasonOfFin = (state) => (Number.isInteger(state?.season) ? state.season : 2026);
+export function emptySponsor() {
+  return {
+    id: null, name: 'Nessuno sponsor', annual: 0, winBonus: 0,
+    playoffBonus: 0, description: 'Contratto scaduto: firmane uno nuovo in offseason.',
+    contract: null, expired: true,
+  };
+}
+// Vittorie attese da record/playoff/titolo: scala le offerte.
+export function expectedWins(state, team) {
+  const played = (team.wins ?? 0) + (team.losses ?? 0) + (team.ties ?? 0);
+  const winPct = played >= 5
+    ? ((team.wins ?? 0) + (team.ties ?? 0) / 2) / played : 0.5;
+  let wins = 4 + winPct * 10;
+  if ((state?.playoffs?.seeds ?? []).includes(team.id)) wins += 1.5;
+  if (state?.playoffs?.championId === team.id) wins += 1.5;
+  return clamp(wins, 3, 15);
+}
+// Offerte sponsor generate per questa squadra (base × fattore
+// risultati 0,82–1,28), con durata/anticipo/penale dichiarati.
+export function sponsorOffers(state, team) {
+  const wins = expectedWins(state, team);
+  const factor = clamp(0.82 + (wins - 3) * 0.038, 0.82, 1.28);
+  const playoffProb = clamp((wins - 6) / 10, 0.05, 0.9);
+  return SPONSOR_OFFERS.map((offer) => {
+    const annual = roundMoney(offer.annual * factor);
+    const winBonus = roundMoney(offer.winBonus * factor);
+    const playoffBonus = roundMoney(offer.playoffBonus * factor);
+    return {
+      ...offer, annual, winBonus, playoffBonus,
+      years: SPONSOR_CONTRACT_YEARS,
+      advance: roundMoney(annual * SPONSOR_ADVANCE_RATE),
+      penaltyRate: SPONSOR_PENALTY_RATE,
+      expectedValue: roundMoney(annual + winBonus * wins + playoffBonus * playoffProb),
+      expectedWins: roundMoney(wins),
+    };
+  });
+}
+export function sponsorExitPenalty(state, team) {
+  const sponsor = team?.finance?.sponsor;
+  const contract = sponsor?.contract;
+  if (!sponsor?.id || !contract) return 0;
+  const remaining = Math.max(0, contract.endSeason - seasonOfFin(state) + 1);
+  return roundMoney((sponsor.annual || 0) * remaining * (contract.penaltyRate || 0));
+}
+// Rata settimanale sponsor: nella stagione dell'anticipo le rate
+// sono ridotte dell'acconto già incassato (totale = annuale).
+export function sponsorWeeklyAmount(state, team) {
+  const sponsor = team?.finance?.sponsor;
+  if (!sponsor?.id) return 0;
+  const advance = sponsor.contract?.advanceSeason === seasonOfFin(state)
+    ? (sponsor.contract.advance || 0) : 0;
+  return Math.max(0, ((sponsor.annual || 0) - advance) / 23);
+}
+
+function normalizeSponsorContract(state, team, isNewFinance) {
+  const finance = team.finance;
+  const season = seasonOfFin(state);
+  const sponsor = finance.sponsor;
+  if (!sponsor?.id) { finance.sponsor = emptySponsor(); return finance.sponsor; }
+  if (!sponsor.contract || typeof sponsor.contract !== 'object') {
+    // Nuova carriera: contratto iniziale 3 anni senza anticipo.
+    // Salvataggio esistente: grazia fino a fine stagione corrente,
+    // uscita senza penale, poi si rifirma alle nuove regole.
+    sponsor.contract = isNewFinance
+      ? { startSeason: season, endSeason: season + SPONSOR_CONTRACT_YEARS - 1,
+        years: SPONSOR_CONTRACT_YEARS, advance: 0, advanceSeason: null,
+        penaltyRate: SPONSOR_PENALTY_RATE, grace: false }
+      : { startSeason: season, endSeason: season, years: 1,
+        advance: 0, advanceSeason: null, penaltyRate: 0, grace: true };
+  }
+  if (season > sponsor.contract.endSeason) {
+    finance.sponsor = emptySponsor();
+    return finance.sponsor;
+  }
+  sponsor.expired = false;
+  return sponsor;
 }
 
 function emptyStadiumReport() {
@@ -411,7 +714,10 @@ export function ensureTeamFinances(state, team) {
   if (!Number.isFinite(finance.cash)) finance.cash = roundMoney(random.range(45, 85));
   finance.ticketPrice = clamp(Number(finance.ticketPrice) || 55, 20, 120);
   finance.merchLevel = clamp(Math.round(Number(finance.merchLevel) || 2), 1, 3);
-  finance.sponsor = finance.sponsor?.id ? finance.sponsor : { ...defaultSponsor(team, state.seed ?? 'tank-bowl'), ...(finance.sponsor ?? {}) };
+  finance.sponsor = finance.sponsor?.id ? finance.sponsor
+    : (finance.sponsor?.expired ? finance.sponsor
+      : { ...defaultSponsor(team, state.seed ?? 'tank-bowl'), ...(finance.sponsor ?? {}) });
+  normalizeSponsorContract(state, team, isNewFinance);
   finance.ledger = Array.isArray(finance.ledger) ? finance.ledger.slice(-80) : [];
   finance.seasonIncome = Number.isFinite(finance.seasonIncome) ? finance.seasonIncome : 0;
   finance.seasonExpenses = Number.isFinite(finance.seasonExpenses) ? finance.seasonExpenses : 0;
@@ -580,6 +886,9 @@ export function ensureFinances(state) {
   }
   syncChampionPatches(state);
   ensureCpuAlternateLaunches(state);
+  // Planner CPU investimenti/commerciale/staff: idempotente per
+  // stagione e fase, mai sull'utente (vedi planCpuInvestments).
+  planCpuInvestments(state);
   return state;
 }
 
@@ -781,9 +1090,10 @@ export function applyWeeklyFinances(state, key) {
     // zero dopo 8 (40 carriere x 8). 84 tiene il freno cassa
     // senza strangolare le carriere lunghe.
     const tv = 84 / weeks;
-    const sponsor = (team.finance.sponsor.annual ?? 20) / weeks;
+    const sponsor = sponsorWeeklyAmount(state, team);
     const salaries = payroll(team, state.season) / weeks;
-    const staff = staffPayroll(team) / weeks;
+    const staff = staffPayroll(team, state) / weeks;
+    const merchCost = merchAnnualCost(team.finance.merchLevel) / weeks;
     const effects = stadiumEffects(state, team);
     const maintenance = effects.weeklyMaintenance;
     const naming = effects.namingWeekly;
@@ -791,7 +1101,10 @@ export function applyWeeklyFinances(state, key) {
     const construction = effects.constructionWeekly;
     const interest = team.finance.cash < 0 ? Math.abs(team.finance.cash) * 0.004 : 0;
     const tvIncome = addLedger(state, team, 'Diritti TV (rata settimanale)', tv, 'tv');
-    const sponsorIncome = addLedger(state, team, `Sponsor ${team.finance.sponsor.name} (rata)`, sponsor, 'sponsor');
+    const sponsorIncome = sponsor
+      ? addLedger(state, team, `Sponsor ${team.finance.sponsor.name} (rata)`, sponsor, 'sponsor') : 0;
+    const merchExpenses = Math.abs(addLedger(state, team,
+      `Costo merchandising livello ${team.finance.merchLevel}`, -merchCost, 'merch-costi'));
     const salaryExpenses = Math.abs(addLedger(state, team, 'Stipendi giocatori (rata)', -salaries, 'stipendi'));
     const staffExpenses = Math.abs(addLedger(state, team, 'Stipendi staff (rata)', -staff, 'staff'));
     const maintenanceExpenses = Math.abs(addLedger(state, team, 'Manutenzione stadio e strutture', -maintenance, 'stadio'));
@@ -812,7 +1125,8 @@ export function applyWeeklyFinances(state, key) {
     report[team.id] = {
       income: roundMoney(tvIncome + sponsorIncome + namingIncome + blimpIncome),
       expenses: roundMoney(salaryExpenses + staffExpenses + maintenanceExpenses
-        + constructionExpenses + interestExpenses),
+        + constructionExpenses + interestExpenses + merchExpenses),
+      merchExpenses,
       tvIncome,
       sponsorIncome,
       namingIncome,
@@ -862,11 +1176,11 @@ export function applySeasonPrizes(state, standingsRows) {
 export function financeSummary(state, team) {
   ensureTeamFinances(state, team);
   const salaries = payroll(team, state.season);
-  const staff = staffPayroll(team);
+  const staff = staffPayroll(team, state);
   const effects = stadiumEffects(state, team);
   const revenueFactor = incomeMultiplier(state);
-  const weeklyIncome = roundMoney(((84 + (team.finance.sponsor.annual ?? 29)) / 23 + effects.namingWeekly + effects.blimpWeekly) * revenueFactor);
-  const weeklyExpenses = roundMoney((salaries + staff) / 23 + effects.weeklyMaintenance + effects.constructionWeekly);
+  const weeklyIncome = roundMoney((84 / 23 + sponsorWeeklyAmount(state, team) + effects.namingWeekly + effects.blimpWeekly) * revenueFactor);
+  const weeklyExpenses = roundMoney((salaries + staff + merchAnnualCost(team.finance.merchLevel)) / 23 + effects.weeklyMaintenance + effects.constructionWeekly);
   const bestJersey = bestSellingJersey(team);
   return {
     cash: team.finance.cash,
@@ -880,7 +1194,10 @@ export function financeSummary(state, team) {
     seasonBalance: roundMoney(team.finance.seasonIncome - team.finance.seasonExpenses),
     ticketPrice: team.finance.ticketPrice,
     merchLevel: team.finance.merchLevel,
+    merchAnnualCost: merchAnnualCost(team.finance.merchLevel),
     sponsor: team.finance.sponsor,
+    sponsorExitPenalty: sponsorExitPenalty(state, team),
+    incomeMultiplier: revenueFactor,
     attendance: team.finance.attendance,
     homeGames: team.finance.homeGames,
     averageAttendance: team.finance.homeGames
@@ -915,22 +1232,397 @@ export function setMerchLevel(state, team, level) {
   return team.finance.merchLevel;
 }
 
+// Firma sponsor a contratto (3 anni) alle offerte scalate per la
+// squadra. Anticipo 15% come acconto: incassato subito e detratto
+// dalle rate della prima stagione. Uscita anticipata: penale 30%
+// del residuo dichiarata. Solo offseason/preseason/season-end.
 export function chooseSponsor(state, team, sponsorId) {
   ensureTeamFinances(state, team);
-  const offer = SPONSOR_OFFERS.find((item) => item.id === sponsorId);
   if (state.liveMatch) return false;
-  if (!offer || team.finance.sponsor.id === sponsorId) return false;
-  // Cambio sponsor solo in offseason/preseason: niente giri a stagione
-  // in corso per incassare due volte le rate.
   if (!['offseason-draft', 'offseason-free-agency', 'preseason', 'season-end'].includes(state.phase)) return false;
-  team.finance.sponsor = { ...offer };
-  // Anticipo una sola volta a stagione: alternare sponsor in
-  // offseason non deve diventare una macchina per stampare soldi.
-  if (team.finance.sponsorAdvanceSeason !== state.season) {
-    team.finance.sponsorAdvanceSeason = state.season;
-    addLedger(state, team, `Firma sponsor ${offer.name} (anticipo)`, offer.annual * 0.15, 'sponsor');
+  const offer = sponsorOffers(state, team).find((item) => item.id === sponsorId);
+  if (!offer) return false;
+  const current = team.finance.sponsor;
+  const season = seasonOfFin(state);
+  if (current?.id === sponsorId && current.contract
+    && current.contract.endSeason >= season) return false;
+  const penalty = sponsorExitPenalty(state, team);
+  if (penalty > 0) {
+    addLedger(state, team, `Penale uscita anticipata sponsor ${current.name}`,
+      -penalty, 'sponsor');
+  }
+  team.finance.sponsor = {
+    id: offer.id, name: offer.name, annual: offer.annual,
+    winBonus: offer.winBonus, playoffBonus: offer.playoffBonus,
+    description: offer.description, expired: false,
+    contract: {
+      startSeason: season, endSeason: season + offer.years - 1,
+      years: offer.years, advance: offer.advance, advanceSeason: season,
+      penaltyRate: offer.penaltyRate, grace: false,
+    },
+  };
+  if (offer.advance > 0) {
+    addLedger(state, team,
+      `Firma sponsor ${offer.name} (anticipo-acconto, detratto dalle rate)`,
+      offer.advance, 'sponsor');
   }
   return true;
+}
+
+// ---------- Planner CPU investimenti (Fase 2) ----------
+// Due passaggi idempotenti e deterministici, mai sull'utente:
+// 1) chiusura stagione/offseason: naming e sponsor in scadenza,
+//    prezzo biglietti (max incasso atteso, ±10 €/anno), merch a
+//    pagamento, vacanze staff;
+// 2) preseason (dopo free agency, monte stipendi noto): un solo
+//    cantiere scelto per NPV a 10 anni, upgrade/rinnovi staff.
+// Riserva di cassa e tetto annuo per personalità, occupazione
+// minima per espandere, niente cantieri in rosso.
+export function cpuPlannerProfile(team) {
+  const profiles = {
+    spendacciona: { reserve: 18, annualCap: 70 },
+    aggressiva: { reserve: 20, annualCap: 60 },
+    verticale: { reserve: 22, annualCap: 55 },
+    passaggio: { reserve: 22, annualCap: 55 },
+    fisica: { reserve: 26, annualCap: 48 },
+    corsa: { reserve: 28, annualCap: 45 },
+    difensiva: { reserve: 30, annualCap: 42 },
+    ricostruzione: { reserve: 35, annualCap: 35 },
+  };
+  return profiles[team?.personality] ?? { reserve: 26, annualCap: 50 };
+}
+
+// Saldo operativo annuo previsto (stima dichiarata del planner).
+export function projectedOperatingBalance(state, team) {
+  ensureTeamFinances(state, team);
+  const effects = stadiumEffects(state, team);
+  const attendance = expectedAttendance(state, team);
+  const perSpectator = team.finance.ticketPrice
+    + (4 + team.finance.merchLevel * 2.4) * effects.merchMultiplier
+    + 7.5 * effects.foodMultiplier;
+  const homeIncome = attendance * perSpectator / 1e6 * 8.5;
+  const sponsorBonuses = (team.finance.sponsor.winBonus || 0) * expectedWins(state, team)
+    + (team.finance.sponsor.playoffBonus || 0) * 0.4;
+  const contractual = 84 + 9 /* premio piazzamento atteso */
+    + (team.finance.sponsor.annual || 0) + sponsorBonuses
+    + effects.namingEffectiveAnnual + effects.blimpAnnual;
+  const costs = payroll(team, state.season) + staffPayroll(team, state)
+    + effects.weeklyMaintenance * 23 + merchAnnualCost(team.finance.merchLevel)
+    + 8.5 * 1.1;
+  return roundMoney((homeIncome + contractual) * incomeMultiplier(state) - costs);
+}
+
+function attendanceAtPrice(state, team, price) {
+  const current = team.finance.ticketPrice;
+  team.finance.ticketPrice = price;
+  const attendance = expectedAttendance(state, team);
+  team.finance.ticketPrice = current;
+  return attendance;
+}
+// Prezzo che massimizza l'incasso atteso a partita in casa
+// (biglietti + merch + servizi), variazione max ±10 €/anno.
+export function optimalTicketPrice(state, team) {
+  ensureTeamFinances(state, team);
+  const effects = stadiumEffects(state, team);
+  const extraPerSpectator = (4 + team.finance.merchLevel * 2.4) * effects.merchMultiplier
+    + 7.5 * effects.foodMultiplier;
+  const current = team.finance.ticketPrice;
+  let best = { price: current, revenue: -1 };
+  // Tetto ricerca 80 €: oltre, il fattore prezzo della domanda
+  // è clampato e l'incasso salirebbe artificialmente svuotando
+  // lo stadio (e bloccando il gate occupazione dei cantieri).
+  for (let price = 30; price <= 80; price += 5) {
+    const revenue = attendanceAtPrice(state, team, price) * (price + extraPerSpectator);
+    if (revenue > best.revenue) best = { price, revenue };
+  }
+  return clamp(best.price, current - 10, current + 10);
+}
+// Livello merch che massimizza incasso stagionale − costo annuo.
+export function optimalMerchLevel(state, team) {
+  ensureTeamFinances(state, team);
+  const effects = stadiumEffects(state, team);
+  const attendance = expectedAttendance(state, team);
+  let best = { level: team.finance.merchLevel, net: -Infinity };
+  for (const item of MERCH_LEVELS) {
+    const gross = attendance * (4 + item.level * 2.4) * effects.merchMultiplier / 1e6 * 8.5;
+    const net = gross * incomeMultiplier(state) - item.annualCost;
+    if (net > best.net) best = { level: item.level, net };
+  }
+  return best.level;
+}
+
+const TYPE_ORDER = ['none', 'open', 'covered', 'double', 'triple'];
+function cloneSectors(sectors) {
+  return Object.fromEntries(Object.entries(sectors)
+    .map(([id, sector]) => [id, { type: sector.type, services: [...sector.services] }]));
+}
+// Candidati cantiere: angoli, upgrade lati/angoli, box VIP,
+// servizi, strutture, dirigibile. Competono per NPV, non a scala.
+function constructionCandidates(state, team) {
+  const stadium = ensureStadium(state, team);
+  const candidates = [];
+  const add = (label, mutate) => {
+    const sectors = cloneSectors(stadium.sectors);
+    const facilities = { ...stadium.facilities };
+    const extras = { ...stadium.extras };
+    if (mutate(sectors, facilities, extras) === false) return;
+    candidates.push({ label, draft: { sectors, facilities, extras, label } });
+  };
+  add('Angoli scoperti', (sectors) => {
+    let changed = false;
+    for (const sector of SECTORS) {
+      if (sector.kind === 'corner' && sectors[sector.id].type === 'none') {
+        sectors[sector.id].type = 'open'; changed = true;
+      }
+    }
+    return changed;
+  });
+  for (const kind of ['side', 'corner']) {
+    add(kind === 'side' ? 'Upgrade tribune laterali' : 'Upgrade angoli', (sectors) => {
+      let changed = false;
+      for (const sector of SECTORS) {
+        if (sector.kind !== kind) continue;
+        const index = TYPE_ORDER.indexOf(sectors[sector.id].type);
+        if (index > 0 && index < TYPE_ORDER.length - 1) {
+          sectors[sector.id].type = TYPE_ORDER[index + 1]; changed = true;
+        }
+      }
+      return changed;
+    });
+  }
+  for (const kind of ['side', 'corner']) {
+    add(kind === 'side' ? 'Upgrade una tribuna laterale' : 'Upgrade un angolo', (sectors) => {
+      for (const sector of SECTORS) {
+        if (sector.kind !== kind) continue;
+        const index = TYPE_ORDER.indexOf(sectors[sector.id].type);
+        if (index > 0 && index < TYPE_ORDER.length - 1) {
+          sectors[sector.id].type = TYPE_ORDER[index + 1];
+          return true;
+        }
+      }
+      return false;
+    });
+  }
+  add('Box VIP', (sectors) => {
+    let changed = false;
+    for (const sector of SECTORS) {
+      if (['double', 'triple'].includes(sectors[sector.id].type)
+        && !sectors[sector.id].services.includes('vip')) {
+        sectors[sector.id].services.push('vip'); changed = true;
+      }
+    }
+    return changed;
+  });
+  for (const service of ['bar', 'shop', 'restaurant']) {
+    add(`Servizi: ${service}`, (sectors) => {
+      let changed = false;
+      for (const sector of SECTORS) {
+        if (sectors[sector.id].type !== 'none'
+          && !sectors[sector.id].services.includes(service)) {
+          sectors[sector.id].services.push(service); changed = true;
+        }
+      }
+      return changed;
+    });
+  }
+  for (const facility of FACILITIES) {
+    add(`${facility.label} +1`, (sectors, facilities) => {
+      if (facilities[facility.id] >= 5) return false;
+      facilities[facility.id] += 1;
+      return true;
+    });
+  }
+  add('Dirigibile sponsor', (sectors, facilities, extras) => {
+    if (extras.blimp) return false;
+    extras.blimp = true;
+    return true;
+  });
+  return candidates;
+}
+
+// NPV a 10 anni di un candidato: delta incassi casa (presenze
+// marginali riempite al 72%), naming indotto, dirigibile,
+// servizi/strutture via moltiplicatori, manutenzione extra.
+export function constructionCandidateValue(state, team, candidate) {
+  const stadium = ensureStadium(state, team);
+  const estimate = estimateProject(stadium, candidate.draft.sectors,
+    candidate.draft.facilities, candidate.draft.extras);
+  if (!estimate.valid || !estimate.changed || estimate.cost <= 0) return null;
+  const before = stadiumEffects(state, team);
+  const fakeTeam = {
+    ...team,
+    stadium: {
+      ...stadium, sectors: candidate.draft.sectors,
+      facilities: candidate.draft.facilities, extras: candidate.draft.extras,
+      project: null,
+    },
+  };
+  const after = stadiumEffects(state, fakeTeam);
+  const attendance = expectedAttendance(state, team);
+  const perSpectator = team.finance.ticketPrice
+    + (4 + team.finance.merchLevel * 2.4) * before.merchMultiplier
+    + 7.5 * before.foodMultiplier;
+  const deltaAttendance = Math.min(
+    Math.max(0, estimate.capacityDelta) * 0.72,
+    Math.max(0, after.capacity - attendance),
+  );
+  let deltaAnnual = deltaAttendance * perSpectator / 1e6 * 8.5;
+  // Domanda indotta da atmosfera/comfort: presenze extra anche
+  // sui posti esistenti.
+  deltaAnnual += attendance * Math.max(0,
+    after.demandFactor / Math.max(0.01, before.demandFactor) - 1)
+    * perSpectator / 1e6 * 8.5;
+  deltaAnnual += attendance * 8.5 / 1e6 * (
+    (4 + team.finance.merchLevel * 2.4) * (after.merchMultiplier - before.merchMultiplier)
+    + 7.5 * (after.foodMultiplier - before.foodMultiplier));
+  // Naming indotto dalla capienza maggiore + dirigibile dedicato.
+  deltaAnnual += Math.max(0, estimate.capacityDelta) / 10000 * 0.55;
+  if (candidate.draft.extras.blimp && !stadium.extras.blimp) {
+    deltaAnnual += BLIMP.annualSponsor;
+  }
+  // Strutture sportive: valore dichiarato prudente (crescita/
+  // recuperi) così non vengono sempre saltate dal planner.
+  for (const id of ['training', 'medical']) {
+    const delta = candidate.draft.facilities[id] - stadium.facilities[id];
+    if (delta > 0) deltaAnnual += delta * 0.9;
+  }
+  deltaAnnual -= (after.weeklyMaintenance - before.weeklyMaintenance) * 23;
+  deltaAnnual = roundMoney(deltaAnnual * incomeMultiplier(state));
+  const npv = roundMoney(-estimate.cost + deltaAnnual * 7.5);
+  return { ...candidate, estimate, deltaAnnual, npv };
+}
+
+function planCpuCommercial(state, team, actions) {
+  const profile = cpuPlannerProfile(team);
+  const cash = team.finance.cash;
+  const projected = projectedOperatingBalance(state, team);
+  const tight = cash < 0 || projected < -10;
+  // Naming: firma se assente/scaduto. Cassa stretta = variante
+  // sicura; vincenti/ricche = aggressiva; altrimenti standard.
+  ensureStadium(state, team);
+  if (!team.stadium.naming.offerId) {
+    const variant = tight ? 'safe'
+      : (expectedWins(state, team) >= 10 || cash > profile.reserve + 60)
+        ? 'aggressive' : 'standard';
+    const offers = namingOffers(state, team)
+      .filter((offer) => offer.variant === variant && offer.eligible)
+      .sort((a, b) => b.annual - a.annual);
+    if (offers[0] && chooseNaming(state, team, offers[0].offerId, { variant })) {
+      actions.push({ teamId: team.id, type: 'naming', name: offers[0].name, annual: offers[0].annual, variant });
+    }
+  }
+  // Sponsor: firma se assente/scaduto, miglior valore atteso
+  // (cassa stretta: base annua massima sicura).
+  if (!team.finance.sponsor?.id) {
+    const offers = sponsorOffers(state, team).sort((a, b) => tight
+      ? b.annual - a.annual : b.expectedValue - a.expectedValue);
+    if (offers[0] && chooseSponsor(state, team, offers[0].id)) {
+      actions.push({ teamId: team.id, type: 'sponsor', name: offers[0].name, annual: offers[0].annual });
+    }
+  }
+  const price = optimalTicketPrice(state, team);
+  if (price !== team.finance.ticketPrice) {
+    setTicketPrice(state, team, price);
+    actions.push({ teamId: team.id, type: 'ticket-price', price });
+  }
+  const merch = optimalMerchLevel(state, team);
+  if (merch !== team.finance.merchLevel) {
+    setMerchLevel(state, team, merch);
+    actions.push({ teamId: team.id, type: 'merch-level', level: merch });
+  }
+}
+
+function planCpuConstruction(state, team, actions) {
+  const profile = cpuPlannerProfile(team);
+  const cash = team.finance.cash;
+  const stadium = ensureStadium(state, team);
+  if (stadium.project || cash < 0) return;
+  const projected = projectedOperatingBalance(state, team);
+  if (projected < -10) return;
+  const investible = cash - profile.reserve + Math.max(0, projected) * 0.5;
+  if (investible <= 0) return;
+  const capacity = stadiumCapacity(stadium);
+  const occupancy = capacity ? expectedAttendance(state, team) / capacity : 0;
+  const occupancyGate = capacity > 98000 ? 0.78 : 0.62;
+  const creditLimit = constructionCreditLimit(state, team);
+  const valued = constructionCandidates(state, team)
+    .map((candidate) => constructionCandidateValue(state, team, candidate))
+    .filter(Boolean)
+    .filter((item) => item.estimate.cost <= Math.min(profile.annualCap + Math.min(75, Math.max(0, cash - profile.reserve - 35) * 0.8), investible + creditLimit))
+    .filter((item) => cash - item.estimate.cost >= -creditLimit)
+    .filter((item) => item.estimate.capacityDelta <= 0 || occupancy >= occupancyGate || cash - profile.reserve > 35)
+    .filter((item) => item.npv > 0
+      // Budget prestigio dichiarato: squadre con cassa ben sopra
+      // la riserva possono espandere/strutture anche a NPV
+      // negativo contenuto (atmosfera e prestigio, come l'utente
+      // che costruisce col surplus), sempre un cantiere/anno.
+      || (cash - profile.reserve > 30
+        && item.npv > -item.estimate.cost * 1.15
+        && (item.estimate.capacityDelta > 0
+          || /Centro|Comfort|Parcheggi|Maxischermo/.test(item.label))))
+    .sort((a, b) => (cash - profile.reserve > 45
+      ? (b.estimate.capacityDelta - a.estimate.capacityDelta) || (b.npv - a.npv)
+      : b.npv - a.npv));
+  const chosen = valued[0];
+  if (!chosen) return;
+  const result = startStadiumProject(state, team, chosen.draft);
+  if (result.ok) {
+    actions.push({
+      teamId: team.id, type: 'construction', label: chosen.label,
+      cost: chosen.estimate.cost, npv: chosen.npv, occupancy: roundMoney(occupancy),
+    });
+  }
+}
+
+// Planner annuale CPU completo. Idempotente per stagione/fase;
+// l'utente non viene mai toccato. Ritorna le azioni compiute.
+export function planCpuInvestments(state) {
+  if (!state || !Array.isArray(state.teams) || state.liveMatch) return [];
+  const phase = state.phase;
+  if (!['season-end', 'offseason-draft', 'offseason-free-agency', 'preseason']
+    .includes(phase)) return [];
+  if (state._cpuPlannerRunning) return [];
+  const season = seasonOfFin(state);
+  state.cpuPlanner ??= {};
+  const planner = state.cpuPlanner;
+  const doCommercial = planner.commercialSeason !== season;
+  const doStaffVacancy = phase !== 'season-end'
+    && planner.staffVacancySeason !== season;
+  const doConstruction = phase === 'preseason'
+    && planner.constructionSeason !== season;
+  if (!doCommercial && !doStaffVacancy && !doConstruction) return [];
+  state._cpuPlannerRunning = true;
+  const actions = [];
+  try {
+    if (doStaffVacancy || doConstruction) {
+      ensureManagement(state);
+      processStaffOffseason(state);
+    }
+    for (const team of state.teams) {
+      if (team.isUser || team.id === state.userTeamId) continue;
+      ensureTeamFinances(state, team);
+      ensureStadium(state, team);
+      const profile = cpuPlannerProfile(team);
+      if (doCommercial) planCpuCommercial(state, team, actions);
+      if (doStaffVacancy) {
+        actions.push(...planCpuStaff(state, team,
+          { reserve: profile.reserve, mode: 'vacancy' }));
+      }
+      if (doConstruction) {
+        actions.push(...planCpuStaff(state, team,
+          { reserve: profile.reserve, mode: 'upgrade' }));
+        planCpuConstruction(state, team, actions);
+      }
+    }
+    if (doCommercial) planner.commercialSeason = season;
+    if (doStaffVacancy) planner.staffVacancySeason = season;
+    if (doConstruction) planner.constructionSeason = season;
+    planner.log = [...(planner.log ?? []),
+      ...actions.map((action) => ({ season, phase, ...action }))].slice(-120);
+  } finally {
+    delete state._cpuPlannerRunning;
+  }
+  return actions;
 }
 
 export function resetSeasonFinances(state) {

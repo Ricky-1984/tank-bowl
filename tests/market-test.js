@@ -153,7 +153,7 @@ if (pick?.ownerTeamId === 'user') {
   assert.equal(result.ok, true);
   assert.equal(result.player.contract.type, 'rookie');
   assert.equal(result.player.contract.yearsLeft, 4);
-  assert.ok(result.player.contract.salary <= 4.1, 'contratto rookie economico (max 1ª scelta)');
+  assert.ok(result.player.contract.salary <= 7.7, 'rookie scale ripida in testa (max 1ª scelta 7,6)');
 }
 // Finisci draft in automatico.
 let guard = 0;

@@ -11,9 +11,11 @@ import { deriveStadiumVisualModel } from '../../engine/stadium-visual.js';
 import { userTeam } from '../../state/game-state.js';
 import { formatMoney } from '../../engine/finances.js';
 import {
-  APPEARANCE_OPTIONS, BLIMP, FACILITIES, NAMING_OFFERS, SECTORS, SECTOR_TYPES, SERVICES,
-  chooseNaming, ensureStadium, estimateProject, resetStadiumAppearance, sectorCapacity,
-  setStadiumAppearance, setStadiumName, stadiumEffects, startStadiumProject,
+  APPEARANCE_OPTIONS, BLIMP, FACILITIES, SECTORS, SECTOR_TYPES, SERVICES,
+  chooseNaming, constructionCreditLimit, ensureStadium, estimateProject,
+  facilityFactors, namingExitPenalty, namingOffers, resetStadiumAppearance,
+  sectorCapacity, setStadiumAppearance, setStadiumName, stadiumEffects,
+  startStadiumProject,
 } from '../../engine/stadium.js';
 
 // Preferenza di presentazione per la sessione: sopravvive ai
@@ -255,6 +257,9 @@ export function renderStadium(root, ctx) {
     );
     host.append(metrics);
     const delta = draftIncome.income - currentIncome.income;
+    const creditLimit = constructionCreditLimit(state, team);
+    host.append(el('p', 'muted',
+      `Credito cantieri dichiarato: limite ${formatMoney(creditLimit)} (cassa ${formatMoney(team.finance?.cash ?? 0)} − costo non può scendere sotto −limite; cresce con naming/sponsor/dirigibile).`));
     host.append(el('p', 'muted',
       `Stima gratuita: circa ${fmt(draftIncome.attendance)} spettatori a partita in casa, ` +
       `incasso ${delta >= 0 ? '+' : '−'}${formatMoney(Math.abs(delta))} rispetto a oggi. ` +
@@ -684,6 +689,14 @@ export function renderStadium(root, ctx) {
       const card = el('section', 'card stadium-facility');
       card.append(el('h4', null, facility.label));
       card.append(el('p', 'muted', facility.description));
+      if (facility.id === 'training' || facility.id === 'medical') {
+        const now = facilityFactors(stadium.facilities);
+        const draftFactors = facilityFactors(draft.facilities);
+        const pct = (value) => `${value >= 1 ? '+' : ''}${Math.round((value - 1) * 100)}%`;
+        card.append(el('p', null, facility.id === 'training'
+          ? `Effetto reale dichiarato: crescita giocatori ${pct(now.trainingGrowthMultiplier)} ora, ${pct(draftFactors.trainingGrowthMultiplier)} in bozza (±4% per livello sopra/sotto 1, uguale per CPU).`
+          : `Effetto reale dichiarato: rischio infortuni ${pct(now.injuryRiskMultiplier)} e durata recuperi ${pct(now.recoveryDaysMultiplier)} ora; in bozza ${pct(draftFactors.injuryRiskMultiplier)} / ${pct(draftFactors.recoveryDaysMultiplier)} (uguale per CPU).`));
+      }
       card.append(el('p', 'stadium-facility-level',
         `Attuale ${stadium.facilities[facility.id]}/5 · bozza ${draft.facilities[facility.id]}/5`));
       const chips = el('div', 'chip-group');
@@ -874,25 +887,41 @@ export function renderStadium(root, ctx) {
 
     const sponsorCard = el('section', 'card');
     sponsorCard.append(el('h4', null, 'Sponsor'));
+    const naming = stadium.naming;
     sponsorCard.append(el('p', 'muted',
-      'Lo sponsor rinomina lo stadio e paga una rata settimanale nelle finanze. Puoi cambiare o toglierlo quando vuoi.'));
+      'Contratto naming 4 anni, offerte scalate su capienza, atmosfera, presenze, playoff e titolo (tetto 18 M€/anno). '
+      + 'Sicura paga meno e costa meno uscire; aggressiva paga di più ma fuori dai playoff la rata vale l’85%. '
+      + 'Uscita anticipata: penale dichiarata sul residuo. Le CPU firmano da sole, tu scegli.'));
+    if (naming.offerId) {
+      sponsorCard.append(el('p', null,
+        `Attuale: ${naming.name} · ${formatMoney(naming.annual)}/anno · variante ${naming.contract?.variant ?? 'standard'} · fino al ${naming.contract?.endSeason ?? '—'} · penale di uscita ora ${formatMoney(namingExitPenalty(state, team))}${naming.contract?.grace ? ' · grazia migrazione' : ''}.`));
+    } else {
+      sponsorCard.append(el('p', null, 'Nessuno sponsor naming attivo.'));
+    }
     const offers = el('div', 'stadium-naming-list');
     offers.setAttribute('role', 'radiogroup');
     offers.setAttribute('aria-label', 'Offerte naming sponsor');
-    let chosen = stadium.naming.offerId;
-    const options = [{ id: null, name: 'Nessuno sponsor', annual: 0, description: `Torna il nome personale: ${stadium.customName}.` }, ...NAMING_OFFERS];
+    let chosen = naming.offerId
+      ? `${naming.offerId}:${naming.contract?.variant ?? 'standard'}` : null;
+    const options = [
+      { key: null, name: 'Nessuno sponsor', annual: 0, description: `Torna il nome personale: ${stadium.customName}. Penale di uscita ora ${formatMoney(namingExitPenalty(state, team))}.` },
+      ...namingOffers(state, team).map((offer) => ({
+        ...offer, key: `${offer.offerId}:${offer.variant}`,
+      })),
+    ];
     for (const offer of options) {
       const label = el('label', 'stadium-option stadium-naming-option');
       const input = el('input');
       input.type = 'radio';
       input.name = 'stadium-naming';
-      input.checked = chosen === offer.id;
-      input.addEventListener('change', () => { chosen = offer.id; });
+      input.checked = chosen === offer.key;
+      input.addEventListener('change', () => { chosen = offer.key; });
       const text = el('span', 'stadium-naming-text');
       text.append(
-        el('strong', null, offer.id ? `${offer.name} Stadium` : offer.name),
-        el('small', null, offer.id
-          ? `${formatMoney(offer.annual)}/anno · ${offer.description}`
+        el('strong', null, offer.key
+          ? `${offer.name} Stadium · ${offer.variantLabel}` : offer.name),
+        el('small', null, offer.key
+          ? `${formatMoney(offer.annual)}/anno per ${offer.years} anni · penale uscita ${formatMoney(offer.exitPenalty)} a firma · ${offer.clause} ${offer.description}`
           : offer.description),
       );
       label.append(input, text);
@@ -901,9 +930,10 @@ export function renderStadium(root, ctx) {
     const applyNaming = el('button', 'button primary', 'Applica sponsor');
     applyNaming.type = 'button';
     applyNaming.addEventListener('click', () => {
-      if (chooseNaming(state, team, chosen)) {
+      const [offerId, variant] = chosen ? chosen.split(':') : [null, null];
+      if (chooseNaming(state, team, offerId, { variant })) {
         refresh(chosen
-          ? `Naming venduto: ora è ${team.stadium.name}, ${formatMoney(team.stadium.naming.annual)}/anno.`
+          ? `Naming venduto: ora è ${team.stadium.name}, ${formatMoney(team.stadium.naming.annual)}/anno fino al ${team.stadium.naming.contract.endSeason}.`
           : `Sponsor tolto: lo stadio torna ${team.stadium.name}.`);
       } else {
         status.textContent = 'Offerta non valida.';

@@ -50,12 +50,25 @@ export const FACILITIES = [
   { id: 'medical', label: 'Centro medico', description: 'Prevenzione e recupero degli infortunati.' },
 ];
 
-// Nomi inventati, nessun riferimento a marchi reali.
+// Nomi inventati, nessun riferimento a marchi reali. `annual` è il
+// riferimento storico; le offerte vere sono generate da
+// namingOffers() e scalate su capienza/atmosfera/presenze/playoff,
+// con tetto dichiarato a 18 M€/anno.
 export const NAMING_OFFERS = [
-  { id: 'aurora', name: 'Aurora Bank', annual: 7, description: 'Offerta prudente e sicura.' },
-  { id: 'veltra', name: 'Veltra', annual: 10, description: 'Marchio tecnologico in crescita.' },
-  { id: 'norda', name: 'Norda Drinks', annual: 13, description: 'Vuole il nome ben visibile a ogni partita.' },
-  { id: 'kite', name: 'Kite Airways', annual: 16, description: 'La più generosa: il tuo stadio diventa il suo cartellone.' },
+  { id: 'aurora', name: 'Aurora Bank', annual: 7, brandFactor: 0.72, minCapacity: 0, description: 'Offerta prudente e sicura, senza requisiti.' },
+  { id: 'veltra', name: 'Veltra', annual: 10, brandFactor: 0.85, minCapacity: 0, description: 'Marchio tecnologico in crescita, senza requisiti.' },
+  { id: 'norda', name: 'Norda Drinks', annual: 13, brandFactor: 0.95, minCapacity: 0, description: 'Vuole il nome ben visibile a ogni partita.' },
+  { id: 'kite', name: 'Kite Airways', annual: 16, brandFactor: 1, minCapacity: 0, description: 'La più generosa: il tuo stadio diventa il suo cartellone.' },
+];
+
+// Contratto naming: 4 anni per tutte le varianti. Sicura paga meno
+// e costa meno uscire; aggressiva paga di più ma fuori dai playoff
+// la rata vale l'85% (clausola dichiarata) e l'uscita costa di più.
+export const NAMING_CONTRACT_YEARS = 4;
+export const NAMING_VARIANTS = [
+  { id: 'safe', label: 'Sicura', factor: 0.85, penaltyRate: 0.25, clause: 'Nessuna clausola: importo garantito.' },
+  { id: 'standard', label: 'Standard', factor: 1, penaltyRate: 0.4, clause: 'Nessuna clausola: importo garantito.' },
+  { id: 'aggressive', label: 'Aggressiva', factor: 1.15, penaltyRate: 0.55, clause: 'Clausola playoff: fuori dai playoff la rata vale l’85%.' },
 ];
 
 const SECTOR_BY_ID = new Map(SECTORS.map((sector) => [sector.id, sector]));
@@ -140,11 +153,138 @@ const SERVICE_COST = { bar: 1.2, restaurant: 2.2, shop: 1.6, vip: 4.5 };
 // Costo cumulativo per livello struttura, scalato per tipo.
 const FACILITY_VALUE = [0, 3, 7, 13, 21, 32];
 const FACILITY_FACTOR = { comfort: 1, parking: 0.8, screen: 1.1, training: 1.4, medical: 1.2 };
-const WEEKS_PER_SEASON = 21;
+// 23 rate settimanali a stagione (18 regular + playoff/riposo/
+// finale): importo annuo dichiarato = importo incassato, prima
+// dell'indicizzazione generica degli introiti.
+export const WEEKS_PER_SEASON = 23;
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const round2 = (value) => Math.round(value * 100) / 100;
 const clone = (value) => JSON.parse(JSON.stringify(value));
+
+// Effetti reali e dichiarati di centro allenamento e centro
+// medico (livello 1 = neutro, tetti espliciti): crescita giovani
+// ±4% per livello sopra/sotto 1; rischio infortuni ∓5% per
+// livello, durata recuperi ∓4% per livello. Stessi fattori per
+// utente e CPU, letti da management.js.
+export function facilityFactors(facilities) {
+  const training = clamp(Math.round(Number(facilities?.training)) || 1, 0, 5);
+  const medical = clamp(Math.round(Number(facilities?.medical)) || 1, 0, 5);
+  return {
+    trainingLevel: training,
+    medicalLevel: medical,
+    trainingGrowthMultiplier: round2(1 + (training - 1) * 0.04),
+    injuryRiskMultiplier: round2(1 - (medical - 1) * 0.05),
+    recoveryDaysMultiplier: round2(1 - (medical - 1) * 0.04),
+  };
+}
+
+const seasonOf = (state) => (Number.isInteger(state?.season) ? state.season : 2026);
+
+function normalizeNamingContract(raw, season, grace) {
+  if (!raw || typeof raw !== 'object') {
+    // Migrazione grazia: naming già attivo senza contratto resta
+    // valido questa e la prossima stagione, uscita senza penale.
+    return grace ? {
+      startSeason: season, endSeason: season + 1, years: 2,
+      variant: 'standard', penaltyRate: 0, grace: true,
+    } : null;
+  }
+  const variant = NAMING_VARIANTS.some((item) => item.id === raw.variant)
+    ? raw.variant : 'standard';
+  const startSeason = Number.isInteger(raw.startSeason) ? raw.startSeason : season;
+  const endSeason = Number.isInteger(raw.endSeason)
+    ? raw.endSeason : startSeason + NAMING_CONTRACT_YEARS - 1;
+  return {
+    startSeason,
+    endSeason,
+    years: Math.max(1, endSeason - startSeason + 1),
+    variant,
+    penaltyRate: clamp(Number(raw.penaltyRate) || 0, 0, 1),
+    grace: raw.grace === true,
+  };
+}
+
+// Valore base naming: ~9 M€ a 38.000 posti, ~11,7 a 54.000,
+// ~16,2 a 98.000, tetto 18 a 124.000, corretto da atmosfera,
+// presenze medie reali, playoff e titolo.
+export function namingBaseValue(state, team) {
+  const stadium = team?.stadium ?? defaultStadium(team, state?.seed);
+  const capacity = Math.max(1, stadiumCapacity(stadium));
+  let value = 9 + 9 * Math.log(capacity / 38000) / Math.log(124000 / 38000);
+  const facilities = normalizeFacilities(stadium.facilities);
+  value += ((facilities.comfort + facilities.screen) / 2 - 1) * 0.15;
+  const finance = team?.finance;
+  if (finance?.homeGames > 0) {
+    const occupancy = (finance.attendance / finance.homeGames) / capacity;
+    value += clamp((occupancy - 0.65) * 4, -1, 1.2);
+  }
+  if ((state?.playoffs?.seeds ?? []).includes(team?.id)) value += 0.8;
+  if (state?.playoffs?.championId === team?.id) value += 1.5;
+  return round2(clamp(value, 6, 18));
+}
+
+// Offerte naming generate per questa squadra: marchio × variante,
+// con requisito, durata, penale di uscita e clausola dichiarati.
+export function namingOffers(state, team) {
+  ensureStadium(state, team);
+  const base = namingBaseValue(state, team);
+  const capacity = stadiumCapacity(team.stadium);
+  const inPlayoffs = (state?.playoffs?.seeds ?? []).includes(team?.id);
+  const offers = [];
+  for (const brand of NAMING_OFFERS) {
+    const eligible = capacity >= brand.minCapacity
+      || (brand.id === 'kite' && inPlayoffs);
+    for (const variant of NAMING_VARIANTS) {
+      const annual = round2(base * brand.brandFactor * variant.factor);
+      offers.push({
+        id: brand.id, offerId: brand.id, name: brand.name,
+        variant: variant.id, variantLabel: variant.label,
+        annual, years: NAMING_CONTRACT_YEARS,
+        penaltyRate: variant.penaltyRate,
+        exitPenalty: round2(annual * NAMING_CONTRACT_YEARS * variant.penaltyRate),
+        clause: variant.clause, description: brand.description,
+        eligible,
+        requirement: eligible ? null
+          : `Richiede almeno ${brand.minCapacity.toLocaleString('it-IT')} posti${brand.id === 'kite' ? ' o i playoff' : ''}.`,
+      });
+    }
+  }
+  return offers;
+}
+
+// Penale di uscita anticipata dal contratto naming in corso:
+// quota dichiarata del residuo (anni rimasti inclusa la stagione
+// corrente). Zero in grazia migrazione o a contratto scaduto.
+export function namingExitPenalty(state, team) {
+  const naming = team?.stadium?.naming;
+  const contract = naming?.contract;
+  if (!naming?.offerId || !contract) return 0;
+  const remaining = Math.max(0, contract.endSeason - seasonOf(state) + 1);
+  return round2((naming.annual || 0) * remaining * (contract.penaltyRate || 0));
+}
+
+function chargeCash(team, state, amount, label) {
+  if (!amount || !team?.finance || !Number.isFinite(team.finance.cash)) return 0;
+  team.finance.cash = round2(team.finance.cash - amount);
+  team.finance.seasonExpenses = round2((team.finance.seasonExpenses ?? 0) + amount);
+  team.finance.ledger = [...(team.finance.ledger ?? []), {
+    season: state?.season, week: state?.week ?? 0, phase: state?.phase,
+    label, amount: -amount, kind: 'stadio', cashAfter: team.finance.cash,
+  }].slice(-80);
+  return amount;
+}
+
+// Credito cantieri limitato e dichiarato, uguale per tutti: un
+// progetto non può portare la cassa sotto −limite, dove il limite
+// cresce con i ricavi contrattuali (naming + sponsor + dirigibile).
+export function constructionCreditLimit(state, team) {
+  const stadium = ensureStadium(state, team);
+  const contractual = (stadium?.naming?.annual || 0)
+    + (team?.finance?.sponsor?.annual || 0)
+    + (stadium?.extras?.blimp ? BLIMP.annualSponsor : 0);
+  return round2(clamp(20 + contractual * 0.6, 20, 60));
+}
 
 function cleanName(value, fallback) {
   const name = String(value ?? '').trim().replace(/\s+/g, ' ').slice(0, 48);
@@ -198,7 +338,7 @@ export function defaultStadium(team, seed) {
   return {
     name: customName,
     customName,
-    naming: { offerId: null, annual: 0 },
+    naming: { offerId: null, annual: 0, contract: null },
     sectors,
     facilities,
     extras: { blimp: false },
@@ -219,13 +359,25 @@ export function ensureStadium(state, team) {
   const stadium = team.stadium;
   stadium.customName = cleanName(stadium.customName, fallback.customName);
   const offer = NAMING_OFFERS.find((item) => item.id === stadium.naming?.offerId);
-  stadium.naming = offer
-    ? { offerId: offer.id, annual: offer.annual }
-    : { offerId: null, annual: 0 };
-  stadium.name = offer
-    ? `${offer.name} Stadium`
+  const season = seasonOf(state);
+  let contract = offer
+    ? normalizeNamingContract(stadium.naming.contract, season, true) : null;
+  // Contratto scaduto: naming chiuso, nome personale. L'utente
+  // sceglie di nuovo (mai automatizzato); le CPU firmano col planner.
+  if (contract && season > contract.endSeason) contract = null;
+  const activeOffer = contract ? offer : null;
+  stadium.naming = activeOffer
+    ? {
+      offerId: activeOffer.id,
+      name: activeOffer.name,
+      annual: round2(Number(stadium.naming.annual) || activeOffer.annual),
+      contract,
+    }
+    : { offerId: null, annual: 0, contract: null };
+  stadium.name = activeOffer
+    ? `${activeOffer.name} Stadium`
     : cleanName(stadium.name, stadium.customName);
-  if (!offer && stadium.name !== stadium.customName && stadium.customName === fallback.customName) {
+  if (!activeOffer && stadium.name !== stadium.customName && stadium.customName === fallback.customName) {
     // Salvataggio vecchio con solo name: lo adottiamo come personale.
     stadium.customName = stadium.name;
   }
@@ -395,7 +547,16 @@ export function stadiumEffects(state, team) {
     foodMultiplier,
     merchMultiplier,
     weeklyMaintenance,
-    namingWeekly: round2((stadium.naming.annual || 0) / WEEKS_PER_SEASON),
+    namingAnnual: stadium.naming.annual || 0,
+    namingContract: stadium.naming.contract ?? null,
+    // Clausola aggressiva: fuori dai playoff la rata vale l'85%.
+    namingEffectiveAnnual: round2((stadium.naming.annual || 0)
+      * (stadium.naming.contract?.variant === 'aggressive'
+        && !(state?.playoffs?.seeds ?? []).includes(team?.id) ? 0.85 : 1)),
+    namingWeekly: round2(((stadium.naming.annual || 0)
+      * (stadium.naming.contract?.variant === 'aggressive'
+        && !(state?.playoffs?.seeds ?? []).includes(team?.id) ? 0.85 : 1)) / WEEKS_PER_SEASON),
+    ...facilityFactors(facilities),
     blimp,
     blimpAnnual: blimp ? BLIMP.annualSponsor : 0,
     blimpWeekly: blimp ? round2(BLIMP.annualSponsor / WEEKS_PER_SEASON) : 0,
@@ -522,6 +683,18 @@ export function startStadiumProject(state, team, draft) {
     }
     return { ok: true, applied: true, cost: estimate.cost, refund, weeks: 0, project: null };
   }
+  // Credito limitato dichiarato: il costo totale non può portare
+  // la cassa sotto −limite contrattuale. Progetti già avviati in
+  // vecchi salvataggi restano validi (controllo solo all'avvio).
+  if (team.finance && Number.isFinite(team.finance.cash)) {
+    const creditLimit = constructionCreditLimit(state, team);
+    if (team.finance.cash - estimate.cost < -creditLimit) {
+      return {
+        ok: false, creditLimit,
+        error: `Credito cantieri insufficiente: costo ${estimate.cost.toLocaleString('it-IT')} M€, cassa ${team.finance.cash.toLocaleString('it-IT')} M€, limite di credito dichiarato ${creditLimit.toLocaleString('it-IT')} M€ (cassa − costo non può scendere sotto −limite).`,
+      };
+    }
+  }
   stadium.project = {
     label: cleanName(draft?.label, projectLabel(estimate)),
     weeksLeft: estimate.weeks,
@@ -564,17 +737,45 @@ export function setStadiumName(state, team, name) {
   return true;
 }
 
-export function chooseNaming(state, team, offerId) {
+// Firma/uscita naming a contratto (4 anni). Uscita anticipata o
+// cambio marchio/variante prima della scadenza: penale dichiarata
+// sul residuo, addebitata in cassa. Ritorna true/false come prima.
+export function chooseNaming(state, team, offerId, options = {}) {
   const stadium = ensureStadium(state, team);
   if (!stadium) return false;
+  const season = seasonOf(state);
   if (offerId === null || offerId === undefined) {
-    stadium.naming = { offerId: null, annual: 0 };
+    if (!stadium.naming.offerId) { stadium.name = stadium.customName; return true; }
+    chargeCash(team, state, namingExitPenalty(state, team),
+      'Penale uscita anticipata naming rights');
+    stadium.naming = { offerId: null, annual: 0, contract: null };
     stadium.name = stadium.customName;
     return true;
   }
-  const offer = NAMING_OFFERS.find((item) => item.id === offerId);
-  if (!offer) return false;
-  stadium.naming = { offerId: offer.id, annual: offer.annual };
+  const variantId = options.variant ?? 'standard';
+  const offer = namingOffers(state, team)
+    .find((item) => item.offerId === offerId && item.variant === variantId);
+  if (!offer || !offer.eligible) return false;
+  const current = stadium.naming;
+  if (current.offerId === offerId && current.contract?.variant === variantId
+    && current.contract.endSeason >= season) return true;
+  if (current.offerId) {
+    chargeCash(team, state, namingExitPenalty(state, team),
+      'Penale uscita anticipata naming rights');
+  }
+  stadium.naming = {
+    offerId: offer.offerId,
+    name: offer.name,
+    annual: offer.annual,
+    contract: {
+      startSeason: season,
+      endSeason: season + offer.years - 1,
+      years: offer.years,
+      variant: offer.variant,
+      penaltyRate: offer.penaltyRate,
+      grace: false,
+    },
+  };
   stadium.name = `${offer.name} Stadium`;
   return true;
 }

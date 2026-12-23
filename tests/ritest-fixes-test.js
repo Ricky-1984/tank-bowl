@@ -62,8 +62,10 @@ for (let i = 0; i < 6; i++) {
   chooseSponsor(sponsorState, sponsorTeam, SPONSOR_OFFERS[i % SPONSOR_OFFERS.length].id);
 }
 const advances = sponsorTeam.finance.ledger.filter((row) => /anticipo/.test(row.label));
-assert.equal(advances.length, 1);
-assert.ok(sponsorTeam.finance.cash - cashBefore <= Math.max(...SPONSOR_OFFERS.map((o) => o.annual)) * 0.15 + 0.01);
+const penalties = sponsorTeam.finance.ledger.filter((row) => /Penale uscita/.test(row.label));
+assert.ok(penalties.length >= 1, 'uscire dal contratto sponsor costa la penale dichiarata');
+assert.ok(sponsorTeam.finance.cash - cashBefore <= Math.max(...SPONSOR_OFFERS.map((o) => o.annual)) * 0.15 + 0.01,
+  'alternare sponsor non crea cassa: anticipi compensati da penali');
 
 // Offerte: niente in playoff/offseason, practice solo regular/preseason.
 const offersState = createCareer({ seed: 'ritest-offerte' });

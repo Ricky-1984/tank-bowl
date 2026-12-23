@@ -1,0 +1,96 @@
+// Ricerca scambi per ruolo in tutta la lega (Scambi → Proponi):
+// helper puro su carriera vera + aggancio UI nel builder esistente.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { createCareer } from '../src/state/game-state.js';
+import { playerTradeValue } from '../src/engine/market.js';
+import { tradeRoleSearchResults } from '../src/ui/pages/market.js';
+
+const state = createCareer({ seed: 'trade-role-search' });
+const user = state.teams.find((team) => team.isUser);
+
+// Tutta la lega tranne la propria rosa: 31 squadre x 53.
+const all = tradeRoleSearchResults(state, {});
+assert.equal(all.length, 31 * 53, 'tutti i giocatori delle altre 31 squadre');
+assert.equal(new Set(all.map((row) => row.team.id)).size, 31, '31 squadre rappresentate');
+assert.ok(all.every((row) => row.team.id !== user.id && !row.team.isUser),
+  'mai giocatori della propria rosa');
+assert.ok(all.every((row) => row.team.roster.includes(row.player)),
+  'ogni riga punta al giocatore nella rosa della sua squadra');
+assert.ok(all.every((row) => row.value === playerTradeValue(row.player)),
+  'valore mostrato = valore di scambio del motore');
+
+// Ordinamento di default per valore decrescente, deterministico.
+for (let i = 1; i < all.length; i++) {
+  assert.ok(all[i - 1].value >= all[i].value, 'valore decrescente');
+}
+assert.deepEqual(
+  tradeRoleSearchResults(state, {}).map((row) => row.player.id),
+  all.map((row) => row.player.id),
+  'stesso input, stesso ordine',
+);
+
+// Filtro ruolo: solo quel ruolo, da più squadre (non una alla volta).
+for (const role of ['QB', 'WR', 'OL', 'CB', 'K']) {
+  const rows = tradeRoleSearchResults(state, { role });
+  const expected = state.teams.filter((team) => !team.isUser)
+    .reduce((sum, team) => sum + team.roster.filter((p) => p.role === role).length, 0);
+  assert.equal(rows.length, expected, `${role}: tutti i ${role} in lega`);
+  assert.ok(rows.every((row) => row.player.role === role), `${role}: solo ${role}`);
+  assert.ok(new Set(rows.map((row) => row.team.id)).size > 20,
+    `${role}: opportunità da tutta la lega, non da una squadra`);
+}
+
+// Ricerca testo su nome e su squadra, combinata col ruolo.
+const sample = all[0];
+const byName = tradeRoleSearchResults(state, { query: sample.player.name });
+assert.ok(byName.some((row) => row.player.id === sample.player.id), 'ricerca per nome');
+assert.ok(byName.every((row) => row.player.name === sample.player.name));
+const byTeam = tradeRoleSearchResults(state, { role: 'WR', query: sample.team.city });
+assert.ok(byTeam.length > 0 && byTeam.every((row) => row.player.role === 'WR'
+  && `${row.team.city} ${row.team.name}`.toLowerCase().includes(sample.team.city.toLowerCase())),
+  'ruolo + squadra insieme');
+assert.equal(tradeRoleSearchResults(state, { query: 'zzz-inesistente' }).length, 0,
+  'nessun risultato resta vuoto, senza errori');
+
+// Ordinamenti alternativi coerenti con le colonne del builder.
+const youngest = tradeRoleSearchResults(state, { role: 'RB', sort: 'eta' });
+assert.ok(youngest.every((row, i) => i === 0 || youngest[i - 1].player.age <= row.player.age),
+  'più giovani prima');
+const cheapest = tradeRoleSearchResults(state, { role: 'WR', sort: 'stipendio' });
+assert.ok(cheapest.every((row, i) => i === 0
+  || (cheapest[i - 1].player.contract?.salary ?? 0) <= (row.player.contract?.salary ?? 0)),
+  'stipendio basso prima');
+const expiring = tradeRoleSearchResults(state, { role: 'TE', sort: 'contratto' });
+assert.ok(expiring.every((row, i) => i === 0
+  || (expiring[i - 1].player.contract?.yearsLeft ?? 0) <= (row.player.contract?.yearsLeft ?? 0)),
+  'contratto breve prima');
+const best = tradeRoleSearchResults(state, { role: 'QB', sort: 'overall' });
+assert.ok(best.every((row, i) => i === 0 || best[i - 1].player.overall >= row.player.overall),
+  'overall decrescente');
+assert.deepEqual(
+  tradeRoleSearchResults(state, { role: 'QB', sort: 'ignoto' }).map((row) => row.player.id),
+  tradeRoleSearchResults(state, { role: 'QB' }).map((row) => row.player.id),
+  'ordinamento ignoto ricade sul valore');
+
+// Aggancio UI: sezione prima della scelta squadra, dentro il passo
+// 1 mobile, click che prepara «Loro danno» senza inviare nulla.
+const page = readFileSync(new URL('../src/ui/pages/market.js', import.meta.url), 'utf8');
+assert.match(page, /Cerca prima per ruolo · tutta la lega/);
+assert.match(page, /builder\.insertBefore\(roleSearch, toolbar\)/,
+  'ricerca per ruolo prima del menu squadra');
+assert.match(page, /'1 · Ruolo\/Squadra'/, 'passo 1 mobile rinominato, 4 passi intatti');
+assert.match(page, /\.trade-builder\[data-step="2"\] \.trade-role-search/,
+  'su mobile la ricerca resta nel passo 1');
+assert.match(page, /teamBadge\(owner\)/, 'logo e nome squadra in riga');
+assert.match(page, /contratto \$\{yearsLeft\}/, 'contratto in riga');
+assert.match(page, /pickLeaguePlayer\(player, owner\)/);
+assert.match(page, /teamSelect\.value = owner\.id/, 'click seleziona la squadra');
+assert.match(page, /receivePlayerId = player\.id/, 'click prepara Loro danno');
+assert.match(page, /nessuno scambio è stato inviato/, 'invio mai automatico, detto in chiaro');
+assert.match(page, /Vai a «Tu dai»/, 'prossimo passo esplicito');
+assert.match(page, /roleSearchList\.scrollTop = scrollTop/, 'scroll lista preservato');
+assert.doesNotMatch(page, /pickLeaguePlayer[\s\S]{0,900}executeTrade/,
+  'il click di ricerca non esegue mai lo scambio');
+
+console.log('trade-role-search-test PASS · 1643 giocatori, 31 squadre, filtri/ordinamenti/UI');

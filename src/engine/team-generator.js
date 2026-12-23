@@ -1,7 +1,10 @@
 // Generazione squadre e rose da 53. Nessuna grafica: solo dati.
 import { createRandom } from '../utils/random.js';
 import { FIRST_NAMES, HAIR_COLORS, HAIR_STYLES, LAST_NAMES, PERSONALITIES, SKIN_TONES } from '../data/names.js';
-import { effectiveOverall, ensureTeamManagement, fieldStarters, trainingRatingBonuses } from './management.js';
+import {
+  effectiveOverall, ensureTeamManagement, fieldStarters, rollHiddenTraits,
+  trainingRatingBonuses,
+} from './management.js';
 
 // Conteggio per ruolo: totale 53, come deciso.
 export const ROSTER_TEMPLATE = [
@@ -36,9 +39,23 @@ function uniqueNumber(random, role, used) {
 }
 
 export function generatePlayer(random, role, teamStrength = 0, used = {}) {
-  // Overall su scala 1-100: media ~72, titolari piu alti, riserve piu basse.
-  const base = 76 + teamStrength * 4 + random.normal() * 8.8;
-  const overall = Math.round(clamp(base, 50, 97));
+  // Rose iniziali Fase 3: sotto la distribuzione di regime (migliori
+  // 22 circa 82 contro 84–86 a regime, stelle rare, tetto 94) ma
+  // con monte stipendi vero sulla curva ripida (mediana circa
+  // 95 M€, nessuno sopra cap alla nascita). Età pesata verso i
+  // giovani e potenziale legato all'età: un veterano non nasce con
+  // potenziale overall+16.
+  const ageRoll = random.next();
+  const age = ageRoll < 0.55 ? random.int(21, 27)
+    : ageRoll < 0.85 ? random.int(28, 31)
+      : random.int(32, 36);
+  const ageAdjustment = age <= 23 ? -2.5 : age <= 25 ? -1
+    : age <= 30 ? 0.8 : age <= 33 ? -0.5 : -2;
+  const base = 80 + teamStrength * 1.6 + ageAdjustment + random.normal() * 7.4;
+  const overall = Math.round(clamp(base, 50, 94));
+  const maxGap = age <= 23 ? 11 : age <= 25 ? 7 : age <= 27 ? 4
+    : age <= 29 ? 2 : age <= 31 ? 1 : 0;
+  const gap = maxGap ? Math.round(Math.pow(random.next(), 1.6) * maxGap) : 0;
   const firstName = random.pick(FIRST_NAMES);
   // Cognome unico nella rosa: niente più tanti omonimi di cognome.
   const lastName = uniquePick(random, LAST_NAMES, used.lastNames ?? new Set());
@@ -50,9 +67,10 @@ export function generatePlayer(random, role, teamStrength = 0, used = {}) {
     lastName,
     number,
     role,
-    age: random.int(21, 36),
+    age,
     overall,
-    potential: Math.round(clamp(overall + random.range(-4, 16), overall, 99)),
+    potential: Math.round(clamp(overall + gap, overall, 97)),
+    ...rollHiddenTraits(random),
     morale: random.int(55, 85),
     form: random.int(48, 74), // 80+ si guadagna in stagione, non nasce
     personality: random.pick(PERSONALITIES),
@@ -74,7 +92,7 @@ export function generateRoster(seed, teamStrength = 0) {
   for (const [role, count] of ROSTER_TEMPLATE) {
     // I titolari (primi di ogni ruolo) sono in media piu forti delle riserve.
     for (let i = 0; i < count; i++) {
-      const player = generatePlayer(random, role, teamStrength - i * 0.55, used);
+      const player = generatePlayer(random, role, teamStrength - i * 0.69, used);
       used.lastNames.add(player.lastName);
       used.numbers.add(player.number);
       roster.push(player);

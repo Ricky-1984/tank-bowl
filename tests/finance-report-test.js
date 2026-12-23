@@ -220,7 +220,8 @@ console.log('finance-report-test: OK');
     `alcune CPU lanciano: ${launched.length}`);
   assert.ok(launched.every((team) => !team.isUser), 'utente mai lanciato in automatico');
   for (const team of launched) {
-    assert.equal(team.finance.cash, 84, 'CPU paga gli stessi 6 M€');
+    assert.ok(team.finance.cash <= 84, 'CPU paga gli stessi 6 M€ di lancio (planner può spendere altro)');
+    assert.equal(team.finance.ledger.find((entry) => entry.label === 'Lancio divisa alternativa').amount, -6);
     assert.equal(team.finance.ledger
       .filter((entry) => entry.label === 'Lancio divisa alternativa').length, 1);
   }

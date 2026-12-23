@@ -5,16 +5,46 @@
 // giocatori in rosa, inbox e record. Nessun dato inventato.
 import { STAT_CATEGORIES } from '../data/statistics.js';
 
-const EVENT_LIMIT = 300;
+export const CAREER_EVENT_LIMIT = 600;
+const EVENT_LIMIT = CAREER_EVENT_LIMIT;
+// Sei filtri (Fase 0): i conteggi in UI sono sempre sul totale,
+// anche quando la tabella renderizza a blocchi.
 export const CAREER_EVENT_KINDS = [
-  { id: 'tutti', label: 'Tutti' },
-  { id: 'titolo', label: 'Titoli e stagioni' },
-  { id: 'draft', label: 'Draft' },
-  { id: 'scambio', label: 'Scambi e rinnovi' },
-  { id: 'record', label: 'Record' },
+  { id: 'tutti', label: 'Tutti', kinds: null },
+  { id: 'stagioni', label: 'Stagioni', kinds: ['titolo', 'stagione', 'finale', 'division'] },
+  { id: 'draft', label: 'Draft', kinds: ['draft'] },
+  { id: 'mercato', label: 'Mercato', kinds: ['scambio', 'rinnovo', 'firma', 'taglio', 'ritiro'] },
+  { id: 'staff-stadio', label: 'Staff e stadio', kinds: ['staff', 'stadio', 'numero-ritirato'] },
+  { id: 'record', label: 'Record', kinds: ['record'] },
 ];
 
-const KIND_ICONS = { titolo: '🏆', stagione: '📅', draft: '🎓', scambio: '🔁', rinnovo: '✍️', record: '⭐' };
+const KIND_ICONS = {
+  titolo: '🏆', stagione: '📅', finale: '🥈', division: '👑', draft: '🎓',
+  scambio: '🔁', rinnovo: '✍️', firma: '🖊️', taglio: '✂️', ritiro: '👋',
+  staff: '🧠', stadio: '🏟️', 'numero-ritirato': '🎽', record: '⭐',
+};
+
+// Priorità di potatura: titoli, staff e stadio non vengono espulsi
+// dagli eventi recenti; si potano prima draft/scambi/rinnovi vecchi.
+const PRUNE_PRIORITY = {
+  draft: 0, scambio: 1, rinnovo: 2, firma: 3, taglio: 3, record: 4,
+  stagione: 5, ritiro: 6, division: 7, finale: 8,
+  'numero-ritirato': 9, staff: 10, stadio: 10, titolo: 11,
+};
+
+export function pruneCareerEvents(events, limit = CAREER_EVENT_LIMIT) {
+  if (!Array.isArray(events) || events.length <= limit) return events;
+  const excess = events.length - limit;
+  const removable = events
+    .map((event, index) => ({ event, index }))
+    .sort((a, b) => (PRUNE_PRIORITY[a.event.kind] ?? 4) - (PRUNE_PRIORITY[b.event.kind] ?? 4)
+      || (a.event.season ?? 0) - (b.event.season ?? 0)
+      || (a.event.week ?? 0) - (b.event.week ?? 0)
+      || a.index - b.index)
+    .slice(0, excess);
+  const drop = new Set(removable.map(({ index }) => index));
+  return events.filter((_, index) => !drop.has(index));
+}
 
 export function recordCareerEvent(state, event) {
   if (!state || !event?.title) return null;
@@ -31,9 +61,20 @@ export function recordCareerEvent(state, event) {
   if (state.careerEvents.some((item) => item.id === entry.id)) return null;
   state.careerEvents.push(entry);
   if (state.careerEvents.length > EVENT_LIMIT) {
-    state.careerEvents.splice(0, state.careerEvents.length - EVENT_LIMIT);
+    state.careerEvents = pruneCareerEvents(state.careerEvents, EVENT_LIMIT);
   }
   return entry;
+}
+
+// Hook per moduli non di mercato (staff, stadio, numeri ritirati):
+// stessi eventi e stessa potatura, nessuna ricostruzione del passato.
+// Soglie consigliate al chiamante: stadio solo investimenti >= 10 M€,
+// staff sempre (assunzione/ritiro/livello/scadenza non rinnovata).
+export function recordCareerMilestone(state, event) {
+  if (!event || !['staff', 'stadio', 'numero-ritirato', 'finale', 'division'].includes(event.kind)) {
+    return null;
+  }
+  return recordCareerEvent(state, event);
 }
 
 function userTeamOf(state) {
@@ -74,6 +115,25 @@ export function buildCareerTimeline(state) {
           record ? `Record ${record}.` : '',
           entry.championName ? `Campione: ${entry.championName}.` : '',
         ].filter(Boolean).join(' '),
+        href: '#/albo',
+      });
+    }
+    // Finale raggiunta e titolo Division ricostruiti dall'archivio.
+    if (entry.runnerUpId === state.userTeamId) {
+      add({
+        id: `finale-${entry.season}`, kind: 'finale', season: entry.season, week: 23,
+        title: `Finale Tank Bowl ${entry.season}`,
+        body: entry.final
+          ? `Finale: ${entry.final.homeName} ${entry.final.score[0]}–${entry.final.score[1]} ${entry.final.awayName}.`
+          : (record ? `Record finale ${record}.` : ''),
+        href: '#/albo',
+      });
+    }
+    if (entry.userDivisionRank === 1) {
+      add({
+        id: `division-${entry.season}`, kind: 'division', season: entry.season, week: 18,
+        title: `Titolo Division ${entry.season}`,
+        body: record ? `Record ${record}.` : '',
         href: '#/albo',
       });
     }

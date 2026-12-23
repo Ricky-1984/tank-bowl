@@ -4,22 +4,27 @@
 import { el } from '../components/team-badge.js';
 import { CAREER_EVENT_KINDS, buildCareerTimeline, careerSummary } from '../../engine/career-history.js';
 
-const FILTER_KINDS = {
-  tutti: null,
-  titolo: ['titolo', 'stagione'],
-  draft: ['draft'],
-  scambio: ['scambio', 'rinnovo'],
-  record: ['record'],
-};
+const FILTER_KINDS = Object.fromEntries(
+  CAREER_EVENT_KINDS.map(({ id, kinds }) => [id, kinds]));
 
 const KIND_LABELS = {
   titolo: 'Titolo',
   stagione: 'Stagione',
+  finale: 'Finale',
+  division: 'Division',
   draft: 'Draft',
   scambio: 'Scambio',
   rinnovo: 'Rinnovo',
+  firma: 'Firma',
+  taglio: 'Taglio',
+  ritiro: 'Ritiro',
+  staff: 'Staff',
+  stadio: 'Stadio',
+  'numero-ritirato': 'Numero ritirato',
   record: 'Record',
 };
+
+const RENDER_BLOCK = 120;
 
 export function renderCareerHistory(root, ctx) {
   const state = ctx.state;
@@ -48,6 +53,7 @@ export function renderCareerHistory(root, ctx) {
   root.append(strip);
 
   let filter = 'tutti';
+  let shown = RENDER_BLOCK;
   const chips = el('div', 'chip-group career-filters');
   chips.setAttribute('role', 'group');
   chips.setAttribute('aria-label', 'Filtra la cronologia');
@@ -66,9 +72,19 @@ export function renderCareerHistory(root, ctx) {
   table.append(head, body);
   wrap.append(table);
 
+  const moreWrap = el('div', 'career-more-wrap');
+  const moreButton = el('button', 'button secondary career-more', 'Mostra altri eventi');
+  moreButton.type = 'button';
+  moreButton.addEventListener('click', () => { shown += RENDER_BLOCK; renderList(); });
+  moreWrap.append(moreButton);
+
   function renderList() {
     const kinds = FILTER_KINDS[filter];
-    const visible = kinds ? timeline.filter((event) => kinds.includes(event.kind)) : timeline;
+    const filtered = kinds ? timeline.filter((event) => kinds.includes(event.kind)) : timeline;
+    // Rendering a blocchi: conteggi chip sempre sul totale filtrato.
+    const visible = filtered.slice(0, shown);
+    moreButton.hidden = filtered.length <= shown;
+    moreButton.textContent = `Mostra altri eventi (${filtered.length - visible.length} restanti)`;
     body.replaceChildren();
     if (!visible.length) {
       const row = el('tr');
@@ -82,7 +98,7 @@ export function renderCareerHistory(root, ctx) {
     for (const event of visible) {
       if (event.season !== lastSeason) {
         lastSeason = event.season;
-        const seasonEvents = visible.filter((item) => item.season === event.season);
+        const seasonEvents = filtered.filter((item) => item.season === event.season);
         const hasTitle = seasonEvents.some((item) => item.kind === 'titolo');
         const band = el('tr', 'career-season-band');
         const cell = el('th');
@@ -125,11 +141,12 @@ export function renderCareerHistory(root, ctx) {
     chip.setAttribute('aria-pressed', String(id === filter));
     chip.addEventListener('click', () => {
       filter = id;
+      shown = RENDER_BLOCK;
       for (const other of chips.children) other.setAttribute('aria-pressed', String(other === chip));
       renderList();
     });
     chips.append(chip);
   }
-  root.append(chips, wrap);
+  root.append(chips, wrap, moreWrap);
   renderList();
 }

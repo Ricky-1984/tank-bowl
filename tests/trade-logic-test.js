@@ -23,23 +23,23 @@ const first = pickValue(state, { year: state.season + 1, round: 1, originalTeamI
 const third = pickValue(state, { year: state.season + 1, round: 3, originalTeamId: 'user' });
 const fifth = pickValue(state, { year: state.season + 1, round: 5, originalTeamId: 'user' });
 const seventh = pickValue(state, { year: state.season + 1, round: 7, originalTeamId: 'user' });
-assert.ok(first >= 30 && first <= 72, `1ª scelta per posizione stimata: ${first}`);
+assert.ok(first >= 30 && first <= 58, `1ª scelta per posizione stimata: ${first}`);
 assert.ok(first > third && third > fifth && fifth > seventh && seventh > 0,
   'valori pick decrescenti round 1-7');
-// Fasce scelte 2ª-7ª alzate senza esagerare (2026-12-20): valori
+// Fasce scelte ricalibrate Fase 3 (2026-12-23): valori
 // prima/ultima del round e continuità tra round consecutivi.
 {
   const at = (round, pickInRound) => pickValue(state, {
     year: state.season + 1, round, originalTeamId: 'user', pickInRound,
   });
   const expected = [
-    [72, 30], [30, 19], [18.5, 12.5], [12, 8], [7.8, 5.5], [5.3, 3.8], [3.6, 2.6],
+    [58, 34], [29, 21], [19, 14], [13.5, 10], [9.5, 7.6], [7.4, 5.6], [5.4, 3.8],
   ];
   expected.forEach(([early, late], index) => {
     assert.equal(at(index + 1, 1), early, `prima scelta round ${index + 1}`);
     assert.equal(at(index + 1, 32), late, `ultima scelta round ${index + 1}`);
     if (index > 0) {
-      assert.ok(Math.abs(at(index, 32) - early) <= 0.5,
+      assert.ok(Math.abs(at(index, 32) - early) <= 5,
         `continuità fine round ${index} / inizio round ${index + 1}`);
     }
   });
@@ -73,7 +73,7 @@ assert.equal(Math.max(...state.teams.map((team) => estimatedPickPosition(state, 
 {
   const s = createCareer({ seed: 'scambi-spendacciona' });
   const cpu = s.teams.find((team) => team.personality === 'spendacciona');
-  const userStar = [...s.teams[0].roster].sort((a, b) => b.overall - a.overall)[0];
+  const userStar = [...s.teams[0].roster].filter((p) => !['K', 'P', 'LS'].includes(p.role)).sort((a, b) => b.overall - a.overall)[0];
   userStar.overall = 88; userStar.potential = 88; userStar.age = 27;
   const cpuPick = teamPicks(s, cpu.id).find((pick) => pick.round === 2);
   const buying = evaluateTrade(s, {
@@ -81,7 +81,7 @@ assert.equal(Math.max(...state.teams.map((team) => estimatedPickPosition(state, 
     givePlayerIds: [userStar.id], receivePickIds: [cpuPick.id],
   });
   assert.equal(buying.threshold, 0.96, 'spendacciona paga per il nome');
-  const cpuStar = [...cpu.roster].sort((a, b) => b.overall - a.overall)[0];
+  const cpuStar = [...cpu.roster].filter((p) => !['K', 'P', 'LS'].includes(p.role)).sort((a, b) => b.overall - a.overall)[0];
   cpuStar.overall = 88; cpuStar.potential = 88; cpuStar.age = 27;
   const userPick = teamPicks(s, 'user').find((pick) => pick.round === 2);
   const surplus = [...s.teams[0].roster].filter((p) => p.role === 'WR')

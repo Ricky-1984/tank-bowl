@@ -504,3 +504,37 @@ Simulazione appaiata 1 carriera x 10 stagioni, seed `cap135-0`,
 Rose sempre a 53. Economia ancora dura a lungo termine per le
 CPU che non costruiscono né ritoccano il prezzo, ma la cassa
 mediana resta positiva alla stagione 10.
+
+### CPU competenti, stelle scarse, staff vivo (2026-12-23)
+
+Simulazione appaiata prima/dopo, 2 carriere x 10 stagioni,
+stessi seed `cap135-0/1`, utente/CPU automatici. Prima: codice
+branch con stadio iniziale 38.000 e CPU che non costruivano.
+Dopo: pacchetto completo fasi 0-4 + ricerca scambi per ruolo.
+
+| Stagione 10 | Prima seed 0 | Prima seed 1 | Dopo seed 0 | Dopo seed 1 |
+|---|---:|---:|---:|---:|
+| Cassa mediana | 9,1 M€ | 8,2 M€ | 70,9 M€ | 77,1 M€ |
+| Squadre in rosso | 46,9% | 34,4% | 3,1% | 3,1% |
+| Capienza mediana CPU | 38.000 | 38.000 | 88.500 | 82.000 |
+| Giocatori 90+ | 288 | 279 | 58 | 68 |
+| Giocatori 85+ | 593 | 575 | 333 | 310 |
+| Spazio cap mediano | 2,5 M€ | 6,4 M€ | 0,0 M€ | 0,3 M€ |
+| Free agent 80+ | n/d | n/d | 43 | 29 |
+| Età mediana practice CPU | n/d | n/d | 25 | 26 |
+| Staff livello 5 | n/d | n/d | 5 | 3 |
+| Naming CPU | 0/31 | 0/31 | 31/31 | 31/31 |
+
+Andamento dopo: cassa mediana stagione 1 circa 90 M€, stagione
+5 57,6/69,4 M€, stagione 10 70,9/77,1 M€; capienza mediana
+54.000 alla stagione 2 e 82.000-88.500 alla 10; 90+ da 17/23
+a 58/68. La cassa resta sopra il gate ideale 20-60 M€: le CPU
+ora costruiscono e firmano naming/sponsor, ma gli introiti
+contrattuali superano ancora i costi a regime. Le stelle sono
+molto più scarse di prima, leggermente sotto il gate 80-130
+per i 90+. A fine stagione qualche CPU può chiudere a 52 dopo
+l'ultima partita; manutenzione settimanale rientra nel cap e
+completa la rosa, offseason con cancello finale 53/minimi/cap.
+Prestazioni: stessa simulazione 2 carriere x 10 stagioni in
+circa 2 minuti e mezzo dopo aver tolto il ricalcolo domanda
+free agency a ogni firma.
