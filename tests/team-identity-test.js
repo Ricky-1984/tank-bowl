@@ -253,7 +253,7 @@ assert.match(css, /\.identity-editor-grid, \.identity-brand-grid \{ grid-templat
   'controlli impilati su mobile');
 assert.ok(!/(^|\n)\.card \{|(^|\n)body \{/.test(css), 'nessuna regola globale fuori identity');
 const sw = read('service-worker.js');
-assert.match(sw, /tank-bowl-v112/, 'cache v112');
+assert.match(sw, /tank-bowl-v113/, 'cache v113');
 assert.match(read('src/ui/components/team-kit.js'), /readableOn\(field, \['#ffffff', colors\.trim, '#111111'\]\)/, 'stemma colletto: quasi-nero tra i colori candidati delle lettere');
 for (const asset of ['identity.css', 'team-identity.js', 'team-kit.js']) {
   assert.ok(sw.includes(asset), `precache ${asset}`);

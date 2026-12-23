@@ -126,7 +126,7 @@ export function normalizeAppearance(input) {
   return appearance;
 }
 
-// Capienze per settore: default solo Nord/Sud scoperti = 2×9.500.
+// Capienze per settore: default 4 lati scoperti = 4×9.500.
 const CAPACITY = {
   side: { none: 0, open: 9500, covered: 11500, double: 17000, triple: 21500 },
   corner: { none: 0, open: 4000, covered: 5000, double: 7500, triple: 9500 },
@@ -183,10 +183,11 @@ export function defaultStadium(team, seed) {
   void seed;
   const sectors = {};
   for (const sector of SECTORS) {
-    // Partenza uguale per utente e CPU: solo Nord e Sud scoperti,
-    // nessun servizio. Il resto va costruito con la cassa.
+    // Partenza uguale per utente e CPU: prima parte dei 4 lati
+    // scoperta, angoli vuoti, nessun servizio. Il resto va
+    // costruito con la cassa.
     sectors[sector.id] = {
-      type: sector.id === 'nord' || sector.id === 'sud' ? 'open' : 'none',
+      type: sector.kind === 'side' ? 'open' : 'none',
       services: [],
     };
   }

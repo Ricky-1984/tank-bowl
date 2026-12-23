@@ -480,3 +480,27 @@ non costruiscono lo stadio né ritoccano il prezzo: l'utente ha
 invece prezzo biglietti, naming rights e cantieri per uscirne.
 Da verificare giocando una nuova carriera prima di eventuali
 ritocchi a TV/sponsor o costi di costruzione.
+
+### Prima parte Est/Ovest aggiunta (2026-12-23)
+
+Su richiesta di Riccardo dopo la simulazione sopra: dotazione
+iniziale con prima parte scoperta dei 4 lati, 38.000 posti,
+angoli vuoti, nessun servizio, strutture livello 1. Atmosfera
+33, vantaggio casa +1,38, domanda x0,94, manutenzione
+0,29 M€/settimana. Vecchia dotazione 54.000 ricostruibile con
+56,2 M€; massimo completo 643,5 M€ (dirigibile escluso).
+
+Simulazione appaiata 1 carriera x 10 stagioni, seed `cap135-0`,
+320 squadre-stagione per scenario, nessuna costruzione:
+
+| Fine stagione | Cassa mediana Nord/Sud | Cassa mediana 4 lati | In rosso Nord/Sud | In rosso 4 lati |
+|---|---:|---:|---:|---:|
+| 1 | 75,8 M€ | 79,8 M€ | 0,0% | 0,0% |
+| 3 | 45,8 M€ | 67,8 M€ | 21,9% | 0,0% |
+| 5 | 4,7 M€ | 34,6 M€ | 46,9% | 21,9% |
+| 7 | -15,3 M€ | 8,7 M€ | 59,4% | 46,9% |
+| 10 | -17,4 M€ | 7,5 M€ | 71,9% | 46,9% |
+
+Rose sempre a 53. Economia ancora dura a lungo termine per le
+CPU che non costruiscono né ritoccano il prezzo, ma la cassa
+mediana resta positiva alla stagione 10.

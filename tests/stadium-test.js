@@ -26,16 +26,16 @@ assert.equal(sectorCapacity('nord', 'open'), 9500);
 assert.equal(sectorCapacity('nord-est', 'double'), 7500);
 assert.equal(sectorCapacity('inesistente', 'open'), 0);
 
-// Default ridotto: solo Nord/Sud scoperti (19.000 posti),
+// Default ridotto: prima parte dei 4 lati scoperta (38.000 posti),
 // nessun servizio e strutture livello 1, uguale per tutti.
 const user = { id: 'user', isUser: true, city: '', name: 'Tank Bowl FC' };
 const userStadium = defaultStadium(user, 'test-1');
 const defaultCapacity = stadiumCapacity(userStadium);
-assert.equal(defaultCapacity, 19000, `capienza default ${defaultCapacity}`);
+assert.equal(defaultCapacity, 38000, `capienza default ${defaultCapacity}`);
 assert.deepEqual(
   Object.fromEntries(Object.entries(userStadium.sectors).map(([id, sector]) => [id, sector.type])),
   {
-    nord: 'open', sud: 'open', est: 'none', ovest: 'none',
+    nord: 'open', sud: 'open', est: 'open', ovest: 'open',
     'nord-est': 'none', 'nord-ovest': 'none', 'sud-est': 'none', 'sud-ovest': 'none',
   },
 );
@@ -106,14 +106,14 @@ assert.ok(bowl.atmosphere > twoStands.atmosphere + 25,
   `catino ${bowl.atmosphere} vs due tribune ${twoStands.atmosphere}`);
 assert.ok(bowl.homeAdvantage > twoStands.homeAdvantage);
 const base = stadiumEffects(state, state.teams[0]);
-assert.equal(base.capacity, 19000);
-assert.equal(base.atmosphere, 20);
-assert.equal(base.homeAdvantage, 1.09);
-assert.equal(base.demandFactor, 0.91);
+assert.equal(base.capacity, 38000);
+assert.equal(base.atmosphere, 33);
+assert.equal(base.homeAdvantage, 1.38);
+assert.equal(base.demandFactor, 0.94);
 assert.equal(base.servicesCount, 0);
 assert.equal(base.trainingLevel, 1);
 assert.equal(base.medicalLevel, 1);
-assert.equal(base.weeklyMaintenance, 0.23);
+assert.equal(base.weeklyMaintenance, 0.29);
 
 // Range effetti su configurazioni estreme.
 for (const effects of [bowl, twoStands, base]) {
