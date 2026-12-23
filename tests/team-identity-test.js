@@ -190,15 +190,16 @@ assert.ok(helmetSvg(svgTeam, 'home').includes('helmet-facemask'),
 for (const marker of [
   'helmet-shell-profile', 'helmet-jaw-pad', 'helmet-chin-cup',
   'helmet-mask-clip', 'helmet-face-opening', 'helmet-side-seam',
-  'helmet-crown-ridge', 'helmet-shell-tall',
-  'helmet-facemask-angular', 'helmet-facemask-lower-only', 'helmet-front-bumper',
-  'viewBox="0 0 340 292"',
+  'helmet-crown-ridge', 'helmet-photo-profile',
+  'helmet-facemask-tubular', 'helmet-brow-bar', 'helmet-front-bumper',
+  'helmet-chin-straps', 'helmet-vents', 'helmet-rear-bumper',
+  'viewBox="0 0 380 300"',
 ]) {
   assert.ok(helmetSvg(svgTeam, 'home').includes(marker),
     `casco profilo reale: ${marker}`);
 }
-assert.ok(!helmetSvg(svgTeam, 'home').includes('M246 94 L308 106'),
-  'niente metà superiore della griglia davanti agli occhi');
+assert.ok(helmetSvg(svgTeam, 'home').includes('helmet-brow-bar'),
+  'barra sopracciglia alta come nella foto, occhi liberi sotto');
 for (const marker of ['pants-thigh-pad', 'pants-side-stripe', 'pants-sock', 'pants-thigh-crest']) {
   assert.ok(pantsSvg(svgTeam, 'home').includes(marker), `pantaloni: ${marker}`);
 }
@@ -250,7 +251,7 @@ assert.match(css, /\.identity-editor-grid, \.identity-brand-grid \{ grid-templat
   'controlli impilati su mobile');
 assert.ok(!/(^|\n)\.card \{|(^|\n)body \{/.test(css), 'nessuna regola globale fuori identity');
 const sw = read('service-worker.js');
-assert.match(sw, /tank-bowl-v107/, 'cache v107');
+assert.match(sw, /tank-bowl-v108/, 'cache v108');
 assert.match(read('src/ui/components/team-kit.js'), /readableOn\(field, \['#ffffff', colors\.trim, '#111111'\]\)/, 'stemma colletto: quasi-nero tra i colori candidati delle lettere');
 for (const asset of ['identity.css', 'team-identity.js', 'team-kit.js']) {
   assert.ok(sw.includes(asset), `precache ${asset}`);
