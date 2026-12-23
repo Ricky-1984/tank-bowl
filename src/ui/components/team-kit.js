@@ -323,7 +323,9 @@ export function pantsSvg(team, type = 'home', options = {}) {
 // occipite pieno e arrotondato, flap guancia/mascella angolato,
 // prese d'aria a fessura angolata sul colmo e sul fianco, foro
 // orecchio basso, griglia tubolare grigia con barra sopracciglia
-// alta (occhi liberi sotto) e gabbia inferiore trapezoidale
+// singola alta (occhi liberi sotto, niente anello/maniglia a
+// sinistra: segnalato da Riccardo il 2026-12-23) e gabbia
+// inferiore trapezoidale
 // inclinata, cinghie bianche diagonali con fibbie nere e viti
 // metalliche agli attacchi, mentoniera e bumper posteriore
 // chiaro con punta colorata. Personalizzazioni invariate:
@@ -395,12 +397,12 @@ export function helmetSvg(team, type = 'home', options = {}) {
     <ellipse cx="186" cy="288" rx="142" ry="9" fill="#000000" opacity=".30"/>
     <path class="helmet-face-opening" d="M92 122 L124 152 L140 198 L132 234 L106 212 C94 184 89 150 92 122 Z" fill="url(#${id}-pad)"/>
     <g class="helmet-facemask helmet-facemask-tubular" fill="none" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M136 128 L54 128 Q40 128 40 141 Q40 154 56 154 L130 154 M58 154 L47 202 M130 154 L142 202 M36 206 L154 200 L150 258 Q148 272 134 270 L72 280 Q56 280 50 264 Z M74 203 L84 278 M107 201 L112 274 M134 200 L132 268 M43 238 L151 235 M154 200 L107 236" stroke="#05080d" stroke-width="11" opacity=".30" transform="translate(2 3)"/>
-      <path class="helmet-brow-bar" d="M136 128 L54 128 Q40 128 40 141 Q40 154 56 154 L130 154" stroke="url(#${id}-mask)" stroke-width="8"/>
-      <path d="M58 154 L47 202 M130 154 L142 202" stroke="url(#${id}-mask)" stroke-width="7"/>
+      <path d="M140 130 L78 130 Q68 130 63 141 L49 202 M128 140 L142 202 M36 206 L154 200 L150 258 Q148 272 134 270 L72 280 Q56 280 50 264 Z M74 203 L84 278 M107 201 L112 274 M134 200 L132 268 M43 238 L151 235 M154 200 L107 236" stroke="#05080d" stroke-width="11" opacity=".30" transform="translate(2 3)"/>
+      <path class="helmet-brow-bar helmet-brow-bar-single" d="M140 130 L78 130 Q68 130 63 141 L49 202" stroke="url(#${id}-mask)" stroke-width="8"/>
+      <path d="M128 140 L142 202" stroke="url(#${id}-mask)" stroke-width="7"/>
       <path d="M36 206 L154 200 L150 258 Q148 272 134 270 L72 280 Q56 280 50 264 Z" stroke="url(#${id}-mask)" stroke-width="7.5"/>
       <path d="M74 203 L84 278 M107 201 L112 274 M134 200 L132 268 M43 238 L151 235 M154 200 L107 236" stroke="url(#${id}-mask)" stroke-width="5.5"/>
-      <path d="M46 126 L132 126 M44 203 L150 198" stroke="#ffffff" stroke-width="2" opacity=".50"/>
+      <path d="M76 127 L134 127 M44 203 L150 198" stroke="#ffffff" stroke-width="2" opacity=".50"/>
     </g>
     <path class="helmet-shell-profile helmet-photo-profile" d="${shell}" fill="url(#${id}-shell)" stroke="${dark}" stroke-width="3" stroke-linejoin="round"/>
     <g clip-path="url(#${id}-clip)">
