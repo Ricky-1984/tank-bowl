@@ -27,11 +27,22 @@ const conferenceLabel = (id) =>
 const divisionLabel = (id) =>
   LEAGUE_DIVISIONS.find((division) => division.id === id)?.label ?? id ?? '—';
 
-function teamRosterLink(team) {
+function teamRosterLink(team, row = null) {
   const link = el('a', 'team-roster-link');
   link.href = teamRosterHref(team.id);
   link.setAttribute('aria-label', `Vedi la rosa di ${team.city ?? ''} ${team.name ?? ''}`.replace(/\s+/g, ' ').trim());
   link.append(teamBadge(team));
+  const marker = row?.clinchMarker ?? '';
+  if (marker) {
+    const meanings = [
+      row.clinchedPlayoff ? 'playoff matematici' : '',
+      row.clinchedDivision ? 'titolo di Division matematico' : '',
+    ].filter(Boolean).join(', ');
+    const span = el('span', 'clinch-marker', marker);
+    span.title = meanings;
+    span.setAttribute('aria-label', meanings);
+    link.append(span);
+  }
   return link;
 }
 
@@ -205,7 +216,7 @@ function rowClass(state, row, extra = '') {
 function divisionsPanel(state, rows) {
   const panel = el('div', 'league-panel divisions-panel');
   panel.append(el('p', 'muted league-panel-note',
-    'Otto Division da quattro: la prima è testa di serie 1–4 della sua Conference. Record V-P-N, pareggi compresi nella PCT.'));
+    'Otto Division da quattro: la prima è testa di serie 1–4 della sua Conference. Record V-P-N, pareggi compresi nella PCT. * playoff matematici · x titolo di Division matematico.'));
   // Due colonne verticali: una Conference per colonna, le sue
   // quattro Division impilate dall'alto in basso.
   const columns = el('div', 'divisions-columns');
@@ -226,7 +237,7 @@ function divisionsPanel(state, rows) {
           className: rowClass(state, row),
           cells: [
             row.divisionRank,
-            teamRosterLink(row.team),
+            teamRosterLink(row.team, row),
             recordLabel(row),
             formatPct(row),
           ],
@@ -251,7 +262,7 @@ function divisionsPanel(state, rows) {
 function conferencesPanel(state, rows) {
   const panel = el('div', 'league-panel conferences-panel');
   panel.append(el('p', 'muted league-panel-note',
-    'Sette qualificate per Conference: bye alla n. 1, Wild Card 2–7, 3–6 e 4–5. La linea sotto la 7ª è il confine playoff.'));
+    'Sette qualificate per Conference: bye alla n. 1, Wild Card 2–7, 3–6 e 4–5. La linea sotto la 7ª è il confine playoff. * playoff matematici · x titolo di Division matematico.'));
   const grid = el('div', 'conference-grid');
   for (const conference of LEAGUE_CONFERENCES) {
     const group = conferenceRows(rows, conference.id);
@@ -266,7 +277,7 @@ function conferencesPanel(state, rows) {
         className: rowClass(state, row),
         cells: [
           row.conferenceRank,
-          teamRosterLink(row.team),
+          teamRosterLink(row.team, row),
           divisionLabel(row.division),
           recordLabel(row),
           formatPct(row),

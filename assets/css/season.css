@@ -474,6 +474,13 @@
 .season-table .playoff-cutline-row th {
   border-bottom: 3px solid var(--accent);
 }
+.clinch-marker {
+  margin-left: .3rem; color: var(--accent);
+  font-weight: 900; white-space: nowrap;
+}
+.home-division-team {
+  display: inline-flex; align-items: center; min-width: 0;
+}
 .playoff-status {
   display: inline-flex; align-items: center; gap: .1rem;
   white-space: nowrap; font-weight: 750;

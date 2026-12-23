@@ -632,4 +632,136 @@ for (let season = 2028; season < 2038; season++) {
   assert.match(mobile, /min-height: 44px/);
 }
 
+
+// --- Certezze matematiche: * playoff, x titolo Division ----------
+// Stato con risultati giocati + partite rimaste esplicite, cosi' i
+// punti massimi raggiungibili sono controllati caso per caso.
+function clinchState(playedResults, remainingPairs) {
+  const state = stateFromResults(playedResults);
+  state.schedule.push(...remainingPairs.map(([homeId, awayId], index) => ({
+    id: `remaining-${index}`, stage: 'regular', round: 18,
+    homeId, awayId, played: false, score: null, winnerId: null, boxScore: null,
+  })));
+  return state;
+}
+const winsAgainst = (teamId, count, opponentId = 'ponente-est-4') =>
+  Array.from({ length: count }, () => win(teamId, opponentId));
+{
+  // Titolo certo per punti: rivali Division al massimo a 1 punto.
+  const state = clinchState(
+    winsAgainst('levante-est-1', 10),
+    [['levante-est-2', 'ponente-est-4'], ['levante-est-3', 'ponente-est-4'],
+      ['levante-est-4', 'ponente-est-4']],
+  );
+  const row = conferenceRow(state, 'levante', 'levante-est-1');
+  assert.equal(row.clinchedDivision, true, 'x: rivali irraggiungibili');
+  assert.equal(row.clinchedPlayoff, true, '*: titolo Division implica playoff');
+  assert.equal(row.clinchMarker, '*x');
+  const rival = conferenceRow(state, 'levante', 'levante-est-2');
+  assert.equal(rival.clinchedDivision, false);
+}
+{
+  // Un solo rivale puo' pareggiare i punti, ma ha perso entrambi
+  // gli scontri diretti: titolo certo col tiebreaker a due.
+  const state = clinchState(
+    [...winsAgainst('levante-est-1', 8),
+      win('levante-est-1', 'levante-est-2'), win('levante-est-1', 'levante-est-2'),
+      ...winsAgainst('levante-est-2', 9)],
+    [['levante-est-2', 'ponente-est-4']],
+  );
+  const row = conferenceRow(state, 'levante', 'levante-est-1');
+  assert.equal(row.wins, 10);
+  assert.equal(row.clinchedDivision, true, 'x: pareggio punti ma scontri diretti vinti');
+}
+{
+  // Scontri diretti pari e rivale che puo' pareggiare i punti:
+  // niente x (il tiebreaker potrebbe ribaltare).
+  const state = clinchState(
+    [...winsAgainst('levante-est-1', 9), win('levante-est-1', 'levante-est-2'),
+      ...winsAgainst('levante-est-2', 8), win('levante-est-2', 'levante-est-1')],
+    [['levante-est-2', 'ponente-est-4']],
+  );
+  const row = conferenceRow(state, 'levante', 'levante-est-1');
+  assert.equal(row.clinchedDivision, false, 'niente x con tiebreaker aperto');
+  assert.ok(!row.clinchMarker.includes('x'));
+}
+{
+  // Playoff certi senza titolo: campione Division davanti a lei e
+  // al massimo una squadra per altra Division puo' raggiungerla,
+  // quindi al massimo 2 non-campioni possono scavalarla in wild card.
+  const results = [
+    ...winsAgainst('levante-est-1', 13),
+    ...winsAgainst('levante-est-2', 12),
+    ...winsAgainst('levante-nord-1', 12),
+    ...winsAgainst('levante-sud-1', 12),
+    ...winsAgainst('levante-ovest-1', 12),
+  ];
+  const remaining = [];
+  for (const division of DIVISIONS) {
+    for (let i = 2; i <= 4; i++) {
+      if (division === 'est' && i === 2) continue;
+      remaining.push([`levante-${division}-${i}`, 'ponente-est-4']);
+    }
+  }
+  const state = clinchState(results, remaining);
+  const row = conferenceRow(state, 'levante', 'levante-est-2');
+  assert.equal(row.clinchedDivision, false, 'niente x: campione Division davanti');
+  assert.equal(row.clinchedPlayoff, true, '*: wild card matematica');
+  assert.equal(row.clinchMarker, '*');
+}
+{
+  // Inizio stagione: nessuno e' certo di nulla.
+  const schedule = createLeagueSchedule(teams, 2026);
+  const state = { teams, season: 2026, seed: 'clinch-start', schedule };
+  for (const row of leagueStandings(state)) {
+    assert.equal(row.clinchMarker, '', `inizio stagione: ${row.teamId} senza marker`);
+  }
+}
+{
+  // Regular season completa: x alle 8 vincitrici Division, *
+  // alle 14 qualificate, niente alle altre.
+  const results = [];
+  for (const conference of CONFERENCES) {
+    for (const division of DIVISIONS) {
+      results.push(...winsAgainst(`${conference}-${division}-1`, 12, 'ponente-est-4'));
+      results.push(...winsAgainst(`${conference}-${division}-2`, 10, 'ponente-est-4'));
+    }
+  }
+  const state = clinchState(results, []);
+  const rows = leagueStandings(state);
+  assert.equal(rows.filter((row) => row.clinchedDivision).length, 8, '8 titoli Division');
+  assert.equal(rows.filter((row) => row.clinchedPlayoff).length, 14, '14 qualificate');
+  for (const row of rows) {
+    assert.equal(row.clinchedPlayoff, row.seed !== null, `* coerente col seed: ${row.teamId}`);
+    assert.equal(row.clinchedDivision, row.divisionRank === 1, `x coerente: ${row.teamId}`);
+  }
+}
+{
+  // UI: marker accanto alla squadra in Division/Conference e
+  // legenda nelle note; Home stessa marker nella sintesi Division.
+  const leagueUi = readFileSync(new URL('../src/ui/pages/league.js', import.meta.url), 'utf8');
+  const homeUi = readFileSync(new URL('../src/ui/pages/home.js', import.meta.url), 'utf8');
+  const seasonCss = readFileSync(new URL('../assets/css/season.css', import.meta.url), 'utf8');
+  assert.match(leagueUi, /clinch-marker/);
+  assert.match(leagueUi, /\* playoff matematici · x titolo di Division matematico/);
+  assert.match(homeUi, /clinch-marker/);
+  assert.match(seasonCss, /\.clinch-marker \{/);
+}
+
+
+{
+  // Due rivali possono pareggiare i punti, ma entrambi hanno
+  // perso tutti gli scontri diretti: sweep, titolo certo.
+  const state = clinchState(
+    [...winsAgainst('levante-est-1', 6),
+      win('levante-est-1', 'levante-est-2'), win('levante-est-1', 'levante-est-2'),
+      win('levante-est-1', 'levante-est-3'), win('levante-est-1', 'levante-est-3'),
+      ...winsAgainst('levante-est-2', 9), ...winsAgainst('levante-est-3', 9)],
+    [['levante-est-2', 'ponente-est-4'], ['levante-est-3', 'ponente-est-4']],
+  );
+  const row = conferenceRow(state, 'levante', 'levante-est-1');
+  assert.equal(row.wins, 10);
+  assert.equal(row.clinchedDivision, true, 'x: sweep sui rivali che possono pareggiare');
+}
+
 console.log('league-32-test: PASS');
