@@ -18,6 +18,137 @@ const TYPE_LABEL = {
 
 const clone = (value) => JSON.parse(JSON.stringify(value));
 
+// Geometria planimetrica del catino. Il campo occupa x ±56, z ±32;
+// un settore d'angolo presente taglia gli angoli del rettangolo
+// (vertici a 14 unità dai lati) e i settori adiacenti diventano
+// trapezi che condividono esattamente il raggio di confine. Se
+// l'angolo è vuoto i lati arrivano fino allo spigolo del campo e
+// fuori resta una piazza squadrata finita, non un buco con alberi.
+// Così nessuna combinazione di tipi si sovrappone o lascia fessure:
+// altezze/profondità diverse producono solo il gradino dichiarato
+// sul confine condiviso.
+export const STADIUM_FIELD = Object.freeze({ halfWidth: 56, halfDepth: 32, cornerCut: 14 });
+const SECTOR_ORDER = [
+  'nord', 'nord-est', 'est', 'sud-est', 'sud', 'sud-ovest', 'ovest', 'nord-ovest',
+];
+const OUTWARD = {
+  nord: [0, -1], sud: [0, 1], est: [1, 0], ovest: [-1, 0],
+  'nord-est': [Math.SQRT1_2, -Math.SQRT1_2],
+  'nord-ovest': [-Math.SQRT1_2, -Math.SQRT1_2],
+  'sud-est': [Math.SQRT1_2, Math.SQRT1_2],
+  'sud-ovest': [-Math.SQRT1_2, Math.SQRT1_2],
+};
+
+function innerEndpoints(id, present) {
+  const { halfWidth: w, halfDepth: d, cornerCut: cut } = STADIUM_FIELD;
+  const left = present['nord-ovest'] ? -w + cut : -w;
+  const right = present['nord-est'] ? w - cut : w;
+  const leftS = present['sud-ovest'] ? -w + cut : -w;
+  const rightS = present['sud-est'] ? w - cut : w;
+  const topE = present['nord-est'] ? -d + cut : -d;
+  const bottomE = present['sud-est'] ? d - cut : d;
+  const topW = present['nord-ovest'] ? -d + cut : -d;
+  const bottomW = present['sud-ovest'] ? d - cut : d;
+  switch (id) {
+    case 'nord': return [[left, -d], [right, -d]];
+    case 'sud': return [[rightS, d], [leftS, d]];
+    case 'est': return [[w, topE], [w, bottomE]];
+    case 'ovest': return [[-w, bottomW], [-w, topW]];
+    case 'nord-est': return [[w - cut, -d], [w, -d + cut]];
+    case 'sud-est': return [[w, d - cut], [w - cut, d]];
+    case 'sud-ovest': return [[-w + cut, d], [-w, d - cut]];
+    case 'nord-ovest': return [[-w, -d + cut], [-w + cut, -d]];
+    default: return [[0, 0], [0, 0]];
+  }
+}
+
+const normalize2 = ([x, z]) => {
+  const length = Math.hypot(x, z) || 1;
+  return [x / length, z / length];
+};
+
+// Raggio di confine tra due settori consecutivi: bisettrice delle
+// normali se l'angolo è costruito, normale del lato se l'angolo è
+// vuoto (il lato chiude squadrato e fuori c'è la piazza).
+function boundaryDirection(id, neighbourId, present) {
+  const cornerId = OUTWARD[id][0] && OUTWARD[id][1] ? id : neighbourId;
+  const sideId = cornerId === id ? neighbourId : id;
+  if (!present[cornerId]) return [...OUTWARD[sideId]];
+  return normalize2([
+    OUTWARD[id][0] + OUTWARD[neighbourId][0],
+    OUTWARD[id][1] + OUTWARD[neighbourId][1],
+  ]);
+}
+
+export function stadiumSectorGeometry(sectorModels) {
+  const byId = new Map(sectorModels.map((sector) => [sector.id, sector]));
+  const present = Object.fromEntries(
+    SECTOR_ORDER.map((id) => [id, byId.get(id)?.type !== 'none']),
+  );
+  const geometry = new Map();
+  SECTOR_ORDER.forEach((id, index) => {
+    const sector = byId.get(id);
+    const prevId = SECTOR_ORDER[(index + SECTOR_ORDER.length - 1) % SECTOR_ORDER.length];
+    const nextId = SECTOR_ORDER[(index + 1) % SECTOR_ORDER.length];
+    const outward = OUTWARD[id];
+    const depth = sector?.type === 'none' ? 15 : (sector?.depth || 15);
+    const [innerA, innerB] = innerEndpoints(id, present);
+    const dirA = boundaryDirection(id, prevId, present);
+    const dirB = boundaryDirection(id, nextId, present);
+    const outerPoint = (inner, dir) => {
+      const t = depth / Math.max(0.2, dir[0] * outward[0] + dir[1] * outward[1]);
+      return [inner[0] + dir[0] * t, inner[1] + dir[1] * t];
+    };
+    const outerA = outerPoint(innerA, dirA);
+    const outerB = outerPoint(innerB, dirB);
+    const pointAt = (u, f) => {
+      const inner = [innerA[0] + (innerB[0] - innerA[0]) * u,
+        innerA[1] + (innerB[1] - innerA[1]) * u];
+      const outer = [outerA[0] + (outerB[0] - outerA[0]) * u,
+        outerA[1] + (outerB[1] - outerA[1]) * u];
+      return [inner[0] + (outer[0] - inner[0]) * f,
+        inner[1] + (outer[1] - inner[1]) * f];
+    };
+    let plaza = null;
+    if (sector?.type === 'none' && sector.kind === 'corner') {
+      // Piazza squadrata fuori dallo spigolo del campo, profonda
+      // quanto le tribune adiacenti (15 se mancano anche quelle).
+      const { halfWidth: w, halfDepth: d } = STADIUM_FIELD;
+      const sx = Math.sign(outward[0]); const sz = Math.sign(outward[1]);
+      const sideX = byId.get(sx > 0 ? 'est' : 'ovest');
+      const sideZ = byId.get(sz > 0 ? 'sud' : 'nord');
+      const depthX = sideX?.type === 'none' ? 15 : (sideX?.depth || 15);
+      const depthZ = sideZ?.type === 'none' ? 15 : (sideZ?.depth || 15);
+      plaza = [
+        [sx * w, sz * d],
+        [sx * (w + depthX), sz * d],
+        [sx * (w + depthX), sz * (d + depthZ)],
+        [sx * w, sz * (d + depthZ)],
+      ];
+      // Ordina come gli altri poligoni (normale verso l'alto).
+      const area = plaza.reduce((sum, [x, z], i) => {
+        const [nx, nz] = plaza[(i + 1) % plaza.length];
+        return sum + x * nz - nx * z;
+      }, 0);
+      if (area < 0) plaza.reverse();
+    }
+    geometry.set(id, {
+      id,
+      outward,
+      tangent: normalize2([innerB[0] - innerA[0], innerB[1] - innerA[1]]),
+      innerA, innerB, outerA, outerB,
+      footprint: [innerA, innerB, outerB, outerA],
+      plaza,
+      innerLength: Math.hypot(innerB[0] - innerA[0], innerB[1] - innerA[1]),
+      outerLength: Math.hypot(outerB[0] - outerA[0], outerB[1] - outerA[1]),
+      depth,
+      prevId, nextId,
+      pointAt,
+    });
+  });
+  return geometry;
+}
+
 function sectorChanged(current, next) {
   if (!current || !next) return false;
   if (current.type !== next.type) return true;

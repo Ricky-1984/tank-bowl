@@ -9,7 +9,9 @@ import {
   resetStadiumAppearance, sectorCapacity, setStadiumAppearance, setStadiumName,
   stadiumCapacity, stadiumEffects, startStadiumProject, validateStadium,
 } from '../src/engine/stadium.js';
-import { deriveStadiumVisualModel } from '../src/engine/stadium-visual.js';
+import {
+  deriveStadiumVisualModel, stadiumSectorGeometry,
+} from '../src/engine/stadium-visual.js';
 
 assert.equal(SECTORS.length, 8);
 assert.equal(SECTORS.filter((s) => s.kind === 'corner').length, 4);
@@ -304,9 +306,10 @@ assert.match(renderer, /preserveDrawingBuffer: true/);
 assert.match(renderer, /showFallback/);
 // Grafica 3D: tribune orientate col lato basso verso il campo,
 // gradoni con pubblico, pali, LED ribbon, cielo e skyline.
-assert.match(renderer, /nord: \{ x: 0, z: -1, ry: Math\.PI/, 'nord: facciata fuori, gradinate verso il campo');
-assert.match(renderer, /sud: \{ x: 0, z: 1, ry: 0/, 'sud: facciata fuori, gradinate verso il campo');
-for (const marker of ['addGoalpost', 'ledRibbon', 'stepTopMaterial', 'roofTexture',
+assert.match(renderer, /stadiumSectorGeometry\(model\.sectors\)/,
+  'tribune trapezoidali sul catino ottagonale, lato basso verso il campo');
+assert.match(renderer, /polygonPrism\(strip/, 'gradoni trapezoidali senza sovrapposizioni');
+for (const marker of ['addGoalpost', 'ledRibbon', 'seatMaterialFor', 'roofTexture',
   'skyTexture', 'skylineMaterial', 'yardNumbers', 'lampMaterial']) {
   assert.ok(renderer.includes(marker), `dettaglio grafico 3D presente: ${marker}`);
 }
@@ -322,6 +325,69 @@ assert.match(sw, /tank-bowl-v\d+/);
 assert.ok(sw.includes("'./src/ui/components/stadium-3d.js'"));
 assert.ok(sw.includes("'./src/engine/stadium-visual.js'"));
 assert.doesNotMatch(sw, /assets\/vendor\/three/, 'vendor fuori precache, runtime cache');
+// Geometria catino: ogni combinazione locale d'angolo (lato,
+// angolo, lato: 5×5×5) e i confini tra settori consecutivi.
+// I settori costruiti condividono il vertice interno e il raggio
+// di confine; l'angolo vuoto è una piazza squadrata fuori dal
+// campo, mai un rettangolo diagonale sopra i lati.
+{
+  const height = { none: 0, open: 11, covered: 17, double: 27, triple: 37 };
+  const depth = { none: 0, open: 15, covered: 17, double: 21, triple: 25 };
+  const order = ['nord', 'nord-est', 'est', 'sud-est', 'sud', 'sud-ovest', 'ovest', 'nord-ovest'];
+  const modelsFor = (types) => SECTORS.map((sector) => ({
+    id: sector.id, kind: sector.kind, type: types[sector.id],
+    height: height[types[sector.id]], depth: depth[types[sector.id]],
+  }));
+  const area = (points) => Math.abs(points.reduce((sum, [x, z], i) => {
+    const [nx, nz] = points[(i + 1) % points.length];
+    return sum + x * nz - nx * z;
+  }, 0) / 2);
+  const typeIds = SECTOR_TYPES.map((type) => type.id);
+  for (const nord of typeIds) for (const corner of typeIds) for (const est of typeIds) {
+    const types = Object.fromEntries(SECTORS.map((sector) => [sector.id, 'open']));
+    types.nord = nord; types['nord-est'] = corner; types.est = est;
+    const geo = stadiumSectorGeometry(modelsFor(types));
+    for (const id of order) {
+      const item = geo.get(id);
+      assert.ok(item.footprint.every(([x, z]) => Number.isFinite(x) && Number.isFinite(z)),
+        `${id} footprint finito ${nord}/${corner}/${est}`);
+      assert.ok(area(item.footprint) > 100, `${id} area positiva ${nord}/${corner}/${est}`);
+      if (types[id] === 'none' && id.includes('-')) {
+        assert.ok(item.plaza && area(item.plaza) >= 225,
+          `angolo vuoto ${id} = piazza finita`);
+      }
+    }
+    // Vertice interno condiviso tra settori consecutivi costruiti
+    // o con angolo costruito: niente fessure sul bordo campo.
+    for (let i = 0; i < order.length; i++) {
+      const a = geo.get(order[i]);
+      const b = geo.get(order[(i + 1) % order.length]);
+      const cornerBuilt = types[order[i]].includes('-') || types[order[(i + 1) % order.length]].includes('-');
+      void cornerBuilt;
+      const shared = Math.hypot(a.innerB[0] - b.innerA[0], a.innerB[1] - b.innerA[1]);
+      assert.ok(shared < 0.001 || types[order[i]] === 'none' || types[order[(i + 1) % order.length]] === 'none',
+        `confine interno ${order[i]}->${order[(i + 1) % order.length]} chiuso (${shared})`);
+      // Punti esterni sullo stesso raggio dal vertice interno:
+      // profondità diverse = gradino, mai sovrapposizione.
+      const cross = (a.outerB[0] - a.innerB[0]) * (b.outerA[1] - b.innerA[1])
+        - (a.outerB[1] - a.innerB[1]) * (b.outerA[0] - b.innerA[0]);
+      assert.ok(Math.abs(cross) < 0.01,
+        `raggio di confine condiviso ${order[i]}->${order[(i + 1) % order.length]}`);
+    }
+  }
+  // Foto Riccardo: Nord coperta, altri lati scoperti, angoli
+  // vuoti. I lati arrivano allo spigolo, fuori c'è la piazza.
+  const photoTypes = {
+    nord: 'covered', sud: 'open', est: 'open', ovest: 'open',
+    'nord-est': 'none', 'nord-ovest': 'none', 'sud-est': 'none', 'sud-ovest': 'none',
+  };
+  const photoGeo = stadiumSectorGeometry(modelsFor(photoTypes));
+  assert.deepEqual(photoGeo.get('nord').innerA, [-56, -32]);
+  assert.deepEqual(photoGeo.get('nord').innerB, [56, -32]);
+  assert.ok(photoGeo.get('nord-est').plaza, 'angolo foto = piazza');
+  assert.equal(area(photoGeo.get('nord-est').plaza), 15 * 17);
+  console.log('stadium geometry combinations PASS');
+}
 console.log('stadium-3d appearance/visual PASS');
 
 // Terzo anello, box VIP e forma del tetto (2026-12-21).
@@ -425,7 +491,10 @@ assert.match(page, /input\.dataset\.service === 'vip'/, 'dialog disabilita VIP f
 assert.match(renderer, /roofShape === 'curved'/);
 assert.match(renderer, /function addRoofs\(\)/);
 assert.match(renderer, /function roofAnnulus\(/, 'angolo curvo = segmento anulare');
-assert.match(renderer, /info\.owner/, 'angolo rettangolare squadrato con proprietario');
+assert.match(renderer, /spigolo esterno squadrato/, 'angolo rettangolare squadrato');
+assert.match(renderer, /stadiumSectorGeometry/, 'renderer sul catino ottagonale condiviso');
+assert.match(renderer, /seatMaterialFor/, 'motivo sedili per settore e gradone');
+assert.doesNotMatch(renderer, /const placements =/, 'vecchi rettangoli diagonali sovrapposti rimossi');
 assert.doesNotMatch(renderer.slice(renderer.indexOf('function addRoofs()'), renderer.indexOf('function addBlimp()')), /TorusGeometry/, 'vecchio anello torus del tetto rimosso');
 for (const marker of ['hospitalityLevels', 'Box VIP', 'ledMaterial', 'beacon', 'vipGlass']) {
   assert.ok(renderer.includes(marker), `dettaglio 3D presente: ${marker}`);
