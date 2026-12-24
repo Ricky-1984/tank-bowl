@@ -71,6 +71,7 @@
   gap: .8rem; overflow-wrap: anywhere;
 }
 .market-offer-item strong { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.market-offer-discount { color: var(--muted); }
 .market-offer-note { margin: .5rem 0 0; }
 .market-picker h5 { margin: 0 0 .5rem; font-size: 1rem; }
 .market-picker-list { max-height: 20rem; }

@@ -1097,34 +1097,66 @@ function tradesPanel(ctx, team, refresh, status) {
   // Offerta ricevuta a righe: cosa ricevi e cosa dai, un giocatore
   // o una scelta per riga col suo valore, totale per lato. La riga
   // unica di testo costringeva a rileggere tutto per capire il pacchetto.
-  function offerSide(title, total, playerIds, pickIds) {
+  // Come in Proponi (renderPackage): il totale è quello valutato dal
+  // motore, sconto consolidamento sugli asset e salario trattenuto a
+  // valore pieno, quindi somma piena e sconto restano visibili e le
+  // righe sommano sempre al totale mostrato.
+  function offerSide(title, total, playerIds, pickIds, retainedPct = 0) {
     const side = el('section', 'market-offer-side');
     const heading = el('div', 'market-offer-side-heading');
     heading.append(el('h6', null, title),
       el('strong', null, total != null ? String(total) : ''));
     side.append(heading);
     const list = el('ul', 'market-offer-items');
+    let rawTotal = 0;
     for (const id of playerIds ?? []) {
       const player = playerById(id);
       if (!player) continue;
+      // Con state, come nel motore: senza, contratti ristrutturati e
+      // gradini economia darebbero un valore diverso da quello totale.
+      const value = playerTradeValue(player, state);
+      rawTotal += value;
       const row = el('li', 'market-offer-item');
       row.append(
         el('span', null, `${player.name} · ${player.role} ${player.overall}`),
-        el('strong', null, String(playerTradeValue(player))),
+        el('strong', null, String(value)),
       );
       list.append(row);
+      if (retainedPct) {
+        const plan = retainedSalaryPlan(state, player, retainedPct);
+        rawTotal += plan.valueBonus;
+        const retainedRow = el('li', 'market-offer-item');
+        retainedRow.append(
+          el('span', null, `Salario trattenuto ${Math.round(retainedPct * 100)}% (${formatMoney(plan.annual)}/anno)`),
+          el('strong', null, String(plan.valueBonus)),
+        );
+        list.append(retainedRow);
+        retainedPct = 0;
+      }
     }
     const picks = sortedPicks((pickIds ?? []).map(pickById).filter(Boolean));
     for (const pick of picks) {
+      const value = pickValue(state, pick);
+      rawTotal += value;
       const row = el('li', 'market-offer-item');
       row.append(
         el('span', null, pickLabel(state, pick)),
-        el('strong', null, String(pickValue(state, pick))),
+        el('strong', null, String(value)),
       );
       list.append(row);
     }
     if (!list.children.length) {
       list.append(el('li', 'market-offer-item muted', 'Niente'));
+    }
+    const discount = total != null
+      ? Math.round((rawTotal - total) * 10) / 10 : 0;
+    if (discount >= 0.1) {
+      const row = el('li', 'market-offer-item market-offer-discount');
+      row.append(
+        el('span', null, `Somma piena ${Math.round(rawTotal * 10) / 10} · sconto consolidamento`),
+        el('strong', null, `−${discount}`),
+      );
+      list.append(row);
     }
     side.append(list);
     return side;
@@ -1159,7 +1191,8 @@ function tradesPanel(ctx, team, refresh, status) {
         `${teamLabel(state, offer.fromTeamId)} ti offre`));
       const sides = el('div', 'market-offer-sides');
       sides.append(
-        offerSide('Ricevi', offer.offerValue, offer.receivePlayerIds, offer.receivePickIds),
+        offerSide('Ricevi', offer.offerValue, offer.receivePlayerIds, offer.receivePickIds,
+          offer.retainedReceivePct ?? 0),
         offerSide('Dai', offer.targetValue, offer.givePlayerIds, offer.givePickIds),
       );
       card.append(sides);

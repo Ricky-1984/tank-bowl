@@ -230,6 +230,11 @@ assert.doesNotMatch(marketPage,
 assert.match(marketPage, /market-offer-side/);
 assert.match(marketPage, /offerSide\('Ricevi'/);
 assert.match(marketPage, /offerSide\('Dai'/);
+// Anche nelle Offerte le righe sommano al totale valutato: somma
+// piena e sconto consolidamento visibili come in Proponi, salario
+// trattenuto a valore pieno, valori giocatore con state come motore.
+assert.match(marketPage, /market-offer-discount/);
+assert.match(marketPage, /offer\.retainedReceivePct \?\? 0/);
 assert.doesNotMatch(marketPage, /card\.append\(el\('p', null, offer\.summary\)\)/);
 assert.match(marketPage, /trade-pick-year/);
 assert.match(marketPage, /Draft \$\{year\}/);
