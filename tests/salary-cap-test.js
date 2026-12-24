@@ -91,7 +91,7 @@ assert.equal(signFreeAgent(signState, 'user', cheap.id, 1).ok, true);
 // spazio: rosa 53, monte 130,1 (spazio 2,4), contratto più
 // economico 0,62. Asking 2,70 > spazio ma firmabile: il più
 // economico esce dai 53 e il bonus firma spalmato aggiunge 0,24
-// di cap hit, monte proiettato 132,42, spazio dopo +0,08.
+// di cap hit, monte proiettato 132,4, spazio dopo +0,1.
 const faCapState = createCareer({ seed: 'fa-cap-reale' });
 faCapState.phase = 'offseason-free-agency';
 const faCapTeam = userTeam(faCapState);
@@ -107,8 +107,8 @@ assert.equal(capSummary(faCapState, faCapTeam).capSpace, 2.4);
 assert.ok(2.7 > capSummary(faCapState, faCapTeam).capSpace, 'asking sopra lo spazio');
 assert.equal(freeAgentWithinCap(faCapState, faCapTeam, 2.7), true,
   'asking 2,70 con spazio 2,4 è entro cap reale (regola dei 53)');
-assert.equal(freeAgentCapCheck(faCapState, faCapTeam, 2.7).projectedCapPayroll, 132.42);
-assert.equal(freeAgentCapCheck(faCapState, faCapTeam, 2.7).projectedCapSpace, 0.08);
+assert.equal(freeAgentCapCheck(faCapState, faCapTeam, 2.7).projectedCapPayroll, 132.4);
+assert.equal(freeAgentCapCheck(faCapState, faCapTeam, 2.7).projectedCapSpace, 0.1);
 // Davvero oltre cap: resta oltre anche col più economico fuori.
 assert.equal(freeAgentWithinCap(faCapState, faCapTeam, 9), false,
   'asking 9,0 resta oltre spazio cap');

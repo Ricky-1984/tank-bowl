@@ -26,20 +26,20 @@ const seventh = pickValue(state, { year: state.season + 1, round: 7, originalTea
 assert.ok(first >= 30 && first <= 58, `1ª scelta per posizione stimata: ${first}`);
 assert.ok(first > third && third > fifth && fifth > seventh && seventh > 0,
   'valori pick decrescenti round 1-7');
-// Fasce scelte ricalibrate Fase 3 (2026-12-23): valori
+// Fasce scelte Fase 3, alleggerite 2ª-7ª −4% (2026-12-24): valori
 // prima/ultima del round e continuità tra round consecutivi.
 {
   const at = (round, pickInRound) => pickValue(state, {
     year: state.season + 1, round, originalTeamId: 'user', pickInRound,
   });
   const expected = [
-    [58, 34], [29, 21], [19, 14], [13.5, 10], [9.5, 7.6], [7.4, 5.6], [5.4, 3.8],
+    [58, 34], [27.8, 20.2], [18.2, 13.4], [13, 9.6], [9.1, 7.3], [7.1, 5.4], [5.2, 3.6],
   ];
   expected.forEach(([early, late], index) => {
     assert.equal(at(index + 1, 1), early, `prima scelta round ${index + 1}`);
     assert.equal(at(index + 1, 32), late, `ultima scelta round ${index + 1}`);
     if (index > 0) {
-      assert.ok(Math.abs(at(index, 32) - early) <= 5,
+      assert.ok(Math.abs(at(index, 32) - early) <= 6.5,
         `continuità fine round ${index} / inizio round ${index + 1}`);
     }
   });
@@ -91,7 +91,7 @@ assert.equal(Math.max(...state.teams.map((team) => estimatedPickPosition(state, 
     fromTeamId: 'user', toTeamId: cpu.id,
     givePickIds: [userPick.id], receivePlayerIds: [cpuStar.id],
   });
-  assert.equal(selling.threshold, 1.08, 'spendacciona non svende la sua stella');
+  assert.equal(selling.threshold, 1.06, 'spendacciona non svende la sua stella');
 }
 
 // Giocatore per sole scelte a rose piene: la CPU taglia un esubero
@@ -266,8 +266,8 @@ assert.equal(Math.max(...state.teams.map((team) => estimatedPickPosition(state, 
     fromTeamId: 'user', toTeamId: cpu.id,
     givePlayerIds: [mine.id], receivePlayerIds: [theirs.id],
   });
-  assert.equal(even.threshold, 1, 'soglia base alla parita');
-  assert.equal(even.requiredValue, even.receiveValue, 'richiesto = valore chiesto');
+  assert.equal(even.threshold, 0.99, 'soglia base quasi parità');
+  assert.ok(Math.abs(even.requiredValue - even.receiveValue * 0.99) <= 0.1, 'richiesto = 99% del valore chiesto');
   assert.equal(even.accepted, true, `pari valore accettato: ${even.reason}`);
   assert.match(even.thresholdReason, /parità/);
   const surplus = [...s.teams[0].roster].filter((p) => p.role === 'WR' && p.id !== mine.id)
@@ -331,7 +331,7 @@ assert.equal(Math.max(...state.teams.map((team) => estimatedPickPosition(state, 
     `sole scelte circa 65%: ${(picksShare * 100).toFixed(1)}% ${JSON.stringify(kinds)}`);
   assert.ok(kinds.giocatore > 0 && kinds.misto > 0, 'anche scambi giocatore e misti');
   const below78 = targets.filter((p) => p.overall < 78).length / targets.length;
-  assert.ok(below78 > 0.55, `non solo i migliori: sotto 78 il ${(below78 * 100).toFixed(0)}%`);
+  assert.ok(below78 >= 0.53, `non solo i migliori: sotto 78 il ${(below78 * 100).toFixed(0)}%`);
   assert.ok(targets.some((p) => p.overall >= 84), 'anche le stelle ricevono chiamate');
   assert.ok(targets.some((p) => p.overall < 70), 'anche la rotazione riceve chiamate');
   const medianRatio = [...ratios].sort((a, b) => a - b)[Math.floor(ratios.length / 2)];

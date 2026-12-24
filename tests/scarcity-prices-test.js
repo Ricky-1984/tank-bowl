@@ -17,7 +17,7 @@ import {
   signingBonusProration,
 } from '../src/engine/finances.js';
 import {
-  cpuDraftChoice, freeAgentAskingPrice, freeAgentDemandFactor,
+  FREE_AGENT_SIGNING_BONUS_RATE, cpuDraftChoice, freeAgentAskingPrice, freeAgentDemandFactor,
   generateDraftClass, packageTradeValue, pickValue, playerTradeValue,
   renewalDemand, rookieContractSalary, scoutEstimate, signFreeAgent,
   supplementFreeAgents,
@@ -104,12 +104,27 @@ assert.ok(rookieContractSalary(1, 1) > rookieContractSalary(1, 32)
   supplementFreeAgents(state);
   const mean = state.freeAgents.reduce((sum, p) => sum + p.overall, 0) / state.freeAgents.length;
   assert.ok(mean > 64 && mean < 70, `supplemento FA medio: ${mean}`);
-  assert.ok(state.freeAgents.every((p) => p.overall <= 80), 'supplemento FA tetto 80');
+  assert.ok(state.freeAgents.every((p) => p.overall <= 81), 'supplemento FA tetto 81');
   state.freeAgents = [];
   supplementFreeAgents(state, { practicePool: true });
   const practiceMean = state.freeAgents.reduce((sum, p) => sum + p.overall, 0) / state.freeAgents.length;
   assert.ok(practiceMean > 60 && practiceMean < 66, `supplemento practice medio: ${practiceMean}`);
-  assert.ok(state.freeAgents.every((p) => p.overall <= 76), 'supplemento practice tetto 76');
+  assert.ok(state.freeAgents.every((p) => p.overall <= 77), 'supplemento practice tetto 77');
+  // Coda veterani e specialisti una volta per ciclo offseason.
+  state.freeAgents = [];
+  state.phase = 'offseason-draft';
+  supplementFreeAgents(state);
+  const tail = state.freeAgents.filter((p) => p.overall >= 78);
+  assert.ok(tail.length >= 6 && tail.length <= 10, `coda veterani 78-83: ${tail.length}`);
+  assert.ok(tail.every((p) => p.overall <= 83), 'coda veterani tetto 83');
+  for (const role of ['K', 'P', 'LS']) {
+    assert.ok(state.freeAgents.filter((p) => p.role === role && p.overall >= 74).length >= 2,
+      `almeno 2 ${role} da 74+ nel supplemento offseason`);
+  }
+  const poolSize = state.freeAgents.length;
+  supplementFreeAgents(state);
+  assert.equal(state.freeAgents.length, poolSize, 'coda veterani non si rigenera nello stesso ciclo');
+  assert.equal(FREE_AGENT_SIGNING_BONUS_RATE, 0.16, 'bonus firma FA alleggerito al 16%');
 }
 
 // --- Sviluppo duro, picco, declino, potenziale che decade ---
@@ -206,13 +221,13 @@ assert.ok(expectedAnnualDecline({ role: 'RB', overall: 88, potential: 88, age: 3
   assert.ok(freeAgentDemandFactor(state, star) > 1.05, 'stella contesa costa di più');
   assert.ok(freeAgentAskingPrice(star, state) > salaryFor(star, { state }), 'asking sopra mercato');
   const journeyman = { role: 'TE', overall: 70, potential: 70, age: 28, morale: 65 };
-  assert.ok(freeAgentDemandFactor(state, journeyman) >= 0.94, 'pavimento domanda −6%');
-  // Cap di lega stretto: nessuno sconto automatico oltre il −6%.
+  assert.ok(freeAgentDemandFactor(state, journeyman) >= 0.93, 'pavimento domanda −7%');
+  // Cap di lega stretto: nessuno sconto automatico oltre domanda e −4% asking.
   for (const team of state.teams) {
     team.roster.forEach((p) => { p.contract = { salary: 2.55, yearsLeft: 2, type: 'veteran' }; });
   }
   const tightAsking = freeAgentAskingPrice(star, state);
-  assert.ok(tightAsking >= salaryFor(star, { state }) * 0.93,
+  assert.ok(tightAsking >= salaryFor(star, { state }) * 0.89,
     `niente sconto cap: ${tightAsking} vs mercato ${salaryFor(star, { state })}`);
   // Invenduto dopo la chiusura: prezzo in calo.
   state.phase = 'preseason';
@@ -319,11 +334,12 @@ assert.ok(expectedAnnualDecline({ role: 'RB', overall: 88, potential: 88, age: 3
     role: 'QB', overall: 91, potential: 93, age: 24, contract: { salary: 4.9, yearsLeft: 3 },
   });
   assert.ok(qbRookie > pick1, 'QB91 rookie vale più della scelta n.1');
-  assert.ok(packageTradeValue(Array(10).fill(5)) < 42, 'dieci scelte tarde scontate');
+  assert.ok(packageTradeValue(Array(10).fill(5)) < 50, 'dieci scelte tarde scontate');
+  near(packageTradeValue(Array(10).fill(5)), 41.1, 0.1, 'sconto consolidamento alleggerito');
   assert.equal(packageTradeValue([30]), 30, 'asset singolo pieno');
   assert.ok(packageTradeValue([30, 20]) < 50, 'pacchetto scontato');
   const future = pickValue(state, { year: state.season + 2, round: 1, originalTeamId: 'user', pickInRound: 1 });
-  near(future, 58 * 0.85, 0.2, 'sconto futura meno ripido');
+  near(future, 58 * 0.87, 0.2, 'sconto futura alleggerito');
 }
 
 console.log('scarcity-prices-test: ok');

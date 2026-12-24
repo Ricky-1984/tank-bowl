@@ -538,3 +538,8 @@ completa la rosa, offseason con cancello finale 53/minimi/cap.
 Prestazioni: stessa simulazione 2 carriere x 10 stagioni in
 circa 2 minuti e mezzo dopo aver tolto il ricalcolo domanda
 free agency a ogni firma.
+
+
+### Alleggerimento lieve free agent e scelte (2026-12-24)
+
+Analisi prima della modifica: 8 nuove carriere x 3 stagioni/offseason per variante free agency (24 finestre) e simulazioni scambi con 40 carriere, 1.200 offerte CPU, 306 scambi CPU-CPU e 1.272 proposte umane per direzione. Prima: free agent 80+ medi 23,3 e 85+ 4,0 all'apertura, 0,2 con 80+ alla chiusura; proposte umane di acquisto pagando scelte accettate 23,6% contro vendite 79,8%. Variante lieve simulata: firme CPU 205→228 per finestra, pool in stagione 70+ 7,1→13,8, acquisti umani accettati 23,6%→53,7%, vendite 79,8%→84,4%, creazione capitale vendendo 1,079x→1,051x, offerte CPU mediane 1,006→1,016. Applicati anche coda veterani 78–83 e specialisti 74+ per dare alternative vere senza ricreare il pool saturo.

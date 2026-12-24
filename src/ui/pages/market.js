@@ -14,11 +14,12 @@ import {
   capSummary, financeSummary, formatMoney, formatSignedMoney,
 } from '../../engine/finances.js';
 import {
-  DRAFT_ROUNDS, IN_SEASON_PHASES, PRACTICE_SQUAD_LIMIT, PRESEASON_LIMIT, ROSTER_LIMIT,
+  DRAFT_ROUNDS, FREE_AGENT_SIGNING_BONUS_RATE, IN_SEASON_PHASES, PRACTICE_SQUAD_LIMIT,
+  PRESEASON_LIMIT, ROSTER_LIMIT,
   acceptPracticeOffer, autoCutRoster, buyoutQuote, closeFreeAgency, currentDraftPick,
   cutPlayer, dismissPracticeOffer, ensureInSeasonFreeAgents, evaluateTrade,
   executeTrade, freeAgentAskingPrice, freeAgentWithinCap, generateTradeOffers, makeDraftPick,
-  pickLabel, pickValue, playerTradeValue, practiceContractSalary,
+  packageTradeValue, pickLabel, pickValue, playerTradeValue, practiceContractSalary,
   practiceSquadOffers, promotePracticePlayer, releasePracticePlayer, retainedSalaryPlan,
   scoutEstimate, signFreeAgent, signFreeAgentToPracticeSquad,
   signRecommendedFreeAgents, simulateDraftUntilUser,
@@ -1012,7 +1013,7 @@ function freeAgencyPanel(ctx, team, refresh, status) {
       }
       text.append(
         title,
-        el('small', null, `Potenziale ${player.potential} · ${player.personality} · chiede ${formatMoney(asking)}/anno · bonus firma ${formatMoney(Math.round(asking * 0.18 * 100) / 100)}`),
+        el('small', null, `Potenziale ${player.potential} · ${player.personality} · chiede ${formatMoney(asking)}/anno · bonus firma ${formatMoney(Math.round(asking * FREE_AGENT_SIGNING_BONUS_RATE * 100) / 100)}`),
       );
       const sign = el('button', 'button primary market-row-action', 'Firma');
       sign.type = 'button';
@@ -1222,7 +1223,7 @@ function tradesPanel(ctx, team, refresh, status) {
   const builderIntro = el('p', 'muted label-with-info');
   builderIntro.append(el('span', null,
     'Un giocatore per parte (facoltativo) più scelte: anche giocatore per sole scelte. '
-    + 'Base alla pari: basta offrire il valore chiesto, salvo premi o sconti dichiarati. Puoi trattenere parte di uno stipendio o chiedere che lo trattengano loro: vale punti di scambio e lascia dead cap a chi trattiene.'),
+    + 'Base quasi alla pari: basta offrire il 99% del valore chiesto, salvo premi o sconti dichiarati. I pacchetti con più asset hanno uno sconto consolidamento dichiarato nel riepilogo. Puoi trattenere parte di uno stipendio o chiedere che lo trattengano loro: vale punti di scambio e lascia dead cap a chi trattiene.'),
     infoTooltip('Protezione scelte',
       'Protezione top-3 solo su una 1ª scelta futura: se cade nelle prime 3 resta a chi l’ha ceduta e l’altra riceve la 1ª dell’anno dopo senza protezione.'));
   builder.append(builderIntro);
@@ -1393,7 +1394,7 @@ function tradesPanel(ctx, team, refresh, status) {
     if (player) {
       items.push({
         label: `${player.name} · ${player.role} ${player.overall}`,
-        value: playerTradeValue(player),
+        value: playerTradeValue(player, state),
       });
     }
     if (player && retainedPct) {
@@ -1401,6 +1402,7 @@ function tradesPanel(ctx, team, refresh, status) {
       items.push({
         label: `Salario trattenuto ${Math.round(retainedPct * 100)}% (${formatMoney(plan.annual)}/anno)`,
         value: plan.valueBonus,
+        fullValue: true,
       });
     }
     for (const pick of sortedPicks([...pickIds].map(pickById).filter(Boolean))) {
@@ -1416,7 +1418,16 @@ function tradesPanel(ctx, team, refresh, status) {
 
   function renderPackage(box, title, playerId, pickIds, protect, ownerId, retainedPct = 0) {
     const items = packageItems(playerId, pickIds, protect, ownerId, retainedPct);
-    const total = items.reduce((sum, item) => sum + item.value, 0);
+    // Totale valutato come nel motore: sconto consolidamento sugli
+    // asset, salario trattenuto a valore pieno. La somma piena e lo
+    // sconto restano visibili, così due totali non sembrano pari
+    // quando il verdetto li valuta diversamente.
+    const rawTotal = items.reduce((sum, item) => sum + item.value, 0);
+    const fullTotal = items.filter((item) => item.fullValue)
+      .reduce((sum, item) => sum + item.value, 0);
+    const total = Math.round((fullTotal
+      + packageTradeValue(items.filter((item) => !item.fullValue).map((item) => item.value))) * 10) / 10;
+    const discount = Math.round((rawTotal - total) * 10) / 10;
     const list = el('div', 'trade-package-items');
     if (!items.length) {
       list.append(el('small', 'muted', 'Niente ancora: scegli un giocatore o una scelta.'));
@@ -1426,9 +1437,17 @@ function tradesPanel(ctx, team, refresh, status) {
       row.append(el('span', null, item.label), el('strong', null, String(item.value)));
       list.append(row);
     }
+    if (discount >= 0.1) {
+      const row = el('small', 'trade-package-item trade-package-discount');
+      row.append(
+        el('span', null, `Somma piena ${Math.round(rawTotal * 10) / 10} · sconto consolidamento`),
+        el('strong', null, `−${discount}`),
+      );
+      list.append(row);
+    }
     box.replaceChildren(
       el('span', 'trade-package-title', title),
-      el('strong', 'trade-package-total', items.length ? String(Math.round(total * 10) / 10) : '0'),
+      el('strong', 'trade-package-total', items.length ? String(total) : '0'),
       list,
     );
     return total;
@@ -1445,21 +1464,32 @@ function tradesPanel(ctx, team, refresh, status) {
       const available = teamPicks(state, team.id)
         .filter((pick) => !givePickIds.has(pick.id))
         .map((pick) => ({ pick, value: pickValue(state, pick) }));
+      // Contributo marginale reale: le scelte aggiunte entrano nel
+      // pacchetto scontato, non a somma piena.
+      const currentItems = packageItems(givePlayerId, givePickIds, protectGive, team.id, retainedGivePct);
+      const currentFull = currentItems.filter((item) => item.fullValue)
+        .reduce((sum, item) => sum + item.value, 0);
+      const currentAssets = currentItems.filter((item) => !item.fullValue).map((item) => item.value);
+      const evaluatedWith = (chosen) => Math.round((currentFull
+        + packageTradeValue([...currentAssets, ...chosen.map((item) => item.value)])) * 10) / 10;
       const subsets = [];
-      const walk = (start, chosen, value) => {
-        if (chosen.length && evaluation.giveValue + value >= evaluation.requiredValue) {
-          subsets.push({ chosen: [...chosen], value });
+      const walk = (start, chosen) => {
+        if (chosen.length) {
+          const evaluated = evaluatedWith(chosen);
+          if (evaluated >= evaluation.requiredValue) {
+            subsets.push({ chosen: [...chosen], value: evaluated });
+          }
         }
         if (chosen.length >= 3) return;
         for (let i = start; i < available.length; i++) {
           chosen.push(available[i]);
-          walk(i + 1, chosen, value + available[i].value);
+          walk(i + 1, chosen);
           chosen.pop();
         }
       };
-      walk(0, [], 0);
-      subsets.sort((a, b) => (evaluation.giveValue + a.value - evaluation.requiredValue)
-        - (evaluation.giveValue + b.value - evaluation.requiredValue)
+      walk(0, []);
+      subsets.sort((a, b) => (a.value - evaluation.requiredValue)
+        - (b.value - evaluation.requiredValue)
         || a.chosen.length - b.chosen.length);
       for (const subset of subsets.slice(0, 24)) {
         const trial = proposal();

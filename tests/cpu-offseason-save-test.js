@@ -35,14 +35,14 @@ const cpuOf = (state) => state.teams.find((team) => !team.isUser);
   const plan = cpuOffseasonPlan(state, cpu);
   assert.ok(Number.isFinite(plan.capSpaceNext));
   assert.ok(Number.isFinite(plan.capSpaceNext2));
-  assert.ok(plan.reserveCap === 0.5 || plan.reserveCap === 2.5);
+  assert.ok(plan.reserveCap === 0.5 || plan.reserveCap === 2);
   assert.ok(plan.faTarget >= 54 && plan.faTarget <= 60);
   assert.ok(plan.renewalBudget >= 0);
   cpu.finance.cash = -40;
   const struggling = cpuOffseasonPlan(state, cpu);
   assert.equal(struggling.struggling, true);
   assert.equal(struggling.reserveCap, 0.5);
-  assert.ok(struggling.faTarget <= 54);
+  assert.ok(struggling.faTarget <= 55);
 }
 
 // --- Rinnovi CPU in stagione con budget, utente mai toccato ---

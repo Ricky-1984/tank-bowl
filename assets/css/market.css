@@ -477,10 +477,11 @@
 }
 .trade-package small { display: block; overflow-wrap: anywhere; }
 .trade-package-items { display: grid; gap: .2rem; }
-.trade-package-item {
+.trade-package .trade-package-item {
   display: flex; align-items: baseline; justify-content: space-between; gap: .8rem;
 }
 .trade-package-item strong { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.trade-package-discount { color: var(--muted); }
 .trade-balance { text-align: center; padding-top: .35rem; }
 .trade-balance-text { font-variant-numeric: tabular-nums; }
 .trade-meter {
