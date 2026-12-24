@@ -200,4 +200,45 @@ assert.match(statistics, /Ambito statistiche/);
 assert.match(player, /Ambito statistiche giocatore/);
 assert.match(player, /comprende stagione regolare e playoff/);
 
+// Grafica come Statistiche: tabelle e badge, niente pagina di testo
+// (niente leader-list/result-list nella pagina albo).
+const seasonCss = read('assets/css/season.css');
+assert.doesNotMatch(page, /leader-list|result-list|el\('ol'|el\('ul'/);
+assert.match(page, /import \{ el, teamBadge \}/);
+assert.match(page, /teamLink\.append|link\.append\(teamBadge\(team\)\)/);
+// Titoli a tabella #/Squadra/Titoli/Stagioni, utente evidenziato.
+assert.match(page, /function titlesTable\(state, counts\)/);
+assert.match(page, /'data-table leader-table hall-titles-table'/);
+assert.match(page, /\['#', 'numeric'\], \['Squadra', null\], \['Titoli', 'numeric'\], \['Stagioni', null\]/);
+assert.match(page, /row\.teamId === state\.userTeamId \? 'user-row'/);
+assert.match(page, /hall-season-chip/);
+// Leader a tabella identica in spirito a Statistiche, ruolo e link.
+assert.match(page, /function leaderSnapshotTable\(state, rows, categoryLabel\)/);
+assert.match(page, /'data-table leader-table hall-leader-table'/);
+assert.match(page, /\['#', 'numeric'\], \['Giocatore', null\], \['Squadra', null\], \['Val\.', 'numeric'\]/);
+assert.match(page, /leader-player-link/);
+assert.match(page, /#\/giocatore\/\$\{row\.playerId\}/);
+assert.match(page, /hall-player-meta/);
+assert.match(page, /'leader-grid hall-leader-grid'/);
+assert.match(page, /'card leader-card'/);
+// Hero campione strutturato: badge grande, seed/record, finale
+// mini-scoreboard Casa/Risultato/Ospite, box score, tua squadra.
+assert.match(page, /hall-champion-link/);
+assert.match(page, /statBox\('Testa di serie'/);
+assert.match(page, /statBox\('Record finale'/);
+assert.match(page, /function finalTable\(state, season\)/);
+assert.match(page, /\['Casa', null\], \['Risultato', 'numeric'\], \['Ospite', null\]/);
+assert.match(page, /hall-final-score/);
+assert.match(page, /hall-final-winner/);
+assert.match(page, /'Box score finale'/);
+assert.match(page, /function userTable\(state, season\)/);
+assert.match(page, /'Stagione in corso'/);
+assert.match(page, /hall-empty/);
+// CSS: tabelle albo dentro la card, badge campione grande, mobile.
+assert.match(seasonCss, /\.hall-titles-table th:nth-child\(2\)/);
+assert.match(seasonCss, /\.hall-champion-link \.team-badge \{[^}]*font-size: 1\.45rem/);
+assert.match(seasonCss, /\.hall-final-table, \.hall-user-table \{\s*min-width: 0;/);
+assert.match(seasonCss, /\.hall-leader-table \.user-row/);
+assert.match(seasonCss, /@media \(max-width: 640px\) \{[^}]*\.hall-champion-main/);
+
 console.log('hall-of-fame-test: PASS');

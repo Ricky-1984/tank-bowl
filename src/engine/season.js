@@ -8,7 +8,7 @@ import {
 } from './league.js';
 import { createRandom } from '../utils/random.js';
 import { buildSeasonArchive } from './hall-of-fame.js';
-import { recordCareerEvent } from './career-history.js';
+import { recordCareerEvent, recordCareerMilestone } from './career-history.js';
 import {
   STARTER_SLOTS, applyDailyRecovery, applyMatchConsequences, applyTrainingDay,
   autoDepthChart, ensureManagement, ensureTrainingPlan, generateTrainingPlan,
@@ -22,7 +22,8 @@ import {
 import {
   OFFSEASON_PHASES, autoCutRoster, autoDraftUserPick, beginOffseason as beginMarketOffseason,
   closeFreeAgency, ensureMarket, ensurePicks, generateCpuCpuTrades, generateTradeOffers, pruneInbox,
-  enforceSalaryCap, maintainCpuRosters, practiceSquadOffers, promotePracticePlayer, signRecommendedFreeAgents, simulateDraftUntilUser, supplementFreeAgents,
+  enforceSalaryCap, fillCpuPracticeSquads, finalRosterGate, maintainCpuRosters, practiceSquadOffers,
+  remindUserPracticeSquad, renewCpuContracts, signRecommendedFreeAgents, simulateDraftUntilUser,
 } from './market.js';
 import { advanceStadiumProjects, ensureStadiums, stadiumEffects } from './stadium.js';
 import {
@@ -756,6 +757,14 @@ function closeWeek(state, key, label) {
   state.calendar.closedWeeks.push(key);
   const completedProjects = advanceStadiumProjects(state);
   for (const done of completedProjects) {
+    if (done.teamId === state.userTeamId) {
+      recordCareerMilestone(state, {
+        id: `stadio-${key}-${done.label}`, kind: 'stadio',
+        title: 'Lavori stadio completati',
+        body: `${done.label}: il nuovo stadio è pronto.`,
+        href: '#/stadio',
+      });
+    }
     if (done.teamId === state.userTeamId) addInbox(state, {
       id: `stadio-completato-${key}`, kind: 'stadium',
       title: 'Lavori stadio completati', body: `${done.label}: il nuovo stadio è pronto. Dettagli in Stadio.`,
@@ -810,6 +819,9 @@ function closeWeek(state, key, label) {
   if (state.phase === 'regular') {
     const cpuTrades = generateCpuCpuTrades(state);
     maintainCpuRosters(state);
+    // Rinnovi CPU del nucleo in stagione, con budget (bucket
+    // interno: non più di un tentativo ogni ~6 settimane).
+    renewCpuContracts(state);
     const divisionTrades = cpuTrades.filter((trade) => [trade.fromTeamId, trade.toTeamId]
       .some((teamId) => {
         const team = teamById(state, teamId);
@@ -842,6 +854,7 @@ function closeWeek(state, key, label) {
     }
   } else if (state.phase !== 'season-end') {
     maintainCpuRosters(state);
+    renewCpuContracts(state);
   }
   return { key };
 }
@@ -1174,6 +1187,11 @@ export function advanceOffseasonDay(state) {
   // un progetto "a settimane" non resta fermo per tutto il calendario.
   if (weekday(state.calendar.date) === 2) advanceStadiumProjects(state);
   applyDailyRecovery(state, state.calendar.date);
+  // Rinnovi CPU anche in offseason (draft/free agency): un
+  // tentativo per fase, budget dal pianificatore.
+  if (state.phase === 'offseason-draft' || state.phase === 'offseason-free-agency') {
+    renewCpuContracts(state);
+  }
   const window = phaseWindow(state.calendar.offseason, state.phase);
   if (window && diffDays(window.end, state.calendar.date) > 0) {
     if (state.phase === 'offseason-draft') {
@@ -1352,7 +1370,7 @@ export function beginOffseason(state) {
         id: `economia-gradino-${step}-${state.season}`,
         kind: 'news',
         title: 'Nuovo accordo TV: introiti in aumento',
-        body: `La lega annuncia introiti generici in aumento del 3% e salary cap obbligatorio aggiornato a ${formatMoney(cap)} da questa stagione. Controlla lo spazio cap in Finanze e Mercato prima di firmare.`,
+        body: `La lega annuncia introiti generici in aumento del 4,2% e salary cap obbligatorio aggiornato a ${formatMoney(cap)} da questa stagione. Controlla lo spazio cap in Finanze e Mercato prima di firmare.`,
       });
     }
     addInbox(state, {
@@ -1373,66 +1391,24 @@ export function startRegularSeason(state) {
   const user = teamById(state, state.userTeamId);
   if (user.roster.length > 53) return false;
   if (capSummary(state, user).overCap) return false;
-  // Due passaggi: prima tutti i tagli CPU (i tagliati tornano nel
-  // pool), poi i riempimenti. In un passaggio solo chi era corto e
-  // veniva prima in lista restava sotto i 53 a pool esaurito.
-  for (const team of state.teams) {
-    if (!team.isUser) {
-      autoCutRoster(state, team.id);
-      enforceSalaryCap(state, team.id);
-    }
-  }
-  // Riempimenti in ordine inverso alla classifica (ordine draft),
-  // non in ordine di lista: chi è in fondo alla lista non deve
-  // prendere ogni anno gli scarti del pool.
-  const fillOrder = [...state.teams].sort((a, b) => {
-    const order = state.draft?.order ?? [];
-    const ai = order.indexOf(a.id); const bi = order.indexOf(b.id);
-    return (ai < 0 ? 99 : ai) - (bi < 0 ? 99 : bi);
-  });
-  for (const team of fillOrder) {
-    let guard = 0;
-    while (team.roster.length < 53 && guard++ < 40) {
-      supplementFreeAgents(state);
-      const practice = team.practiceSquad?.[0];
-      if (practice && promotePracticePlayer(state, team.id, practice.id).ok) continue;
-      const freeAgent = [...(state.freeAgents ?? [])]
-        .sort((a, b) => salaryFor(a) - salaryFor(b) || b.overall - a.overall)[0];
-      if (!freeAgent) break;
-      state.freeAgents = state.freeAgents.filter((player) => player.id !== freeAgent.id);
-      freeAgent.contract = { salary: 0.55, yearsLeft: 1, type: 'veteran' };
-      team.roster.push(freeAgent);
-    }
-    // Riparazione ruoli scoperti: mai iniziare sotto i minimi da
-    // titolari (2 CB e 2 S compresi), anche se draft/free agency
-    // hanno riempito la rosa trascurando un ruolo. Se la rosa e gia
-    // a 53 esce il peggior esubero sopra il minimo del suo ruolo.
-    const minimums = Object.fromEntries(STARTER_SLOTS);
-    for (const [role, minimum] of STARTER_SLOTS) {
-      while (team.roster.filter((player) => player.role === role).length < minimum) {
-        supplementFreeAgents(state);
-        const candidate = [...state.freeAgents].filter((player) => player.role === role)
-          .sort((a, b) => salaryFor(a) - salaryFor(b) || b.overall - a.overall)[0];
-        if (!candidate) break;
-        if (team.roster.length >= 53) {
-          const counts = {};
-          for (const player of team.roster) counts[player.role] = (counts[player.role] ?? 0) + 1;
-          const surplus = [...team.roster]
-            .filter((player) => counts[player.role] > (minimums[player.role] ?? 1))
-            .sort((a, b) => a.overall - b.overall)[0];
-          if (!surplus) break;
-          team.roster = team.roster.filter((player) => player.id !== surplus.id);
-          state.freeAgents.push(surplus);
-        }
-        state.freeAgents = state.freeAgents.filter((player) => player.id !== candidate.id);
-        candidate.contract = { salary: 0.55, yearsLeft: 1, type: 'veteran' };
-        team.roster.push(candidate);
-      }
-    }
-    autoDepthChart(team, { onlyMissing: true });
-  }
-  for (const team of state.teams) {
-    if (!team.isUser) enforceSalaryCap(state, team.id);
+  // Cancello finale (market.js): tagli CPU per densità, rientro
+  // cap, riempimento a 53 e minimi di ruolo a prezzi reali.
+  // Riempimenti in ordine inverso alla classifica (ordine draft). Poi practice CPU di sviluppo e promemoria
+  // practice utente (solo informazione, nessuna automazione).
+  const gateReport = finalRosterGate(state);
+  fillCpuPracticeSquads(state, { target: 9 });
+  remindUserPracticeSquad(state);
+  const cpuIncomplete = gateReport.filter((row) =>
+    row.teamId !== state.userTeamId
+    && (row.rosterSize !== 53 || row.missingMinimums.length || row.overCap));
+  if (cpuIncomplete.length) {
+    // Non bloccare l'utente per un difetto CPU: il rapporto resta
+    // in state.market.finalGateReport per diagnosi/simulazioni.
+    addInbox(state, {
+      id: `cancello-finale-${state.season}`, kind: 'market',
+      title: 'Rose CPU completate al cancello finale',
+      body: `${cpuIncomplete.length} squadre CPU hanno richiesto riparazioni straordinarie a inizio stagione.`,
+    });
   }
   if (capSummary(state, user).overCap) return false;
   if (state.management) {

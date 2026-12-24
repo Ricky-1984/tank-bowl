@@ -23,7 +23,11 @@
 .match-log .turnover { border-left: 6px solid #b35400; }
 .match-log .scoring { border-left: 6px solid var(--accent); font-weight: 750; }
 .match-summary { font-weight: 700; }
-.score-banner { position: relative; overflow: hidden; text-align: center; font-size: clamp(1.3rem, 6vw, 2.4rem); font-weight: 900; letter-spacing: .02em; color: #fff; background: var(--team-color, #006d77); border-bottom: 8px solid var(--team-accent, #f26a21); border-radius: 14px; padding: 1rem; margin-bottom: 1rem; }
+/* Testo da --team-text, scelto per contrasto sullo sfondo kit:
+   bianco su maglia scura, scuro su maglia bianca/chiara (trasferta).
+   L'ombra interna sottile definisce il bordo anche quando il banner
+   è bianco su pagina chiara. */
+.score-banner { position: relative; overflow: hidden; text-align: center; font-size: clamp(1.3rem, 6vw, 2.4rem); font-weight: 900; letter-spacing: .02em; color: var(--team-text, #fff); background: var(--team-color, #006d77); border-bottom: 8px solid var(--team-accent, #f26a21); border-radius: 14px; box-shadow: inset 0 0 0 1px rgb(0 0 0 / .18); padding: 1rem; margin-bottom: 1rem; }
 .score-banner[hidden] { display: none; }
 .celebrate { animation: banner-pop .45s ease-out; }
 .celebrate-fast { animation: banner-pop .22s ease-out; }
@@ -163,3 +167,115 @@
 }
 .champions-team, .champions-title { overflow-wrap: anywhere; }
 .champions-close { max-width: 100%; }
+
+/* Calendario Lega a tabelle: una tabella per giornata, stessa
+   cornice delle classifiche (.table-wrap/.data-table.season-table).
+   Selettori con .league-calendar-card davanti: match.css carica
+   prima di season.css/mobile.css e deve vincere sulle loro regole
+   generiche .season-table/.data-table senza toccarle. */
+.league-calendar-days { display: grid; gap: 1rem; margin-top: .65rem; min-width: 0; }
+.league-calendar-card .league-calendar-wrap { max-width: 100%; min-width: 0; }
+.league-calendar-card .league-calendar-table {
+  min-width: 0; width: 100%; table-layout: fixed;
+  font-size: .94rem; line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+}
+.league-calendar-card .league-calendar-table caption {
+  text-align: left; font-weight: 800; padding: .55rem .65rem .4rem;
+}
+.league-calendar-card .league-calendar-table th,
+.league-calendar-card .league-calendar-table td {
+  padding: .38rem .6rem; vertical-align: middle; min-width: 0;
+  overflow-wrap: break-word; word-break: normal;
+}
+.league-calendar-card .league-calendar-table thead th {
+  color: var(--muted); font-size: .82rem; font-weight: 850;
+  text-transform: uppercase; letter-spacing: .03em;
+  padding-block: .32rem; border-bottom-width: 2px;
+}
+.league-calendar-card .league-calendar-table th.league-calendar-time,
+.league-calendar-card .league-calendar-table td.league-calendar-time {
+  width: 9%; text-align: center; white-space: nowrap; color: var(--muted);
+  font-weight: 750;
+}
+.league-calendar-card .league-calendar-table th.league-calendar-team,
+.league-calendar-card .league-calendar-table td.league-calendar-team { width: 29%; }
+.league-calendar-card .league-calendar-table th.league-calendar-result,
+.league-calendar-card .league-calendar-table td.league-calendar-result {
+  width: 13%; text-align: center; white-space: nowrap;
+}
+.league-calendar-card .league-calendar-table th.league-calendar-context,
+.league-calendar-card .league-calendar-table td.league-calendar-context {
+  width: 20%; color: var(--muted); font-size: .88rem;
+}
+.league-calendar-card .league-calendar-table tbody tr:hover {
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+}
+.league-calendar-card .league-calendar-table tbody tr.user-row {
+  background: color-mix(in srgb, var(--accent) 11%, transparent);
+  box-shadow: inset 4px 0 0 var(--accent); font-weight: 750;
+}
+.league-calendar-card .league-calendar-table .team-roster-link {
+  display: flex; align-items: center; min-height: 38px;
+  min-width: 0; max-width: 100%;
+}
+.league-calendar-card .league-calendar-table .team-badge {
+  display: flex; align-items: center; min-width: 0; max-width: 100%;
+  gap: .35rem; border-left-width: 5px; padding-left: .45rem;
+  white-space: normal; line-height: 1.15;
+}
+.league-calendar-card .league-calendar-table .team-badge strong {
+  min-width: 0; overflow-wrap: break-word;
+}
+.league-calendar-card .league-calendar-table .fixture-winner .team-badge {
+  background: color-mix(in srgb, var(--accent) 16%, transparent); box-shadow: inset 4px 0 0 var(--accent);
+  padding-block: .18rem; padding-right: .35rem; border-radius: 0 8px 8px 0;
+  font-weight: 900;
+}
+.league-calendar-card .league-calendar-table .fixture-loser .team-badge strong {
+  color: var(--muted); font-weight: 600;
+}
+.league-calendar-card .league-calendar-score {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-height: 38px; padding-inline: .45rem; border-radius: 8px;
+  font-weight: 900; font-size: 1.02rem; text-decoration: none;
+}
+.league-calendar-card .league-calendar-score:hover {
+  background: var(--bg); text-decoration: underline;
+}
+.league-calendar-card .league-calendar-vs { color: var(--muted); font-weight: 700; }
+.league-calendar-card .league-calendar-empty { margin: 0; }
+
+/* Mobile: Contesto via (resta in caption il posticipo Prima TV),
+   badge compatti, nomi a capo senza overflow orizzontale. */
+@media (max-width: 859px) {
+  .league-calendar-card .league-calendar-days { gap: .8rem; }
+  .league-calendar-card .league-calendar-table { font-size: .88rem; }
+  .league-calendar-card .league-calendar-table caption { padding: .5rem .55rem .35rem; }
+  .league-calendar-card .league-calendar-table th,
+  .league-calendar-card .league-calendar-table td { padding: .34rem .35rem; }
+  .league-calendar-card .league-calendar-table th.league-calendar-context,
+  .league-calendar-card .league-calendar-table td.league-calendar-context {
+    display: none;
+  }
+  .league-calendar-card .league-calendar-table thead th {
+    font-size: .6rem; letter-spacing: 0; padding-inline: .2rem;
+  }
+  .league-calendar-card .league-calendar-table th.league-calendar-time,
+  .league-calendar-card .league-calendar-table td.league-calendar-time { width: 13%; }
+  .league-calendar-card .league-calendar-table th.league-calendar-team,
+  .league-calendar-card .league-calendar-table td.league-calendar-team { width: 34%; }
+  .league-calendar-card .league-calendar-table th.league-calendar-result,
+  .league-calendar-card .league-calendar-table td.league-calendar-result { width: 19%; }
+  .league-calendar-card .league-calendar-table .team-roster-link { min-height: 44px; }
+  .league-calendar-card .league-calendar-table .team-badge {
+    gap: .25rem; border-left-width: 4px; padding-left: .32rem;
+    font-size: .84rem;
+  }
+  .league-calendar-card .league-calendar-table .fixture-winner .team-badge {
+    padding-right: .22rem;
+  }
+  .league-calendar-card .league-calendar-score {
+    min-height: 44px; padding-inline: .2rem; font-size: .98rem;
+  }
+}

@@ -1,5 +1,6 @@
 import { el, teamBadge } from '../components/team-badge.js';
 import { renderTabs } from '../components/tabs.js';
+import { addMobileIndex } from '../components/mobile-index.js';
 import { STAT_CATEGORIES, STAT_SCOPES } from '../../data/statistics.js';
 import { seasonLeaders } from '../../engine/hall-of-fame.js';
 
@@ -377,4 +378,5 @@ export function renderStatistics(root, ctx) {
     { label: 'Record carriera', content: careerPanel(ctx, detail) },
   ], 'statistics-section-tabs', { preserveKey: 'statistics-sections' }));
   root.append(detail.element);
+  addMobileIndex(root, '.leader-card > h3');
 }

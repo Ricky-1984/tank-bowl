@@ -4,6 +4,41 @@
 // Home/Fine, attivazione automatica) e tabelle semantiche.
 import { el } from './team-badge.js';
 import { renderTabs as tabs, tabIndexForKey } from './tabs.js';
+import { ensureTeamIdentity } from '../../engine/team-identity.js';
+import { helmetSvg, monogramSvg, wordmarkHtml } from './team-kit.js';
+
+// Mini identità in testa al box score: casco, monogramma e wordmark
+// delle due squadre. Piccoli e con wrap, tabelle e tab invariati.
+// Solo presentazione, chiamate difensive per i vecchi salvataggi.
+function boxScoreTeamArt(team, type) {
+  try { ensureTeamIdentity(team); } catch { /* identità opzionale */ }
+  const safe = (build) => { try { return build() || ''; } catch { return ''; } };
+  const wrap = el('span', 'box-score-team-art');
+  wrap.style.cssText = 'display:inline-flex;flex-wrap:wrap;align-items:center;gap:.4rem;min-width:0;max-width:100%';
+  for (const [svg, size, className] of [
+    [safe(() => helmetSvg(team, type)), 36, 'box-score-helmet-art'],
+    [safe(() => monogramSvg(team)), 28, 'box-score-monogram-art'],
+  ]) {
+    if (!svg) continue;
+    const box = el('span', className);
+    box.setAttribute('aria-hidden', 'true');
+    box.style.cssText = `display:inline-flex;flex:0 0 auto;width:${size}px;height:${size}px;max-width:100%;pointer-events:none`;
+    box.innerHTML = svg;
+    const node = box.querySelector('svg');
+    if (node) node.style.cssText = 'width:100%;height:100%;display:block';
+    wrap.append(box);
+  }
+  const wordmark = safe(() => wordmarkHtml(team));
+  if (wordmark) {
+    const mark = el('span', 'box-score-wordmark');
+    mark.style.cssText = 'min-width:0;max-width:100%;overflow-wrap:anywhere;font-weight:900';
+    mark.innerHTML = wordmark;
+    wrap.append(mark);
+  } else {
+    wrap.append(el('strong', null, `${team.city ?? ''} ${team.name}`.trim()));
+  }
+  return wrap;
+}
 
 export { tabIndexForKey };
 
@@ -144,6 +179,12 @@ export function renderBoxScore(home, away, result) {
   section.append(el('p', 'muted',
     `Risultato finale: ${home.name} ${result.score[0]} – ${result.score[1]} ${away.name}. ` +
     'Le prestazioni individuali sono state aggiunte alle statistiche stagionali nelle schede dei giocatori.'));
+  const identityStrip = el('div', 'box-score-identity');
+  identityStrip.style.cssText = 'display:flex;flex-wrap:wrap;align-items:center;gap:.4rem 1rem;margin:.2rem 0 .8rem;max-width:100%';
+  const vs = el('span', 'compare-vs', 'VS');
+  vs.setAttribute('aria-hidden', 'true');
+  identityStrip.append(boxScoreTeamArt(home, 'home'), vs, boxScoreTeamArt(away, 'away'));
+  section.append(identityStrip);
   section.append(tabs('Statistiche della partita', [
     {
       label: 'Confronto squadre',

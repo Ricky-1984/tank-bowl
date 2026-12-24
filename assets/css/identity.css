@@ -1,0 +1,171 @@
+/* Identità squadra: divise, caschi, monogramma, wordmark.
+   Solo classi identity-*: desktop e mobile (≤859px) senza toccare
+   il resto del gioco. Stile coerente: card, bordi e variabili tema.
+   L'anteprima è un palco da presentazione kit: fondo con linee del
+   campo e alone nei colori squadra, maglia fronte dominante. */
+.identity-kit-svg, .identity-helmet-svg, .identity-pants-svg,
+.identity-monogram-svg { display: block; width: 100%; height: auto; max-width: 100%; }
+
+.identity-kit-preview {
+  position: relative;
+  aspect-ratio: 4 / 3;
+  min-height: 340px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  overflow: hidden;
+  isolation: isolate;
+  background:
+    radial-gradient(ellipse 72% 52% at 50% 38%,
+      color-mix(in srgb, var(--identity-primary, var(--accent)) 42%, transparent), transparent 72%),
+    repeating-linear-gradient(90deg,
+      transparent 0 46px, rgb(255 255 255 / .055) 46px 48px),
+    linear-gradient(180deg,
+      color-mix(in srgb, var(--identity-primary, var(--accent)) 20%, var(--bg)),
+      var(--bg) 58%,
+      color-mix(in srgb, #14532d 34%, var(--bg)));
+}
+.identity-kit-preview::after {
+  content: "";
+  position: absolute; inset: auto 6% 7% 6%; height: 2px; z-index: 0;
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / .4), transparent);
+}
+.identity-preview-wordmark {
+  position: absolute; z-index: 0; inset: 4% 4% auto 4%;
+  text-align: center; pointer-events: none;
+}
+.identity-preview-wordmark .identity-wordmark {
+  font-size: clamp(1.15rem, 3.4vw, 1.9rem);
+  line-height: 1.05;
+  text-shadow: 0 2px 14px rgb(0 0 0 / .45);
+}
+.identity-kit-figure { position: absolute; margin: 0; min-width: 0; text-align: center; }
+.identity-kit-figure figcaption {
+  display: inline-block;
+  margin-top: -.35rem;
+  padding: .14rem .55rem;
+  border: 1px solid rgb(255 255 255 / .22);
+  border-radius: 999px;
+  background: rgb(5 10 16 / .62);
+  color: #eef4f8;
+  font-size: .74rem; font-weight: 800; letter-spacing: .04em;
+  text-transform: uppercase;
+}
+.identity-kit-front {
+  z-index: 3; left: 51%; top: 23%; width: min(43%, 282px);
+  transform: translateX(-50%);
+  filter: drop-shadow(0 18px 22px rgb(0 0 0 / .42));
+}
+.identity-kit-helmet {
+  z-index: 4; left: -1%; top: 14%; width: min(31%, 195px);
+  transform: rotate(-4deg);
+  filter: drop-shadow(0 14px 18px rgb(0 0 0 / .4));
+}
+.identity-kit-back {
+  z-index: 2; right: 1%; top: 16%; width: min(34%, 205px);
+  transform: rotate(3deg);
+  filter: drop-shadow(0 14px 18px rgb(0 0 0 / .38));
+}
+.identity-kit-pants {
+  z-index: 2; left: 2%; bottom: 1%; width: min(29%, 168px);
+  opacity: .96;
+  filter: drop-shadow(0 12px 16px rgb(0 0 0 / .36));
+}
+
+.identity-wordmark {
+  color: color-mix(in srgb, var(--identity-primary, var(--accent)) 58%, var(--text));
+  font-weight: 900; letter-spacing: .02em; overflow-wrap: anywhere;
+}
+.identity-wordmark.identity-style-classico { font-family: Georgia, serif; text-transform: uppercase; }
+.identity-wordmark.identity-style-moderno { font-style: italic; text-transform: uppercase; letter-spacing: .08em; }
+.identity-wordmark.identity-style-universitario {
+  text-transform: uppercase; letter-spacing: .12em;
+  text-shadow: 2px 2px 0 var(--identity-accent, var(--border));
+}
+.identity-wordmark.identity-style-aggressivo {
+  font-style: italic; text-transform: uppercase; letter-spacing: -.01em;
+  transform: skewX(-8deg); display: inline-block;
+}
+
+/* Editor Divise in Impostazioni */
+.identity-editor { display: grid; gap: 1rem; min-width: 0; }
+.identity-editor > *, .identity-card { min-width: 0; }
+.identity-kit-selector {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem;
+}
+.identity-kit-selector .button {
+  min-height: 44px; justify-content: center; min-width: 0; padding-inline: .5rem;
+}
+.identity-kit-selector .button[aria-pressed="true"] {
+  background: var(--accent); color: var(--accent-text); border-color: var(--accent);
+}
+.identity-editor-grid {
+  display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, .85fr);
+  gap: 1rem; align-items: start;
+}
+.identity-controls { display: grid; gap: .75rem; min-width: 0; }
+.identity-controls label { display: grid; gap: .3rem; font-weight: 650; min-width: 0; }
+.identity-controls select, .identity-controls input {
+  width: 100%; min-width: 0; max-width: 100%; min-height: 44px;
+}
+.identity-controls .button { min-height: 44px; justify-content: center; }
+.identity-check {
+  display: flex !important; align-items: center; gap: .6rem;
+  min-height: 44px; cursor: pointer;
+}
+.identity-check input { width: 22px; height: 22px; min-height: 22px; flex: 0 0 auto; }
+.identity-brand-grid {
+  display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, .85fr);
+  gap: 1rem; align-items: stretch;
+}
+.identity-brand-preview {
+  display: flex; align-items: center; justify-content: center; gap: 1rem; min-width: 0;
+  border: 1px solid var(--border); border-radius: 16px; padding: 1rem;
+  background:
+    radial-gradient(circle at 18% 42%, rgb(255 255 255 / .13), transparent 34%),
+    repeating-linear-gradient(115deg, transparent 0 26px, rgb(255 255 255 / .035) 26px 28px),
+    linear-gradient(135deg,
+      color-mix(in srgb, var(--accent) 22%, var(--bg)), var(--bg) 68%);
+}
+.identity-brand-preview .identity-monogram-svg {
+  width: 118px; flex: 0 0 118px;
+  filter: drop-shadow(0 12px 16px rgb(0 0 0 / .38));
+}
+.identity-brand-preview .identity-wordmark {
+  font-size: 1.8rem; line-height: 1.08;
+  color: color-mix(in srgb, var(--identity-primary, var(--accent)) 62%, var(--text));
+}
+.identity-retired-list { margin: .4rem 0 0; padding-left: 1.2rem; }
+.identity-retired-list li { margin: .25rem 0; overflow-wrap: anywhere; }
+.identity-status { min-height: 1.4em; }
+
+/* Mini anteprima nella maschera nuova carriera */
+.new-career-identity-preview {
+  display: flex; align-items: center; gap: .7rem; min-width: 0; margin-top: .6rem;
+}
+.new-career-identity-preview .identity-monogram-svg { width: 52px; flex: 0 0 52px; }
+.new-career-identity-preview .identity-kit-svg { width: 64px; flex: 0 0 64px; }
+.new-career-identity-preview .identity-wordmark {
+  color: inherit; font-size: 1rem; line-height: 1.15;
+}
+
+@media (max-width: 859px) {
+  /* Editor impilato e leggibile a 390/360px: niente overflow,
+     controlli a tutta larghezza, touch target ≥44px. Il palco
+     resta una composizione sola, più alta e con fronte dominante. */
+  .identity-editor-grid, .identity-brand-grid { grid-template-columns: minmax(0, 1fr); }
+  .identity-kit-preview { aspect-ratio: 1 / 1.04; min-height: 330px; border-radius: 14px; }
+  .identity-kit-front { width: 48%; top: 24%; left: 52%; }
+  .identity-kit-helmet { width: 40%; left: -1%; top: 18%; }
+  .identity-kit-back { width: 38%; right: 0; top: 15%; }
+  .identity-kit-pants { width: 32%; left: 0; bottom: 1%; }
+  .identity-kit-figure figcaption { font-size: .66rem; padding-inline: .42rem; }
+  .identity-kit-selector { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .4rem; }
+  .identity-kit-selector .button { min-height: 48px; font-size: .92rem; }
+  .identity-controls select, .identity-controls input,
+  .identity-controls .button { min-height: 48px; }
+  .identity-check { min-height: 48px; }
+  .identity-brand-preview { padding: .8rem; gap: .8rem; }
+  .identity-brand-preview .identity-monogram-svg { width: 82px; flex-basis: 82px; }
+  .identity-brand-preview .identity-wordmark { font-size: 1.22rem; }
+  .new-career-identity-preview .identity-kit-svg { width: 56px; flex-basis: 56px; }
+}

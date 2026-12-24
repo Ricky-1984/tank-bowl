@@ -2,6 +2,7 @@
 // casa/trasferta), classifiche, tiebreaker NFL e ordine draft.
 // Esegui: node tests/league-32-test.js
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import {
   CONFERENCES, DIVISIONS, LEAGUE_TEAMS_COUNT, PLAYOFF_TEAMS_PER_CONFERENCE,
   computeLeagueRecords, conferenceLabel, conferenceStandings,
@@ -586,6 +587,181 @@ for (let season = 2028; season < 2038; season++) {
   assert.equal(order[31], championId, 'campione ultimo');
   // Senza informazioni playoff: proiezione completa.
   assert.equal(draftOrder(state).length, 32);
+}
+
+
+// --- Calendario Lega a tabelle (come le classifiche) -----------------
+{
+  const leagueUi = readFileSync(new URL('../src/ui/pages/league.js', import.meta.url), 'utf8');
+  const matchCss = readFileSync(new URL('../assets/css/match.css', import.meta.url), 'utf8');
+  // Niente lista testuale residua nel pannello calendario.
+  assert.doesNotMatch(leagueUi, /fixture-list|league-fixture-list|fixtureItem/);
+  // Una tabella per giornata, stessa cornice delle classifiche.
+  assert.match(leagueUi, /function calendarDayTable\(state, date, fixtures, week\)/);
+  assert.match(leagueUi, /'table-wrap league-calendar-wrap'/);
+  assert.match(leagueUi, /'data-table season-table league-calendar-table'/);
+  assert.match(leagueUi, /formatDate\(date\)/);
+  assert.match(leagueUi, /posticipo in prima TV/);
+  for (const header of ['Ora', 'Casa', 'Risultato', 'Ospite', 'Contesto']) {
+    assert.match(leagueUi, new RegExp(`\\['${header}',`), `colonna ${header}`);
+  }
+  // Squadre linkate alla rosa, punteggio linkato al box score, vs se da giocare.
+  assert.match(leagueUi, /function fixtureTeamCell[\s\S]*?teamRosterLink\(team\)/);
+  assert.match(leagueUi, /link\.href = `#\/partita\/\$\{fixture\.id\}`/);
+  assert.match(leagueUi, /apri box score/);
+  assert.match(leagueUi, /'league-calendar-vs', 'vs'/);
+  // Vincitore/perdente/pareggio e riga utente evidenziati.
+  assert.match(leagueUi, /fixture-winner/);
+  assert.match(leagueUi, /fixture-loser/);
+  assert.match(leagueUi, /fixture-tie/);
+  assert.match(leagueUi, /'user-row user-fixture'/);
+  assert.match(leagueUi, /pareggio/);
+  // Selettori, filtri, summary e stato vuoto/bye invariati.
+  for (const scope of ['all', 'user-division-teams', 'division-games', 'user-team']) {
+    assert.match(leagueUi, new RegExp(`'${scope}'`), `filtro ${scope}`);
+  }
+  assert.match(leagueUi, /week <= 18/);
+  assert.match(leagueUi, /league-calendar-summary/);
+  assert.match(leagueUi, /Settimana di bye per la tua squadra/);
+  assert.match(leagueUi, /league-calendar-empty/);
+  // CSS: tabella che sta nella card e mobile senza Contesto/overflow.
+  assert.match(matchCss, /\.league-calendar-card \.league-calendar-table \{\s*\n\s*min-width: 0; width: 100%; table-layout: fixed;/);
+  const mobile = matchCss.slice(matchCss.indexOf('@media (max-width: 859px)', matchCss.indexOf('Calendario Lega a tabelle')));
+  assert.match(mobile, /th\.league-calendar-context,[\s\S]*?td\.league-calendar-context \{\s*\n\s*display: none;/);
+  assert.match(mobile, /\.league-calendar-table \.team-badge \{[\s\S]*?font-size: \.84rem;/);
+  assert.match(mobile, /min-height: 44px/);
+}
+
+
+// --- Certezze matematiche: * playoff, x titolo Division ----------
+// Stato con risultati giocati + partite rimaste esplicite, cosi' i
+// punti massimi raggiungibili sono controllati caso per caso.
+function clinchState(playedResults, remainingPairs) {
+  const state = stateFromResults(playedResults);
+  state.schedule.push(...remainingPairs.map(([homeId, awayId], index) => ({
+    id: `remaining-${index}`, stage: 'regular', round: 18,
+    homeId, awayId, played: false, score: null, winnerId: null, boxScore: null,
+  })));
+  return state;
+}
+const winsAgainst = (teamId, count, opponentId = 'ponente-est-4') =>
+  Array.from({ length: count }, () => win(teamId, opponentId));
+{
+  // Titolo certo per punti: rivali Division al massimo a 1 punto.
+  const state = clinchState(
+    winsAgainst('levante-est-1', 10),
+    [['levante-est-2', 'ponente-est-4'], ['levante-est-3', 'ponente-est-4'],
+      ['levante-est-4', 'ponente-est-4']],
+  );
+  const row = conferenceRow(state, 'levante', 'levante-est-1');
+  assert.equal(row.clinchedDivision, true, 'x: rivali irraggiungibili');
+  assert.equal(row.clinchedPlayoff, true, '*: titolo Division implica playoff');
+  assert.equal(row.clinchMarker, '*x');
+  const rival = conferenceRow(state, 'levante', 'levante-est-2');
+  assert.equal(rival.clinchedDivision, false);
+}
+{
+  // Un solo rivale puo' pareggiare i punti, ma ha perso entrambi
+  // gli scontri diretti: titolo certo col tiebreaker a due.
+  const state = clinchState(
+    [...winsAgainst('levante-est-1', 8),
+      win('levante-est-1', 'levante-est-2'), win('levante-est-1', 'levante-est-2'),
+      ...winsAgainst('levante-est-2', 9)],
+    [['levante-est-2', 'ponente-est-4']],
+  );
+  const row = conferenceRow(state, 'levante', 'levante-est-1');
+  assert.equal(row.wins, 10);
+  assert.equal(row.clinchedDivision, true, 'x: pareggio punti ma scontri diretti vinti');
+}
+{
+  // Scontri diretti pari e rivale che puo' pareggiare i punti:
+  // niente x (il tiebreaker potrebbe ribaltare).
+  const state = clinchState(
+    [...winsAgainst('levante-est-1', 9), win('levante-est-1', 'levante-est-2'),
+      ...winsAgainst('levante-est-2', 8), win('levante-est-2', 'levante-est-1')],
+    [['levante-est-2', 'ponente-est-4']],
+  );
+  const row = conferenceRow(state, 'levante', 'levante-est-1');
+  assert.equal(row.clinchedDivision, false, 'niente x con tiebreaker aperto');
+  assert.ok(!row.clinchMarker.includes('x'));
+}
+{
+  // Playoff certi senza titolo: campione Division davanti a lei e
+  // al massimo una squadra per altra Division puo' raggiungerla,
+  // quindi al massimo 2 non-campioni possono scavalarla in wild card.
+  const results = [
+    ...winsAgainst('levante-est-1', 13),
+    ...winsAgainst('levante-est-2', 12),
+    ...winsAgainst('levante-nord-1', 12),
+    ...winsAgainst('levante-sud-1', 12),
+    ...winsAgainst('levante-ovest-1', 12),
+  ];
+  const remaining = [];
+  for (const division of DIVISIONS) {
+    for (let i = 2; i <= 4; i++) {
+      if (division === 'est' && i === 2) continue;
+      remaining.push([`levante-${division}-${i}`, 'ponente-est-4']);
+    }
+  }
+  const state = clinchState(results, remaining);
+  const row = conferenceRow(state, 'levante', 'levante-est-2');
+  assert.equal(row.clinchedDivision, false, 'niente x: campione Division davanti');
+  assert.equal(row.clinchedPlayoff, true, '*: wild card matematica');
+  assert.equal(row.clinchMarker, '*');
+}
+{
+  // Inizio stagione: nessuno e' certo di nulla.
+  const schedule = createLeagueSchedule(teams, 2026);
+  const state = { teams, season: 2026, seed: 'clinch-start', schedule };
+  for (const row of leagueStandings(state)) {
+    assert.equal(row.clinchMarker, '', `inizio stagione: ${row.teamId} senza marker`);
+  }
+}
+{
+  // Regular season completa: x alle 8 vincitrici Division, *
+  // alle 14 qualificate, niente alle altre.
+  const results = [];
+  for (const conference of CONFERENCES) {
+    for (const division of DIVISIONS) {
+      results.push(...winsAgainst(`${conference}-${division}-1`, 12, 'ponente-est-4'));
+      results.push(...winsAgainst(`${conference}-${division}-2`, 10, 'ponente-est-4'));
+    }
+  }
+  const state = clinchState(results, []);
+  const rows = leagueStandings(state);
+  assert.equal(rows.filter((row) => row.clinchedDivision).length, 8, '8 titoli Division');
+  assert.equal(rows.filter((row) => row.clinchedPlayoff).length, 14, '14 qualificate');
+  for (const row of rows) {
+    assert.equal(row.clinchedPlayoff, row.seed !== null, `* coerente col seed: ${row.teamId}`);
+    assert.equal(row.clinchedDivision, row.divisionRank === 1, `x coerente: ${row.teamId}`);
+  }
+}
+{
+  // UI: marker accanto alla squadra in Division/Conference e
+  // legenda nelle note; Home stessa marker nella sintesi Division.
+  const leagueUi = readFileSync(new URL('../src/ui/pages/league.js', import.meta.url), 'utf8');
+  const homeUi = readFileSync(new URL('../src/ui/pages/home.js', import.meta.url), 'utf8');
+  const seasonCss = readFileSync(new URL('../assets/css/season.css', import.meta.url), 'utf8');
+  assert.match(leagueUi, /clinch-marker/);
+  assert.match(leagueUi, /\* playoff matematici · x titolo di Division matematico/);
+  assert.match(homeUi, /clinch-marker/);
+  assert.match(seasonCss, /\.clinch-marker \{/);
+}
+
+
+{
+  // Due rivali possono pareggiare i punti, ma entrambi hanno
+  // perso tutti gli scontri diretti: sweep, titolo certo.
+  const state = clinchState(
+    [...winsAgainst('levante-est-1', 6),
+      win('levante-est-1', 'levante-est-2'), win('levante-est-1', 'levante-est-2'),
+      win('levante-est-1', 'levante-est-3'), win('levante-est-1', 'levante-est-3'),
+      ...winsAgainst('levante-est-2', 9), ...winsAgainst('levante-est-3', 9)],
+    [['levante-est-2', 'ponente-est-4'], ['levante-est-3', 'ponente-est-4']],
+  );
+  const row = conferenceRow(state, 'levante', 'levante-est-1');
+  assert.equal(row.wins, 10);
+  assert.equal(row.clinchedDivision, true, 'x: sweep sui rivali che possono pareggiare');
 }
 
 console.log('league-32-test: PASS');

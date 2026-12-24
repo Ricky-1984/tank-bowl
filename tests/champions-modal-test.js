@@ -39,4 +39,16 @@ const css = readFileSync(new URL('../assets/css/match.css', import.meta.url), 'u
 assert.match(css, /\.champions-dialog/);
 assert.match(css, /prefers-reduced-motion[\s\S]*champions-confetti/);
 
+// Identità campione: figure coi colori kit risolti e numero, strip
+// kit/casco reali con patch campione, monogramma e wordmark.
+assert.match(svg, /<text[^>]*>\d+<\/text>/, 'numero sulla maglia delle figure');
+assert.match(modal, /resolvedKitColors\(team, 'home'\)/);
+assert.match(modal, /champions-kit-strip/);
+assert.match(modal, /kitSvg\(team, 'home', \{[\s\S]*championPatch: true/);
+assert.match(modal, /helmetSvg\(team, 'home'\)/);
+assert.match(modal, /monogramSvg\(team\)/);
+assert.match(modal, /wordmarkHtml\(team\)/);
+assert.match(modal, /isCaptain\(team, player\)/);
+assert.match(modal, /flex-wrap:wrap/, 'strip campioni senza overflow mobile');
+
 console.log('champions-modal-test: PASS');

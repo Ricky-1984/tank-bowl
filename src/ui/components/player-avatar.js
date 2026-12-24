@@ -3,6 +3,9 @@
 // salvate alla generazione, oppure derivate dall'id per i vecchi salvataggi.
 import { hashSeed } from '../../utils/random.js';
 import { HAIR_COLORS, HAIR_STYLES, SKIN_TONES } from '../../data/names.js';
+import {
+  ensureTeamIdentity, isCaptain, kitFor, monogramFor, resolvedKitColors,
+} from '../../engine/team-identity.js';
 
 export { HAIR_COLORS, HAIR_STYLES, SKIN_TONES };
 
@@ -39,12 +42,20 @@ function safeColor(value, fallback) {
 
 // Restituisce markup SVG. decorative=true per le liste, dove il nome del
 // giocatore è già il testo del link: niente doppia lettura screen reader.
-export function playerAvatarSvg(player, team, { decorative = true } = {}) {
+export function playerAvatarSvg(player, team, { decorative = true, kitType = 'home', captain, championPatch } = {}) {
   const look = playerAppearance(player);
   const skin = SKIN_TONES[look.skin];
   const hair = HAIR_COLORS[look.hairColor];
-  const helmet = safeColor(team?.color, '#006d77');
-  const accent = safeColor(team?.accent, '#f26a21');
+  const identity = team ? ensureTeamIdentity(team) : null;
+  const kit = team ? kitFor(team, kitType) : null;
+  const colors = team ? resolvedKitColors(team, kitType) : null;
+  const helmet = colors?.helmet ?? safeColor(team?.color, '#006d77');
+  const accent = colors?.trim ?? safeColor(team?.accent, '#f26a21');
+  const jersey = colors?.jersey ?? helmet;
+  const numberColor = colors?.number ?? '#ffffff';
+  const facemask = colors?.facemask ?? '#d7dee6';
+  const showCaptain = captain ?? (team ? isCaptain(team, player) : false);
+  const showChampion = championPatch ?? identity?.championPatchSeason ?? false;
   const number = playerNumber(player);
   const hairSides = look.hairStyle === 'rasati' ? '' : `
     <path d="M27 43 q-3 17 3 27 l7 -3 q-4 -12 -2 -24z" fill="${hair}"/>
@@ -61,9 +72,11 @@ export function playerAvatarSvg(player, team, { decorative = true } = {}) {
     : `role="img" aria-label="Icona di ${String(player?.name ?? 'giocatore').replaceAll('"', '&quot;')} con casco numero ${number}"`;
   return `<svg class="player-avatar" viewBox="0 0 100 100" ${label} xmlns="http://www.w3.org/2000/svg">
     <circle cx="50" cy="50" r="48" fill="${accent}" opacity=".22"/>
-    <path d="M14 100 q4 -24 36 -24 q32 0 36 24z" fill="${helmet}"/>
+    <path d="M14 100 q4 -24 36 -24 q32 0 36 24z" fill="${jersey}"/>
     <path d="M38 78 h24 l-4 22 h-16z" fill="${accent}"/>
-    <text x="50" y="96" text-anchor="middle" font-size="13" font-weight="800" fill="#ffffff">${number}</text>
+    <text x="50" y="96" text-anchor="middle" font-size="13" font-weight="800" fill="${numberColor}">${number}</text>
+    ${showCaptain ? `<g class="avatar-patch-captain"><circle cx="79" cy="89" r="8" fill="#ffffff" stroke="${accent}" stroke-width="2"/><text x="79" y="93" text-anchor="middle" font-size="10" font-weight="900" fill="#111111">C</text></g>` : ''}
+    ${showChampion ? `<g class="avatar-patch-champion"><path d="M14 82 h14 v8 q0 7 -7 9 q-7 -2 -7 -9z" fill="#f2c14e" stroke="#8a5a00" stroke-width="1.5"/><text x="21" y="92" text-anchor="middle" font-size="8" fill="#5c3a00">★</text></g>` : ''}
     ${longHair}
     <ellipse cx="50" cy="55" rx="21" ry="25" fill="${skin}"/>
     ${hairSides}${curls}
@@ -72,9 +85,13 @@ export function playerAvatarSvg(player, team, { decorative = true } = {}) {
     ${beard}
     <path d="M42 72 q8 5 16 0" fill="none" stroke="#7c3f2c" stroke-width="2.5" stroke-linecap="round"/>
     <path d="M24 48 q0 -34 26 -34 q26 0 26 34 l-7 3 q-2 -19 -19 -19 q-17 0 -19 19z" fill="${helmet}"/>
-    <path d="M46 14 h8 l2 18 h-12z" fill="${accent}"/>
+    ${kit?.helmetStripe === 'double'
+      ? `<path d="M42 14 h5 l1 18 h-7z M53 14 h5 l1 18 h-7z" fill="${colors.helmetStripe}"/>`
+      : kit?.helmetStripe === 'none' ? ''
+      : `<path d="M46 14 h8 l2 18 h-12z" fill="${colors?.helmetStripe ?? accent}"/>`}
+    ${kit?.helmetLogo && team ? `<text x="30" y="38" text-anchor="middle" font-size="9" font-weight="900" fill="${colors.helmetStripe}">${monogramFor(team)}</text><text x="70" y="38" text-anchor="middle" font-size="9" font-weight="900" fill="${colors.helmetStripe}">${monogramFor(team)}</text>` : ''}
     <circle cx="27" cy="50" r="6" fill="${helmet}"/><circle cx="73" cy="50" r="6" fill="${helmet}"/>
-    <path d="M27 58 h46 M32 58 v12 h36 v-12 M42 58 v12 M58 58 v12" fill="none" stroke="#d7dee6" stroke-width="3.5" stroke-linecap="round"/>
+    <path d="M27 58 h46 M32 58 v12 h36 v-12 M42 58 v12 M58 58 v12" fill="none" stroke="${facemask}" stroke-width="3.5" stroke-linecap="round"/>
   </svg>`;
 }
 

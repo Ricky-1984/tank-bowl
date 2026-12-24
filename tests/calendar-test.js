@@ -174,7 +174,7 @@ assert.equal(multiRecoveryState.inbox.some((message) => message.id.startsWith('r
   'niente messaggi rientro singoli quando sono più di uno');
 
 // Più infortuni nella stessa partita: un infortunato per riga.
-const multiInjuryState = createCareer({ seed: 'inj10' });
+const multiInjuryState = createCareer({ seed: 'inj0' });
 simulateFixture(multiInjuryState, nextUserFixture(multiInjuryState));
 const multiInjuryMessage = multiInjuryState.inbox.find((message) =>
   message.id.startsWith('infortuni-'));

@@ -201,9 +201,21 @@ export function renderHome(root, ctx) {
       row.teamId === state.userTeamId ? 'home-division-user' : '',
       row.seed ? 'home-division-playoff' : '',
     ].join(' ').trim() || null);
+    const badgeWrap = el('span', 'home-division-team');
+    badgeWrap.append(teamBadge(row.team));
+    if (row.clinchMarker) {
+      const meanings = [
+        row.clinchedPlayoff ? 'playoff matematici' : '',
+        row.clinchedDivision ? 'titolo di Division matematico' : '',
+      ].filter(Boolean).join(', ');
+      const marker = el('span', 'clinch-marker', row.clinchMarker);
+      marker.title = meanings;
+      marker.setAttribute('aria-label', meanings);
+      badgeWrap.append(marker);
+    }
     item.append(
       el('span', 'home-division-rank', `${row.divisionRank}.`),
-      teamBadge(row.team),
+      badgeWrap,
       el('span', 'home-division-record', `${recordLabel(row)} · ${pctLabel(row)}`),
       el('span', 'home-division-seed', row.seed ? `n. ${row.seed}${row.seed === 1 ? ' · bye' : ''}` : '—'),
     );

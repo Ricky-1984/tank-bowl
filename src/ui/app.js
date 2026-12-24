@@ -16,6 +16,7 @@ import { renderMarket } from './pages/market.js';
 import { renderFinances } from './pages/finances.js';
 import { ensureSeason } from '../engine/season.js';
 import { renderSettings } from './pages/settings.js';
+import { registerServiceWorker } from './components/install-app.js';
 import { renderStadium } from './pages/stadium.js';
 import { COLOR_THEMES, applyColorTheme, applyTheme, colorThemeLabel, normalizeColorTheme, normalizeTheme } from './theme.js';
 import { captureTabSelections, clearPreservedTabSelections } from './components/tabs.js';
@@ -41,7 +42,7 @@ const PAGES = [
   ['cronologia', 'Cronologia', '🕘', renderCareerHistory],
   ['impostazioni', 'Impostazioni', '⚙️', renderSettings],
 ];
-const MOBILE_MAIN = ['home', 'rosa', 'partita', 'lega'];
+const MOBILE_MAIN = ['home', 'inbox', 'rosa', 'partita'];
 
 const loadedGame = await loadGameAsync();
 const savedGame = isCareerSetupComplete(loadedGame) ? loadedGame : null;
@@ -247,10 +248,20 @@ for (const page of PAGES) {
   nav.append(navLink(page));
   if (!MOBILE_MAIN.includes(page[0])) moreMenu.append(navLink(page));
 }
+function closeMoreMenu() {
+  moreMenu.hidden = true;
+  moreButton.setAttribute('aria-expanded', 'false');
+}
 moreButton.addEventListener('click', () => {
   const open = moreMenu.hidden;
   moreMenu.hidden = !open;
   moreButton.setAttribute('aria-expanded', String(open));
+});
+document.addEventListener('click', (event) => {
+  if (!moreMenu.hidden && !moreMenu.contains(event.target) && !moreButton.contains(event.target)) closeMoreMenu();
+});
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && !moreMenu.hidden) { closeMoreMenu(); moreButton.focus(); }
 });
 
 let lastRouteId = 'home';
@@ -538,10 +549,31 @@ document.addEventListener('keydown', (event) => {
   }
 });
 
-// Service worker per cache e aggiornamenti del gioco online.
-// Per ora niente download/installazione dell'app (decisione 2026-12-20).
-if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => {
-    navigator.serviceWorker.register('service-worker.js').catch(() => {});
-  });
+// Ricerca mobile: icona in header, pannello a tutto schermo
+// (stesso motore della ricerca desktop, niente Ctrl+K).
+const searchToggle = document.querySelector('#search-toggle');
+function setMobileSearch(open) {
+  document.body.classList.toggle('search-open', open);
+  searchToggle?.setAttribute('aria-expanded', String(open));
+  if (open) { searchInput?.focus(); renderSearch(); }
+  else closeSearch();
 }
+searchToggle?.addEventListener('click', () => {
+  setMobileSearch(!document.body.classList.contains('search-open'));
+});
+searchResults?.addEventListener('click', () => setMobileSearch(false));
+document.querySelector('#search-close')?.addEventListener('click', () => {
+  setMobileSearch(false);
+  searchToggle?.focus();
+});
+window.addEventListener('hashchange', () => setMobileSearch(false));
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && document.body.classList.contains('search-open')) {
+    setMobileSearch(false);
+    searchToggle?.focus();
+  }
+});
+
+// Service worker: precache completa per l'app installabile/offline,
+// avviso (mai ricarica automatica) quando c'è una nuova versione.
+registerServiceWorker();

@@ -20,7 +20,7 @@ Test automatici con Node, senza dipendenze: `node tests/match-engine-test.js` si
 - `calendar-test.js`: Bozza C, slot domenica/lunedì, avanzamento giornaliero/salto, piano staff, infortuni in giorni, offerte/deadline, playoff con riposo, offseason datata e migrazione.
 
 - `training-focus-test.js`: argomenti allenamento per reparto, piano staff, modelli, migrazione vecchi focus, effetti rating bilanciati e UI colonne.
-- `salary-cap-test.js`: salary cap obbligatorio 130, gradini introiti/cap e news, controlli firme/rinnovi/scambi/promozioni, rientro preseason, prezzi adattati, slot casuale invariato e massa breve.
+- `salary-cap-test.js`: salary cap obbligatorio 132,5, gradini introiti +4,2%/cap +4% e news, controlli firme/rinnovi/scambi/promozioni, rientro preseason, prezzi adattati, slot casuale invariato e massa breve.
 - `save-load-test.js`: salvataggio lega a 32 (version 5), IndexedDB async con fallback localStorage, mirror settings tema, vecchi salvataggi scartati.
 - `new-career-dialog-test.js`: maschera senza scelta cap/conference/Division, posizione casuale dal seed (distribuzione su 320 seed), cap obbligatorio.
 - `inbox-page-test.js`: menu Inbox sotto Home con badge, titoli raggruppati per data, corpo a destra, apertura con lettura automatica e niente segna-tutti.

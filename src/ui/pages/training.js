@@ -9,8 +9,8 @@ import {
   TRAINING_INTENSITIES, TRAINING_TEMPLATES, TRAINING_UNITS,
   trainingFocusDescription, trainingFocusLabel, trainingFocusOptions,
   applyTrainingTemplate, approveTrainingPlan, ensureManagement, hireStaff,
-  injuredPlayers, injuryLabel, managementSummary, staffCandidates,
-  updateTrainingSession,
+  hireStaffQuote, injuredPlayers, injuryLabel, managementSummary, renewStaff,
+  staffCandidates, staffEffectText, staffRetirementBand, trainingLoadForecast, updateTrainingSession,
 } from '../../engine/management.js';
 import { formatDate, formatDateShort } from '../../engine/calendar.js';
 import { nextFixtureForTeam } from '../../engine/season.js';
@@ -87,6 +87,14 @@ function trainingPanel(ctx, team, locked, status) {
   header.append(el('p', 'muted',
     `${plan.reviewed ? 'Piano rivisto/approvato.' : 'Da rivedere: approva o correggi i singoli giorni.'} `
     + `Partita: ${formatDate(plan.matchDate)}.`));
+  const forecast = trainingLoadForecast(team);
+  const signed = forecast.delta > 0 ? `+${forecast.delta}` : String(forecast.delta);
+  header.append(el('p', 'training-load-forecast',
+    `Carico rimasto: ${forecast.training} sedute (${forecast.intense} reparti intensi, `
+    + `${forecast.normal} normali, ${forecast.light} leggeri) · riposo/recupero `
+    + `${forecast.rest + forecast.recovery} · rifinitura ${forecast.walkthrough}. `
+    + `Condizione titolari prevista prima della partita: ${forecast.current} → ${forecast.projected} (${signed}); `
+    + `dopo la partita circa ${forecast.afterMatch} (fatica partita −10).`));
   const actions = el('div', 'action-row');
   const approve = el('button', 'button primary', 'Approva piano');
   approve.type = 'button';
@@ -193,7 +201,7 @@ function trainingPanel(ctx, team, locked, status) {
         const result = updateTrainingSession(team, session.date, unit.id,
           { intensity: intensitySelect.value }, today);
         status.textContent = result.ok ? `${unit.label}: intensità aggiornata.` : result.reason;
-        if (result.ok) ctx.save();
+        if (result.ok) { ctx.save(); ctx.refresh?.(); }
         else ctx.refresh?.();
       });
       const stack = el('div', 'training-unit-stack');
@@ -210,6 +218,17 @@ function trainingPanel(ctx, team, locked, status) {
   return wrap;
 }
 
+function staffBadges(ctx, member) {
+  const badges = [];
+  if (member.interim) badges.push('INTERIM livello 2 · stipendio dimezzato');
+  if (member.retiring) badges.push('ULTIMA STAGIONE · ritiro annunciato');
+  if (!member.interim && member.contract?.endSeason === ctx.state.season) {
+    badges.push('IN SCADENZA');
+  }
+  if (member.contract?.grace) badges.push('Grazia migrazione');
+  return badges;
+}
+
 function staffDialog(ctx, team, role, locked, status) {
   const dialog = el('dialog', 'management-dialog');
   dialog.setAttribute('aria-labelledby', `staff-dialog-${role.id}`);
@@ -220,29 +239,53 @@ function staffDialog(ctx, team, role, locked, status) {
   close.type = 'button';
   header.append(title, close);
   const body = el('div', 'management-dialog-body');
+  const incumbent = team.staff[role.id];
   body.append(el('p', 'muted',
-    'Un solo cambio staff a settimana. Lo stipendio secondo livello e ruolo è addebitato a rate settimanali in Finanze.'));
+    'Pool condiviso e finito con le CPU: chi viene preso sparisce per tutti. '
+    + 'Un solo cambio staff a settimana; stipendio bloccato in contratto, a rate settimanali in Finanze. '
+    + `Attuale: ${incumbent.name}, livello ${incumbent.level}/5.`));
+  const yearsLabel = el('label', null, 'Durata contratto ');
+  const yearsSelect = el('select');
+  yearsSelect.setAttribute('aria-label', 'Durata contratto staff');
+  for (const years of [1, 2, 3, 4]) {
+    const option = el('option', null,
+      `${years} ${years === 1 ? 'anno' : 'anni'}${years === 1 ? ' (+5% stipendio)' : years === 3 ? ' (−5%)' : years === 4 ? ' (−8%)' : ''}`);
+    option.value = String(years);
+    option.selected = years === 2;
+    yearsSelect.append(option);
+  }
+  yearsLabel.append(yearsSelect);
+  body.append(yearsLabel);
   const list = el('div', 'staff-candidates');
   const changeKey = `${ctx.state.season}-${ctx.state.phase}-${ctx.state.week}`;
   const alreadyChanged = ctx.state.management?.lastStaffChangeKey === changeKey;
-  for (const candidate of staffCandidates(ctx.state, role.id)) {
+  const candidates = staffCandidates(ctx.state, role.id);
+  if (!candidates.length) {
+    list.append(el('p', 'muted', 'Nessun candidato disponibile nel pool per questo ruolo.'));
+  }
+  for (const candidate of candidates) {
     const card = el('section', 'card staff-candidate');
+    const quote = hireStaffQuote(ctx.state, team, role.id, candidate, 2);
     card.append(
       el('h4', null, candidate.name),
-      el('p', null, `Livello ${candidate.level}/5 · ${'★'.repeat(candidate.level)}${'☆'.repeat(5 - candidate.level)} · ${candidate.age} anni · ${formatMoney(staffSalary(candidate, role.id))}/anno`),
-      el('p', 'muted', role.effect),
+      el('p', null, `Livello ${candidate.level}/5 · ${'★'.repeat(candidate.level)}${'☆'.repeat(5 - candidate.level)} · ${candidate.age} anni · esperienza ${candidate.experience}/100 · ${formatMoney(staffSalary(candidate, role.id, ctx.state))}/anno (2 anni)`),
+      el('p', 'muted',
+        `Confronto con attuale: livello ${quote.levelDelta >= 0 ? '+' : ''}${quote.levelDelta} · `
+        + `buonuscita uscente ${formatMoney(quote.buyout)} · ${staffRetirementBand(candidate.age)}. ${staffEffectText(role.id)}`),
     );
     const hire = el('button', 'button primary', alreadyChanged ? 'Cambio già usato questa settimana' : `Assumi ${candidate.name}`);
     hire.type = 'button';
     hire.disabled = locked || alreadyChanged;
     hire.addEventListener('click', () => {
-      if (!hireStaff(ctx.state, team, role.id, candidate)) {
+      const years = Number(yearsSelect.value) || 2;
+      const finalQuote = hireStaffQuote(ctx.state, team, role.id, candidate, years);
+      if (!hireStaff(ctx.state, team, role.id, candidate, { years })) {
         status.textContent = 'Cambio staff non riuscito: forse hai già cambiato staff questa settimana.';
         return;
       }
       ctx.save();
       dialog.close();
-      status.textContent = `${candidate.name} è il nuovo ${role.label.toLowerCase()} (livello ${candidate.level}/5).`;
+      status.textContent = `${candidate.name} è il nuovo ${role.label.toLowerCase()} (livello ${candidate.level}/5, ${years} anni, ${formatMoney(finalQuote.salary)}/anno${finalQuote.buyout ? `, buonuscita ${formatMoney(finalQuote.buyout)}` : ''}).`;
       ctx.refresh?.();
     });
     card.append(hire);
@@ -260,19 +303,38 @@ function staffDialog(ctx, team, role, locked, status) {
 
 function staffPanel(ctx, team, locked, status) {
   const wrap = el('div', 'management-panel');
+  const interimRoles = STAFF_ROLES.filter((role) => team.staff[role.id].interim);
+  if (interimRoles.length) {
+    wrap.append(el('p', 'management-status',
+      `⚠️ Vacanze staff con interim livello 2: ${interimRoles.map((role) => role.label).join(', ')}. `
+      + 'Nessuna assunzione automatica per te: scegli dai candidati (pool condiviso con le CPU).'
+      + (team.staff.scout.interim ? ' Scout interim: stime potenziale più larghe anche al Draft.' : '')));
+  }
   wrap.append(el('p', 'muted',
-    'Livelli 1–5 con effetti piccoli ma reali su rating, morale, crescita, stima potenziale e recuperi. ' +
-    'I candidati cambiano ogni martedì; un solo cambio a settimana.'));
+    'Staff vivo: contratti con scadenza e stipendio bloccato, esperienza e progressione/declino, '
+    + 'ritiri annunciati un anno prima, pool candidati persistente condiviso con le CPU. '
+    + 'Effetti numerici dichiarati per ruolo; un solo cambio a settimana.'));
   const grid = el('div', 'staff-grid');
   for (const role of STAFF_ROLES) {
     const member = team.staff[role.id];
+    const badges = staffBadges(ctx, member);
     const card = el('section', 'card staff-card');
+    const experience = el('progress');
+    experience.max = 100;
+    experience.value = member.experience ?? 0;
+    experience.setAttribute('aria-label',
+      `Esperienza ${role.label}: ${member.experience ?? 0}/100 verso il livello successivo`);
     card.append(
       el('h4', null, `${role.icon} ${role.label}`),
       el('p', 'staff-name', member.name),
-      el('p', null, `Livello ${member.level}/5 · ${'★'.repeat(member.level)}${'☆'.repeat(5 - member.level)} · ${member.age} anni · ${formatMoney(staffSalary(member, role.id))}/anno`),
-      el('p', 'muted', role.effect),
+      el('p', null, `Livello ${member.level}/5 · ${'★'.repeat(member.level)}${'☆'.repeat(5 - member.level)} · ${member.age} anni · ${formatMoney(staffSalary(member, role.id, ctx.state))}/anno`),
+      el('p', null,
+        `Contratto fino al ${member.contract?.endSeason ?? '—'} · anni nel ruolo ${member.yearsInRole ?? 0} · ${staffRetirementBand(member.age)}`),
+      experience,
+      el('p', 'muted', `Esperienza ${member.experience ?? 0}/100 verso il livello successivo.`),
     );
+    if (badges.length) card.append(el('p', null, badges.join(' · ')));
+    card.append(el('p', 'muted', staffEffectText(role.id)));
     const button = el('button', 'button', 'Vedi candidati');
     button.type = 'button';
     button.disabled = locked;
@@ -285,6 +347,22 @@ function staffPanel(ctx, team, locked, status) {
     });
     dialog.addEventListener('close', () => button.focus());
     card.append(button, dialog);
+    if (!member.interim && !member.retiring) {
+      const renew = el('button', 'button', 'Rinnova 2 anni a mercato');
+      renew.type = 'button';
+      renew.disabled = locked;
+      renew.setAttribute('aria-label', `Rinnova ${member.name} per 2 anni a prezzo di mercato`);
+      renew.addEventListener('click', () => {
+        if (renewStaff(ctx.state, team, role.id, { years: 2 })) {
+          ctx.save();
+          status.textContent = `${member.name} rinnovato fino al ${team.staff[role.id].contract.endSeason} a ${formatMoney(team.staff[role.id].contract.salary)}/anno.`;
+          ctx.refresh?.();
+        } else {
+          status.textContent = 'Rinnovo non riuscito.';
+        }
+      });
+      card.append(renew);
+    }
     grid.append(card);
   }
   wrap.append(grid);

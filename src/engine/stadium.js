@@ -2,8 +2,6 @@
 // naming rights e cantieri settimanali. Solo struttura ed effetti:
 // gli addebiti settimanali li applica finances.js leggendo
 // stadiumEffects() (manutenzione, naming, rata cantiere).
-import { createRandom } from '../utils/random.js';
-
 export const SECTORS = [
   { id: 'nord', label: 'Nord', kind: 'side', adjacent: [] },
   { id: 'sud', label: 'Sud', kind: 'side', adjacent: [] },
@@ -20,13 +18,29 @@ export const SECTOR_TYPES = [
   { id: 'open', label: 'Scoperta' },
   { id: 'covered', label: 'Coperta' },
   { id: 'double', label: 'Doppio anello' },
+  { id: 'triple', label: 'Triplo anello' },
 ];
 
 export const SERVICES = [
   { id: 'bar', label: 'Bar' },
   { id: 'restaurant', label: 'Ristorante' },
   { id: 'shop', label: 'Negozio' },
+  // Box VIP: solo su doppio/triplo anello (normalizeSectors lo
+  // rimuove altrove, anche in caso di downgrade del settore).
+  { id: 'vip', label: 'Box VIP' },
 ];
+
+// Dirigibile sponsor: extra unico dello stadio. Si compra nel
+// cantiere come servizi/strutture, porta uno sponsor dedicato e
+// vola sopra il catino nella vista 3D.
+export const BLIMP = Object.freeze({
+  id: 'blimp',
+  label: 'Dirigibile sponsor',
+  cost: 14,
+  annualSponsor: 4.2,
+  weeklyMaintenance: 0.035,
+  description: 'Un dirigibile col marchio dello sponsor sorvola lo stadio: sponsor dedicato, più atmosfera e domanda.',
+});
 
 export const FACILITIES = [
   { id: 'comfort', label: 'Comfort', description: 'Sedili, bagni e accessi: più domanda e atmosfera.' },
@@ -36,37 +50,241 @@ export const FACILITIES = [
   { id: 'medical', label: 'Centro medico', description: 'Prevenzione e recupero degli infortunati.' },
 ];
 
-// Nomi inventati, nessun riferimento a marchi reali.
+// Nomi inventati, nessun riferimento a marchi reali. `annual` è il
+// riferimento storico; le offerte vere sono generate da
+// namingOffers() e scalate su capienza/atmosfera/presenze/playoff,
+// con tetto dichiarato a 18 M€/anno.
 export const NAMING_OFFERS = [
-  { id: 'aurora', name: 'Aurora Bank', annual: 7, description: 'Offerta prudente e sicura.' },
-  { id: 'veltra', name: 'Veltra', annual: 10, description: 'Marchio tecnologico in crescita.' },
-  { id: 'norda', name: 'Norda Drinks', annual: 13, description: 'Vuole il nome ben visibile a ogni partita.' },
-  { id: 'kite', name: 'Kite Airways', annual: 16, description: 'La più generosa: il tuo stadio diventa il suo cartellone.' },
+  { id: 'aurora', name: 'Aurora Bank', annual: 7, brandFactor: 0.72, minCapacity: 0, description: 'Offerta prudente e sicura, senza requisiti.' },
+  { id: 'veltra', name: 'Veltra', annual: 10, brandFactor: 0.85, minCapacity: 0, description: 'Marchio tecnologico in crescita, senza requisiti.' },
+  { id: 'norda', name: 'Norda Drinks', annual: 13, brandFactor: 0.95, minCapacity: 0, description: 'Vuole il nome ben visibile a ogni partita.' },
+  { id: 'kite', name: 'Kite Airways', annual: 16, brandFactor: 1, minCapacity: 0, description: 'La più generosa: il tuo stadio diventa il suo cartellone.' },
+];
+
+// Contratto naming: 4 anni per tutte le varianti. Sicura paga meno
+// e costa meno uscire; aggressiva paga di più ma fuori dai playoff
+// la rata vale l'85% (clausola dichiarata) e l'uscita costa di più.
+export const NAMING_CONTRACT_YEARS = 4;
+export const NAMING_VARIANTS = [
+  { id: 'safe', label: 'Sicura', factor: 0.85, penaltyRate: 0.25, clause: 'Nessuna clausola: importo garantito.' },
+  { id: 'standard', label: 'Standard', factor: 1, penaltyRate: 0.4, clause: 'Nessuna clausola: importo garantito.' },
+  { id: 'aggressive', label: 'Aggressiva', factor: 1.15, penaltyRate: 0.55, clause: 'Clausola playoff: fuori dai playoff la rata vale l’85%.' },
 ];
 
 const SECTOR_BY_ID = new Map(SECTORS.map((sector) => [sector.id, sector]));
 const TYPE_IDS = new Set(SECTOR_TYPES.map((type) => type.id));
 const SERVICE_IDS = new Set(SERVICES.map((service) => service.id));
 
-// Capienze per settore: default tutto scoperto = 4×9.500 + 4×4.000.
+// Personalizzazione puramente estetica della vista 3D: gratuita,
+// immediata e fuori da effetti, stime, cantieri e manutenzione.
+export const APPEARANCE_OPTIONS = {
+  style: [
+    { id: 'modern', label: 'Moderno' },
+    { id: 'classic', label: 'Classico' },
+    { id: 'industrial', label: 'Industriale' },
+    { id: 'futuristic', label: 'Futuristico' },
+  ],
+  seatPattern: [
+    { id: 'uniform', label: 'Uniforme' },
+    { id: 'stripes', label: 'Strisce' },
+    { id: 'checker', label: 'Scacchi' },
+    { id: 'gradient', label: 'Gradiente' },
+  ],
+  roofShape: [
+    { id: 'rectangular', label: 'Rettangolare' },
+    { id: 'curved', label: 'Curvo' },
+  ],
+  roofColor: [
+    { id: 'accent', label: 'Accento squadra' },
+    { id: 'team', label: 'Colore squadra' },
+    { id: 'light', label: 'Chiara' },
+    { id: 'dark', label: 'Scura' },
+  ],
+  fieldPattern: [
+    { id: 'vertical', label: 'Strisce verticali' },
+    { id: 'horizontal', label: 'Strisce orizzontali' },
+    { id: 'checker', label: 'Scacchi' },
+  ],
+  endZones: [
+    { id: 'team', label: 'Colori squadra' },
+    { id: 'inverse', label: 'Invertite' },
+    { id: 'neutral', label: 'Neutre' },
+  ],
+  scene: [
+    { id: 'day', label: 'Giorno' },
+    { id: 'sunset', label: 'Tramonto' },
+    { id: 'night', label: 'Notte' },
+  ],
+};
+
+export const DEFAULT_APPEARANCE = Object.freeze({
+  style: 'modern',
+  seatPattern: 'stripes',
+  roofShape: 'rectangular',
+  roofColor: 'light',
+  fieldPattern: 'vertical',
+  endZones: 'team',
+  scene: 'day',
+  midfieldLogo: true,
+  banners: true,
+});
+
+export function normalizeAppearance(input) {
+  const appearance = { ...DEFAULT_APPEARANCE };
+  for (const [key, options] of Object.entries(APPEARANCE_OPTIONS)) {
+    if (options.some((option) => option.id === input?.[key])) appearance[key] = input[key];
+  }
+  if (typeof input?.midfieldLogo === 'boolean') appearance.midfieldLogo = input.midfieldLogo;
+  if (typeof input?.banners === 'boolean') appearance.banners = input.banners;
+  return appearance;
+}
+
+// Capienze per settore: default 4 lati scoperti = 4×9.500.
 const CAPACITY = {
-  side: { none: 0, open: 9500, covered: 11500, double: 17000 },
-  corner: { none: 0, open: 4000, covered: 5000, double: 7500 },
+  side: { none: 0, open: 9500, covered: 11500, double: 17000, triple: 21500 },
+  corner: { none: 0, open: 4000, covered: 5000, double: 7500, triple: 9500 },
 };
 // Valore di costruzione cumulativo (M€) per tipo di tribuna.
 const BUILD_VALUE = {
-  side: { none: 0, open: 18, covered: 28, double: 52 },
-  corner: { none: 0, open: 7, covered: 11, double: 20 },
+  side: { none: 0, open: 18, covered: 28, double: 52, triple: 86 },
+  corner: { none: 0, open: 7, covered: 11, double: 20, triple: 34 },
 };
-const SERVICE_COST = { bar: 1.2, restaurant: 2.2, shop: 1.6 };
+const SERVICE_COST = { bar: 1.2, restaurant: 2.2, shop: 1.6, vip: 4.5 };
 // Costo cumulativo per livello struttura, scalato per tipo.
 const FACILITY_VALUE = [0, 3, 7, 13, 21, 32];
 const FACILITY_FACTOR = { comfort: 1, parking: 0.8, screen: 1.1, training: 1.4, medical: 1.2 };
-const WEEKS_PER_SEASON = 21;
+// 23 rate settimanali a stagione (18 regular + playoff/riposo/
+// finale): importo annuo dichiarato = importo incassato, prima
+// dell'indicizzazione generica degli introiti.
+export const WEEKS_PER_SEASON = 23;
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const round2 = (value) => Math.round(value * 100) / 100;
 const clone = (value) => JSON.parse(JSON.stringify(value));
+
+// Effetti reali e dichiarati di centro allenamento e centro
+// medico (livello 1 = neutro, tetti espliciti): crescita giovani
+// ±4% per livello sopra/sotto 1; rischio infortuni ∓5% per
+// livello, durata recuperi ∓4% per livello. Stessi fattori per
+// utente e CPU, letti da management.js.
+export function facilityFactors(facilities) {
+  const training = clamp(Math.round(Number(facilities?.training)) || 1, 0, 5);
+  const medical = clamp(Math.round(Number(facilities?.medical)) || 1, 0, 5);
+  return {
+    trainingLevel: training,
+    medicalLevel: medical,
+    trainingGrowthMultiplier: round2(1 + (training - 1) * 0.04),
+    injuryRiskMultiplier: round2(1 - (medical - 1) * 0.05),
+    recoveryDaysMultiplier: round2(1 - (medical - 1) * 0.04),
+  };
+}
+
+const seasonOf = (state) => (Number.isInteger(state?.season) ? state.season : 2026);
+
+function normalizeNamingContract(raw, season, grace) {
+  if (!raw || typeof raw !== 'object') {
+    // Migrazione grazia: naming già attivo senza contratto resta
+    // valido questa e la prossima stagione, uscita senza penale.
+    return grace ? {
+      startSeason: season, endSeason: season + 1, years: 2,
+      variant: 'standard', penaltyRate: 0, grace: true,
+    } : null;
+  }
+  const variant = NAMING_VARIANTS.some((item) => item.id === raw.variant)
+    ? raw.variant : 'standard';
+  const startSeason = Number.isInteger(raw.startSeason) ? raw.startSeason : season;
+  const endSeason = Number.isInteger(raw.endSeason)
+    ? raw.endSeason : startSeason + NAMING_CONTRACT_YEARS - 1;
+  return {
+    startSeason,
+    endSeason,
+    years: Math.max(1, endSeason - startSeason + 1),
+    variant,
+    penaltyRate: clamp(Number(raw.penaltyRate) || 0, 0, 1),
+    grace: raw.grace === true,
+  };
+}
+
+// Valore base naming: ~9 M€ a 38.000 posti, ~11,7 a 54.000,
+// ~16,2 a 98.000, tetto 18 a 124.000, corretto da atmosfera,
+// presenze medie reali, playoff e titolo.
+export function namingBaseValue(state, team) {
+  const stadium = team?.stadium ?? defaultStadium(team, state?.seed);
+  const capacity = Math.max(1, stadiumCapacity(stadium));
+  let value = 9 + 9 * Math.log(capacity / 38000) / Math.log(124000 / 38000);
+  const facilities = normalizeFacilities(stadium.facilities);
+  value += ((facilities.comfort + facilities.screen) / 2 - 1) * 0.15;
+  const finance = team?.finance;
+  if (finance?.homeGames > 0) {
+    const occupancy = (finance.attendance / finance.homeGames) / capacity;
+    value += clamp((occupancy - 0.65) * 4, -1, 1.2);
+  }
+  if ((state?.playoffs?.seeds ?? []).includes(team?.id)) value += 0.8;
+  if (state?.playoffs?.championId === team?.id) value += 1.5;
+  return round2(clamp(value, 6, 18));
+}
+
+// Offerte naming generate per questa squadra: marchio × variante,
+// con requisito, durata, penale di uscita e clausola dichiarati.
+export function namingOffers(state, team) {
+  ensureStadium(state, team);
+  const base = namingBaseValue(state, team);
+  const capacity = stadiumCapacity(team.stadium);
+  const inPlayoffs = (state?.playoffs?.seeds ?? []).includes(team?.id);
+  const offers = [];
+  for (const brand of NAMING_OFFERS) {
+    const eligible = capacity >= brand.minCapacity
+      || (brand.id === 'kite' && inPlayoffs);
+    for (const variant of NAMING_VARIANTS) {
+      const annual = round2(base * brand.brandFactor * variant.factor);
+      offers.push({
+        id: brand.id, offerId: brand.id, name: brand.name,
+        variant: variant.id, variantLabel: variant.label,
+        annual, years: NAMING_CONTRACT_YEARS,
+        penaltyRate: variant.penaltyRate,
+        exitPenalty: round2(annual * NAMING_CONTRACT_YEARS * variant.penaltyRate),
+        clause: variant.clause, description: brand.description,
+        eligible,
+        requirement: eligible ? null
+          : `Richiede almeno ${brand.minCapacity.toLocaleString('it-IT')} posti${brand.id === 'kite' ? ' o i playoff' : ''}.`,
+      });
+    }
+  }
+  return offers;
+}
+
+// Penale di uscita anticipata dal contratto naming in corso:
+// quota dichiarata del residuo (anni rimasti inclusa la stagione
+// corrente). Zero in grazia migrazione o a contratto scaduto.
+export function namingExitPenalty(state, team) {
+  const naming = team?.stadium?.naming;
+  const contract = naming?.contract;
+  if (!naming?.offerId || !contract) return 0;
+  const remaining = Math.max(0, contract.endSeason - seasonOf(state) + 1);
+  return round2((naming.annual || 0) * remaining * (contract.penaltyRate || 0));
+}
+
+function chargeCash(team, state, amount, label) {
+  if (!amount || !team?.finance || !Number.isFinite(team.finance.cash)) return 0;
+  team.finance.cash = round2(team.finance.cash - amount);
+  team.finance.seasonExpenses = round2((team.finance.seasonExpenses ?? 0) + amount);
+  team.finance.ledger = [...(team.finance.ledger ?? []), {
+    season: state?.season, week: state?.week ?? 0, phase: state?.phase,
+    label, amount: -amount, kind: 'stadio', cashAfter: team.finance.cash,
+  }].slice(-80);
+  return amount;
+}
+
+// Credito cantieri limitato e dichiarato, uguale per tutti: un
+// progetto non può portare la cassa sotto −limite, dove il limite
+// cresce con i ricavi contrattuali (naming + sponsor + dirigibile).
+export function constructionCreditLimit(state, team) {
+  const stadium = ensureStadium(state, team);
+  const contractual = (stadium?.naming?.annual || 0)
+    + (team?.finance?.sponsor?.annual || 0)
+    + (stadium?.extras?.blimp ? BLIMP.annualSponsor : 0);
+  return round2(clamp(20 + contractual * 0.6, 20, 60));
+}
 
 function cleanName(value, fallback) {
   const name = String(value ?? '').trim().replace(/\s+/g, ' ').slice(0, 48);
@@ -80,54 +298,51 @@ function normalizeSectors(input, fallbackType = 'open') {
     const type = TYPE_IDS.has(raw.type) ? raw.type : fallbackType;
     const services = type === 'none' || !Array.isArray(raw.services)
       ? []
-      : [...new Set(raw.services.filter((id) => SERVICE_IDS.has(id)))];
+      : [...new Set(raw.services.filter((id) => SERVICE_IDS.has(id)
+        // Box VIP solo dove c'è una fascia hospitality: doppio/triplo.
+        && (id !== 'vip' || type === 'double' || type === 'triple')))];
     sectors[sector.id] = { type, services };
   }
   return sectors;
+}
+
+function normalizeExtras(input) {
+  return { blimp: input?.blimp === true };
 }
 
 function normalizeFacilities(input) {
   const facilities = {};
   for (const facility of FACILITIES) {
     const level = Math.round(Number(input?.[facility.id]));
-    facilities[facility.id] = Number.isFinite(level) ? clamp(level, 0, 5) : 2;
+    facilities[facility.id] = Number.isFinite(level) ? clamp(level, 0, 5) : 1;
   }
   return facilities;
 }
 
 export function defaultStadium(team, seed) {
-  const random = createRandom(`${seed ?? 'tank-bowl'}-stadio-${team?.id ?? 'squadra'}`);
-  const isUser = Boolean(team?.isUser || team?.id === 'user');
+  void seed;
   const sectors = {};
   for (const sector of SECTORS) {
-    let services = [];
-    if (isUser) {
-      // Dotazione di partenza dell'utente: bar sui lati lunghi,
-      // un negozio e un ristorante, il resto da costruire.
-      if (sector.id === 'nord' || sector.id === 'sud') services = ['bar'];
-      if (sector.id === 'est') services = ['shop'];
-      if (sector.id === 'ovest') services = ['restaurant'];
-    } else {
-      // Variazione CPU deterministica da seed + id squadra.
-      if (random.chance(0.55)) services.push('bar');
-      if (random.chance(0.28)) services.push('restaurant');
-      if (random.chance(0.38)) services.push('shop');
-    }
-    sectors[sector.id] = { type: 'open', services };
+    // Partenza uguale per utente e CPU: prima parte dei 4 lati
+    // scoperta, angoli vuoti, nessun servizio. Il resto va
+    // costruito con la cassa.
+    sectors[sector.id] = {
+      type: sector.kind === 'side' ? 'open' : 'none',
+      services: [],
+    };
   }
   const facilities = {};
-  for (const facility of FACILITIES) {
-    // Livello 2 circa: utente esattamente 2, CPU 1–3 deterministico.
-    facilities[facility.id] = isUser ? 2 : clamp(2 + random.int(-1, 1), 0, 5);
-  }
+  for (const facility of FACILITIES) facilities[facility.id] = 1;
   const base = team?.city || team?.name || 'Tank Bowl';
   const customName = cleanName(`${base} Stadium`, 'Tank Bowl Stadium');
   return {
     name: customName,
     customName,
-    naming: { offerId: null, annual: 0 },
+    naming: { offerId: null, annual: 0, contract: null },
     sectors,
     facilities,
+    extras: { blimp: false },
+    appearance: { ...DEFAULT_APPEARANCE },
     project: null,
   };
 }
@@ -144,18 +359,32 @@ export function ensureStadium(state, team) {
   const stadium = team.stadium;
   stadium.customName = cleanName(stadium.customName, fallback.customName);
   const offer = NAMING_OFFERS.find((item) => item.id === stadium.naming?.offerId);
-  stadium.naming = offer
-    ? { offerId: offer.id, annual: offer.annual }
-    : { offerId: null, annual: 0 };
-  stadium.name = offer
-    ? `${offer.name} Stadium`
+  const season = seasonOf(state);
+  let contract = offer
+    ? normalizeNamingContract(stadium.naming.contract, season, true) : null;
+  // Contratto scaduto: naming chiuso, nome personale. L'utente
+  // sceglie di nuovo (mai automatizzato); le CPU firmano col planner.
+  if (contract && season > contract.endSeason) contract = null;
+  const activeOffer = contract ? offer : null;
+  stadium.naming = activeOffer
+    ? {
+      offerId: activeOffer.id,
+      name: activeOffer.name,
+      annual: round2(Number(stadium.naming.annual) || activeOffer.annual),
+      contract,
+    }
+    : { offerId: null, annual: 0, contract: null };
+  stadium.name = activeOffer
+    ? `${activeOffer.name} Stadium`
     : cleanName(stadium.name, stadium.customName);
-  if (!offer && stadium.name !== stadium.customName && stadium.customName === fallback.customName) {
+  if (!activeOffer && stadium.name !== stadium.customName && stadium.customName === fallback.customName) {
     // Salvataggio vecchio con solo name: lo adottiamo come personale.
     stadium.customName = stadium.name;
   }
   stadium.sectors = normalizeSectors(stadium.sectors ?? fallback.sectors);
   stadium.facilities = normalizeFacilities(stadium.facilities ?? fallback.facilities);
+  stadium.extras = normalizeExtras(stadium.extras);
+  stadium.appearance = normalizeAppearance(stadium.appearance);
   if (stadium.project) {
     const project = stadium.project;
     const weeksLeft = Math.round(Number(project.weeksLeft));
@@ -171,6 +400,7 @@ export function ensureStadium(state, team) {
         pending: {
           sectors: normalizeSectors(project.pending.sectors),
           facilities: normalizeFacilities(project.pending.facilities),
+          extras: normalizeExtras(project.pending.extras ?? stadium.extras),
         },
       };
     }
@@ -242,13 +472,16 @@ export function stadiumEffects(state, team) {
   // Durante il cantiere una parte dello stadio è chiusa: −15%.
   const capacity = stadium.project ? Math.round(rawCapacity * 0.85) : rawCapacity;
   const closedBowl = SECTORS.every((sector) => sectors[sector.id].type !== 'none');
-  const roof = SECTORS.every((sector) => sectors[sector.id].type === 'double');
+  // Tetto/catino completo: ogni settore almeno doppio anello.
+  const roof = SECTORS.every((sector) => ['double', 'triple'].includes(sectors[sector.id].type));
+  const vipCount = countService(sectors, 'vip');
   const count = servicesCount(sectors);
+  const blimp = stadium.extras?.blimp === true;
 
   // Atmosfera: chiusura del catino, altezza tribune (pesata sulla
   // chiusura, così due sole tribune altissime non bastano),
   // capienza, servizi, comfort e maxischermo.
-  const typeScore = { none: 0, open: 0.45, covered: 0.65, double: 1 };
+  const typeScore = { none: 0, open: 0.45, covered: 0.65, double: 1, triple: 1.12 };
   let builtWeight = 0;
   let heightWeight = 0;
   let totalWeight = 0;
@@ -267,22 +500,25 @@ export function stadiumEffects(state, team) {
     + 28 * enclosure * height
     + 16 * clamp(Math.sqrt(rawCapacity / 90000), 0, 1)
     + 8 * clamp(count / 16, 0, 1)
+    + 3 * Math.sqrt(vipCount / 8)
+    + (blimp ? 2 : 0)
     + 10 * ((facilities.comfort + facilities.screen) / 10)
     + (closedBowl ? 6 : 0)
     + (roof ? 6 : 0),
     0, 100,
   ));
-  // Stadio di partenza (atmosfera ~57) ≈ 1,6, la base storica.
+  // Stadio di partenza ridotto (atmosfera ~20): vantaggio casa ~1,09.
   const homeAdvantage = round2(clamp(0.65 + atmosphere * 0.022, 0.9, 3.0));
   const demandFactor = round2(clamp(
     0.88 + atmosphere * 0.0024
     + (facilities.comfort + facilities.parking - 4) * 0.01
-    + (roof ? 0.02 : 0),
+    + (roof ? 0.02 : 0) + 0.008 * Math.sqrt(vipCount) + (blimp ? 0.01 : 0),
     0.85, 1.2,
   ));
   const foodMultiplier = round2(clamp(
     0.72 + 0.11 * Math.sqrt(countService(sectors, 'bar'))
     + 0.16 * Math.sqrt(countService(sectors, 'restaurant'))
+    + 0.05 * Math.sqrt(vipCount)
     + facilities.comfort * 0.025,
     0.6, 1.8,
   ));
@@ -293,12 +529,14 @@ export function stadiumEffects(state, team) {
   ));
   const typeMaintenance = SECTORS.reduce((sum, sector) => {
     const type = sectors[sector.id].type;
-    return sum + (type === 'double' ? 0.025 : type === 'covered' ? 0.012 : 0);
+    return sum + (type === 'triple' ? 0.04 : type === 'double' ? 0.025
+      : type === 'covered' ? 0.012 : 0);
   }, 0);
   const facilityLevels = FACILITIES.reduce((sum, facility) => sum + facilities[facility.id], 0);
   const weeklyMaintenance = round2(
     0.12 + (rawCapacity / 54000) * 0.18 + typeMaintenance
-    + count * 0.008 + facilityLevels * 0.009,
+    + count * 0.008 + vipCount * 0.012 + facilityLevels * 0.009
+    + (blimp ? BLIMP.weeklyMaintenance : 0),
   );
   return {
     capacity,
@@ -309,11 +547,24 @@ export function stadiumEffects(state, team) {
     foodMultiplier,
     merchMultiplier,
     weeklyMaintenance,
-    namingWeekly: round2((stadium.naming.annual || 0) / WEEKS_PER_SEASON),
+    namingAnnual: stadium.naming.annual || 0,
+    namingContract: stadium.naming.contract ?? null,
+    // Clausola aggressiva: fuori dai playoff la rata vale l'85%.
+    namingEffectiveAnnual: round2((stadium.naming.annual || 0)
+      * (stadium.naming.contract?.variant === 'aggressive'
+        && !(state?.playoffs?.seeds ?? []).includes(team?.id) ? 0.85 : 1)),
+    namingWeekly: round2(((stadium.naming.annual || 0)
+      * (stadium.naming.contract?.variant === 'aggressive'
+        && !(state?.playoffs?.seeds ?? []).includes(team?.id) ? 0.85 : 1)) / WEEKS_PER_SEASON),
+    ...facilityFactors(facilities),
+    blimp,
+    blimpAnnual: blimp ? BLIMP.annualSponsor : 0,
+    blimpWeekly: blimp ? round2(BLIMP.annualSponsor / WEEKS_PER_SEASON) : 0,
     constructionWeekly: stadium.project ? round2(stadium.project.weeklyCost || 0) : 0,
     closedBowl,
     roof,
     servicesCount: count,
+    vipCount,
     trainingLevel: facilities.training,
     medicalLevel: facilities.medical,
   };
@@ -322,12 +573,14 @@ export function stadiumEffects(state, team) {
 // Stima gratuita dei lavori: upgrade a prezzo pieno, demolizioni
 // con piccolo rimborso (15% tribune, 10% servizi/strutture),
 // così abbattere e ricostruire non diventa una zecca.
-export function estimateProject(current, draftSectors, draftFacilities) {
+export function estimateProject(current, draftSectors, draftFacilities, draftExtras) {
   const stadium = current?.stadium ?? current ?? {};
   const fromSectors = normalizeSectors(stadium.sectors);
   const toSectors = normalizeSectors(draftSectors);
   const fromFacilities = normalizeFacilities(stadium.facilities);
   const toFacilities = normalizeFacilities(draftFacilities ?? stadium.facilities);
+  const fromExtras = normalizeExtras(stadium.extras);
+  const toExtras = normalizeExtras(draftExtras ?? stadium.extras);
   const validation = validateStadium(draftSectors);
   const errors = [...validation.errors];
   if (draftFacilities) {
@@ -362,6 +615,14 @@ export function estimateProject(current, draftSectors, draftFacilities) {
     cost += diff >= 0 ? diff : diff * 0.1;
     work += Math.abs(diff);
   }
+  if (toExtras.blimp && !fromExtras.blimp) {
+    cost += BLIMP.cost;
+    work += BLIMP.cost;
+  } else if (!toExtras.blimp && fromExtras.blimp) {
+    // Vendita/dismissione: piccolo rimborso, come le strutture.
+    cost -= BLIMP.cost * 0.1;
+    work += BLIMP.cost * 0.5;
+  }
   cost = round2(cost);
   const changed = work > 0;
   const weeks = changed ? clamp(Math.ceil(0.8 + Math.sqrt(work) * 1.15), 1, 18) : 0;
@@ -395,16 +656,19 @@ export function startStadiumProject(state, team, draft) {
   }
   const draftSectors = draft?.sectors ?? draft;
   const draftFacilities = draft?.facilities ?? stadium.facilities;
-  const estimate = estimateProject(stadium, draftSectors, draftFacilities);
+  const draftExtras = draft?.extras ?? stadium.extras;
+  const estimate = estimateProject(stadium, draftSectors, draftFacilities, draftExtras);
   if (!estimate.valid) return { ok: false, error: estimate.errors[0], errors: estimate.errors };
   if (!estimate.changed) return { ok: false, error: 'Nessuna modifica da realizzare.' };
   const pending = {
     sectors: normalizeSectors(draftSectors),
     facilities: normalizeFacilities(draftFacilities),
+    extras: normalizeExtras(draftExtras),
   };
   if (estimate.cost <= 0) {
     stadium.sectors = pending.sectors;
     stadium.facilities = pending.facilities;
+    stadium.extras = pending.extras;
     // Rimborso demolizione accreditato subito in cassa (il costo
     // negativo della stima è già il rimborso 15%/10%).
     const refund = Math.round(-estimate.cost * 100) / 100;
@@ -418,6 +682,18 @@ export function startStadiumProject(state, team, draft) {
       }].slice(-80);
     }
     return { ok: true, applied: true, cost: estimate.cost, refund, weeks: 0, project: null };
+  }
+  // Credito limitato dichiarato: il costo totale non può portare
+  // la cassa sotto −limite contrattuale. Progetti già avviati in
+  // vecchi salvataggi restano validi (controllo solo all'avvio).
+  if (team.finance && Number.isFinite(team.finance.cash)) {
+    const creditLimit = constructionCreditLimit(state, team);
+    if (team.finance.cash - estimate.cost < -creditLimit) {
+      return {
+        ok: false, creditLimit,
+        error: `Credito cantieri insufficiente: costo ${estimate.cost.toLocaleString('it-IT')} M€, cassa ${team.finance.cash.toLocaleString('it-IT')} M€, limite di credito dichiarato ${creditLimit.toLocaleString('it-IT')} M€ (cassa − costo non può scendere sotto −limite).`,
+      };
+    }
   }
   stadium.project = {
     label: cleanName(draft?.label, projectLabel(estimate)),
@@ -442,6 +718,7 @@ export function advanceStadiumProjects(state) {
     if (stadium.project.weeksLeft > 0) continue;
     stadium.sectors = clone(stadium.project.pending.sectors);
     stadium.facilities = clone(stadium.project.pending.facilities);
+    stadium.extras = normalizeExtras(stadium.project.pending.extras ?? stadium.extras);
     completed.push({ teamId: team.id, label: stadium.project.label });
     stadium.project = null;
   }
@@ -460,17 +737,61 @@ export function setStadiumName(state, team, name) {
   return true;
 }
 
-export function chooseNaming(state, team, offerId) {
+// Firma/uscita naming a contratto (4 anni). Uscita anticipata o
+// cambio marchio/variante prima della scadenza: penale dichiarata
+// sul residuo, addebitata in cassa. Ritorna true/false come prima.
+export function chooseNaming(state, team, offerId, options = {}) {
   const stadium = ensureStadium(state, team);
   if (!stadium) return false;
+  const season = seasonOf(state);
   if (offerId === null || offerId === undefined) {
-    stadium.naming = { offerId: null, annual: 0 };
+    if (!stadium.naming.offerId) { stadium.name = stadium.customName; return true; }
+    chargeCash(team, state, namingExitPenalty(state, team),
+      'Penale uscita anticipata naming rights');
+    stadium.naming = { offerId: null, annual: 0, contract: null };
     stadium.name = stadium.customName;
     return true;
   }
-  const offer = NAMING_OFFERS.find((item) => item.id === offerId);
-  if (!offer) return false;
-  stadium.naming = { offerId: offer.id, annual: offer.annual };
+  const variantId = options.variant ?? 'standard';
+  const offer = namingOffers(state, team)
+    .find((item) => item.offerId === offerId && item.variant === variantId);
+  if (!offer || !offer.eligible) return false;
+  const current = stadium.naming;
+  if (current.offerId === offerId && current.contract?.variant === variantId
+    && current.contract.endSeason >= season) return true;
+  if (current.offerId) {
+    chargeCash(team, state, namingExitPenalty(state, team),
+      'Penale uscita anticipata naming rights');
+  }
+  stadium.naming = {
+    offerId: offer.offerId,
+    name: offer.name,
+    annual: offer.annual,
+    contract: {
+      startSeason: season,
+      endSeason: season + offer.years - 1,
+      years: offer.years,
+      variant: offer.variant,
+      penaltyRate: offer.penaltyRate,
+      grace: false,
+    },
+  };
   stadium.name = `${offer.name} Stadium`;
   return true;
+}
+
+// Applica subito una scelta estetica: nessun costo, nessun
+// cantiere e nessun effetto su atmosfera/incassi/vantaggio casa.
+export function setStadiumAppearance(state, team, patch) {
+  const stadium = ensureStadium(state, team);
+  if (!stadium) return null;
+  stadium.appearance = normalizeAppearance({ ...stadium.appearance, ...(patch ?? {}) });
+  return stadium.appearance;
+}
+
+export function resetStadiumAppearance(state, team) {
+  const stadium = ensureStadium(state, team);
+  if (!stadium) return null;
+  stadium.appearance = { ...DEFAULT_APPEARANCE };
+  return stadium.appearance;
 }

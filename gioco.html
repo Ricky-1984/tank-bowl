@@ -5,7 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Tank Bowl</title>
   <meta name="description" content="Tank Bowl: manageriale testuale di football americano.">
-  <meta name="theme-color" content="#008e97">
+  <meta name="theme-color" content="#006d77">
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="apple-mobile-web-app-title" content="Tank Bowl">
   <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="assets/icon.svg">
   <meta name="mobile-web-app-capable" content="yes">
@@ -32,6 +34,8 @@
   <link rel="stylesheet" href="assets/css/management.css">
   <link rel="stylesheet" href="assets/css/market.css">
   <link rel="stylesheet" href="assets/css/stadium.css">
+  <link rel="stylesheet" href="assets/css/identity.css">
+  <link rel="stylesheet" href="assets/css/mobile.css">
 </head>
 <body>
   <a class="skip-link" href="#page">Salta al contenuto</a>
@@ -43,11 +47,13 @@
     <button id="palette-toggle" class="palette-toggle" type="button" aria-label="Colori e tema" aria-haspopup="dialog" title="Colori e tema">
       <span aria-hidden="true">🎨</span>
     </button>
+    <button id="search-toggle" class="search-toggle" type="button" aria-label="Cerca giocatore, squadra o notizia" aria-expanded="false" aria-controls="global-search"><span aria-hidden="true">🔍</span></button>
     <form id="global-search" class="global-search" role="search">
       <label class="visually-hidden" for="global-search-input">Cerca giocatore, squadra o notizia</label>
       <input id="global-search-input" type="search" autocomplete="off" spellcheck="false"
         placeholder="Cerca giocatore, squadra, notizia…"
         role="combobox" aria-expanded="false" aria-controls="global-search-results" aria-autocomplete="list">
+      <button id="search-close" class="search-close" type="button">Chiudi ricerca</button>
       <div id="global-search-results" class="global-search-results" role="listbox" aria-label="Risultati ricerca" hidden></div>
     </form>
     <div class="header-actions">

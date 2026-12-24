@@ -42,4 +42,25 @@ assert.match(css, /\.formation-player-button \{[^}]*position: absolute;/s);
 assert.match(css, /@media \(max-width: 640px\) \{[^}]*\.formation-field/s);
 assert.doesNotMatch(tactics, /formation-grid|formation-card/);
 
-console.log('OK formazione immersiva: schema campo attacco/difesa/speciali, gettoni modale');
+// Identità: token come mini-maglia casa col numero, patch capitano,
+// colori kit risolti; click/modale e aria invariati, arte decorativa
+// che non intercetta il tocco e non allunga il gettone.
+assert.match(tactics, /formationKitArt/);
+assert.match(tactics, /kitSvg\(team, 'home', \{[\s\S]*number: playerNumber\(player\)/);
+assert.match(tactics, /formation-token-kit[\s\S]*width:22px;height:22px/);
+assert.match(tactics, /formation-captain-patch/);
+assert.match(tactics, /isCaptain\(team, player\)/);
+assert.match(tactics, /resolvedKitColors\(team, 'home'\)/);
+assert.match(tactics, /ensureTeamIdentity\(team\)/);
+assert.match(tactics, /roleBadge\.textContent = `\$\{label\} ·/);
+assert.match(tactics, /pointer-events:none/);
+
+// Contrasto token: testo scelto sul fondo effettivo (colore
+// principale chiaro/bianco -> testo scuro), badge ruolo bianco sul
+// suo fondo scuro. Niente bianco fisso sul token.
+assert.match(tactics, /readableOn\(tokenColor, \['#ffffff', '#101820'\]\)/);
+assert.match(tactics, /--team-text'/);
+assert.match(css, /\.formation-player-button \{[^}]*color: var\(--team-text, #fff\);/s);
+assert.match(css, /\.formation-token-role \{[^}]*color: #fff;/s);
+
+console.log('OK formazione immersiva: schema campo attacco/difesa/speciali, gettoni modale, mini-maglia identità');

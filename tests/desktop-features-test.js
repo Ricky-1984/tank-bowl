@@ -110,7 +110,29 @@ const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf
   // QA visiva 2026-12-18: in intestazione modale il tooltip si apre
   // sotto l'icona, altrimenti esce dal dialog e viene tagliato.
   assert.match(css, /\.management-dialog-header \.info-tooltip-text \{[\s\S]*?top: calc\(100%/, 'tooltip modale verso il basso');
-  assert.match(read('service-worker.js'), /tank-bowl-v71/, 'cache PWA aggiornata');
+  assert.match(read('service-worker.js'), /tank-bowl-v121/, 'cache PWA aggiornata');
+}
+
+// Cronologia ridisegnata: niente intro testuale né card evento,
+// striscia riepilogo, filtri con conteggi, tabella tipo/evento/
+// dettaglio con bande stagione e dettaglio inline su mobile.
+{
+  const page = read('src/ui/pages/career-history.js');
+  assert.doesNotMatch(page, /La linea del tempo della tua gestione/,
+    'niente paragrafo introduttivo in Cronologia');
+  assert.match(page, /career-summary-stat/, 'striscia riepilogo compatta');
+  assert.ok(page.includes('`${label} (${count})`'), 'filtri con conteggi');
+  assert.match(page, /data-table career-table/, 'tabella unica eventi');
+  assert.match(page, /career-season-band/, 'bande per stagione');
+  assert.match(page, /career-season-title/, 'badge campione nella banda stagione');
+  assert.match(page, /career-event-detail-inline/, 'dettaglio inline per mobile');
+  assert.doesNotMatch(page, /career-timeline/, 'niente lista di card evento');
+  const css = read('assets/css/style.css');
+  assert.match(css, /\.career-summary \{[^}]*grid-template-columns: repeat\(4/,
+    'riepilogo su una riga a desktop');
+  assert.match(css, /@media \(max-width: 859px\) \{[\s\S]*?\.career-detail-col \{ display: none; \}/,
+    'colonna dettaglio nascosta su mobile');
+  assert.doesNotMatch(css, /\.career-timeline/, 'CSS vecchia timeline rimosso');
 }
 
 console.log('desktop-features-test: PASS');

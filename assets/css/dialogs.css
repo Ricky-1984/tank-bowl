@@ -30,6 +30,41 @@
   overflow-wrap: anywhere;
   white-space: pre-line;
 }
+.message-dialog-choices {
+  display: grid;
+  gap: .65rem;
+  margin-top: 1rem;
+}
+.message-dialog-choices[hidden] { display: none; }
+.message-dialog-choice {
+  display: flex;
+  align-items: flex-start;
+  gap: .7rem;
+  padding: .8rem .9rem;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg);
+  cursor: pointer;
+}
+.message-dialog-choice:has(input:checked) {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.message-dialog-choice input {
+  width: 1.1rem;
+  height: 1.1rem;
+  margin-top: .15rem;
+  accent-color: var(--accent);
+  flex: 0 0 auto;
+}
+.message-dialog-choice span { display: grid; gap: .25rem; min-width: 0; }
+.message-dialog-choice strong { line-height: 1.3; }
+.message-dialog-choice small {
+  color: var(--muted);
+  line-height: 1.45;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
 .message-dialog-actions {
   display: flex;
   justify-content: flex-end;
@@ -66,3 +101,25 @@
   .message-dialog-card { padding: 1.1rem; }
   .message-dialog-actions .button { flex: 1 1 100%; }
 }
+
+/* Avviso nuova versione (PWA): mai ricarica automatica. */
+.install-update-toast {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: calc(1rem + env(safe-area-inset-bottom));
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  gap: .7rem;
+  flex-wrap: wrap;
+  justify-content: center;
+  max-width: min(94vw, 34rem);
+  padding: .8rem 1rem;
+  border-radius: 1rem;
+  background: var(--surface, #212429);
+  color: var(--text, #eceef0);
+  border: 1px solid var(--border, #3d434c);
+  box-shadow: 0 12px 32px rgb(0 0 0 / .35);
+}
+.install-update-toast .button { min-height: 44px; }

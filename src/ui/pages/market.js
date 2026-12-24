@@ -1,7 +1,7 @@
 // Pagina Mercato (fase 4): draft, free agency unica, scambi, tagli
 // e registro scelte in tab. Azioni in alto, liste lunghe con scroll
 // interno o modale: niente pagine infinite, scelte facili da toccare.
-import { el } from '../components/team-badge.js';
+import { el, teamBadge } from '../components/team-badge.js';
 import { renderTabs } from '../components/tabs.js';
 import { infoTooltip } from '../components/info-tooltip.js';
 import { compareButton } from '../components/player-compare.js';
@@ -10,18 +10,125 @@ import { userTeam } from '../../state/game-state.js';
 import { conferenceLabel, divisionLabel } from '../../data/names.js';
 import { calendarInfo, startRegularSeason } from '../../engine/season.js';
 import { formatDateShort } from '../../engine/calendar.js';
-import { capSummary, financeSummary, formatMoney } from '../../engine/finances.js';
 import {
-  DRAFT_ROUNDS, IN_SEASON_PHASES, PRACTICE_SQUAD_LIMIT, PRESEASON_LIMIT, ROSTER_LIMIT,
-  acceptPracticeOffer, autoCutRoster, closeFreeAgency, currentDraftPick,
+  capSummary, financeSummary, formatMoney, formatSignedMoney,
+} from '../../engine/finances.js';
+import {
+  DRAFT_ROUNDS, FREE_AGENT_SIGNING_BONUS_RATE, IN_SEASON_PHASES, PRACTICE_SQUAD_LIMIT,
+  PRESEASON_LIMIT, ROSTER_LIMIT,
+  acceptPracticeOffer, autoCutRoster, buyoutQuote, closeFreeAgency, currentDraftPick,
   cutPlayer, dismissPracticeOffer, ensureInSeasonFreeAgents, evaluateTrade,
-  executeTrade, freeAgentAskingPrice, generateTradeOffers, makeDraftPick,
-  pickLabel, pickValue, playerTradeValue, practiceContractSalary,
-  practiceSquadOffers, promotePracticePlayer, releasePracticePlayer,
+  executeTrade, freeAgentAskingPrice, freeAgentWithinCap, generateTradeOffers, makeDraftPick,
+  packageTradeValue, pickLabel, pickValue, playerTradeValue, practiceContractSalary,
+  practiceSquadOffers, promotePracticePlayer, releasePracticePlayer, retainedSalaryPlan,
   scoutEstimate, signFreeAgent, signFreeAgentToPracticeSquad,
   signRecommendedFreeAgents, simulateDraftUntilUser,
   teamLabel, teamPicks,
 } from '../../engine/market.js';
+import { ROSTER_TEMPLATE } from '../../engine/team-generator.js';
+import { playerNumber } from '../components/player-avatar.js';
+import { ensureTeamIdentity, identityFor, isCaptain } from '../../engine/team-identity.js';
+import { helmetSvg, kitSvg, monogramSvg, wordmarkHtml } from '../components/team-kit.js';
+
+// Presentazione del nuovo acquisto (scelta draft / firma free agency):
+// maglia casa fronte e retro con numero e cognome, casco,
+// monogramma/wordmark. Modale dopo l'esito, già registrato: chiuderla
+// non cambia nulla, nessuna logica di mercato toccata. Arte piccola e
+// con wrap per stare a 360/390px senza coprire testi o azioni.
+function marketIdentityArt(svg, size, className) {
+  if (!svg) return null;
+  const wrap = el('span', className);
+  wrap.setAttribute('aria-hidden', 'true');
+  wrap.style.cssText = `display:inline-flex;flex:0 0 auto;width:${size}px;height:${size}px;max-width:100%;pointer-events:none`;
+  wrap.innerHTML = svg;
+  const node = wrap.querySelector('svg');
+  if (node) node.style.cssText = 'width:100%;height:100%;display:block';
+  return wrap;
+}
+function marketKitStrip(team, player, season) {
+  try { ensureTeamIdentity(team); } catch { /* identità opzionale */ }
+  const safe = (build) => { try { return build() || ''; } catch { return ''; } };
+  const captain = player ? safe(() => isCaptain(team, player)) === true : false;
+  const championPatch = season != null
+    && Number(safe(() => identityFor(team))?.championPatchSeason) === Number(season);
+  const surname = player ? player.name.split(' ').slice(-1)[0].toUpperCase() : '';
+  const strip = el('div', 'market-kit-strip');
+  strip.style.cssText = 'display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:.6rem 1rem;margin:.6rem 0;max-width:100%';
+  const figure = (art, caption) => {
+    if (!art) return;
+    const box = el('figure', 'market-kit-figure');
+    box.style.cssText = 'display:flex;flex-direction:column;align-items:center;gap:.2rem;margin:0;min-width:0';
+    const cap = el('figcaption', 'muted', caption);
+    cap.style.cssText = 'font-size:.72rem;font-weight:700;text-align:center';
+    box.append(art, cap);
+    strip.append(box);
+  };
+  const kitOptions = {
+    number: player && player.number !== '' ? playerNumber(player) : '',
+    name: surname, captain, championPatch: championPatch ? season : false,
+  };
+  figure(marketIdentityArt(safe(() => kitSvg(team, 'home', { ...kitOptions, view: 'front' })), 76, 'market-kit-art'), 'Maglia · fronte');
+  figure(marketIdentityArt(safe(() => kitSvg(team, 'home', { ...kitOptions, view: 'back' })), 76, 'market-kit-art'), 'Maglia · retro');
+  figure(marketIdentityArt(safe(() => helmetSvg(team, 'home')), 64, 'market-helmet-art'), 'Casco');
+  const brand = el('div', 'market-kit-brand');
+  brand.style.cssText = 'display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:.5rem;min-width:0;max-width:100%';
+  const monogram = marketIdentityArt(safe(() => monogramSvg(team)), 40, 'market-monogram-art');
+  if (monogram) brand.append(monogram);
+  const wordmark = safe(() => wordmarkHtml(team));
+  if (wordmark) {
+    const mark = el('span', 'market-wordmark');
+    mark.style.cssText = 'min-width:0;max-width:100%;overflow-wrap:anywhere;font-weight:900';
+    mark.innerHTML = wordmark;
+    brand.append(mark);
+  }
+  if (brand.children.length) strip.append(brand);
+  return strip.children.length ? strip : null;
+}
+
+// Modale di presentazione dopo scelta/firma riuscita. Il messaggio di
+// stato in pagina resta quello di sempre: questa è solo la vetrina.
+function presentSigning(team, player, season, { title, detail }) {
+  if (!player || typeof document === 'undefined') return;
+  document.querySelector('.market-signing-dialog')?.remove();
+  const dialog = el('dialog', 'management-dialog market-dialog market-signing-dialog');
+  dialog.setAttribute('aria-labelledby', 'market-signing-title');
+  const header = el('div', 'management-dialog-header');
+  const heading = el('h3', null, title);
+  heading.id = 'market-signing-title';
+  const close = el('button', 'button', 'Chiudi');
+  close.type = 'button';
+  header.append(heading, close);
+  const body = el('div', 'management-dialog-body');
+  body.style.textAlign = 'center';
+  const strip = marketKitStrip(team, player, season);
+  if (strip) body.append(strip);
+  body.append(el('p', null,
+    `#${playerNumber(player)} ${player.name} · ${player.role} · ${player.age} anni`));
+  if (detail) body.append(el('p', 'muted', detail));
+  const actions = el('div', 'action-row');
+  actions.style.justifyContent = 'center';
+  const profile = el('a', 'button', 'Scheda giocatore');
+  profile.href = `#/giocatore/${encodeURIComponent(player.id)}`;
+  profile.addEventListener('click', () => dialog.close());
+  actions.append(profile);
+  body.append(actions);
+  dialog.append(header, body);
+  close.addEventListener('click', () => dialog.close());
+  dialog.addEventListener('click', (event) => {
+    if (event.target === dialog) dialog.close();
+  });
+  dialog.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') { event.preventDefault(); dialog.close(); }
+  });
+  dialog.addEventListener('close', () => {
+    dialog.remove();
+    document.querySelector('.market-tabs .box-tab[aria-selected="true"]')?.focus();
+  });
+  document.body.append(dialog);
+  if (typeof dialog.showModal === 'function') dialog.showModal();
+  else dialog.setAttribute('open', '');
+  close.focus();
+}
 
 const ROLES = ['Tutti', 'QB', 'RB', 'WR', 'TE', 'OL', 'DL', 'LB', 'CB', 'S', 'K', 'P', 'LS'];
 
@@ -45,36 +152,142 @@ function phaseText(state) {
   }[state.phase] ?? state.phase;
 }
 
-function roleChips(onChange) {
+// Chip ruolo con conteggio disponibili: si vede subito dove c'è
+// scelta e dove la lista è vuota, senza cliccare a vuoto.
+// `current` arriva dalla vista ricordata, così dopo una scelta o
+// una firma il filtro non si resetta.
+function roleChips(onChange, { counts = null, current = 'Tutti' } = {}) {
   const wrap = el('div', 'chip-group market-role-chips');
   wrap.setAttribute('role', 'group');
   wrap.setAttribute('aria-label', 'Filtra per ruolo');
-  let current = 'Tutti';
+  let selected = current;
+  const sync = () => {
+    wrap.querySelectorAll('.market-chip').forEach((chip) => {
+      chip.setAttribute('aria-pressed', String(chip.dataset.role === selected));
+    });
+  };
   for (const role of ROLES) {
-    const button = el('button', 'chip market-chip', role);
+    const count = counts ? (role === 'Tutti' ? counts.total : counts[role] ?? 0) : null;
+    const button = el('button', 'chip market-chip',
+      count === null ? role : `${role} ${count}`);
     button.type = 'button';
-    button.setAttribute('aria-pressed', String(role === current));
+    button.dataset.role = role;
+    button.setAttribute('aria-label',
+      count === null ? `Ruolo ${role}` : `Ruolo ${role}: ${count} disponibili`);
     button.addEventListener('click', () => {
-      current = role;
-      wrap.querySelectorAll('.market-chip').forEach((chip) => {
-        chip.setAttribute('aria-pressed', String(chip.textContent === current));
-      });
-      onChange(current);
+      selected = role;
+      sync();
+      onChange(role);
     });
     wrap.append(button);
+  }
+  wrap.setRole = (role) => { selected = role; sync(); };
+  sync();
+  return wrap;
+}
+
+// Bisogni rosa rispetto alla rosa tipo da 53: quanti mancano per
+// ruolo. Serve a draft e free agency per evidenziare chi copre
+// un buco vero, invece di scorrere la lista a memoria. Conta solo
+// la rosa principale: la practice squad non copre il bisogno
+// finché il giocatore non viene promosso.
+export function rosterRoleStatus(team) {
+  const counts = {};
+  for (const player of team.roster) counts[player.role] = (counts[player.role] ?? 0) + 1;
+  return Object.fromEntries(ROSTER_TEMPLATE.map(([role, target]) => {
+    const current = counts[role] ?? 0;
+    return [role, { current, target, missing: Math.max(0, target - current) }];
+  }));
+}
+
+export function rosterRoleNeeds(team) {
+  return Object.fromEntries(Object.entries(rosterRoleStatus(team))
+    .map(([role, status]) => [role, status.missing]));
+}
+
+// Spiegazione dei bisogni rosa, con i numeri presi dalla rosa tipo
+// così non possono sfasarsi dal conteggio vero dei chip.
+const templateByRole = Object.fromEntries(ROSTER_TEMPLATE);
+export const ROSTER_NEEDS_INFO =
+  'Confronto con la rosa tipo da 53: '
+  + `QB ${templateByRole.QB}, RB ${templateByRole.RB}, WR ${templateByRole.WR}, `
+  + `TE ${templateByRole.TE}, OL ${templateByRole.OL} · `
+  + `DL ${templateByRole.DL}, LB ${templateByRole.LB}, CB ${templateByRole.CB}, `
+  + `S ${templateByRole.S} · K, P e LS ${templateByRole.K} ciascuno. `
+  + 'È una guida, non un obbligo: puoi tenere più giocatori in un ruolo '
+  + 'e meno in un altro. Conta solo la rosa principale: la practice squad '
+  + 'non copre il bisogno finché non promuovi il giocatore.';
+
+function roleCounts(players) {
+  const counts = { total: players.length };
+  for (const player of players) counts[player.role] = (counts[player.role] ?? 0) + 1;
+  return counts;
+}
+
+// Riga bisogni cliccabile: un chip per ruolo scoperto con
+// attuale/obiettivo (es. "WR 4/6 · mancano 2"), click = filtro su
+// quel ruolo. Accanto all'etichetta l'icona info spiega la rosa
+// tipo, così non serve chiedere cosa significa "bisogni".
+function needsSummary(team, onPickRole) {
+  const status = rosterRoleStatus(team);
+  const missing = Object.entries(status).filter(([, roleStatus]) => roleStatus.missing > 0);
+  const wrap = el('div', 'market-needs');
+  wrap.append(
+    el('span', 'market-needs-label', 'Bisogni rosa:'),
+    infoTooltip('Bisogni rosa', ROSTER_NEEDS_INFO),
+  );
+  if (!missing.length) {
+    wrap.append(el('span', 'muted',
+      'rosa completa per ruolo: almeno il numero tipo in ogni ruolo'));
+    return wrap;
+  }
+  for (const [role, { current, target, missing: count }] of missing) {
+    const chip = el('button', 'chip market-chip market-need-chip',
+      `${role} ${current}/${target} · mancano ${count}`);
+    chip.type = 'button';
+    chip.setAttribute('aria-label',
+      `Filtra i ${role}: in rosa ${current} su ${target} della rosa tipo, ne mancano ${count}`);
+    chip.addEventListener('click', () => onPickRole(role));
+    wrap.append(chip);
   }
   return wrap;
 }
 
-function searchBox(label, onInput) {
-  const wrap = el('label', 'market-search');
-  wrap.append(el('span', null, label));
-  const input = el('input');
-  input.type = 'search';
-  input.placeholder = 'Cerca per nome…';
-  input.autocomplete = 'off';
-  input.addEventListener('input', () => onInput(input.value.trim().toLowerCase()));
-  wrap.append(input);
+// Badge in riga su prospetti/free agent: stesso attuale/obiettivo
+// dei chip, così il bisogno si legge senza risalire alla riga sopra.
+function needBadge(status, role) {
+  const roleStatus = status[role];
+  return roleStatus?.missing > 0
+    ? el('span', 'need-badge',
+      `Bisogno rosa · ${role} ${roleStatus.current}/${roleStatus.target} · mancano ${roleStatus.missing}`)
+    : null;
+}
+
+function toggleChip(label, pressed, onToggle) {
+  const button = el('button', 'chip market-chip market-toggle-chip', label);
+  button.type = 'button';
+  button.setAttribute('aria-pressed', String(pressed));
+  button.addEventListener('click', () => {
+    const next = button.getAttribute('aria-pressed') !== 'true';
+    button.setAttribute('aria-pressed', String(next));
+    onToggle(next);
+  });
+  return button;
+}
+
+function sortSelect(label, options, value, onChange) {
+  const wrap = el('label', 'market-sort');
+  wrap.append(el('span', null, 'Ordina per'));
+  const select = el('select');
+  select.setAttribute('aria-label', label);
+  for (const [optionValue, optionLabel] of options) {
+    const option = el('option', null, optionLabel);
+    option.value = optionValue;
+    select.append(option);
+  }
+  select.value = value;
+  select.addEventListener('change', () => onChange(select.value));
+  wrap.append(select);
   return wrap;
 }
 
@@ -116,36 +329,69 @@ export function sortFreeAgents(players, sort = 'overall', costOf = () => 0) {
 const freeAgentViews = new Map();
 function freeAgentView(key) {
   if (!freeAgentViews.has(key)) {
-    freeAgentViews.set(key, { sort: 'overall', rookieOnly: false });
+    freeAgentViews.set(key, {
+      sort: 'overall', rookieOnly: false, role: 'Tutti',
+      needsOnly: false, affordableOnly: false, maxAge: 0, years: 2,
+    });
   }
   return freeAgentViews.get(key);
 }
 
-function freeAgentSortControls(view, rookieCount, onChange) {
-  const wrap = el('div', 'market-sort-controls');
-  const sortLabel = el('label', 'market-sort');
-  sortLabel.append(el('span', null, 'Ordina per'));
-  const sort = el('select');
-  sort.setAttribute('aria-label', 'Ordina free agent');
-  for (const [value, label] of FREE_AGENT_SORT_OPTIONS) {
-    const option = el('option', null, label);
-    option.value = value;
-    sort.append(option);
-  }
-  sort.value = view.sort;
-  sort.addEventListener('change', () => { view.sort = sort.value; onChange(); });
-  sortLabel.append(sort);
-  const rookieToggle = el('button', 'chip market-chip market-rookie-toggle',
-    `Solo rookie (${rookieCount})`);
-  rookieToggle.type = 'button';
-  rookieToggle.setAttribute('aria-pressed', String(view.rookieOnly));
-  rookieToggle.addEventListener('click', () => {
-    view.rookieOnly = !view.rookieOnly;
-    rookieToggle.setAttribute('aria-pressed', String(view.rookieOnly));
-    onChange();
+function resetFreeAgentView(view) {
+  Object.assign(view, {
+    sort: 'overall', rookieOnly: false, role: 'Tutti',
+    needsOnly: false, affordableOnly: false, maxAge: 0,
   });
-  wrap.append(sortLabel, rookieToggle);
+}
+
+// Controlli free agency / firma practice: ordinamento, filtri
+// rapidi (rookie, bisogni rosa, entro spazio cap, età massima)
+// e reset. Tutto ricordato nella vista tra un refresh e l'altro.
+function freeAgentSortControls(view, rookieCount, onChange, { capFilter = false } = {}) {
+  const wrap = el('div', 'market-sort-controls');
+  wrap.append(sortSelect('Ordina free agent', FREE_AGENT_SORT_OPTIONS, view.sort,
+    (value) => { view.sort = value; onChange(); }));
+  wrap.append(toggleChip(`Solo rookie (${rookieCount})`, view.rookieOnly,
+    (next) => { view.rookieOnly = next; onChange(); }));
+  wrap.append(toggleChip('Solo bisogni rosa', view.needsOnly,
+    (next) => { view.needsOnly = next; onChange(); }));
+  if (capFilter) {
+    wrap.append(toggleChip('Entro spazio cap', view.affordableOnly,
+      (next) => { view.affordableOnly = next; onChange(); }));
+  }
+  const ageLabel = el('label', 'market-sort');
+  ageLabel.append(el('span', null, 'Età max'));
+  const age = el('select');
+  age.setAttribute('aria-label', 'Età massima free agent');
+  for (const [value, label] of [[0, 'Tutte'], [25, '≤ 25'], [28, '≤ 28'], [30, '≤ 30']]) {
+    const option = el('option', null, label);
+    option.value = String(value);
+    age.append(option);
+  }
+  age.value = String(view.maxAge);
+  age.addEventListener('change', () => { view.maxAge = Number(age.value); onChange(); });
+  ageLabel.append(age);
+  wrap.append(ageLabel);
+  const reset = el('button', 'chip market-chip market-reset-chip', 'Azzera filtri');
+  reset.type = 'button';
+  reset.addEventListener('click', () => { resetFreeAgentView(view); onChange(true); });
+  wrap.append(reset);
   return wrap;
+}
+
+// `withinCap` è la verifica cap reale del motore (regola dei 53,
+// eccezione minimo, transizione sopra cap), non asking <= spazio:
+// firmando il contratto più economico esce dai 53 conteggiati,
+// quindi un asking sopra lo spazio può essere firmabile. Null
+// dove il filtro cap non esiste (Firma practice).
+function filterFreeAgents(players, view, needs, costOf, withinCap) {
+  return players
+    .filter((player) => view.role === 'Tutti' || player.role === view.role)
+    .filter((player) => !view.rookieOnly || isRookieFreeAgent(player))
+    .filter((player) => !view.needsOnly || needs[player.role] > 0)
+    .filter((player) => !view.maxAge || player.age <= view.maxAge)
+    .filter((player) => !view.affordableOnly || withinCap === null
+      || withinCap(player));
 }
 
 function freeAgentNameLine(player) {
@@ -264,7 +510,8 @@ export function renderMarket(root, ctx) {
         opener: autoCut,
       })) return;
       const cuts = autoCutRoster(state, team.id);
-      refresh(`Tagliati ${cuts.length} giocatori. Rosa a ${team.roster.length}.`);
+      const dead = cuts.reduce((sum, cut) => sum + (cut.buyout?.currentDead ?? 0), 0);
+      refresh(`Tagliati ${cuts.length} giocatori. Rosa a ${team.roster.length}. Dead cap aggiunto quest'anno: ${formatMoney(dead)}.`);
     });
     const start = el('button', 'button primary', 'Inizia stagione regolare');
     start.type = 'button';
@@ -292,6 +539,195 @@ export function renderMarket(root, ctx) {
   root.append(renderTabs('Sezioni mercato', panels, 'management-tabs market-tabs', { initialIndex: initial }));
 }
 
+// Ordinamenti prospetti draft, sulle stime dello scout (mai sul
+// talento vero): stima, potenziale stimato, bisogni rosa prima,
+// più giovani, nome.
+export const DRAFT_SORT_OPTIONS = [
+  ['stima', 'Stima scout'],
+  ['potenziale', 'Potenziale stimato'],
+  ['bisogni', 'Bisogni rosa prima'],
+  ['eta', 'Più giovani'],
+  ['nome', 'Nome'],
+];
+
+export function sortDraftProspects(entries, sort = 'stima') {
+  const byName = (a, b) => a.prospect.name.localeCompare(b.prospect.name, 'it');
+  const potentialMid = (entry) => (entry.estimate.potentialMin + entry.estimate.potentialMax) / 2;
+  const sorters = {
+    stima: (a, b) => b.estimate.overall - a.estimate.overall
+      || potentialMid(b) - potentialMid(a) || byName(a, b),
+    potenziale: (a, b) => potentialMid(b) - potentialMid(a)
+      || b.estimate.overall - a.estimate.overall || byName(a, b),
+    bisogni: (a, b) => (b.need ?? 0) - (a.need ?? 0)
+      || b.estimate.overall - a.estimate.overall || byName(a, b),
+    eta: (a, b) => a.prospect.age - b.prospect.age
+      || b.estimate.overall - a.estimate.overall || byName(a, b),
+    nome: byName,
+  };
+  return [...entries].sort(sorters[sort] ?? sorters.stima);
+}
+
+// Vista draft ricordata nella sessione (filtri, ordinamento e
+// lista personale con la stella): dopo ogni scelta, anche CPU
+// simulate, si ritrova tutto come lo si era lasciato.
+const draftViews = new Map();
+function draftView(year) {
+  if (!draftViews.has(year)) {
+    draftViews.set(year, {
+      role: 'Tutti', sort: 'stima',
+      needsOnly: false, shortlistOnly: false, shortlist: new Set(),
+    });
+  }
+  return draftViews.get(year);
+}
+
+// Riepilogo dell'ultimo draft completato, mostrato quando il
+// draft non è attivo. La squadra è quella che ha effettuato la
+// scelta; ruolo, overall e valore sono invece quelli attuali del
+// giocatore, cercato in rosa, practice squad e free agency. Se
+// non è più nel gioco (ritirato o rimosso), il valore resta "—"
+// invece di riproporre un numero vecchio come fosse attuale.
+export function previousDraftRows(state) {
+  const picks = (state?.draft?.picks ?? [])
+    .filter((pick) => pick.prospectId)
+    .sort((a, b) => (a.overallPick ?? 0) - (b.overallPick ?? 0));
+  if (!picks.length) return [];
+  const teamsById = new Map((state.teams ?? []).map((team) => [team.id, team]));
+  const prospectsById = new Map(
+    (state.draft.prospects ?? []).map((prospect) => [prospect.id, prospect]));
+  const currentById = new Map();
+  for (const team of state.teams ?? []) {
+    for (const player of team.roster ?? []) currentById.set(player.id, player);
+    for (const player of team.practiceSquad ?? []) currentById.set(player.id, player);
+  }
+  for (const player of state.freeAgents ?? []) currentById.set(player.id, player);
+  return picks.map((pick) => {
+    const player = currentById.get(pick.prospectId) ?? null;
+    const prospect = prospectsById.get(pick.prospectId) ?? null;
+    return {
+      overallPick: pick.overallPick,
+      round: pick.round,
+      team: teamsById.get(pick.ownerTeamId) ?? null,
+      teamId: pick.ownerTeamId,
+      playerId: pick.prospectId,
+      playerName: player?.name ?? pick.prospectName ?? prospect?.name ?? 'Giocatore',
+      role: player?.role ?? prospect?.role ?? '—',
+      overall: player?.overall ?? null,
+      currentValue: player ? playerTradeValue(player) : null,
+      isUserTeam: pick.ownerTeamId === state.userTeamId,
+    };
+  });
+}
+
+function previousDraftSummary(state) {
+  const rows = previousDraftRows(state);
+  const card = el('section', 'card previous-draft-card');
+  if (!rows.length) {
+    card.append(
+      el('h4', null, 'Draft precedente'),
+      el('p', 'muted',
+        'Nessun draft completato in questa carriera: il riepilogo delle scelte apparirà qui dopo il primo draft.'),
+    );
+    return card;
+  }
+  const year = state.draft.year ?? state.season;
+  const heading = el('div', 'previous-draft-heading');
+  heading.append(
+    el('h4', null, `Draft ${year} · scelte effettuate`),
+    el('span', 'previous-draft-count', `${rows.length} scelte · 7 round`),
+  );
+  card.append(
+    heading,
+    el('p', 'muted previous-draft-note',
+      'Squadra che ha effettuato la scelta, con logo. Valore attuale = valore di mercato del giocatore oggi, sulla stessa scala degli scambi.'),
+  );
+
+  const filters = el('div', 'chip-group previous-draft-filters');
+  filters.setAttribute('role', 'group');
+  filters.setAttribute('aria-label', 'Filtra le scelte per round');
+  const scroll = el('div', 'previous-draft-scroll');
+  scroll.tabIndex = 0;
+  scroll.setAttribute('aria-label', `Tabella scelte draft ${year}`);
+  const table = el('table', 'previous-draft-table');
+  const caption = el('caption', null,
+    `Scelte del draft ${year}: numero, round, squadra, giocatore, ruolo, overall e valore attuale`);
+  const thead = el('thead');
+  const headRow = el('tr');
+  for (const [label, className] of [
+    ['#', 'numeric'], ['Round', 'numeric'], ['Squadra', null],
+    ['Giocatore', null], ['Ruolo', 'center'], ['Overall', 'numeric'],
+    ['Valore attuale', 'numeric'],
+  ]) {
+    const th = el('th', className, label);
+    th.scope = 'col';
+    headRow.append(th);
+  }
+  thead.append(headRow);
+  const tbody = el('tbody');
+  table.append(caption, thead, tbody);
+  scroll.append(table);
+
+  const formatValue = (value) => value === null ? '—'
+    : value.toLocaleString('it-IT', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  function renderRows(round = 0) {
+    tbody.replaceChildren();
+    const visible = round ? rows.filter((row) => row.round === round) : rows;
+    for (const row of visible) {
+      const tr = el('tr', row.isUserTeam ? 'is-user-team' : null);
+      const pickCell = el('td', 'numeric previous-draft-pick', String(row.overallPick));
+      pickCell.dataset.round = `R${row.round}`;
+      tr.append(pickCell, el('td', 'numeric', String(row.round)));
+      const teamCell = el('td', 'previous-draft-team');
+      if (row.team) {
+        const link = el('a', 'previous-draft-team-link');
+        link.href = `#/squadra/${encodeURIComponent(row.team.id)}`;
+        link.setAttribute('aria-label',
+          `Apri la rosa di ${row.team.city} ${row.team.name}`.trim());
+        link.append(teamBadge(row.team));
+        teamCell.append(link);
+      } else {
+        teamCell.textContent = teamLabel(state, row.teamId);
+      }
+      const playerCell = el('td', 'previous-draft-player');
+      if (row.currentValue !== null) {
+        const link = el('a', null, row.playerName);
+        link.href = `#/giocatore/${encodeURIComponent(row.playerId)}`;
+        playerCell.append(link);
+      } else {
+        playerCell.append(el('span', null, row.playerName));
+        playerCell.append(el('small', null, 'non più in lega'));
+      }
+      tr.append(
+        teamCell,
+        playerCell,
+        el('td', 'center previous-draft-role', row.role),
+        el('td', 'numeric', row.overall === null ? '—' : String(row.overall)),
+        el('td', 'numeric previous-draft-value', formatValue(row.currentValue)),
+      );
+      tbody.append(tr);
+    }
+  }
+
+  for (const round of [0, 1, 2, 3, 4, 5, 6, 7]) {
+    const count = round ? rows.filter((row) => row.round === round).length : rows.length;
+    const button = el('button', 'chip market-chip previous-draft-filter',
+      round ? `Round ${round} (${count})` : `Tutti (${count})`);
+    button.type = 'button';
+    button.setAttribute('aria-pressed', String(round === 0));
+    button.addEventListener('click', () => {
+      filters.querySelectorAll('.previous-draft-filter').forEach((chip) => {
+        chip.setAttribute('aria-pressed', String(chip === button));
+      });
+      renderRows(round);
+      scroll.scrollTop = 0;
+    });
+    filters.append(button);
+  }
+  renderRows();
+  card.append(filters, scroll);
+  return card;
+}
+
 function draftPanel(ctx, team, refresh, status) {
   const state = ctx.state;
   const wrap = el('div', 'management-panel');
@@ -302,7 +738,7 @@ function draftPanel(ctx, team, refresh, status) {
       el('p', null, 'Ordine inverso alla classifica, scouting imperfetto secondo il livello del tuo scout, contratti rookie economici di 4 anni. Bust e steal sono possibili: la stima non è il talento vero.'),
       el('p', 'muted', 'Le tue scelte future e le protezioni top-3 sono nella tab Scelte.'),
     );
-    wrap.append(card);
+    wrap.append(card, previousDraftSummary(state));
     return wrap;
   }
   const pick = currentDraftPick(state);
@@ -313,6 +749,12 @@ function draftPanel(ctx, team, refresh, status) {
   info.append(el('p', 'muted', pick?.ownerTeamId === team.id
     ? 'È la tua scelta: tocca Scegli sul prospetto che vuoi. Le stime sono del tuo scout.'
     : 'Scelta CPU: usa “Simula fino alla tua scelta” in alto.'));
+  const ownPicksLeft = state.draft.picks
+    .filter((item) => item.ownerTeamId === team.id && !item.prospectId);
+  if (ownPicksLeft.length) {
+    info.append(el('p', null,
+      `Tue scelte rimaste: ${ownPicksLeft.length} · prossima n. ${ownPicksLeft[0].overallPick} (round ${ownPicksLeft[0].round})`));
+  }
   const made = state.draft.picks.filter((item) => item.prospectId);
   if (made.length) {
     info.append(el('p', null, `Ultime scelte: ${made.slice(-4).map((item) => `${item.overallPick}. ${item.prospectName} (${teamLabel(state, item.ownerTeamId)})`).join(' · ')}`));
@@ -334,23 +776,47 @@ function draftPanel(ctx, team, refresh, status) {
   }
   wrap.append(info);
 
-  let roleFilter = 'Tutti';
-  let query = '';
+  const view = draftView(state.draft.year);
+  const needs = rosterRoleNeeds(team);
+  const roleStatus = rosterRoleStatus(team);
+  const undrafted = state.draft.prospects.filter((prospect) => !prospect.draftedBy);
   const listWrap = el('div', 'market-list market-scroll-list');
   listWrap.setAttribute('aria-label', 'Prospetti disponibili');
+  const resultCount = el('p', 'muted market-result-count');
   function renderList() {
+    const scrollTop = listWrap.scrollTop;
     listWrap.replaceChildren();
-    const available = state.draft.prospects
-      .filter((prospect) => !prospect.draftedBy)
-      .filter((prospect) => roleFilter === 'Tutti' || prospect.role === roleFilter)
-      .filter((prospect) => !query || prospect.name.toLowerCase().includes(query));
-    if (!available.length) listWrap.append(el('p', 'muted', 'Nessun prospetto con questi filtri.'));
-    for (const prospect of available) {
-      const estimate = scoutEstimate(state, team, prospect);
+    const entries = sortDraftProspects(undrafted
+      .filter((prospect) => view.role === 'Tutti' || prospect.role === view.role)
+      .filter((prospect) => !view.needsOnly || needs[prospect.role] > 0)
+      .filter((prospect) => !view.shortlistOnly || view.shortlist.has(prospect.id))
+      .map((prospect) => ({
+        prospect,
+        estimate: scoutEstimate(state, team, prospect),
+        need: needs[prospect.role] ?? 0,
+      })), view.sort);
+    resultCount.textContent = `${entries.length} prospetti disponibili`
+      + (view.role !== 'Tutti' ? ` · ruolo ${view.role}` : '')
+      + (view.shortlist.size ? ` · ${view.shortlist.size} nella tua lista` : '');
+    // Il conteggio sul toggle segue le stelle messe/tolte.
+    const toggle = wrap.querySelector('[data-shortlist-toggle="true"]');
+    if (toggle) toggle.textContent = `Solo la mia lista (${view.shortlist.size})`;
+    if (!entries.length) {
+      listWrap.append(el('p', 'muted',
+        'Nessun prospetto con questi filtri. Azzera i filtri per rivederli tutti.'));
+    }
+    for (const { prospect, estimate } of entries) {
       const row = el('article', 'card market-row');
       const text = el('div', 'market-row-text');
+      const title = el('strong', null,
+        `${prospect.name} · ${prospect.role} · ${prospect.age} anni`);
+      const badge = needBadge(roleStatus, prospect.role);
+      if (badge) title.append(badge);
+      if (view.shortlist.has(prospect.id)) {
+        title.append(el('span', 'shortlist-badge', '★ In lista'));
+      }
       text.append(
-        el('strong', null, `${prospect.name} · ${prospect.role} · ${prospect.age} anni`),
+        title,
         el('small', null, `${estimate.grade} · stima ${estimate.min}–${estimate.max} · potenziale ${estimate.potentialMin}–${estimate.potentialMax} · ${prospect.college} · ${prospect.traitHint} · ${prospect.personality}`),
       );
       const choose = el('button', 'button primary market-row-action', 'Scegli');
@@ -360,8 +826,13 @@ function draftPanel(ctx, team, refresh, status) {
       choose.addEventListener('click', () => {
         const complete = (result) => {
           simulateDraftUntilUser(state);
-          refresh(`${prospect.name} è tuo: contratto rookie 4 anni a ${formatMoney(result.player.contract.salary)}/anno.`
-            + (result.cutPlayer ? ` Tagliato ${result.cutPlayer.name} (${result.cutPlayer.role}) per fare posto.` : ''));
+          const message = `${prospect.name} è tuo: contratto rookie 4 anni a ${formatMoney(result.player.contract.salary)}/anno.`
+            + (result.cutPlayer ? ` Tagliato ${result.cutPlayer.name} (${result.cutPlayer.role}) per fare posto.` : '');
+          refresh(message);
+          presentSigning(team, result.player, state.season, {
+            title: `Scelta draft: ${result.player.name}`,
+            detail: message,
+          });
         };
         const result = makeDraftPick(state, prospect.id);
         if (result.ok) { complete(result); return; }
@@ -372,14 +843,20 @@ function draftPanel(ctx, team, refresh, status) {
             body.append(el('p', 'muted',
               'La rosa è piena (60). Scegli chi tagliare per fare posto alla scelta: '
               + 'diventerà free agent. Chiudi per annullare e non scegliere ora.'));
+            // Anteprima divisa del prospetto (numero assegnato alla
+            // scelta): solo vetrina, la decisione resta il taglio.
+            const preview = marketKitStrip(team, { ...prospect, number: '' }, state.season);
+            if (preview) body.append(preview);
             const list = el('div', 'market-list market-scroll-list draft-cut-list');
             for (const candidate of result.candidates) {
+              const quote = buyoutQuote(state, team, candidate);
               const row = el('article', 'card market-row');
               const text = el('div', 'market-row-text');
               text.append(
                 el('strong', null, `${candidate.name} · ${candidate.role} · ${candidate.age} anni`),
                 el('small', null, `Overall ${candidate.overall} · ${formatMoney(candidate.contract?.salary ?? 0)}/anno · `
-                  + `${candidate.contract?.yearsLeft ?? 0} anni di contratto`),
+                  + `${candidate.contract?.yearsLeft ?? 0} anni · buyout ${formatMoney(quote.cash)} · dead cap ${formatMoney(quote.currentDead)} · `
+                  + `variazione spazio cap ${formatSignedMoney(quote.capSpaceDelta)}`),
               );
               const cut = el('button', 'button market-row-action', 'Taglia e scegli');
               cut.type = 'button';
@@ -400,14 +877,54 @@ function draftPanel(ctx, team, refresh, status) {
         dialog.showModal();
         close.focus();
       });
-      row.append(text, choose);
+      const star = el('button', 'button market-star-button',
+        view.shortlist.has(prospect.id) ? '★' : '☆');
+      star.type = 'button';
+      star.setAttribute('aria-pressed', String(view.shortlist.has(prospect.id)));
+      star.setAttribute('aria-label', view.shortlist.has(prospect.id)
+        ? `Togli ${prospect.name} dalla tua lista`
+        : `Aggiungi ${prospect.name} alla tua lista`);
+      star.title = 'Lista personale';
+      star.addEventListener('click', () => {
+        if (view.shortlist.has(prospect.id)) view.shortlist.delete(prospect.id);
+        else view.shortlist.add(prospect.id);
+        renderList();
+      });
+      const actions = el('div', 'action-row market-row-actions market-draft-actions');
+      actions.append(star, choose);
+      row.append(text, actions);
       listWrap.append(row);
     }
+    listWrap.scrollTop = scrollTop;
   }
   const filters = el('div', 'market-filters');
-  filters.append(searchBox('Cerca prospetto', (value) => { query = value; renderList(); }));
-  filters.append(roleChips((role) => { roleFilter = role; renderList(); }));
-  wrap.append(filters, listWrap);
+  const chips = roleChips((role) => { view.role = role; renderList(); },
+    { counts: roleCounts(undrafted), current: view.role });
+  filters.append(chips);
+  const controls = el('div', 'market-sort-controls');
+  controls.append(sortSelect('Ordina prospetti', DRAFT_SORT_OPTIONS, view.sort,
+    (value) => { view.sort = value; renderList(); }));
+  controls.append(toggleChip('Solo bisogni rosa', view.needsOnly,
+    (next) => { view.needsOnly = next; renderList(); }));
+  const shortlistToggle = toggleChip(`Solo la mia lista (${view.shortlist.size})`,
+    view.shortlistOnly, (next) => { view.shortlistOnly = next; renderList(); });
+  shortlistToggle.dataset.shortlistToggle = 'true';
+  controls.append(shortlistToggle);
+  const reset = el('button', 'chip market-chip market-reset-chip', 'Azzera filtri');
+  reset.type = 'button';
+  reset.addEventListener('click', () => {
+    Object.assign(view, {
+      role: 'Tutti', sort: 'stima', needsOnly: false, shortlistOnly: false,
+    });
+    refresh('Filtri draft azzerati. La tua lista personale resta.');
+  });
+  controls.append(reset);
+  filters.append(controls);
+  wrap.append(needsSummary(team, (role) => {
+    view.role = role;
+    chips.setRole(role);
+    renderList();
+  }), filters, resultCount, listWrap);
   renderList();
   return wrap;
 }
@@ -436,68 +953,135 @@ function freeAgencyPanel(ctx, team, refresh, status) {
     wrap.append(card);
     return wrap;
   }
-  let years = 2;
+  const view = freeAgentView('free-agency');
+  const needs = rosterRoleNeeds(team);
+  const roleStatus = rosterRoleStatus(team);
+  const capSpace = financeSummary(state, team).capSpace;
   const yearsWrap = el('div', 'chip-group');
   yearsWrap.setAttribute('role', 'group');
   yearsWrap.setAttribute('aria-label', 'Durata contratto');
   for (const value of [1, 2, 3, 4]) {
     const button = el('button', 'chip market-chip', `${value} ${value === 1 ? 'anno' : 'anni'}`);
     button.type = 'button';
-    button.setAttribute('aria-pressed', String(value === years));
+    button.setAttribute('aria-pressed', String(value === view.years));
     button.addEventListener('click', () => {
-      years = value;
+      view.years = value;
       yearsWrap.querySelectorAll('.market-chip').forEach((chip) => {
         chip.setAttribute('aria-pressed', String(chip === button));
       });
     });
     yearsWrap.append(button);
   }
-  wrap.append(el('p', 'muted', 'Durata contratto per le prossime firme:'), yearsWrap);
+  wrap.append(el('p', 'muted',
+    `Durata contratto per le prossime firme (spazio cap ${formatMoney(capSpace)}):`),
+  yearsWrap);
 
-  let roleFilter = 'Tutti';
-  let query = '';
-  const view = freeAgentView('free-agency');
   const listWrap = el('div', 'market-list market-scroll-list');
   listWrap.setAttribute('aria-label', 'Free agent disponibili');
   const resultCount = el('p', 'muted market-result-count');
   function renderList() {
+    const scrollTop = listWrap.scrollTop;
     listWrap.replaceChildren();
-    const available = sortFreeAgents(state.freeAgents
-      .filter((player) => roleFilter === 'Tutti' || player.role === roleFilter)
-      .filter((player) => !view.rookieOnly || isRookieFreeAgent(player))
-      .filter((player) => !query || player.name.toLowerCase().includes(query)),
-    view.sort, (player) => freeAgentAskingPrice(player, state));
+    const costOf = (player) => freeAgentAskingPrice(player, state);
+    // Badge e filtro sulla verifica reale di signFreeAgent:
+    // asking sopra lo spazio può stare entro cap (regola dei 53).
+    const withinCap = (player) => freeAgentWithinCap(state, team, costOf(player));
+    const available = sortFreeAgents(
+      filterFreeAgents(state.freeAgents, view, needs, costOf, withinCap),
+      view.sort, costOf);
     resultCount.textContent = `${available.length} free agent`
-      + (view.rookieOnly ? ' rookie' : '');
-    if (!available.length) listWrap.append(el('p', 'muted', 'Nessun free agent con questi filtri.'));
+      + (view.role !== 'Tutti' ? ` · ruolo ${view.role}` : '')
+      + (view.rookieOnly ? ' · solo rookie' : '')
+      + (view.needsOnly ? ' · solo bisogni rosa' : '')
+      + (view.affordableOnly ? ' · entro spazio cap' : '');
+    if (!available.length) {
+      listWrap.append(el('p', 'muted',
+        'Nessun free agent con questi filtri. Azzera i filtri per rivederli tutti.'));
+    }
     for (const player of available) {
+      const asking = costOf(player);
       const row = el('article', 'card market-row');
       const text = el('div', 'market-row-text');
+      const title = freeAgentNameLine(player);
+      const badge = needBadge(roleStatus, player.role);
+      if (badge) title.append(badge);
+      if (capSpace !== null) {
+        const within = withinCap(player);
+        title.append(el('span',
+          within ? 'cap-badge is-ok' : 'cap-badge is-over',
+          within ? 'Entro cap' : 'Oltre spazio cap'));
+      }
       text.append(
-        freeAgentNameLine(player),
-        el('small', null, `Potenziale ${player.potential} · ${player.personality} · chiede ${formatMoney(freeAgentAskingPrice(player, state))}/anno`),
+        title,
+        el('small', null, `Potenziale ${player.potential} · ${player.personality} · chiede ${formatMoney(asking)}/anno · bonus firma ${formatMoney(Math.round(asking * FREE_AGENT_SIGNING_BONUS_RATE * 100) / 100)}`),
       );
       const sign = el('button', 'button primary market-row-action', 'Firma');
       sign.type = 'button';
       sign.disabled = team.roster.length >= PRESEASON_LIMIT;
       sign.setAttribute('aria-label', `Firma ${player.name}`);
       sign.addEventListener('click', () => {
-        const result = signFreeAgent(state, team.id, player.id, years);
+        const result = signFreeAgent(state, team.id, player.id, view.years);
         if (!result.ok) { status.textContent = result.reason; return; }
-        refresh(`${player.name} firmato: ${years} anni a ${formatMoney(result.salary)}/anno. Rosa a ${team.roster.length}.`);
+        const message = `${player.name} firmato: ${view.years} anni a ${formatMoney(result.salary)}/anno. Rosa a ${team.roster.length}.`;
+        refresh(message);
+        presentSigning(team, player, state.season, {
+          title: `Firma free agency: ${player.name}`,
+          detail: message,
+        });
       });
       row.append(text, sign);
       listWrap.append(row);
     }
+    listWrap.scrollTop = scrollTop;
   }
   const filters = el('div', 'market-filters');
-  filters.append(searchBox('Cerca free agent', (value) => { query = value; renderList(); }));
-  filters.append(roleChips((role) => { roleFilter = role; renderList(); }));
+  const chips = roleChips((role) => { view.role = role; renderList(); },
+    { counts: roleCounts(state.freeAgents), current: view.role });
+  filters.append(chips);
   filters.append(freeAgentSortControls(view,
-    state.freeAgents.filter(isRookieFreeAgent).length, renderList));
-  wrap.append(filters, resultCount, listWrap);
+    state.freeAgents.filter(isRookieFreeAgent).length,
+    (reset) => { if (reset) refresh('Filtri free agency azzerati.'); else renderList(); },
+    { capFilter: true }));
+  wrap.append(needsSummary(team, (role) => {
+    view.role = role;
+    chips.setRole(role);
+    renderList();
+  }), filters, resultCount, listWrap);
   renderList();
   return wrap;
+}
+
+// Ricerca scambi per ruolo in tutta la lega: tutti i giocatori
+// delle altre 31 squadre (mai la propria rosa), filtrati per ruolo
+// e testo (nome o squadra) e ordinati come nelle colonne del
+// builder. Funzione pura esportata per i test: la UI la usa così
+// com'è, senza una seconda logica di filtro/ordinamento.
+export function tradeRoleSearchResults(state, { role = 'Tutti', query = '', sort = 'valore' } = {}) {
+  const needle = String(query).trim().toLowerCase();
+  const byValue = (a, b) => b.value - a.value
+    || b.player.overall - a.player.overall
+    || a.player.name.localeCompare(b.player.name);
+  const sorters = {
+    valore: byValue,
+    overall: (a, b) => b.player.overall - a.player.overall || byValue(a, b),
+    eta: (a, b) => a.player.age - b.player.age || byValue(a, b),
+    stipendio: (a, b) => (a.player.contract?.salary ?? 0) - (b.player.contract?.salary ?? 0)
+      || byValue(a, b),
+    contratto: (a, b) => (a.player.contract?.yearsLeft ?? 0) - (b.player.contract?.yearsLeft ?? 0)
+      || byValue(a, b),
+    nome: (a, b) => a.player.name.localeCompare(b.player.name),
+  };
+  const results = [];
+  for (const owner of state.teams) {
+    if (owner.isUser) continue;
+    for (const player of owner.roster) {
+      if (role !== 'Tutti' && player.role !== role) continue;
+      if (needle && !`${player.name} ${player.role} ${owner.city} ${owner.name}`
+        .toLowerCase().includes(needle)) continue;
+      results.push({ player, team: owner, value: playerTradeValue(player) });
+    }
+  }
+  return results.sort(sorters[sort] ?? sorters.valore);
 }
 
 function tradesPanel(ctx, team, refresh, status) {
@@ -513,34 +1097,66 @@ function tradesPanel(ctx, team, refresh, status) {
   // Offerta ricevuta a righe: cosa ricevi e cosa dai, un giocatore
   // o una scelta per riga col suo valore, totale per lato. La riga
   // unica di testo costringeva a rileggere tutto per capire il pacchetto.
-  function offerSide(title, total, playerIds, pickIds) {
+  // Come in Proponi (renderPackage): il totale è quello valutato dal
+  // motore, sconto consolidamento sugli asset e salario trattenuto a
+  // valore pieno, quindi somma piena e sconto restano visibili e le
+  // righe sommano sempre al totale mostrato.
+  function offerSide(title, total, playerIds, pickIds, retainedPct = 0) {
     const side = el('section', 'market-offer-side');
     const heading = el('div', 'market-offer-side-heading');
     heading.append(el('h6', null, title),
       el('strong', null, total != null ? String(total) : ''));
     side.append(heading);
     const list = el('ul', 'market-offer-items');
+    let rawTotal = 0;
     for (const id of playerIds ?? []) {
       const player = playerById(id);
       if (!player) continue;
+      // Con state, come nel motore: senza, contratti ristrutturati e
+      // gradini economia darebbero un valore diverso da quello totale.
+      const value = playerTradeValue(player, state);
+      rawTotal += value;
       const row = el('li', 'market-offer-item');
       row.append(
         el('span', null, `${player.name} · ${player.role} ${player.overall}`),
-        el('strong', null, String(playerTradeValue(player))),
+        el('strong', null, String(value)),
       );
       list.append(row);
+      if (retainedPct) {
+        const plan = retainedSalaryPlan(state, player, retainedPct);
+        rawTotal += plan.valueBonus;
+        const retainedRow = el('li', 'market-offer-item');
+        retainedRow.append(
+          el('span', null, `Salario trattenuto ${Math.round(retainedPct * 100)}% (${formatMoney(plan.annual)}/anno)`),
+          el('strong', null, String(plan.valueBonus)),
+        );
+        list.append(retainedRow);
+        retainedPct = 0;
+      }
     }
     const picks = sortedPicks((pickIds ?? []).map(pickById).filter(Boolean));
     for (const pick of picks) {
+      const value = pickValue(state, pick);
+      rawTotal += value;
       const row = el('li', 'market-offer-item');
       row.append(
         el('span', null, pickLabel(state, pick)),
-        el('strong', null, String(pickValue(state, pick))),
+        el('strong', null, String(value)),
       );
       list.append(row);
     }
     if (!list.children.length) {
       list.append(el('li', 'market-offer-item muted', 'Niente'));
+    }
+    const discount = total != null
+      ? Math.round((rawTotal - total) * 10) / 10 : 0;
+    if (discount >= 0.1) {
+      const row = el('li', 'market-offer-item market-offer-discount');
+      row.append(
+        el('span', null, `Somma piena ${Math.round(rawTotal * 10) / 10} · sconto consolidamento`),
+        el('strong', null, `−${discount}`),
+      );
+      list.append(row);
     }
     side.append(list);
     return side;
@@ -575,7 +1191,8 @@ function tradesPanel(ctx, team, refresh, status) {
         `${teamLabel(state, offer.fromTeamId)} ti offre`));
       const sides = el('div', 'market-offer-sides');
       sides.append(
-        offerSide('Ricevi', offer.offerValue, offer.receivePlayerIds, offer.receivePickIds),
+        offerSide('Ricevi', offer.offerValue, offer.receivePlayerIds, offer.receivePickIds,
+          offer.retainedReceivePct ?? 0),
         offerSide('Dai', offer.targetValue, offer.givePlayerIds, offer.givePickIds),
       );
       card.append(sides);
@@ -585,6 +1202,10 @@ function tradesPanel(ctx, team, refresh, status) {
         const diff = Math.round((offer.offerValue - offer.targetValue) * 10) / 10;
         card.append(el('p', 'muted market-offer-note',
           diff >= 0 ? `+${diff} a tuo favore` : `${diff} a tuo sfavore`));
+      }
+      if (offer.retainedReceivePct) {
+        card.append(el('p', 'muted market-offer-note',
+          `${teamLabel(state, offer.fromTeamId)} trattiene il ${Math.round(offer.retainedReceivePct * 100)}% dello stipendio del giocatore che ricevi: cap hit ridotto, dead cap e cash a carico loro.`));
       }
       if (!offer.receivePlayerIds?.length) {
         card.append(el('p', 'muted',
@@ -606,6 +1227,7 @@ function tradesPanel(ctx, team, refresh, status) {
           fromTeamId: team.id, toTeamId: offer.fromTeamId,
           givePlayerIds: offer.givePlayerIds, receivePlayerIds: offer.receivePlayerIds,
           givePickIds: offer.givePickIds, receivePickIds: offer.receivePickIds,
+          retainedReceivePct: offer.retainedReceivePct ?? 0,
         }, { force: true });
         if (!result.ok) { status.textContent = result.reason; return; }
         state.market.tradeOffers = state.market.tradeOffers.filter((item) => item.id !== offer.id);
@@ -634,10 +1256,35 @@ function tradesPanel(ctx, team, refresh, status) {
   const builderIntro = el('p', 'muted label-with-info');
   builderIntro.append(el('span', null,
     'Un giocatore per parte (facoltativo) più scelte: anche giocatore per sole scelte. '
-    + 'Base alla pari: basta offrire il valore chiesto, salvo premi o sconti dichiarati di personalità e contesto.'),
+    + 'Base quasi alla pari: basta offrire il 99% del valore chiesto, salvo premi o sconti dichiarati. I pacchetti con più asset hanno uno sconto consolidamento dichiarato nel riepilogo. Puoi trattenere parte di uno stipendio o chiedere che lo trattengano loro: vale punti di scambio e lascia dead cap a chi trattiene.'),
     infoTooltip('Protezione scelte',
       'Protezione top-3 solo su una 1ª scelta futura: se cade nelle prime 3 resta a chi l’ha ceduta e l’altra riceve la 1ª dell’anno dopo senza protezione.'));
   builder.append(builderIntro);
+  // Passi mobile Proponi: 1 squadra, 2 Tu dai, 3 Loro danno,
+  // 4 riepilogo. Su desktop i passi sono nascosti e tutto resta
+  // visibile come prima (mobile.css).
+  builder.dataset.step = '1';
+  const stepNav = el('div', 'trade-step-nav');
+  stepNav.setAttribute('role', 'group');
+  stepNav.setAttribute('aria-label', 'Passi proposta scambio');
+  const stepButtons = [];
+  function setTradeStep(step) {
+    builder.dataset.step = step;
+    for (const item of stepButtons) {
+      item.setAttribute('aria-pressed', String(item.dataset.step === step));
+    }
+    builder.scrollIntoView({ block: 'start' });
+  }
+  for (const [step, label] of [['1', '1 · Ruolo/Squadra'], ['2', '2 · Tu dai'], ['3', '3 · Loro danno'], ['4', '4 · Riepilogo']]) {
+    const button = el('button', 'chip trade-step-button', label);
+    button.type = 'button';
+    button.dataset.step = step;
+    button.setAttribute('aria-pressed', String(step === '1'));
+    button.addEventListener('click', () => setTradeStep(step));
+    stepButtons.push(button);
+    stepNav.append(button);
+  }
+  builder.append(stepNav);
 
   const cpuTeams = state.teams.filter((candidate) => !candidate.isUser);
   let cpu = cpuTeams[0];
@@ -647,10 +1294,32 @@ function tradesPanel(ctx, team, refresh, status) {
   const receivePickIds = new Set();
   let protectGive = false;
   let protectReceive = false;
+  let retainedGivePct = 0;
+  let retainedReceivePct = 0;
   const personalityLabel = {
     ricostruzione: 'Ricostruzione', spendacciona: 'Spendacciona',
     difensiva: 'Difensiva', equilibrata: 'Equilibrata',
   };
+  // Riferimenti della ricerca per ruolo (costruita più sotto, quando
+  // colonne e riepilogo esistono): updateSummary la sincronizza a
+  // ogni cambio senza ricostruirla, così filtri, scroll e focus
+  // restano dove l'utente li ha lasciati.
+  let roleSearchList = null;
+  let roleSearchNoticeText = null;
+  let roleSearchNext = null;
+  function syncTradeRoleSearch() {
+    if (!roleSearchList) return;
+    roleSearchList.querySelectorAll('.trade-role-row').forEach((row) => {
+      row.setAttribute('aria-pressed',
+        String(row.dataset.playerId === receivePlayerId && row.dataset.teamId === cpu.id));
+    });
+    const picked = receivePlayerId ? playerById(receivePlayerId) : null;
+    roleSearchNoticeText.textContent = picked
+      ? `✓ ${picked.name} è in «Loro danno» (${teamLabel(state, cpu.id)}). `
+        + 'Ora componi «Tu dai»: nessuno scambio è stato inviato.'
+      : 'Tocca un giocatore per mettere la sua squadra in «Loro danno» con lui già scelto.';
+    roleSearchNext.hidden = !picked;
+  }
 
   // Squadra da un menu raggruppato per Conference/Division: 31 chip
   // occupavano mezza pagina e non dicevano nulla sulla squadra.
@@ -695,6 +1364,30 @@ function tradesPanel(ctx, team, refresh, status) {
   const verdict = el('p', 'market-verdict trade-verdict');
   verdict.setAttribute('aria-live', 'polite');
   balance.append(balanceText, meter);
+  const retainedControls = el('div', 'trade-retained-controls');
+  const retainedFields = {};
+  for (const [key, label] of [
+    ['give', 'Stipendio che trattieni tu'],
+    ['receive', 'Stipendio che trattengono loro'],
+  ]) {
+    const field = el('label', 'trade-retained-field');
+    const caption = el('span', null, label);
+    const select = el('select');
+    select.setAttribute('aria-label', label);
+    for (const pct of [0, 0.25, 0.5, 0.75]) {
+      const option = el('option', null, pct ? `${Math.round(pct * 100)}%` : 'Nessuno');
+      option.value = String(pct);
+      select.append(option);
+    }
+    select.addEventListener('change', () => {
+      if (key === 'give') retainedGivePct = Number(select.value);
+      else retainedReceivePct = Number(select.value);
+      updateSummary();
+    });
+    field.append(caption, select);
+    retainedControls.append(field);
+    retainedFields[key] = { caption, select };
+  }
   const summaryGrid = el('div', 'trade-summary-grid');
   summaryGrid.append(giveSummary, balance, receiveSummary);
   const summaryActions = el('div', 'action-row trade-summary-actions');
@@ -706,7 +1399,7 @@ function tradesPanel(ctx, team, refresh, status) {
   const propose = el('button', 'button primary', 'Proponi scambio');
   propose.type = 'button';
   summaryActions.append(balanceButton, compareSlot, resetButton, propose);
-  summary.append(summaryGrid, verdict, summaryActions);
+  summary.append(summaryGrid, retainedControls, verdict, summaryActions);
 
   const columns = el('div', 'trade-columns');
 
@@ -724,16 +1417,25 @@ function tradesPanel(ctx, team, refresh, status) {
       givePickIds: [...givePickIds], receivePickIds: [...receivePickIds],
       protectGivePickId: protectGive ? giveFirst : null,
       protectReceivePickId: protectReceive ? receiveFirst : null,
+      retainedGivePct, retainedReceivePct,
     };
   }
 
-  function packageItems(playerId, pickIds, protect, ownerId) {
+  function packageItems(playerId, pickIds, protect, ownerId, retainedPct = 0) {
     const items = [];
     const player = playerId ? playerById(playerId) : null;
     if (player) {
       items.push({
         label: `${player.name} · ${player.role} ${player.overall}`,
-        value: playerTradeValue(player),
+        value: playerTradeValue(player, state),
+      });
+    }
+    if (player && retainedPct) {
+      const plan = retainedSalaryPlan(state, player, retainedPct);
+      items.push({
+        label: `Salario trattenuto ${Math.round(retainedPct * 100)}% (${formatMoney(plan.annual)}/anno)`,
+        value: plan.valueBonus,
+        fullValue: true,
       });
     }
     for (const pick of sortedPicks([...pickIds].map(pickById).filter(Boolean))) {
@@ -747,9 +1449,18 @@ function tradesPanel(ctx, team, refresh, status) {
     return items;
   }
 
-  function renderPackage(box, title, playerId, pickIds, protect, ownerId) {
-    const items = packageItems(playerId, pickIds, protect, ownerId);
-    const total = items.reduce((sum, item) => sum + item.value, 0);
+  function renderPackage(box, title, playerId, pickIds, protect, ownerId, retainedPct = 0) {
+    const items = packageItems(playerId, pickIds, protect, ownerId, retainedPct);
+    // Totale valutato come nel motore: sconto consolidamento sugli
+    // asset, salario trattenuto a valore pieno. La somma piena e lo
+    // sconto restano visibili, così due totali non sembrano pari
+    // quando il verdetto li valuta diversamente.
+    const rawTotal = items.reduce((sum, item) => sum + item.value, 0);
+    const fullTotal = items.filter((item) => item.fullValue)
+      .reduce((sum, item) => sum + item.value, 0);
+    const total = Math.round((fullTotal
+      + packageTradeValue(items.filter((item) => !item.fullValue).map((item) => item.value))) * 10) / 10;
+    const discount = Math.round((rawTotal - total) * 10) / 10;
     const list = el('div', 'trade-package-items');
     if (!items.length) {
       list.append(el('small', 'muted', 'Niente ancora: scegli un giocatore o una scelta.'));
@@ -759,9 +1470,17 @@ function tradesPanel(ctx, team, refresh, status) {
       row.append(el('span', null, item.label), el('strong', null, String(item.value)));
       list.append(row);
     }
+    if (discount >= 0.1) {
+      const row = el('small', 'trade-package-item trade-package-discount');
+      row.append(
+        el('span', null, `Somma piena ${Math.round(rawTotal * 10) / 10} · sconto consolidamento`),
+        el('strong', null, `−${discount}`),
+      );
+      list.append(row);
+    }
     box.replaceChildren(
       el('span', 'trade-package-title', title),
-      el('strong', 'trade-package-total', items.length ? String(Math.round(total * 10) / 10) : '0'),
+      el('strong', 'trade-package-total', items.length ? String(total) : '0'),
       list,
     );
     return total;
@@ -778,21 +1497,32 @@ function tradesPanel(ctx, team, refresh, status) {
       const available = teamPicks(state, team.id)
         .filter((pick) => !givePickIds.has(pick.id))
         .map((pick) => ({ pick, value: pickValue(state, pick) }));
+      // Contributo marginale reale: le scelte aggiunte entrano nel
+      // pacchetto scontato, non a somma piena.
+      const currentItems = packageItems(givePlayerId, givePickIds, protectGive, team.id, retainedGivePct);
+      const currentFull = currentItems.filter((item) => item.fullValue)
+        .reduce((sum, item) => sum + item.value, 0);
+      const currentAssets = currentItems.filter((item) => !item.fullValue).map((item) => item.value);
+      const evaluatedWith = (chosen) => Math.round((currentFull
+        + packageTradeValue([...currentAssets, ...chosen.map((item) => item.value)])) * 10) / 10;
       const subsets = [];
-      const walk = (start, chosen, value) => {
-        if (chosen.length && evaluation.giveValue + value >= evaluation.requiredValue) {
-          subsets.push({ chosen: [...chosen], value });
+      const walk = (start, chosen) => {
+        if (chosen.length) {
+          const evaluated = evaluatedWith(chosen);
+          if (evaluated >= evaluation.requiredValue) {
+            subsets.push({ chosen: [...chosen], value: evaluated });
+          }
         }
         if (chosen.length >= 3) return;
         for (let i = start; i < available.length; i++) {
           chosen.push(available[i]);
-          walk(i + 1, chosen, value + available[i].value);
+          walk(i + 1, chosen);
           chosen.pop();
         }
       };
-      walk(0, [], 0);
-      subsets.sort((a, b) => (evaluation.giveValue + a.value - evaluation.requiredValue)
-        - (evaluation.giveValue + b.value - evaluation.requiredValue)
+      walk(0, []);
+      subsets.sort((a, b) => (a.value - evaluation.requiredValue)
+        - (b.value - evaluation.requiredValue)
         || a.chosen.length - b.chosen.length);
       for (const subset of subsets.slice(0, 24)) {
         const trial = proposal();
@@ -829,9 +1559,17 @@ function tradesPanel(ctx, team, refresh, status) {
   let currentBalanceAction = null;
   let sideSticky = null;
   function updateSummary() {
-    renderPackage(giveSummary, 'Tu dai', givePlayerId, givePickIds, protectGive, team.id);
+    renderPackage(giveSummary, 'Tu dai', givePlayerId, givePickIds, protectGive, team.id, retainedGivePct);
     renderPackage(receiveSummary, `${teamLabel(state, cpu.id)} dà`,
-      receivePlayerId, receivePickIds, protectReceive, cpu.id);
+      receivePlayerId, receivePickIds, protectReceive, cpu.id, retainedReceivePct);
+    retainedFields.give.caption.textContent = givePlayerId
+      ? `Stipendio di ${playerById(givePlayerId)?.name ?? 'giocatore'} che trattieni tu`
+      : 'Stipendio che trattieni tu (scegli un giocatore)';
+    retainedFields.receive.caption.textContent = receivePlayerId
+      ? `Stipendio di ${playerById(receivePlayerId)?.name ?? 'giocatore'} che trattengono loro`
+      : 'Stipendio che trattengono loro (scegli un giocatore)';
+    retainedFields.give.select.disabled = !givePlayerId;
+    retainedFields.receive.select.disabled = !receivePlayerId;
     const evaluation = evaluateTrade(state, proposal());
     const capNote = evaluation.ok && evaluation.capChecks?.from?.cap !== null
       ? ` Spazio cap dopo: tu ${formatMoney(evaluation.capChecks.from.projectedCapSpace)}, loro ${formatMoney(evaluation.capChecks.to.projectedCapSpace)}.`
@@ -863,6 +1601,7 @@ function tradesPanel(ctx, team, refresh, status) {
     if (givePlayerId && receivePlayerId) {
       compareSlot.append(compareButton(ctx, givePlayerId, receivePlayerId, 'Confronta i due giocatori affiancati'));
     }
+    syncTradeRoleSearch();
     return evaluation;
   }
 
@@ -1091,6 +1830,8 @@ function tradesPanel(ctx, team, refresh, status) {
     receivePlayerId = null;
     receivePickIds.clear();
     protectReceive = false;
+    retainedReceivePct = 0;
+    retainedFields.receive.select.value = '0';
     renderCpuInfo();
     sides.receive.refresh();
     updateSummary();
@@ -1108,6 +1849,10 @@ function tradesPanel(ctx, team, refresh, status) {
     receivePickIds.clear();
     protectGive = false;
     protectReceive = false;
+    retainedGivePct = 0;
+    retainedReceivePct = 0;
+    retainedFields.give.select.value = '0';
+    retainedFields.receive.select.value = '0';
     sides.give.refresh();
     sides.receive.refresh();
     updateSummary();
@@ -1117,6 +1862,215 @@ function tradesPanel(ctx, team, refresh, status) {
     if (!result.ok || !result.accepted) { status.textContent = result.reason; return; }
     refresh(`Scambio concluso con ${teamLabel(state, cpu.id)}.`);
   });
+
+  // Ricerca prima per ruolo, in tutta la lega: si parte dal ruolo
+  // che serve e si vedono le opportunità di tutte le 31 squadre,
+  // invece di aprire una squadra alla volta. Il click su un
+  // giocatore seleziona la sua squadra e lo prepara in «Loro
+  // danno»; da lì il flusso è quello di sempre (Tu dai, scelte,
+  // riepilogo) e l'invio resta manuale. Stili scoped in questa
+  // sezione: nessun CSS condiviso toccato.
+  const roleSearch = el('section', 'trade-role-search');
+  const roleSearchStyle = el('style');
+  roleSearchStyle.textContent = `
+    .trade-role-search { margin: .6rem 0 .8rem; padding: .7rem .8rem;
+      border: 1px solid var(--border); border-radius: 14px; background: var(--bg); }
+    .trade-role-search h5 { margin: 0 0 .3rem; font-size: 1.02rem; }
+    .trade-role-search-intro { margin: 0 0 .55rem; }
+    .trade-role-controls { display: grid; grid-template-columns: minmax(0, 1fr) auto;
+      gap: .45rem; margin: .55rem 0; }
+    .trade-role-count { margin: 0 0 .45rem; }
+    .trade-role-list { display: grid; gap: .3rem; max-height: 21rem; overflow-y: auto;
+      padding-right: .25rem; scrollbar-gutter: stable; }
+    .trade-role-row { display: grid; align-items: center; gap: .3rem .8rem; width: 100%;
+      grid-template-columns: minmax(10rem, 1.1fr) minmax(9rem, .9fr) auto;
+      min-height: 52px; padding: .45rem .6rem; text-align: left; box-sizing: border-box;
+      border: 1px solid var(--border); border-radius: 10px;
+      background: var(--surface); color: var(--text); font: inherit; cursor: pointer; }
+    .trade-role-row:hover { border-color: var(--accent); }
+    .trade-role-row[aria-pressed="true"] { border-color: var(--accent); font-weight: 800;
+      background: color-mix(in srgb, var(--accent) 14%, var(--surface));
+      box-shadow: inset 4px 0 0 var(--accent); }
+    .trade-role-main { display: flex; align-items: baseline; gap: .5rem; min-width: 0; }
+    .trade-role-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .trade-role-pos { font-weight: 850; white-space: nowrap; }
+    .trade-role-team { min-width: 0; }
+    .trade-role-team .team-badge { display: inline-flex; align-items: center; gap: .35rem; min-width: 0; }
+    .trade-role-team .team-badge strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .trade-role-meta { color: var(--muted); font-size: .88rem; text-align: right;
+      font-variant-numeric: tabular-nums; }
+    .trade-role-meta strong { color: var(--text); }
+    .trade-role-more { justify-self: center; margin-top: .55rem; }
+    .trade-role-notice { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-top: .55rem; }
+    .trade-role-notice-text { flex: 1 1 16rem; margin: 0; }
+    @media (max-width: 859px) {
+      .trade-builder[data-step="2"] .trade-role-search,
+      .trade-builder[data-step="3"] .trade-role-search,
+      .trade-builder[data-step="4"] .trade-role-search { display: none; }
+      .trade-role-controls { grid-template-columns: minmax(0, 1fr); }
+      .trade-role-controls .trade-sort-select { width: 100%; min-height: 44px; }
+      .trade-role-search .market-role-chips { flex-wrap: wrap; }
+      .trade-role-search .market-chip { min-height: 44px; }
+      .trade-role-list { max-height: 55dvh; }
+      .trade-role-row { grid-template-columns: minmax(0, 1fr); min-height: 56px; }
+      .trade-role-meta { text-align: left; }
+    }`;
+  roleSearch.append(roleSearchStyle, el('h5', null, 'Cerca prima per ruolo · tutta la lega'));
+  roleSearch.append(el('p', 'muted trade-role-search-intro',
+    'Scegli il ruolo che ti serve e confronta i giocatori di tutte le altre 31 squadre: '
+    + 'valore, overall, età, stipendio e contratto in una riga per giocatore. '
+    + 'Oppure salta la ricerca e scegli direttamente la squadra qui sotto.'));
+  const roleSearchState = { role: 'Tutti', query: '', sort: 'valore', shown: 120 };
+  const leaguePlayers = cpuTeams.flatMap((owner) => owner.roster);
+  const roleSearchChips = roleChips((role) => {
+    roleSearchState.role = role;
+    roleSearchState.shown = 120;
+    renderRoleSearchList();
+  }, { counts: roleCounts(leaguePlayers), current: roleSearchState.role });
+  const roleSearchControls = el('div', 'trade-role-controls');
+  const roleSearchInput = el('input', 'trade-search');
+  roleSearchInput.type = 'search';
+  roleSearchInput.placeholder = 'Cerca giocatore o squadra in lega…';
+  roleSearchInput.autocomplete = 'off';
+  roleSearchInput.setAttribute('aria-label', 'Cerca giocatore o squadra in tutta la lega');
+  const roleSearchSort = el('select', 'trade-sort-select');
+  roleSearchSort.setAttribute('aria-label', 'Ordina la ricerca per ruolo');
+  for (const [value, label] of [
+    ['valore', 'Valore'], ['overall', 'Overall'], ['eta', 'Più giovani'],
+    ['stipendio', 'Stipendio basso'], ['contratto', 'Contratto breve'], ['nome', 'Nome'],
+  ]) {
+    const option = el('option', null, label);
+    option.value = value;
+    roleSearchSort.append(option);
+  }
+  roleSearchControls.append(roleSearchInput, roleSearchSort);
+  const roleSearchCount = el('p', 'muted trade-role-count');
+  roleSearchCount.setAttribute('aria-live', 'polite');
+  roleSearchList = el('div', 'trade-role-list');
+  roleSearchList.setAttribute('role', 'group');
+  roleSearchList.setAttribute('aria-label', 'Giocatori in lega per ruolo');
+  const roleSearchMore = el('button', 'button trade-role-more', 'Mostra altri');
+  roleSearchMore.type = 'button';
+  const needs = rosterRoleNeeds(team);
+  function renderRoleSearchList() {
+    const scrollTop = roleSearchList.scrollTop;
+    const results = tradeRoleSearchResults(state, roleSearchState);
+    const visible = results.slice(0, roleSearchState.shown);
+    roleSearchCount.textContent = `${results.length} ${results.length === 1 ? 'giocatore' : 'giocatori'}`
+      + (roleSearchState.role !== 'Tutti' ? ` · ruolo ${roleSearchState.role}` : ' · tutti i ruoli')
+      + ' in 31 squadre'
+      + (visible.length < results.length ? ` · ne mostro ${visible.length}` : '');
+    roleSearchList.replaceChildren();
+    if (!visible.length) {
+      roleSearchList.append(el('p', 'muted trade-empty',
+        'Nessun giocatore con questi filtri: prova un altro ruolo o azzera la ricerca.'));
+    }
+    for (const { player, team: owner, value } of visible) {
+      const yearsLeft = player.contract?.yearsLeft ?? 0;
+      const salary = formatMoney(player.contract?.salary ?? 0);
+      const row = el('button', 'trade-role-row');
+      row.type = 'button';
+      row.dataset.playerId = player.id;
+      row.dataset.teamId = owner.id;
+      row.setAttribute('aria-pressed',
+        String(player.id === receivePlayerId && owner.id === cpu.id));
+      row.setAttribute('aria-label',
+        `${player.name}, ${player.role} ${player.overall}, ${teamLabel(state, owner.id)}, `
+        + `${player.age} anni, valore ${value}, ${salary} all'anno, `
+        + `contratto ${yearsLeft} ${yearsLeft === 1 ? 'anno' : 'anni'}. `
+        + 'Seleziona squadra e giocatore in Loro danno.');
+      const main = el('span', 'trade-role-main');
+      main.append(
+        el('strong', 'trade-role-name', player.name),
+        el('span', 'trade-role-pos', `${player.role} ${player.overall}`),
+      );
+      if (needs[player.role] > 0) main.append(el('span', 'need-badge', 'Bisogno rosa'));
+      const teamCell = el('span', 'trade-role-team');
+      teamCell.append(teamBadge(owner));
+      const meta = el('span', 'trade-role-meta');
+      const injured = (player.injuryDays ?? 0) > 0
+        ? ` · infortunato (${player.injuryDays} giorni)` : '';
+      meta.append(
+        el('span', null, 'Valore '),
+        el('strong', null, String(value)),
+        el('span', null,
+          ` · ${player.age} anni · ${salary}/anno · contratto ${yearsLeft} `
+          + `${yearsLeft === 1 ? 'anno' : 'anni'}${injured}`),
+      );
+      row.append(main, teamCell, meta);
+      row.addEventListener('click', () => pickLeaguePlayer(player, owner));
+      roleSearchList.append(row);
+    }
+    roleSearchMore.hidden = visible.length >= results.length;
+    if (!roleSearchMore.hidden) {
+      roleSearchMore.textContent = `Mostra altri (${results.length - visible.length} restanti)`;
+    }
+    roleSearchList.scrollTop = scrollTop;
+  }
+  function pickLeaguePlayer(player, owner) {
+    // Secondo click sullo stesso giocatore: lo toglie da «Loro
+    // danno» ma lascia squadra e filtri come sono.
+    if (receivePlayerId === player.id && cpu.id === owner.id) {
+      receivePlayerId = null;
+      retainedReceivePct = 0;
+      retainedFields.receive.select.value = '0';
+      sides.receive.refresh();
+      updateSummary();
+      return;
+    }
+    if (cpu.id !== owner.id) {
+      // Cambio squadra come dal menu: scelte/protezione/ritenzione
+      // del lato loro si azzerano, il resto della proposta resta.
+      cpu = owner;
+      teamSelect.value = owner.id;
+      receivePickIds.clear();
+      protectReceive = false;
+      retainedReceivePct = 0;
+      retainedFields.receive.select.value = '0';
+      renderCpuInfo();
+    }
+    receivePlayerId = player.id;
+    // In «Loro danno» il giocatore deve vedersi subito: filtro sul
+    // suo ruolo e ricerca azzerata, così è già selezionato in lista.
+    sides.receive.role = player.role;
+    sides.receive.query = '';
+    if (sides.receive.dom) {
+      sides.receive.dom.roleSelect.value = player.role;
+      sides.receive.dom.search.value = '';
+    }
+    sides.receive.refresh();
+    updateSummary();
+  }
+  roleSearchInput.addEventListener('input', () => {
+    roleSearchState.query = roleSearchInput.value.trim();
+    roleSearchState.shown = 120;
+    renderRoleSearchList();
+  });
+  roleSearchSort.addEventListener('change', () => {
+    roleSearchState.sort = roleSearchSort.value;
+    roleSearchState.shown = 120;
+    renderRoleSearchList();
+  });
+  roleSearchMore.addEventListener('click', () => {
+    roleSearchState.shown += 240;
+    renderRoleSearchList();
+  });
+  const roleSearchNotice = el('div', 'trade-role-notice');
+  roleSearchNoticeText = el('p', 'muted trade-role-notice-text');
+  roleSearchNoticeText.setAttribute('aria-live', 'polite');
+  roleSearchNext = el('button', 'button primary', 'Vai a «Tu dai»');
+  roleSearchNext.type = 'button';
+  roleSearchNext.hidden = true;
+  roleSearchNext.addEventListener('click', () => {
+    if (window.matchMedia('(max-width: 859px)').matches) setTradeStep('2');
+    else columns.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  });
+  roleSearchNotice.append(roleSearchNoticeText, roleSearchNext);
+  roleSearch.append(roleSearchChips, roleSearchControls, roleSearchCount,
+    roleSearchList, roleSearchMore, roleSearchNotice);
+  builder.insertBefore(roleSearch, toolbar);
+  renderRoleSearchList();
+  syncTradeRoleSearch();
 
   const stickyBar = el('div', 'trade-sticky-bar');
   const stickyBalance = el('strong', 'trade-sticky-balance', '—');
@@ -1141,7 +2095,7 @@ function tradesPanel(ctx, team, refresh, status) {
 }
 
 // Firma in practice squad a stagione in corso: lista
-// con scroll interno, ricerca e filtri ruolo, costo practice in
+// con scroll interno e filtri ruolo, costo practice in
 // chiaro prima di firmare. Stessa card in preseason.
 function practiceSigningCard(ctx, team, refresh, status) {
   const state = ctx.state;
@@ -1153,27 +2107,35 @@ function practiceSigningCard(ctx, team, refresh, status) {
     'Chi firmi può essere promosso in rosa (tagliando un giocatore se sei a 53) ' +
     'oppure rubato da una CPU con indennizzo, se accetti l’offerta. ' +
     'In practice squad ci si allena a ritmo ridotto: la crescita vale circa metà rispetto alla rosa.'));
-  let roleFilter = 'Tutti';
-  let query = '';
   const view = freeAgentView('practice');
+  const needs = rosterRoleNeeds(team);
+  const roleStatus = rosterRoleStatus(team);
   const listWrap = el('div', 'market-list market-scroll-list');
   listWrap.setAttribute('aria-label', 'Free agent firmabili in practice squad');
   const resultCount = el('p', 'muted market-result-count');
   function renderList() {
+    const scrollTop = listWrap.scrollTop;
     listWrap.replaceChildren();
-    const available = sortFreeAgents(state.freeAgents
-      .filter((player) => roleFilter === 'Tutti' || player.role === roleFilter)
-      .filter((player) => !view.rookieOnly || isRookieFreeAgent(player))
-      .filter((player) => !query || player.name.toLowerCase().includes(query)),
-    view.sort, (player) => practiceContractSalary(player, state));
+    const costOf = (player) => practiceContractSalary(player, state);
+    const available = sortFreeAgents(
+      filterFreeAgents(state.freeAgents, view, needs, costOf, null),
+      view.sort, costOf);
     resultCount.textContent = `${available.length} free agent`
-      + (view.rookieOnly ? ' rookie' : '');
-    if (!available.length) listWrap.append(el('p', 'muted', 'Nessun free agent con questi filtri.'));
+      + (view.role !== 'Tutti' ? ` · ruolo ${view.role}` : '')
+      + (view.rookieOnly ? ' · solo rookie' : '')
+      + (view.needsOnly ? ' · solo bisogni rosa' : '');
+    if (!available.length) {
+      listWrap.append(el('p', 'muted',
+        'Nessun free agent con questi filtri. Azzera i filtri per rivederli tutti.'));
+    }
     for (const player of available) {
       const row = el('article', 'card market-row');
       const text = el('div', 'market-row-text');
+      const title = freeAgentNameLine(player);
+      const badge = needBadge(roleStatus, player.role);
+      if (badge) title.append(badge);
       text.append(
-        freeAgentNameLine(player),
+        title,
         el('small', null, `Potenziale ${player.potential} · ${player.personality} · practice ${formatMoney(practiceContractSalary(player, state))}/anno (richiesta rosa ${formatMoney(freeAgentAskingPrice(player, state))}/anno) · practice fuori dal cap`),
       );
       const sign = el('button', 'button primary market-row-action', 'Firma in practice');
@@ -1188,13 +2150,20 @@ function practiceSigningCard(ctx, team, refresh, status) {
       row.append(text, sign);
       listWrap.append(row);
     }
+    listWrap.scrollTop = scrollTop;
   }
   const filters = el('div', 'market-filters');
-  filters.append(searchBox('Cerca free agent', (value) => { query = value; renderList(); }));
-  filters.append(roleChips((role) => { roleFilter = role; renderList(); }));
+  const chips = roleChips((role) => { view.role = role; renderList(); },
+    { counts: roleCounts(state.freeAgents), current: view.role });
+  filters.append(chips);
   filters.append(freeAgentSortControls(view,
-    state.freeAgents.filter(isRookieFreeAgent).length, renderList));
-  card.append(filters, resultCount, listWrap);
+    state.freeAgents.filter(isRookieFreeAgent).length,
+    (reset) => { if (reset) refresh('Filtri firma practice azzerati.'); else renderList(); }));
+  card.append(needsSummary(team, (role) => {
+    view.role = role;
+    chips.setRole(role);
+    renderList();
+  }), filters, resultCount, listWrap);
   renderList();
   return card;
 }
@@ -1207,11 +2176,41 @@ function cutsPanel(ctx, team, refresh, status) {
   const rosterCard = el('section', 'card');
   rosterCard.append(el('h4', null, `Rosa (${team.roster.length})`));
   const canManageRoster = state.phase === 'preseason' || IN_SEASON_PHASES.includes(state.phase);
+  // In free agency si può già tagliare: serve a liberare cap e
+  // firmare il sostituto nella stessa finestra. Spostamento in
+  // practice e firme practice restano in preseason/stagione.
+  const canCutRoster = canManageRoster || state.phase === 'offseason-free-agency';
   rosterCard.append(el('p', 'muted', state.phase === 'preseason'
     ? `Taglia fino a ${ROSTER_LIMIT}${finance.cap === null ? '' : ` e rientra nel salary cap ${formatMoney(finance.cap)} (spazio ${formatMoney(finance.capSpace)})`}. Tutti possono andare in practice squad, a qualsiasi età.`
-    : canManageRoster
-      ? `In stagione puoi tagliare un giocatore per fare spazio a una promozione dalla practice squad. Tutti possono andare in practice squad, a qualsiasi età, se c'è posto.`
-      : 'Rosa e practice si gestiscono in preseason e durante la stagione.'));
+    : state.phase === 'offseason-free-agency'
+      ? 'In free agency puoi tagliare un giocatore per liberare cap e firmare il sostituto nella stessa finestra. Spostamento in practice squad e firme practice si sbloccano in preseason.'
+      : canManageRoster
+        ? `In stagione puoi tagliare un giocatore per fare spazio a una promozione dalla practice squad. Tutti possono andare in practice squad, a qualsiasi età, se c'è posto.`
+        : 'Rosa e practice si gestiscono in preseason e durante la stagione.'));
+  const confirmCut = async (player, practiceSquad, opener) => {
+    const quote = buyoutQuote(state, team, player);
+    if (!quote.cash && !quote.currentDead) return true;
+    // Previsione reale con la regola dei primi 53, non cap hit meno
+    // dead money: fuori dai 53 lo spazio cala, dentro entra il 54°.
+    const capNote = quote.rosterSize <= ROSTER_LIMIT
+      ? null
+      : quote.countsInTop53
+        ? `Il 54° contratto (${formatMoney(quote.replacementCapHit)}) entra nel conteggio dei 53.`
+        : 'È fuori dai 53 cap hit più cari: il suo stipendio non occupa cap, ma il dead money sì.';
+    return showConfirmDialog({
+      title: practiceSquad ? `Tagliare ${player.name} in practice squad?` : `Tagliare ${player.name}?`,
+      message: [
+        `Buyout in cassa (garantito residuo): ${formatMoney(quote.cash)}.`,
+        `Dead cap quest'anno: ${formatMoney(quote.currentDead)}; futuro: ${formatMoney(quote.futureDead)}.`,
+        `Variazione reale spazio cap: ${formatSignedMoney(quote.capSpaceDelta)} `
+          + `(spazio ${formatMoney(quote.capSpaceBefore)} → ${formatMoney(quote.capSpaceAfter)}).`,
+        ...(capNote ? [capNote] : []),
+      ].join('\n'),
+      confirmLabel: practiceSquad ? 'Taglia in practice' : 'Taglia',
+      danger: true,
+      opener,
+    });
+  };
   const list = el('div', 'market-list market-scroll-list');
   for (const player of [...team.roster].sort((a, b) => a.overall - b.overall)) {
     const row = el('article', 'card market-row');
@@ -1226,21 +2225,23 @@ function cutsPanel(ctx, team, refresh, status) {
       practice.type = 'button';
       practice.disabled = team.practiceSquad.length >= PRACTICE_SQUAD_LIMIT || Boolean(state.liveMatch);
       practice.setAttribute('aria-label', `Taglia ${player.name} in practice squad`);
-      practice.addEventListener('click', () => {
+      practice.addEventListener('click', async () => {
+        if (!await confirmCut(player, true, practice)) return;
         const result = cutPlayer(state, team.id, player.id, { practiceSquad: true });
         if (!result.ok) { status.textContent = result.reason; return; }
-        refresh(`${player.name} in practice squad. Rosa a ${team.roster.length}.`);
+        refresh(`${player.name} in practice squad. Rosa a ${team.roster.length}. Buyout ${formatMoney(result.buyout?.cash ?? 0)}, dead cap ${formatMoney(result.buyout?.currentDead ?? 0)}.`);
       });
       actions.append(practice);
     }
     const cut = el('button', 'button', 'Taglia');
     cut.type = 'button';
-    cut.disabled = !canManageRoster || Boolean(state.liveMatch);
+    cut.disabled = !canCutRoster || Boolean(state.liveMatch);
     cut.setAttribute('aria-label', `Taglia ${player.name}`);
-    cut.addEventListener('click', () => {
+    cut.addEventListener('click', async () => {
+      if (!await confirmCut(player, false, cut)) return;
       const result = cutPlayer(state, team.id, player.id);
       if (!result.ok) { status.textContent = result.reason; return; }
-      refresh(`${player.name} tagliato: ora è free agent. Rosa a ${team.roster.length}.`);
+      refresh(`${player.name} tagliato: ora è free agent. Rosa a ${team.roster.length}. Buyout ${formatMoney(result.buyout?.cash ?? 0)}, dead cap ${formatMoney(result.buyout?.currentDead ?? 0)}.`);
     });
     actions.append(cut);
     row.append(text, actions);

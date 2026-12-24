@@ -362,3 +362,199 @@ della lega a 10 squadre riportate sopra.
   confronto utile è la singola giornata, non la stagione intera.
 - Errori/invarianti violati: 0 (calendario 272+13, seed playoff 14,
   slot utente fisso, niente NaN in giocatori/cassa).
+
+## Strumenti contrattuali e crescita più forte (2026-12-20 sera)
+
+Confronto stesso seed `econ-0`, 1 carriera × 6 stagioni simulate
+più avvio della settima (2032), prima/dopo ristrutturazioni,
+buyout/dead money, salario trattenuto e crescita introiti +5% /
+cap +4% ogni 3 stagioni. Campione piccolo: serve a verificare che
+il sistema non si blocchi, non a stimare medie di lega.
+
+- Cap 2032: 136,58 → 140,61 M€.
+- Cassa mediana: 65,81 → 20,35 M€; minima −50,21 → −35,95 M€;
+  massima post-modifica 163,65 M€. La cassa ora viene spesa
+  davvero (bonus ristrutturazione, buyout, salari trattenuti).
+- Spazio cap mediano: 0,92 → 1,40 M€; squadre sopra cap: 0 in
+  entrambi i casi; rose sempre 53, practice max 10.
+- Dead money 2032: mediano 6,28 M€, massimo 43,54 M€ su una
+  squadra: outlier da tenere d'occhio giocando, ma nessuna
+  squadra bloccata o sopra cap.
+
+## Scala forma 80+ (2026-12-21, approvata da Riccardo, branch frizz/stadio-3d)
+
+Simulazione deterministica stessa settimana tipo per prima/dopo
+(recupero, riposo, 3 sedute, rifinitura, partita; intenso = 2 sedute
+intense + 1 normale come da piano staff, intenso totale = 3 intense),
+20.000 giocatori per scenario, seed 20261221, forma iniziale uniforme
+45-80 per entrambi i sistemi (la nuova generazione 48-74 toglie solo
+il 2,9% che nasceva già a 80). Centrale = peso 1 nell'argomento,
+ruotato = 0,65, secondario = 0,25. Valori a 17 settimane, mediana
+(p90; % sopra 80):
+
+| Scenario | Prima | Dopo |
+| --- | --- | --- |
+| Vincente normale centrale | 77 (77; 0%) | 78 (78; 0%) |
+| Vincente intenso centrale | 77 (77; 0%) | 84 (84; 100%) |
+| Vincente intenso totale centrale | 77 (77; 0%) | 85 (85; 100%) |
+| 75% vittorie intenso centrale | 77 (77; 0%) | 82 (84; 60,4%) |
+| 50% normale centrale | 73 (77; 0%) | 72 (77; 0%) |
+| 50% intenso centrale | 74 (77; 0%) | 78 (82; 19,0%) |
+| Perdente normale centrale | 63 (63; 0%) | 65 (65; 0%) |
+| Vincente normale secondario | 74 (74; 0%) | 75 (75; 0%) |
+| Vincente intenso ruotato | 77 (77; 0%) | 80 (80; 0%) |
+| Panchina normale ruotata | 62 (72; 0%) | 62 (62; 0%) |
+| Panchina normale secondaria | 62 (72; 0%) | 57 (57; 0%) |
+| Perdente normale secondario | 58 (58; 0%) | 56 (56; 0%) |
+| Practice intenso centrale | 65 (77; 0%) | 79 (79; 0%) |
+
+A 8 settimane i valori chiave sono già gli stessi equilibri
+(vincente intenso centrale 84, normale 78, 75% intenso mediana 81
+con 55,1% sopra 80). Bonus forma sull'overall effettivo:
+55 −0,35 → −0,25; 65 0 → 0; 75 +0,35 → +0,25; 85 +0,70 → +0,50.
+Proxy lega 50% vittorie peso 0,65: forma media 71,9 → 71,1 e bonus
+medio +0,24 → +0,15: il vantaggio medio non si gonfia, si allarga
+solo la leggibilità della scala. Il divario vincente intenso (84,
++0,48) contro perdente normale centrale (65, 0) resta circa quello
+di oggi tra vincente normale (77, +0,42) e perdente (63, −0,07).
+L'intenso continuo continua a costare condizione e rischio
+infortuni invariati: in simulazione condizione la spinta intensa
+ogni settimana fa crollare la condizione, quindi 80+ va gestito a
+spinte, non tenuto gratis tutta la stagione.
+
+## Cap 132,5 / introiti +4,2% (2026-12-22, branch frizz/stadio-3d)
+
+Simulazioni appaiate, 4 carriere × 10 stagioni per scenario,
+stessi seed `cap135-0`…`cap135-3`, 32 squadre (1.280
+squadre-stagione per scenario), utente e CPU automatici, nessuna
+costruzione straordinaria dello stadio. Confronto stagione 10:
+
+| Scenario | Cassa mediana | In rosso | Spazio cap mediano | Dead money mediano stag. 7–10 |
+|---|---:|---:|---:|---:|
+| Cap 130, cap +4%, introiti +5% (prima) | 50,8 M€ | 18,0% | 1,5 M€ | 6,9 M€ |
+| Cap 135, cap +4%, introiti +3,8% | 17,1 M€ | 35,2% | 2,3 M€ | 7,0 M€ |
+| Cap 132,5, cap +4%, introiti +3,8% | 27,3 M€ | 25,8% | 2,1 M€ | 7,2 M€ |
+| Cap 132,5, cap +4%, introiti +4,2% (adottato) | 33,7 M€ | 25,8% | 1,8 M€ | 6,9 M€ |
+
+Cap adottato: 132,5 → 137,8 → 143,31 → 149,04 M€ alla decima
+stagione; moltiplicatore introiti ×1,042 / ×1,086 / ×1,131 ai
+gradini. Lo spazio cap si richiude intorno a 2 M€ in tutti gli
+scenari perché le squadre spendono fino al tetto, e il dead money
+non cambia in modo sostanziale: il blocco da ristrutturazioni non
+si corregge con questi parametri. Qualità invariata (overall
+medio migliori 22 alla stagione 10: 89,57 adottato contro 89,41
+prima), nessuna squadra sopra cap, rose sempre a 53.
+
+## Stadio iniziale ridotto (2026-12-23, branch frizz/stadio-3d)
+
+Nuove carriere: sole tribune Nord/Sud scoperte, 19.000 posti,
+nessun servizio, strutture livello 1 per utente e CPU. Prima:
+54.000 posti, servizi di base e strutture livello 2 (CPU variabili).
+Atmosfera 57 -> 20, vantaggio casa +1,90 -> +1,09, domanda
+x1,02 -> x0,91, manutenzione 0,42 -> 0,23 M€/settimana.
+A prezzo biglietto 55 € e record medio, una partita in casa passa
+da circa 38.228 spettatori e +1,65 M€ netti a circa 12.000
+spettatori e -0,29 M€ netti (costi organizzazione inclusi):
+l'economia iniziale si regge su TV/sponsor e sulle scelte di
+prezzo, naming e costruzione. Ricostruire la vecchia dotazione
+costa 92,2 M€; triplo anello completo, tutti i servizi e
+strutture livello 5 costano 679,5 M€ contro 587,3 (dirigibile
+escluso).
+
+Simulazione appaiata 2 carriere x 10 stagioni per scenario,
+stessi seed `cap135-0/1`, 640 squadre-stagione per scenario,
+utente e CPU automatici, nessuna costruzione dello stadio,
+vecchia dotazione standardizzata per tutte le squadre:
+
+| Fine stagione | Cassa mediana prima | Cassa mediana ora | In rosso prima | In rosso ora |
+|---|---:|---:|---:|---:|
+| 1 | 90,4 M€ | 76,3 M€ | 0,0% | 0,0% |
+| 3 | 90,6 M€ | 50,0 M€ | 0,0% | 21,9% |
+| 5 | 80,6 M€ | 11,2 M€ | 6,3% | 46,9% |
+| 7 | 54,3 M€ | -12,8 M€ | 28,1% | 75,0% |
+| 10 | 32,9 M€ | -13,2 M€ | 34,4% | 71,9% |
+
+Rose sempre a 53, nessuna squadra sopra cap a fine stagione.
+L'effetto è volutamente duro e colpisce soprattutto le CPU, che
+non costruiscono lo stadio né ritoccano il prezzo: l'utente ha
+invece prezzo biglietti, naming rights e cantieri per uscirne.
+Da verificare giocando una nuova carriera prima di eventuali
+ritocchi a TV/sponsor o costi di costruzione.
+
+### Prima parte Est/Ovest aggiunta (2026-12-23)
+
+Su richiesta di Riccardo dopo la simulazione sopra: dotazione
+iniziale con prima parte scoperta dei 4 lati, 38.000 posti,
+angoli vuoti, nessun servizio, strutture livello 1. Atmosfera
+33, vantaggio casa +1,38, domanda x0,94, manutenzione
+0,29 M€/settimana. Vecchia dotazione 54.000 ricostruibile con
+56,2 M€; massimo completo 643,5 M€ (dirigibile escluso).
+
+Simulazione appaiata 1 carriera x 10 stagioni, seed `cap135-0`,
+320 squadre-stagione per scenario, nessuna costruzione:
+
+| Fine stagione | Cassa mediana Nord/Sud | Cassa mediana 4 lati | In rosso Nord/Sud | In rosso 4 lati |
+|---|---:|---:|---:|---:|
+| 1 | 75,8 M€ | 79,8 M€ | 0,0% | 0,0% |
+| 3 | 45,8 M€ | 67,8 M€ | 21,9% | 0,0% |
+| 5 | 4,7 M€ | 34,6 M€ | 46,9% | 21,9% |
+| 7 | -15,3 M€ | 8,7 M€ | 59,4% | 46,9% |
+| 10 | -17,4 M€ | 7,5 M€ | 71,9% | 46,9% |
+
+Rose sempre a 53. Economia ancora dura a lungo termine per le
+CPU che non costruiscono né ritoccano il prezzo, ma la cassa
+mediana resta positiva alla stagione 10.
+
+### CPU competenti, stelle scarse, staff vivo (2026-12-23)
+
+Simulazione appaiata prima/dopo, 2 carriere x 10 stagioni,
+stessi seed `cap135-0/1`, utente/CPU automatici. Prima: codice
+branch con stadio iniziale 38.000 e CPU che non costruivano.
+Dopo: pacchetto completo fasi 0-4 + ricerca scambi per ruolo.
+
+| Stagione 10 | Prima seed 0 | Prima seed 1 | Dopo seed 0 | Dopo seed 1 |
+|---|---:|---:|---:|---:|
+| Cassa mediana | 9,1 M€ | 8,2 M€ | 70,9 M€ | 77,1 M€ |
+| Squadre in rosso | 46,9% | 34,4% | 3,1% | 3,1% |
+| Capienza mediana CPU | 38.000 | 38.000 | 88.500 | 82.000 |
+| Giocatori 90+ | 288 | 279 | 58 | 68 |
+| Giocatori 85+ | 593 | 575 | 333 | 310 |
+| Spazio cap mediano | 2,5 M€ | 6,4 M€ | 0,0 M€ | 0,3 M€ |
+| Free agent 80+ | n/d | n/d | 43 | 29 |
+| Età mediana practice CPU | n/d | n/d | 25 | 26 |
+| Staff livello 5 | n/d | n/d | 5 | 3 |
+| Naming CPU | 0/31 | 0/31 | 31/31 | 31/31 |
+
+Andamento dopo: cassa mediana stagione 1 circa 90 M€, stagione
+5 57,6/69,4 M€, stagione 10 70,9/77,1 M€; capienza mediana
+54.000 alla stagione 2 e 82.000-88.500 alla 10; 90+ da 17/23
+a 58/68. La cassa resta sopra il gate ideale 20-60 M€: le CPU
+ora costruiscono e firmano naming/sponsor, ma gli introiti
+contrattuali superano ancora i costi a regime. Le stelle sono
+molto più scarse di prima, leggermente sotto il gate 80-130
+per i 90+. A fine stagione qualche CPU può chiudere a 52 dopo
+l'ultima partita; manutenzione settimanale rientra nel cap e
+completa la rosa, offseason con cancello finale 53/minimi/cap.
+Prestazioni: stessa simulazione 2 carriere x 10 stagioni in
+circa 2 minuti e mezzo dopo aver tolto il ricalcolo domanda
+free agency a ogni firma.
+
+
+### Alleggerimento lieve free agent e scelte (2026-12-24)
+
+Analisi prima della modifica: 8 nuove carriere x 3 stagioni/offseason per variante free agency (24 finestre) e simulazioni scambi con 40 carriere, 1.200 offerte CPU, 306 scambi CPU-CPU e 1.272 proposte umane per direzione. Prima: free agent 80+ medi 23,3 e 85+ 4,0 all'apertura, 0,2 con 80+ alla chiusura; proposte umane di acquisto pagando scelte accettate 23,6% contro vendite 79,8%. Variante lieve simulata: firme CPU 205→228 per finestra, pool in stagione 70+ 7,1→13,8, acquisti umani accettati 23,6%→53,7%, vendite 79,8%→84,4%, creazione capitale vendendo 1,079x→1,051x, offerte CPU mediane 1,006→1,016. Applicati anche coda veterani 78–83 e specialisti 74+ per dare alternative vere senza ricreare il pool saturo.
+
+### Ribilanciamento condizione (2026-12-24)
+
+Diagnosi su carriere nuove simulate, piano staff e intensita forzate:
+condizione titolari pre-partita 96,6 col piano normale, 90,7 con
+1 intensa + 2 leggere, 74,9 con 1 intensa + 2 normali, 58,9 con
+2 intense, 36,4 con 3 intense, 41,9 con staff debole (prima tutto
+intenso e niente settimana protetta). Il gradino normale->intensa
+costava 7 punti a settimana per doppia penalita: seduta -4 e fatica
+partita 13 invece di 10. Correzione: intensa -2, fatica partita
+fissa -10, staff debole normale, protetta sotto 78 per tutti, piano
+staff con una sola principale intensa. Equilibri attesi dalla formula:
+normale circa 95, 1 intensa + 2 normali circa 84, 2 intense circa 73,
+3 intense circa 62: l'intenso resta costoso in condizione/infortuni,
+ma non fa crollare la squadra in poche settimane.

@@ -3,6 +3,44 @@
 import assert from 'node:assert/strict';
 import { createCareer } from '../src/state/game-state.js';
 import { simulateMatch, applyPlayerMatchStats } from '../src/engine/match-engine.js';
+import { readFileSync } from 'node:fs';
+
+// Identità visiva sulle superfici partita/giocatore/mercato:
+// regressioni statiche (kit/caschi/monogrammi, scelta divisa,
+// banner nel kit di chi segna, presentazione draft/free agency).
+const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
+const boxScore = read('../src/ui/components/box-score.js');
+assert.match(boxScore, /box-score-identity/);
+assert.match(boxScore, /helmetSvg\(team, type\)/);
+assert.match(boxScore, /monogramSvg\(team\)/);
+assert.match(boxScore, /wordmarkHtml\(team\)/);
+assert.match(boxScore, /ensureTeamIdentity\(team\)/);
+const match = read('../src/ui/pages/match.js');
+assert.match(match, /matchKits\(home, away, \{[\s\S]*neutral: fixture\.stage === 'final'/);
+assert.match(match, /homeSeed: fixture\.homeSeed/);
+assert.match(match, /forceAlternateTeamId: kitChoice === 'alternate' \? state\.userTeamId : null/);
+assert.match(match, /name="kit-choice" value="auto"/);
+assert.match(match, /name="kit-choice" value="alternate"/);
+assert.match(match, /Automatica/);
+assert.match(match, /Alternativa/);
+assert.match(match, /match-matchup/);
+assert.match(match, /score-helmet-art/);
+assert.match(match, /score-banner-kit/);
+assert.match(match, /kitColor\(sideKit\?\.colors/);
+const market = read('../src/ui/pages/market.js');
+assert.match(market, /presentSigning\(team, result\.player, state\.season/);
+assert.match(market, /presentSigning\(team, player, state\.season/);
+assert.match(market, /market-signing-dialog/);
+assert.match(market, /kitSvg\(team, 'home', \{ \.\.\.kitOptions, view: 'back' \}\)/);
+const player = read('../src/ui/pages/player.js');
+assert.match(player, /player-kit-strip/);
+assert.match(player, /view: 'front'/);
+assert.match(player, /view: 'back'/);
+assert.match(player, /championPatchSeason/);
+assert.match(player, /isCaptain\(team, player\)/);
+const compare = read('../src/ui/components/player-compare.js');
+assert.match(compare, /compare-kit/);
+assert.match(compare, /helmetSvg\(info\.team, 'home'\)/);
 
 const sum = (rows, field) => rows.reduce((total, row) => total + (row[field] ?? 0), 0);
 

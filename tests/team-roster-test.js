@@ -12,7 +12,7 @@ const app = read('src/ui/app.js');
 const css = read('assets/css/season.css');
 
 assert.equal(teamRosterHref('team 1'), '#/squadra/team%201');
-assert.match(league, /teamRosterLink\(row\.team\)/, 'classifica linka la rosa');
+assert.match(league, /teamRosterLink\(row\.team, row\)/, 'classifica linka la rosa');
 assert.match(league, /Vedi la rosa di/, 'link squadra con etichetta accessibile');
 assert.match(app, /id === 'squadra'/, 'rotta squadra presente');
 assert.match(app, /renderRoster\(root, context, decodeURIComponent\(param\)\)/, 'rotta usa la pagina rosa');

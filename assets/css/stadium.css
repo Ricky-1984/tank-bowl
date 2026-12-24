@@ -53,6 +53,8 @@
 .stadium-swatch.is-open { opacity: .38; }
 .stadium-swatch.is-covered { opacity: .68; }
 .stadium-swatch.is-double { opacity: 1; box-shadow: inset 0 0 0 2px var(--surface); }
+.stadium-swatch.is-triple { opacity: 1; border-width: 3px; border-color: var(--accent); box-shadow: inset 0 0 0 2px var(--surface), inset 0 0 0 5px var(--accent); }
+.stadium-vip-note { margin: 0 0 .5rem; }
 .stadium-sector-list { display: grid; gap: .5rem; }
 .stadium-sector-row {
   display: flex; align-items: center; justify-content: space-between;
@@ -83,6 +85,8 @@
 .stadium-facility { margin: 0; min-width: 0; }
 .stadium-facility-level { font-weight: 800; font-variant-numeric: tabular-nums; }
 .stadium-level-chip { min-width: 48px; min-height: 48px; }
+.stadium-blimp { margin-top: 1rem; min-width: 0; }
+.stadium-blimp-toggle { border: 1px solid var(--border); }
 .stadium-dialog { width: min(560px, calc(100vw - 2rem)); box-sizing: border-box; }
 .stadium-fieldset {
   border: 1px solid var(--border); border-radius: 12px;
@@ -116,8 +120,96 @@
 .stadium-naming-text { min-width: 0; }
 .stadium-naming-text strong, .stadium-naming-text small { display: block; }
 .stadium-naming-text small { color: var(--muted); margin-top: .12rem; }
+.stadium-naming-guide { margin-bottom: 1rem; }
+.stadium-naming-guide h4 { margin-top: 0; }
+.stadium-naming-example-label {
+  margin: 1rem 0 .55rem; font-weight: 850; color: var(--accent);
+  overflow-wrap: anywhere;
+}
+.stadium-naming-variants {
+  display: grid; gap: .75rem; align-items: stretch;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.stadium-naming-variant, .stadium-naming-notes article {
+  min-width: 0; padding: .85rem; border: 1px solid var(--border);
+  border-radius: 12px; background: var(--bg); overflow-wrap: anywhere;
+}
+.stadium-naming-variant h5, .stadium-naming-notes h5 {
+  margin: 0 0 .55rem; font-size: 1rem;
+}
+.stadium-naming-variant ul, .stadium-naming-notes ul,
+.stadium-naming-current ul {
+  margin: 0; padding-left: 1.15rem;
+}
+.stadium-naming-variant li, .stadium-naming-notes li,
+.stadium-naming-current li { margin: .35rem 0; line-height: 1.45; }
+.stadium-naming-notes {
+  display: grid; gap: .75rem; margin-top: .75rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.stadium-naming-guide-footnote { margin: .85rem 0 0; }
+.stadium-naming-current {
+  margin: .8rem 0; padding: .8rem; border: 1px solid var(--border);
+  border-radius: 12px; background: var(--bg); overflow-wrap: anywhere;
+}
+.stadium-naming-current strong { display: block; margin-bottom: .45rem; }
+@media (max-width: 900px) {
+  .stadium-naming-variants, .stadium-naming-notes {
+    grid-template-columns: 1fr;
+  }
+}
 @media (max-width: 640px) {
   .stadium-actions .button { flex: 1 1 100%; }
   .stadium-sector-name { font-size: 16px; }
   .stadium-sector-capacity { font-size: 13.5px; }
 }
+
+/* Vista 3D vera e personalizzazione estetica (branch stadio-3d). */
+.stadium-view-header {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: .8rem; flex-wrap: wrap; margin-bottom: .6rem;
+}
+.stadium-view-header h4 { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.stadium-view-toggle { flex: 0 0 auto; }
+.stadium-view-toggle .chip { min-height: 42px; }
+.stadium-3d { position: relative; min-width: 0; }
+.stadium-3d-stage {
+  position: relative; overflow: hidden; border: 1px solid var(--border);
+  border-radius: 14px; background: #9fd3f2; aspect-ratio: 4 / 3;
+}
+.stadium-3d.is-large .stadium-3d-stage { aspect-ratio: 16 / 10; }
+.stadium-3d-canvas {
+  display: block; width: 100%; height: 100%; touch-action: none; cursor: grab;
+}
+.stadium-3d-canvas:active { cursor: grabbing; }
+.stadium-3d-canvas:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }
+.stadium-3d-loading {
+  display: grid; place-items: center; height: 100%; margin: 0;
+  color: #17324a; font-weight: 800;
+}
+.stadium-3d-overlay {
+  position: absolute; left: .65rem; right: .65rem; bottom: .65rem;
+  display: flex; align-items: center; justify-content: space-between; gap: .7rem;
+  pointer-events: none;
+}
+.stadium-3d-hint {
+  padding: .38rem .6rem; border-radius: 999px;
+  background: rgb(10 18 28 / .72); color: #fff; font-size: .82rem; font-weight: 700;
+}
+.stadium-3d-reset { pointer-events: auto; min-height: 40px; box-shadow: 0 6px 18px rgb(0 0 0 / .28); }
+.stadium-3d-description { margin: .65rem 0 0; overflow-wrap: anywhere; }
+.stadium-3d-fallback-note { margin: .5rem .7rem .7rem; }
+.stadium-appearance-grid {
+  display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(300px, .9fr);
+  gap: 1rem; align-items: start;
+}
+.stadium-appearance-controls { min-width: 0; }
+.stadium-appearance-group { margin: 0 0 .85rem; }
+.stadium-appearance-group h5 { margin: 0 0 .4rem; font-size: .95rem; }
+.stadium-appearance-group .chip { min-height: 42px; }
+.stadium-appearance-toggle { border: 1px solid var(--border); margin-bottom: .45rem; }
+@media (max-width: 900px) {
+  .stadium-appearance-grid { grid-template-columns: 1fr; }
+}
+
+.stadium-3d-hint, .stadium-3d-reset { white-space: nowrap; }

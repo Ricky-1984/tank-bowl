@@ -2,11 +2,12 @@
 // x 4 squadre), squadra utente, impostazioni. L'utente sostituisce
 // uno slot template assegnato a sorte tra tutti i 32 all'avvio
 // carriera e resta lì per sempre: 31 CPU. Salary cap obbligatorio
-// a 130 M€ per ogni carriera.
+// a 132,5 M€ per ogni carriera.
 import { CPU_TEAMS, conferenceLabel, divisionLabel } from '../data/names.js';
 import { generateRoster } from '../engine/team-generator.js';
 import { createRandom } from '../utils/random.js';
 import { startSeason } from '../engine/season.js';
+import { ensureTeamIdentity } from '../engine/team-identity.js';
 
 export const SAVE_VERSION = 5;
 export const LEAGUE_FORMAT = 32;
@@ -103,7 +104,7 @@ export function createCareer({
       title: 'Benvenuto in Tank Bowl',
       body: `Lega da 32 squadre: posizione assegnata a sorte all'avvio e fissa per tutta la carriera, Conference ${conferenceLabel(userConference)}, Division ${divisionLabel(userDivision)}. `
         + 'Regular season da 17 partite in 18 settimane (un turno di riposo) e playoff a 14 squadre. '
-        + 'Salary cap obbligatorio di 130 M€ sui 53 contratti più cari e practice squad fino a 10 giocatori. '
+        + 'Salary cap obbligatorio di 132,5 M€ sui 53 contratti più cari e practice squad fino a 10 giocatori. '
         + 'Gestisci formazione, allenamento, scambi e finanze; in offseason draft, free agency unica e tagli 60 → 53.',
       read: false,
     }],
@@ -113,6 +114,9 @@ export function createCareer({
     statsSplitVersion: 1,
     lastMatch: null,
   };
+  // Identità visiva di tutte le squadre fin dalla creazione:
+  // utente classico, CPU deterministiche e diverse tra loro.
+  for (const team of state.teams) ensureTeamIdentity(team);
   return startSeason(state);
 }
 

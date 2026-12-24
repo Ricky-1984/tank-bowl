@@ -14,6 +14,8 @@
 // bootstrap del tema le legge in sincrono senza aprire IndexedDB.
 import { CONFERENCES, DIVISIONS, CPU_TEAMS } from '../data/names.js';
 import { ensureSeason } from '../engine/season.js';
+import { ensureTeamIdentity } from '../engine/team-identity.js';
+import { pruneCareerEvents } from '../engine/career-history.js';
 
 export const SAVE_KEY = 'tank-bowl-save-v2-32';
 export const SAVE_BACKUP_KEY = 'tank-bowl-save-backup-v2-32';
@@ -61,6 +63,14 @@ export function refreshCpuTeamColors(state) {
       team.accent = template.accent;
     }
   }
+  return state;
+}
+
+// Vecchi salvataggi senza identità (o con identità parziale):
+// completa divise/capitano/patch/numeri ritirati a ogni load/import,
+// preservando le scelte valide già salvate.
+export function ensureTeamIdentities(state) {
+  for (const team of state?.teams ?? []) ensureTeamIdentity(team);
   return state;
 }
 
@@ -122,12 +132,155 @@ export function loadSettingsMirror(storage = globalThis.localStorage) {
   }
 }
 
+
+// ---------- Pulizia salvataggio (Fase 0, invisibile) ----------
+// Nessun effetto gameplay: scelte draft risolte degli anni passati,
+// prospetti duplicati del draft concluso (restano stub nome/ruolo
+// per il riepilogo 224 righe), ledger CPU a 20 voci (utente 80),
+// statistiche stagionali stantie sui free agent, eventi Cronologia
+// potati per priorità a 600, settimane chiuse vecchie. Idempotente,
+// nessun cambio versione: campi nuovi opzionali.
+export const SAVE_CLEANUP_VERSION = 1;
+
+export function cleanupSaveData(state) {
+  if (!state || typeof state !== 'object') return { state, changed: false };
+  let changed = false;
+  const season = Number.isInteger(state.season) ? state.season : null;
+  // Scelte risolte di anni passati: le future e quelle dell'anno in
+  // corso restano (scambi/protezioni le leggono).
+  if (Array.isArray(state.market?.picks) && season !== null) {
+    const before = state.market.picks.length;
+    state.market.picks = state.market.picks.filter((pick) =>
+      !(pick?.resolved && Number.isInteger(pick.year) && pick.year < season));
+    if (state.market.picks.length !== before) {
+      changed = true;
+      delete state.market.picksEnsuredKey;
+    }
+    if (Array.isArray(state.market.dismissedPracticeOffers)
+      && state.market.dismissedPracticeOffers.length > 40) {
+      state.market.dismissedPracticeOffers =
+        state.market.dismissedPracticeOffers.slice(-40);
+      changed = true;
+    }
+  }
+  // Draft concluso: i prospetti draftati sono già in rosa/practice/
+  // free agency; tenere solo stub {id,name,role,overall,draftedBy}
+  // così il riepilogo draft precedente resta a 224 righe con
+  // nome e ruolo anche se il giocatore è ritirato. In fase draft
+  // attiva non si tocca nulla.
+  if (state.draft && state.phase !== 'offseason-draft'
+    && Array.isArray(state.draft.prospects) && state.draft.prospects.length) {
+    const draftedIds = new Set((state.draft.picks ?? [])
+      .map((pick) => pick.prospectId).filter(Boolean));
+    const alreadyStub = state.draft.prospects.every((prospect) =>
+      prospect && !prospect.appearance && !prospect.scoutNoise
+      && draftedIds.has(prospect.id));
+    if (!alreadyStub) {
+      const byId = new Map(state.draft.prospects.map((prospect) => [prospect.id, prospect]));
+      state.draft.prospects = [...draftedIds].map((id) => {
+        const prospect = byId.get(id);
+        return prospect ? {
+          id: prospect.id, name: prospect.name, role: prospect.role,
+          overall: prospect.overall, draftedBy: prospect.draftedBy ?? null,
+        } : { id, name: 'Giocatore', role: '—', overall: null, draftedBy: null };
+      });
+      for (const pick of state.draft.picks ?? []) {
+        const prospect = byId.get(pick.prospectId);
+        if (prospect) {
+          pick.prospectName ??= prospect.name;
+          pick.prospectRole ??= prospect.role;
+        }
+      }
+      changed = true;
+    }
+  }
+  for (const team of state.teams ?? []) {
+    const ledger = team.finance?.ledger;
+    const limit = (team.isUser || team.id === state.userTeamId) ? 80 : 20;
+    if (Array.isArray(ledger) && ledger.length > limit) {
+      team.finance.ledger = ledger.slice(-limit);
+      changed = true;
+    }
+    const dead = team.finance?.deadMoney;
+    if (Array.isArray(dead) && season !== null
+      && dead.some((entry) => entry.season < season)) {
+      team.finance.deadMoney = dead.filter((entry) => entry.season >= season);
+      changed = true;
+    }
+  }
+  // Statistiche stagionali stantie sui free agent (la carriera resta).
+  for (const player of state.freeAgents ?? []) {
+    for (const field of ['seasonStats', 'regularSeasonStats', 'playoffStats']) {
+      if (player[field] && Object.keys(player[field]).length) {
+        player[field] = {};
+        changed = true;
+      }
+    }
+  }
+  if (Array.isArray(state.careerEvents) && state.careerEvents.length > 600) {
+    state.careerEvents = pruneCareerEvents(state.careerEvents, 600);
+    changed = true;
+  }
+  if (Array.isArray(state.inbox) && state.inbox.length > 160) {
+    state.inbox = state.inbox.slice(0, 160);
+    changed = true;
+  }
+  if (Array.isArray(state.calendar?.closedWeeks) && season !== null) {
+    const before = state.calendar.closedWeeks.length;
+    state.calendar.closedWeeks = state.calendar.closedWeeks.filter((key) => {
+      const year = Number.parseInt(String(key).split('-')[0], 10);
+      return !Number.isInteger(year) || year >= season - 1;
+    });
+    if (state.calendar.closedWeeks.length !== before) changed = true;
+  }
+  // Storico oltre ~25 stagioni: le più vecchie tengono campione,
+  // finalista, finale e record utente; via leader/tendenze/classifica
+  // dettagliata, che sono la parte pesante e meno consultata.
+  if (Array.isArray(state.history) && state.history.length > 25 && season !== null) {
+    for (const entry of state.history) {
+      if (entry.season < season - 25 && (entry.leaders || entry.teamTendencies || entry.standings)) {
+        delete entry.leaders;
+        delete entry.teamTendencies;
+        delete entry.standings;
+        entry.compacted = true;
+        changed = true;
+      }
+    }
+  }
+  if (changed && state.saveCleanupVersion !== SAVE_CLEANUP_VERSION) {
+    // Prima scrittura migrata: chi salva deve fare backup del raw
+    // precedente (vedi saveGame/saveGameAsync).
+    state.pendingSaveBackup = true;
+  }
+  state.saveCleanupVersion = SAVE_CLEANUP_VERSION;
+  return { state, changed };
+}
+
+// Copia pulita e compatta per export/scrittura: lo stato live non
+// viene mutato dalla serializzazione.
+export function compactSaveCopy(state) {
+  const copy = JSON.parse(JSON.stringify(state));
+  cleanupSaveData(copy);
+  delete copy.pendingSaveBackup;
+  return copy;
+}
+
+function prepareLoadedState(state) {
+  const prepared = ensureSeason(ensureTeamIdentities(refreshCpuTeamColors(state)));
+  cleanupSaveData(prepared);
+  return prepared;
+}
+
 // ---------- API sync (localStorage) ----------
 
 export function saveGame(state, storage = globalThis.localStorage) {
   if (!storage || !validateSave(state)) return false;
   try {
-    storage.setItem(KEY, JSON.stringify(state));
+    if (state.pendingSaveBackup) {
+      backupCurrentSave(storage);
+      delete state.pendingSaveBackup;
+    }
+    storage.setItem(KEY, JSON.stringify(compactSaveCopy(state)));
     saveSettingsMirror(state, storage);
     return true;
   } catch {
@@ -164,7 +317,7 @@ export function loadGame(storage = globalThis.localStorage) {
     if (!raw) return null;
     const state = JSON.parse(raw);
     if (!validateSave(state)) throw new Error('Salvataggio non valido');
-    return ensureSeason(refreshCpuTeamColors(state));
+    return prepareLoadedState(state);
   } catch {
     // Salvataggio illeggibile o di formato vecchio: conservalo a
     // parte invece di trattarlo come "nessuna carriera" e farlo
@@ -188,7 +341,9 @@ export function exportSave(state) {
   if (!validateSave(state)) {
     throw new Error('File di salvataggio non valido');
   }
-  return JSON.stringify(state, null, 2);
+  // Export compatto (niente indentazione) e già pulito: import
+  // invariato, legge sia il formato compatto sia quello vecchio.
+  return JSON.stringify(compactSaveCopy(state));
 }
 
 export function importSave(json) {
@@ -196,7 +351,7 @@ export function importSave(json) {
   if (!validateSave(state)) {
     throw new Error('File di salvataggio non valido');
   }
-  return ensureSeason(refreshCpuTeamColors(state));
+  return prepareLoadedState(state);
 }
 
 // ---------- API async (IndexedDB + fallback localStorage) ----------
@@ -262,15 +417,19 @@ const idbDelete = (indexedDB, key) => idbRequest(indexedDB, 'readwrite', (store)
 function parseStoredSave(raw) {
   const state = typeof raw === 'string' ? JSON.parse(raw) : raw;
   if (!validateSave(state)) throw new Error('Salvataggio non valido');
-  return ensureSeason(refreshCpuTeamColors(state));
+  return prepareLoadedState(state);
 }
 
 async function saveGameAsyncNow(state, options) {
   const { storage, indexedDB } = resolveAsyncOptions(options);
   if (!validateSave(state)) return false;
+  if (state.pendingSaveBackup) {
+    await backupCurrentSaveAsyncNow(options);
+    delete state.pendingSaveBackup;
+  }
   if (indexedDB) {
     try {
-      await idbPut(indexedDB, KEY, JSON.stringify(state));
+      await idbPut(indexedDB, KEY, JSON.stringify(compactSaveCopy(state)));
       saveSettingsMirror(state, storage);
       return true;
     } catch { /* ricadi su localStorage */ }
@@ -304,7 +463,7 @@ async function loadGameAsyncNow(options) {
     const fallback = loadGame(storage);
     if (fallback) {
       try {
-        await idbPut(indexedDB, KEY, JSON.stringify(fallback));
+        await idbPut(indexedDB, KEY, JSON.stringify(compactSaveCopy(fallback)));
       } catch { /* resta in localStorage, si riprova al prossimo load */ }
     }
     return fallback;

@@ -497,6 +497,8 @@ function buildContext(state) {
     conferenceReason: new Map(),
     seed: new Map(),
     playoffStatus: new Map(),
+    clinchedDivision: new Map(),
+    clinchedPlayoff: new Map(),
     strengthOfVictory: new Map(),
     strengthOfSchedule: new Map(),
     combinedRank: { conference: new Map(), league: new Map() },
@@ -590,7 +592,128 @@ function buildContext(state) {
       );
     });
   }
+  computeClinched(ctx);
   return ctx;
+}
+
+// Certezze matematiche (* playoff, x titolo Division) senza falsi
+// positivi: punti = vittorie + mezzo pareggio; una squadra puo'
+// ancora raggiungere chi ha punti massimi (attuali + partite
+// rimaste) maggiori o uguali ai punti attuali dell'altra, perche'
+// a pari punti il tiebreaker potrebbe ribaltare l'ordine. Il
+// titolo Division e' certo anche con un solo rivale che puo' al
+// massimo pareggiare i punti, se il tiebreaker a due e' gia'
+// garantito dagli scontri diretti completati (o, a scontri pari,
+// dal record in Division ormai irraggiungibile). Per i playoff:
+// chi non vince la Division puo' essere scavalcato in wild card
+// solo da non-campioni; in ogni Division il campione esce dal
+// gruppo wild card, quindi i possibili scavalcatori sono al
+// massimo (squadre che possono raggiungere i suoi punti - 1) per
+// Division. Se sono al massimo 2, il posto wild card e' certo.
+// Criterio prudente: puo' ritardare una certezza che dipende da
+// tiebreaker multipli o incroci di calendario, mai anticiparla.
+function computeClinched(ctx) {
+  const remaining = new Map(ctx.teams.map((team) => [team.id, 0]));
+  const divisionRemaining = new Map(ctx.teams.map((team) => [team.id, 0]));
+  for (const fixture of ctx.state?.schedule ?? []) {
+    if (fixture.stage !== 'regular' || fixture.played) continue;
+    for (const teamId of [fixture.homeId, fixture.awayId]) {
+      if (!remaining.has(teamId)) continue;
+      remaining.set(teamId, remaining.get(teamId) + 1);
+      const opponentId = teamId === fixture.homeId ? fixture.awayId : fixture.homeId;
+      const team = ctx.teamById.get(teamId);
+      const opponent = ctx.teamById.get(opponentId);
+      if (opponent && opponent.conference === team.conference
+        && opponent.division === team.division) {
+        divisionRemaining.set(teamId, divisionRemaining.get(teamId) + 1);
+      }
+    }
+  }
+  const points = (teamId) => {
+    const record = ctx.records.get(teamId);
+    return record.wins + record.ties / 2;
+  };
+  const maxPoints = (teamId) => points(teamId) + remaining.get(teamId);
+  const guaranteedTiebreak = (teamId, rivalId) => {
+    const games = ctx.records.get(teamId).games
+      .filter((game) => game.opponentId === rivalId);
+    const remainingVsRival = (ctx.state?.schedule ?? []).some((fixture) =>
+      fixture.stage === 'regular' && !fixture.played
+      && ((fixture.homeId === teamId && fixture.awayId === rivalId)
+        || (fixture.homeId === rivalId && fixture.awayId === teamId)));
+    if (!games.length || remainingVsRival) return false;
+    const headToHeadPct = pctOfGames(games);
+    const rivalPct = 1 - headToHeadPct;
+    if (headToHeadPct > rivalPct + EPS) return true;
+    if (Math.abs(headToHeadPct - rivalPct) > EPS) return false;
+    const divisionPctRange = (id) => {
+      const record = ctx.records.get(id);
+      const total = record.divisionPlayed + divisionRemaining.get(id);
+      const earned = record.divisionWins + record.divisionTies / 2;
+      return total
+        ? { min: earned / total, max: (earned + divisionRemaining.get(id)) / total }
+        : { min: 0, max: 0 };
+    };
+    return divisionPctRange(teamId).min > divisionPctRange(rivalId).max + EPS;
+  };
+  for (const team of ctx.teams) {
+    const rivals = ctx.teams.filter((candidate) =>
+      candidate.id !== team.id
+      && candidate.conference === team.conference
+      && candidate.division === team.division);
+    const canCatch = rivals.filter(
+      (rival) => maxPoints(rival.id) >= points(team.id) - EPS,
+    );
+    const divisionDone = remaining.get(team.id) === 0
+      && rivals.every((rival) => remaining.get(rival.id) === 0);
+    // Piu' rivali possono al massimo pareggiare i punti: titolo
+    // certo solo se li ha battuti tutti in ogni scontro diretto
+    // completato (sweep nel gruppo a pari punti, primo passo del
+    // tiebreaker divisionale a 3+ squadre).
+    const sweptAllCatchers = canCatch.length > 0
+      && canCatch.every((rival) => {
+        if (maxPoints(rival.id) > points(team.id) + EPS) return false;
+        const games = ctx.records.get(team.id).games
+          .filter((game) => game.opponentId === rival.id);
+        const remainingVsRival = (ctx.state?.schedule ?? []).some((fixture) =>
+          fixture.stage === 'regular' && !fixture.played
+          && ((fixture.homeId === team.id && fixture.awayId === rival.id)
+            || (fixture.homeId === rival.id && fixture.awayId === team.id)));
+        return games.length > 0 && !remainingVsRival
+          && games.every((game) => game.outcome === 'W');
+      });
+    const clinchedDivision = divisionDone
+      ? ctx.divisionRank.get(team.id) === 1
+      : canCatch.length === 0
+        || sweptAllCatchers
+        || (canCatch.length === 1
+          && maxPoints(canCatch[0].id) <= points(team.id) + EPS
+          && guaranteedTiebreak(team.id, canCatch[0].id));
+    ctx.clinchedDivision.set(team.id, clinchedDivision);
+  }
+  for (const team of ctx.teams) {
+    if (ctx.clinchedDivision.get(team.id)) {
+      ctx.clinchedPlayoff.set(team.id, true);
+      continue;
+    }
+    const conferenceTeams = ctx.teams
+      .filter((candidate) => candidate.conference === team.conference);
+    const conferenceDone = conferenceTeams
+      .every((candidate) => remaining.get(candidate.id) === 0);
+    if (conferenceDone) {
+      ctx.clinchedPlayoff.set(team.id, ctx.seed.get(team.id) !== null);
+      continue;
+    }
+    let possibleBlockers = 0;
+    for (const division of DIVISIONS) {
+      const count = conferenceTeams.filter((candidate) =>
+        candidate.id !== team.id
+        && candidate.division === division
+        && maxPoints(candidate.id) >= points(team.id) - EPS).length;
+      possibleBlockers += Math.max(0, count - 1);
+    }
+    ctx.clinchedPlayoff.set(team.id, possibleBlockers <= 2);
+  }
 }
 
 function gamesAgainst(ctx, teamId, opponentIds) {
@@ -912,6 +1035,9 @@ function makeRow(ctx, teamId, { position, tiebreakReason }) {
     conferenceRank: ctx.conferenceRank.get(teamId),
     seed: ctx.seed.get(teamId),
     playoffStatus: ctx.playoffStatus.get(teamId),
+    clinchedDivision: Boolean(ctx.clinchedDivision.get(teamId)),
+    clinchedPlayoff: Boolean(ctx.clinchedPlayoff.get(teamId)),
+    clinchMarker: `${ctx.clinchedPlayoff.get(teamId) ? '*' : ''}${ctx.clinchedDivision.get(teamId) ? 'x' : ''}`,
     playoffStatusLabel: PLAYOFF_STATUS_LABELS[ctx.playoffStatus.get(teamId)],
     tiebreakReason,
     divisionTiebreakReason: ctx.divisionReason.get(teamId),

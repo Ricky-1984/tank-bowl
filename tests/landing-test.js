@@ -1,5 +1,5 @@
-// Pagina iniziale riepilogativa: per ora solo gioco online (niente
-// download/installazione), recupero
+// Pagina iniziale riepilogativa: gioco online e app installabile
+// offline, recupero
 // salvataggi, colori neutri indipendenti dalle palette del gioco.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -15,19 +15,21 @@ const sw = read('service-worker.js');
 
 // Struttura e scelte
 assert.match(page, /<html lang="it">/);
-assert.doesNotMatch(page, /Scarica e installa|Installa Tank Bowl|install-button/, 'niente download/installazione in landing');
+assert.match(page, /Scarica e installa/, 'card download in landing');
+assert.match(page, /id="install-button"/, 'pulsante installa in landing');
+assert.match(page, /anche senza connessione/, 'offline dichiarato');
 assert.match(page, /Gioca online/);
-assert.match(page, /solo online/, 'dichiara che si gioca solo online');
+assert.doesNotMatch(page, /solo online/, 'niente piu solo online');
 assert.match(page, /href="gioco\.html"/, 'gioca online apre il gioco');
 assert.match(page, /id="import-input"[^>]*type="file"/, 'recupero salvataggio da file');
 assert.match(page, /Recupera un salvataggio/);
-assert.doesNotMatch(page, /rel="manifest"/, 'niente manifest: app non installabile per ora');
-assert.doesNotMatch(gamePage, /rel="manifest"/, 'niente manifest neanche nel gioco');
+assert.match(page, /rel="manifest"/, 'manifest collegato in landing');
+assert.match(gamePage, /rel="manifest"/, 'manifest collegato nel gioco');
 assert.match(page, /assets\/css\/landing\.css/);
 assert.match(page, /src\/ui\/landing\.js/);
 
 // Informazioni base sul gioco
-for (const info of ['32 squadre', '53 giocatori', 'draft', 'prima TV', 'playoff', 'senza account', 'solo online', 'Conference East', 'Atlantic']) {
+for (const info of ['32 squadre', '53 giocatori', 'draft', 'prima TV', 'playoff', 'senza account', 'offline', 'Conference East', 'Atlantic']) {
   assert.ok(page.toLowerCase().includes(info.toLowerCase()), `info presente: ${info}`);
 }
 
@@ -38,8 +40,13 @@ assert.match(css, /gap: 1rem/, 'margine tra card');
 assert.match(css, /min-height: 48px/, 'pulsanti grandi');
 assert.match(css, /:focus-visible/, 'focus tastiera visibile');
 
-// Logica: niente installazione, salvataggio esistente, import validato
-assert.doesNotMatch(js, /beforeinstallprompt|install-button/, 'niente prompt di installazione');
+// Logica: installazione, salvataggio esistente, import validato
+assert.match(js, /setupInstallButton/, 'pulsante installa collegato');
+assert.match(js, /registerServiceWorker\(\)/, 'SW registrato anche dalla landing');
+const installApp = read('src/ui/components/install-app.js');
+assert.match(installApp, /beforeinstallprompt/, 'prompt installazione catturato');
+assert.match(installApp, /Aggiungi a schermata Home/, 'istruzioni iOS');
+assert.match(installApp, /Nuova versione/, 'avviso aggiornamento senza ricarica automatica');
 assert.match(js, /loadGameAsync\(\)/, 'rileva carriera esistente (IndexedDB)');
 assert.match(js, /Continua la carriera/);
 assert.match(js, /importSave\(/, 'import validato come nel gioco');
@@ -50,7 +57,10 @@ assert.match(js, /display-mode: standalone/, 'riconosce app installata');
 assert.ok(sw.includes("'./index.html'"), 'precache pagina iniziale (root)');
 assert.ok(sw.includes("'./gioco.html'"), 'precache gioco');
 assert.ok(sw.includes("'./assets/css/landing.css'"), 'precache css landing');
-assert.match(sw, /tank-bowl-v71/);
+assert.match(sw, /tank-bowl-v121/);
+assert.ok(sw.includes("'./assets/vendor/three.module.min.js'"), 'Three.js in precache per stadio offline');
+assert.ok(sw.includes("'./assets/vendor/three.core.min.js'"), 'Three core in precache');
+assert.ok(sw.includes("'./src/ui/components/install-app.js'"), 'modulo installa in precache');
 
 // Immagini reali del gioco e grafica neutra palla/pali
 for (const shot of ['screenshot-home', 'screenshot-lega', 'screenshot-stadio']) {
@@ -69,7 +79,7 @@ assert.doesNotMatch(css, /#008e97|#f26a21/i, 'grafica resta neutra');
 
 
 // Root = landing, gioco separato, app installata dritta nel gioco
-assert.match(page, /Gioca online/, 'la root è la vetrina online');
+assert.match(page, /Gioca online o scarica/, 'la root è la vetrina');
 assert.match(gamePage, /id="global-search"/, 'gioco.html è il gioco');
 assert.equal(manifest.start_url, 'gioco.html', 'PWA installata apre il gioco');
 assert.match(js, /location\.replace\('gioco\.html'\)/, 'standalone entra nel gioco');
@@ -86,9 +96,9 @@ assert.match(js, /playLink\.textContent = 'Continua la carriera'/);
 
 const settings = read('src/ui/pages/settings.js');
 const app = read('src/ui/app.js');
-assert.doesNotMatch(settings, /Installa Tank Bowl/, 'niente pulsante Installa in Impostazioni');
-assert.match(settings, /solo online/, 'Impostazioni dichiara il solo online');
-assert.doesNotMatch(app, /beforeinstallprompt/, 'niente cattura prompt installazione nel gioco');
+assert.match(settings, /App e offline/, 'tab App in Impostazioni');
+assert.match(settings, /setupInstallButton/, 'pulsante installa in Impostazioni');
+assert.match(app, /registerServiceWorker\(\)/, 'SW registrato nel gioco');
 
 console.log('landing-test: PASS');
 

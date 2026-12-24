@@ -2,6 +2,7 @@
 // con anteprima dal vivo. Usata al primo avvio (obbligatoria) e da
 // Impostazioni → Nuova carriera (annullabile, il salvataggio resta).
 import { LOGO_CATALOG, LOGO_CATEGORIES, logoLabel } from '../../data/names.js';
+import { kitSvg, monogramSvg, wordmarkHtml } from './team-kit.js';
 
 export const TEAM_COLOR_PAIRS = [
   { label: 'Onda e sole', color: '#008e97', accent: '#f26a21' },
@@ -17,7 +18,7 @@ export const TEAM_COLOR_PAIRS = [
 const HEX = /^#[0-9a-f]{6}$/i;
 
 // Firma retrocompatibile: salaryCapMode e conference/division
-// sono accettati ma ignorati (cap obbligatorio 130 M€ e posizione
+// sono accettati ma ignorati (cap obbligatorio 132,5 M€ e posizione
 // in lega assegnata a sorte all'avvio, nessuna delle due si
 // sceglie). Il valore confermato non li contiene, così
 // createCareer assegna lo slot casuale dal seed.
@@ -66,13 +67,14 @@ export function openNewCareerDialog({
       <header class="new-career-header">
         <div>
           <h2 id="new-career-title">Crea la tua squadra</h2>
-          <p id="new-career-description" class="muted">Scegli nome, logo e colori: potrai cambiarli in seguito. Conference e Division ti vengono assegnate a sorte all'avvio e restano fisse per tutta la carriera. Il salary cap è obbligatorio: 130 M€.</p>
+          <p id="new-career-description" class="muted">Scegli nome, logo e colori: potrai cambiarli in seguito. Conference e Division ti vengono assegnate a sorte all'avvio e restano fisse per tutta la carriera. Il salary cap è obbligatorio: 132,5 M€.</p>
           ${warning ? '<p class="new-career-warning"></p>' : ''}
         </div>
         <section class="new-career-preview" aria-label="Anteprima squadra">
           <span class="new-career-preview-logo" aria-hidden="true">?</span>
           <strong class="new-career-preview-name">Nome squadra</strong>
           <span class="new-career-preview-detail">Logo da scegliere</span>
+          <span class="new-career-identity-preview" aria-hidden="true"></span>
         </section>
       </header>
 
@@ -104,7 +106,7 @@ export function openNewCareerDialog({
 
       <fieldset class="new-career-field new-career-cap-field" aria-describedby="new-career-cap-help">
         <legend>Salary cap</legend>
-        <p class="new-career-cap-mandatory"><strong>Salary cap obbligatorio: 130 M€</strong></p>
+        <p class="new-career-cap-mandatory"><strong>Salary cap obbligatorio: 132,5 M€</strong></p>
         <p id="new-career-cap-help" class="muted new-career-help">Nessuna scelta cap libero: il tetto vale per tutte le squadre, sui 53 contratti più cari, e cresce nel tempo con gli introiti di lega.</p>
       </fieldset>
 
@@ -140,6 +142,7 @@ export function openNewCareerDialog({
   const previewLogo = dialog.querySelector('.new-career-preview-logo');
   const previewName = dialog.querySelector('.new-career-preview-name');
   const previewDetail = dialog.querySelector('.new-career-preview-detail');
+  const identityPreview = dialog.querySelector('.new-career-identity-preview');
   const errors = {
     teamName: dialog.querySelector('#new-career-name-error'),
     colors: dialog.querySelector('#new-career-colors-error'),
@@ -165,7 +168,7 @@ export function openNewCareerDialog({
     previewDetail.textContent = [
       selectedLogo ? `Logo: ${logoLabel(selectedLogo)}` : 'Logo da scegliere',
       'Posizione casuale in lega a 32',
-      'Salary cap obbligatorio 130 M€',
+      'Salary cap obbligatorio 132,5 M€',
     ].join(' · ');
     preview.style.background = colorsChosen
       ? `linear-gradient(135deg, ${colorInput.value} 0 72%, ${accentInput.value} 72% 100%)`
@@ -173,6 +176,14 @@ export function openNewCareerDialog({
     preview.style.color = colorsChosen ? readableText(colorInput.value) : 'var(--text)';
     previewLogo.style.background = colorsChosen ? colorInput.value : 'var(--surface)';
     previewLogo.style.boxShadow = `inset 0 0 0 5px ${colorsChosen ? accentInput.value : 'var(--border)'}`;
+    // Mini kit + monogramma/wordmark coi colori, logo e nome scelti:
+    // stessa identità classica con cui partirà la carriera.
+    const previewTeam = {
+      id: 'user', isUser: true, city: '', name: name || 'Nome squadra',
+      color: colorInput.value, accent: accentInput.value,
+      logo: selectedLogo || '🏈', personality: 'utente', roster: [],
+    };
+    identityPreview.innerHTML = `${monogramSvg(previewTeam)}${kitSvg(previewTeam, 'home', { number: 10 })}<span>${wordmarkHtml(previewTeam)}</span>`;
     for (const button of pairsBox.children) {
       const selected = colorsChosen
         && button.dataset.color === colorInput.value

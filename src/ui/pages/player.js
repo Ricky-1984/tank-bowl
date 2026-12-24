@@ -4,9 +4,80 @@ import { ROLE_LABELS, teamRosterHref } from './roster.js';
 import { renderTabs } from '../components/tabs.js';
 import { STAT_SCOPES, playerStatsForScope } from '../../data/statistics.js';
 import { PERSONALITY_EFFECTS, effectiveOverall, potentialEstimate, starterIds } from '../../engine/management.js';
-import { formatMoney } from '../../engine/finances.js';
+import {
+  contractCapHit, formatMoney, formatSignedMoney, guaranteedRemaining,
+} from '../../engine/finances.js';
 import { renewalControl } from '../components/renewal-dialog.js';
 import { compareButton } from '../components/player-compare.js';
+import {
+  IN_SEASON_PHASES, PRACTICE_SQUAD_LIMIT, buyoutQuote, cutPlayer, promotePracticePlayer,
+  releasePracticePlayer,
+} from '../../engine/market.js';
+import { showConfirmDialog } from '../components/message-dialog.js';
+import { ensureTeamIdentity, identityFor, isCaptain } from '../../engine/team-identity.js';
+import { helmetSvg, kitSvg, monogramSvg, wordmarkHtml } from '../components/team-kit.js';
+
+// Identità visiva (kit/casco/monogramma): solo presentazione, nessun
+// effetto sul gioco. Chiamate difensive per i vecchi salvataggi e per
+// squadre senza identità salvata: se qualcosa manca, la scheda resta
+// quella di sempre senza errori.
+function identityArt(svg, size, className) {
+  if (!svg) return null;
+  const wrap = el('span', className);
+  wrap.setAttribute('aria-hidden', 'true');
+  wrap.style.cssText = `display:inline-flex;flex:0 0 auto;width:${size}px;height:${size}px;max-width:100%;pointer-events:none`;
+  wrap.innerHTML = svg;
+  const node = wrap.querySelector('svg');
+  if (node) node.style.cssText = 'width:100%;height:100%;display:block';
+  return wrap;
+}
+function safeArt(build) {
+  try { return build() || ''; } catch { return ''; }
+}
+
+// Striscia divisa nella scheda: maglia fronte e retro con numero e
+// cognome, casco, monogramma/wordmark e patch capitano/campione.
+function playerKitStrip(player, team, season) {
+  if (!team) return null;
+  try { ensureTeamIdentity(team); } catch { /* identità opzionale */ }
+  const captain = safeArt(() => isCaptain(team, player)) === true;
+  const championPatch = season != null
+    && Number(safeArt(() => identityFor(team))?.championPatchSeason) === Number(season);
+  const surname = player.name.split(' ').slice(-1)[0].toUpperCase();
+  const kitOptions = {
+    number: playerNumber(player), name: surname, captain,
+    championPatch: championPatch ? season : false,
+  };
+  const strip = el('div', 'player-kit-strip');
+  strip.style.cssText = 'display:flex;flex-wrap:wrap;align-items:center;gap:.6rem 1rem;margin-top:.8rem;max-width:100%';
+  const figure = (art, caption) => {
+    if (!art) return;
+    const box = el('figure', 'player-kit-figure');
+    box.style.cssText = 'display:flex;flex-direction:column;align-items:center;gap:.2rem;margin:0;min-width:0';
+    const cap = el('figcaption', 'muted', caption);
+    cap.style.cssText = 'font-size:.72rem;font-weight:700;text-align:center';
+    box.append(art, cap);
+    strip.append(box);
+  };
+  figure(identityArt(safeArt(() => kitSvg(team, 'home', { ...kitOptions, view: 'front' })), 76, 'player-kit-art'), 'Divisa casa · fronte');
+  figure(identityArt(safeArt(() => kitSvg(team, 'home', { ...kitOptions, view: 'back' })), 76, 'player-kit-art'), 'Divisa casa · retro');
+  figure(identityArt(safeArt(() => helmetSvg(team, 'home')), 64, 'player-helmet-art'), 'Casco');
+  const brand = el('div', 'player-kit-brand');
+  brand.style.cssText = 'display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;min-width:0;max-width:100%';
+  const monogram = identityArt(safeArt(() => monogramSvg(team)), 44, 'player-monogram-art');
+  if (monogram) brand.append(monogram);
+  const wordmark = safeArt(() => wordmarkHtml(team));
+  if (wordmark) {
+    const mark = el('span', 'player-wordmark');
+    mark.style.cssText = 'min-width:0;max-width:100%;overflow-wrap:anywhere';
+    mark.innerHTML = wordmark;
+    brand.append(mark);
+  }
+  if (captain) brand.append(el('span', 'player-status-badge', 'C · Capitano'));
+  if (championPatch) brand.append(el('span', 'player-status-badge', '🏆 Patch campione'));
+  if (brand.children.length) strip.append(brand);
+  return strip.children.length ? strip : null;
+}
 
 const STAT_LABELS = {
   games: 'Partite',
@@ -137,6 +208,12 @@ export function renderPlayer(root, ctx, playerId) {
   );
   header.append(titleWrap);
   card.append(header);
+  // Divisa solo per chi ha una squadra: un free agent non indossa
+  // (ancora) i colori di nessuno, niente kit preso in prestito.
+  if (found.team) {
+    const kitStrip = playerKitStrip(player, team, ctx.state.season);
+    if (kitStrip) card.append(kitStrip);
+  }
 
   const estimate = potentialEstimate(team, player);
   const isStarter = starterIds(team).has(player.id);
@@ -152,13 +229,14 @@ export function renderPlayer(root, ctx, playerId) {
     ['Overall', player.overall],
     ['Potenziale stimato', estimate.exact ? estimate.max : `${estimate.min}–${estimate.max} (scout livello ${team.staff.scout.level}/5)`],
     ['Forma', player.form],
+    ['Scala forma', '65 neutro · 75 buona · 80+ ottima · 85 eccezionale'],
     ['Condizione', player.condition],
     ['Morale', player.morale],
     ['Perché questo morale', player.moraleReason ?? 'Nessun evento recente registrato'],
     ['Personalità', player.personality],
     ['Effetto personalità', PERSONALITY_EFFECTS[player.personality] ?? '—'],
     ['Contratto', player.contract
-      ? `${formatMoney(player.contract.salary)}/anno · ${player.contract.yearsLeft} ${player.contract.yearsLeft === 1 ? 'anno rimasto' : 'anni rimasti'} · ${player.contract.type === 'rookie' ? 'rookie' : 'veterano'}`
+      ? `${formatMoney(player.contract.salary)}/anno · cap hit ${formatMoney(contractCapHit(player, ctx.state.season))} · garantito residuo ${formatMoney(guaranteedRemaining(player))} · ${player.contract.yearsLeft} ${player.contract.yearsLeft === 1 ? 'anno rimasto' : 'anni rimasti'} · ${player.contract.type === 'rookie' ? 'rookie' : player.contract.type === 'practice' ? 'practice' : 'veterano'}`
       : '—'],
     ['Infortunio', player.injuryDays > 0 ? `${player.injuryLabel ?? 'Infortunio'}: fuori circa ${player.injuryDays} giorni${player.injuryReturnDate ? `, rientro ${player.injuryReturnDate}` : ''}` : 'Disponibile'],
   ], 'player-facts description-value-list'));
@@ -166,17 +244,133 @@ export function renderPlayer(root, ctx, playerId) {
     const status = el('p', 'management-status');
     status.setAttribute('role', 'status');
     status.setAttribute('aria-live', 'polite');
-    const control = renewalControl(ctx, team, player, (message) => {
+    const done = (message) => {
       ctx.save();
       ctx.refresh?.();
       const next = document.querySelector('.management-status');
       if (next) next.textContent = message;
-    });
-    if (control.childNodes.length) {
-      card.append(el('p', 'muted',
-        'Contratto in scadenza: puoi proporgli il rinnovo ora, senza aspettare la free agency.'));
-      card.append(control, status);
+    };
+    if (!found.practice) {
+      const control = renewalControl(ctx, team, player, done);
+      if (control.childNodes.length) {
+        card.append(el('p', 'muted',
+          'Contratto in scadenza: puoi proporgli il rinnovo ora, senza aspettare la free agency.'));
+        card.append(control);
+      }
     }
+    // Gestione diretta dalla scheda: stessi blocchi e regole del
+    // Mercato (fase, cronaca in corso, minimo di ruolo, practice piena).
+    const canManage = ctx.state.phase === 'preseason' || IN_SEASON_PHASES.includes(ctx.state.phase);
+    // In free agency il taglio è già possibile (libera cap per
+    // firmare il sostituto nella stessa finestra); la practice
+    // squad si gestisce in preseason e durante la stagione.
+    const inFreeAgency = ctx.state.phase === 'offseason-free-agency';
+    const practiceFull = (team.practiceSquad ?? []).length >= PRACTICE_SQUAD_LIMIT;
+    const blockedReason = ctx.state.liveMatch
+      ? 'Partita in corso: gestione bloccata fino a fine cronaca.'
+      : !canManage
+        ? inFreeAgency
+          ? 'In free agency puoi tagliare il giocatore; lo spostamento in practice squad si sblocca in preseason.'
+          : 'Rosa e practice si gestiscono in preseason e durante la stagione.'
+        : null;
+    const cutBlockedReason = ctx.state.liveMatch
+      ? 'Partita in corso: gestione bloccata fino a fine cronaca.'
+      : !canManage && !inFreeAgency
+        ? 'Rosa e practice si gestiscono in preseason e durante la stagione.'
+        : null;
+    const buyout = found.practice ? null : buyoutQuote(ctx.state, team, player);
+    // Previsione reale con la regola dei primi 53: un esubero fuori
+    // dai 53 cap hit più cari non libera spazio, il suo dead money
+    // lo riduce; dentro i 53 entra nel conteggio il 54° contratto.
+    const buyoutCapNote = !buyout || buyout.rosterSize <= 53
+      ? ''
+      : buyout.countsInTop53
+        ? ` Il 54° contratto (${formatMoney(buyout.replacementCapHit)}) entra nel conteggio dei 53.`
+        : ' È fuori dai 53 cap hit più cari: il suo stipendio non occupa cap, ma il dead money sì.';
+    const buyoutText = buyout
+      ? ` Buyout in cassa ${formatMoney(buyout.cash)}, dead cap quest'anno ${formatMoney(buyout.currentDead)} (futuro ${formatMoney(buyout.futureDead)}). `
+        + `Variazione reale spazio cap: ${formatSignedMoney(buyout.capSpaceDelta)} `
+        + `(spazio ${formatMoney(buyout.capSpaceBefore)} → ${formatMoney(buyout.capSpaceAfter)}).${buyoutCapNote}`
+      : '';
+    const actions = el('div', 'action-row player-management-actions');
+    const addAction = (label, { disabled = false, confirm, run }) => {
+      const button = el('button', 'button', label);
+      button.type = 'button';
+      button.disabled = disabled;
+      button.setAttribute('aria-label', `${label}: ${player.name}`);
+      button.addEventListener('click', async () => {
+        if (confirm && !await showConfirmDialog({ ...confirm, opener: button })) return;
+        const result = run();
+        if (!result.ok) { status.textContent = result.reason; return; }
+        done(result.message);
+      });
+      actions.append(button);
+      return button;
+    };
+    if (found.practice) {
+      addAction('Promuovi in rosa', {
+        disabled: Boolean(blockedReason),
+        run: () => {
+          const result = promotePracticePlayer(ctx.state, team.id, player.id);
+          return result.ok
+            ? { ok: true, message: `${player.name} promosso in rosa. Rosa a ${team.roster.length}.` }
+            : result;
+        },
+      });
+      addAction('Taglia dalla practice', {
+        disabled: Boolean(blockedReason),
+        confirm: {
+          title: `Tagliare ${player.name}?`,
+          message: `${player.name} lascia la practice squad e diventa free agent: potrà firmarlo qualsiasi squadra.`,
+          confirmLabel: 'Taglia',
+          danger: true,
+        },
+        run: () => {
+          const result = releasePracticePlayer(ctx.state, team.id, player.id);
+          return result.ok
+            ? { ok: true, message: `${player.name} tagliato dalla practice squad: ora è free agent.` }
+            : result;
+        },
+      });
+    } else {
+      addAction('Sposta in practice squad', {
+        disabled: Boolean(blockedReason) || practiceFull,
+        confirm: {
+          title: `Spostare ${player.name} in practice squad?`,
+          message: `${player.name} lascia la rosa e firma un contratto practice ridotto, fuori dal salary cap.${buyoutText} Potrai promuoverlo di nuovo, ma un'altra squadra potrebbe offrirgli un posto in rosa.`,
+          confirmLabel: 'Sposta in practice',
+          danger: true,
+        },
+        run: () => {
+          const result = cutPlayer(ctx.state, team.id, player.id, { practiceSquad: true });
+          return result.ok
+            ? { ok: true, message: `${player.name} in practice squad. Rosa a ${team.roster.length}.` }
+            : result;
+        },
+      });
+      addAction('Taglia giocatore', {
+        disabled: Boolean(cutBlockedReason),
+        confirm: {
+          title: `Tagliare ${player.name}?`,
+          message: `${player.name} lascia la rosa e diventa free agent.${buyoutText} Potrà firmarlo qualsiasi squadra.`,
+          confirmLabel: 'Taglia',
+          danger: true,
+        },
+        run: () => {
+          const result = cutPlayer(ctx.state, team.id, player.id);
+          return result.ok
+            ? { ok: true, message: `${player.name} tagliato: ora è free agent. Rosa a ${team.roster.length}.` }
+            : result;
+        },
+      });
+    }
+    card.append(el('h3', null, 'Gestione rosa'), actions);
+    if (blockedReason) card.append(el('p', 'muted', blockedReason));
+    else if (!found.practice && practiceFull) {
+      card.append(el('p', 'muted',
+        `Practice squad piena (${PRACTICE_SQUAD_LIMIT}/${PRACTICE_SQUAD_LIMIT}): libera un posto per spostarlo lì.`));
+    }
+    card.append(status);
   }
   root.append(card);
 

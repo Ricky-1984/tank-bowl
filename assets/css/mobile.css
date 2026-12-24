@@ -1,0 +1,421 @@
+/* Mobile (≤859px): shell, tabelle, flussi densi e rifinitura.
+   Caricato per ultimo in gioco.html così vince sulle regole desktop
+   dei fogli precedenti. Desktop ≥860px: intatto, qui sotto solo
+   gli elementi nati per il mobile restano nascosti. */
+.search-toggle, .roster-mobile-controls, .inbox-back,
+.trade-step-nav, .mobile-index { display: none; }
+
+@media (max-width: 859px) {
+  /* ---------- Fase 1: shell e navigazione ---------- */
+  .app-header {
+    position: sticky; top: 0; z-index: 20;
+    gap: .45rem; padding: .5rem .65rem;
+    border-bottom-width: 3px;
+  }
+  .brand { font-size: 1rem; white-space: nowrap; }
+  .app-header .muted {
+    font-size: .76rem; white-space: nowrap;
+    overflow: hidden; text-overflow: ellipsis;
+  }
+  .palette-toggle, .search-toggle {
+    flex: 0 0 auto; width: 44px; height: 44px; min-height: 44px;
+    display: inline-flex; align-items: center; justify-content: center;
+    border: 2px solid var(--header-muted); border-radius: 999px;
+    background: rgb(255 255 255 / .12); color: var(--header-text);
+    font-size: 1.1rem; line-height: 1; cursor: pointer;
+  }
+  .header-continue { padding: .5rem .6rem; font-size: .95rem; }
+  .layout { padding: .6rem .6rem calc(5.6rem + env(safe-area-inset-bottom)); }
+  .card { padding: .85rem; border-radius: 12px; }
+  .page h2 { font-size: 1.35rem; }
+
+  /* Barra inferiore: Home, Inbox (badge), Rosa, Partita, Altro. */
+  .main-nav a[data-page="lega"] { display: none; }
+  .main-nav a[data-page="inbox"] { display: flex; }
+  .main-nav a { position: relative; }
+  .main-nav a, .more-button { min-height: 56px; font-size: .74rem; }
+  .main-nav .nav-icon { font-size: 1.05rem; line-height: 1; }
+  .main-nav .nav-badge {
+    position: absolute; top: .3rem; right: calc(50% - 1.35rem);
+    margin: 0; min-width: 1.3rem; min-height: 1.3rem; font-size: .72rem;
+  }
+  .more-menu {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    left: .6rem; right: .6rem;
+    bottom: calc(4.1rem + env(safe-area-inset-bottom));
+    max-height: calc(100dvh - 7rem);
+  }
+  .more-menu a {
+    flex-direction: column; justify-content: center; gap: .25rem;
+    min-height: 64px; text-align: center; font-size: .86rem;
+  }
+  .more-menu .nav-icon { font-size: 1.25rem; }
+  .more-menu .nav-badge { position: static; margin: 0; }
+
+  /* Ricerca globale a tutto schermo dall'icona 🔍. */
+  body.search-open .app-header { z-index: 45; }
+  body.search-open .global-search {
+    display: block; position: fixed; inset: 0; z-index: 40;
+    background: var(--surface); color: var(--text);
+    padding: calc(.8rem + env(safe-area-inset-top)) .8rem
+      calc(.8rem + env(safe-area-inset-bottom));
+    overflow-y: auto;
+  }
+  body.search-open .global-search input {
+    width: 100%; min-height: 52px; font-size: 1.05rem;
+  }
+  body.search-open .global-search-results {
+    display: grid; gap: .4rem; margin-top: .7rem;
+  }
+  body.search-open .global-search-results[hidden] { display: none; }
+  .global-search-option {
+    display: flex; gap: .7rem; align-items: center; min-height: 52px;
+    padding: .55rem .7rem; border: 1px solid var(--border);
+    border-radius: 10px; color: var(--text); text-decoration: none;
+  }
+  .global-search-text { display: grid; min-width: 0; }
+  .global-search-text small { color: var(--muted); }
+  .global-search-empty { color: var(--muted); }
+
+  /* Tab touch 44px, una riga scorrevole con sfumatura sul bordo. */
+  .box-tab-list {
+    flex-wrap: nowrap; overflow-x: auto; scroll-snap-type: x proximity;
+    -webkit-overflow-scrolling: touch; scrollbar-width: none;
+    mask-image: linear-gradient(to right, #000 92%, transparent);
+  }
+  .box-tab-list::-webkit-scrollbar { display: none; }
+  .box-tab, .box-tabs-inner > .box-tab-list .box-tab {
+    min-height: 44px; padding: .45rem .8rem; scroll-snap-align: start;
+  }
+  /* Le tab management (Mercato, Home, sottotab Rosa/Practice/Firma)
+     hanno selettori più specifici in management.css (34px, a capo):
+     qui vanno ribattuti con la stessa specificità, altrimenti la
+     regola 44px sopra non le raggiunge. */
+  .management-tabs > .box-tab-list,
+  .management-subtabs > .box-tab-list {
+    flex-wrap: nowrap; overflow-x: auto;
+    -webkit-overflow-scrolling: touch; scrollbar-width: none;
+  }
+  .management-tabs > .box-tab-list .box-tab,
+  .management-subtabs > .box-tab-list .box-tab {
+    flex: 0 0 auto; min-height: 44px; padding: .45rem .8rem;
+  }
+  .chip { min-height: 44px; }
+  .chip-group {
+    flex-wrap: nowrap; overflow-x: auto; padding-bottom: .3rem;
+    -webkit-overflow-scrolling: touch; scrollbar-width: none;
+  }
+  .chip-group::-webkit-scrollbar { display: none; }
+  .chip-group .chip { flex: 0 0 auto; }
+  .speed-field .chip-group { overflow: visible; }
+  .info-tooltip-button { min-width: 44px; min-height: 44px; font-size: 1rem; }
+  .team-roster-link, .player-link, .leader-table a { min-height: 44px; }
+
+  /* ---------- Fase 2: tabelle che stanno nello schermo ---------- */
+  .data-table { min-width: 0; }
+  .table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+
+  /* Rosa: nome/ruolo/età/overall/potenziale/salario; il resto sta nella scheda. */
+  .roster-mobile-controls {
+    display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, .8fr);
+    gap: .6rem; margin: .6rem 0;
+  }
+  .roster-mobile-controls label { display: grid; gap: .25rem; font-weight: 700; font-size: .88rem; }
+  .roster-mobile-controls input, .roster-mobile-controls select { width: 100%; min-width: 0; }
+  .roster-table { min-width: 0; width: 100%; }
+  .roster-table th:nth-child(n+7), .roster-table td:nth-child(n+7) { display: none; }
+  .roster-table th:first-child, .roster-table td:first-child {
+    min-width: 0; position: static; box-shadow: none;
+  }
+  .roster-table th, .roster-table td { padding: .4rem .45rem; }
+  .roster-table .sort-button { min-height: 44px; }
+
+  /* Lega: Division e Conference in 360px, niente colonne tagliate. */
+  .divisions-columns, .conference-grid, .division-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+  .standings-wrap .season-table { min-width: 0; width: 100%; font-size: .9rem; }
+  .standings-wrap .season-table th, .standings-wrap .season-table td {
+    padding: .38rem .4rem;
+  }
+  .standings-wrap .season-table th:nth-child(2),
+  .standings-wrap .season-table td:nth-child(2) { min-width: 0; }
+  .conference-standings-wrap .season-table th:nth-child(3),
+  .conference-standings-wrap .season-table td:nth-child(3),
+  .conference-standings-wrap .season-table th:nth-child(6),
+  .conference-standings-wrap .season-table td:nth-child(6),
+  .conference-standings-wrap .season-table th:nth-child(7),
+  .conference-standings-wrap .season-table td:nth-child(7) { display: none; }
+  .standings-wrap .team-roster-link { min-height: 44px; }
+
+  /* Bracket: turni impilati, niente scroll laterale alla cieca. */
+  .bracket-wrap { overflow-x: visible; }
+  .playoff-bracket {
+    grid-template-columns: minmax(0, 1fr) !important;
+    min-width: 0 !important;
+  }
+  .bracket-column { scroll-snap-align: none; }
+
+  /* Contratti: nome/OVR/potenziale/cap hit/Rinnova in riga. */
+  .contracts-table { min-width: 0; width: 100%; table-layout: fixed; }
+  .contracts-table th:nth-child(2), .contracts-table td:nth-child(2),
+  .contracts-table th:nth-child(5), .contracts-table td:nth-child(5),
+  .contracts-table th:nth-child(6), .contracts-table td:nth-child(6) { display: none; }
+  .contracts-table col:nth-child(2), .contracts-table col:nth-child(5),
+  .contracts-table col:nth-child(6) { display: none; }
+  .contracts-table col:nth-child(1) { width: 28% !important; }
+  .contracts-table col:nth-child(3) { width: 10% !important; }
+  .contracts-table col:nth-child(4) { width: 14% !important; }
+  .contracts-table col:nth-child(7) { width: 24% !important; }
+  .contracts-table col:nth-child(8) { width: 24% !important; }
+  .contracts-table th:nth-child(1), .contracts-table td:nth-child(1) { width: 28%; }
+  .contracts-table th:nth-child(3), .contracts-table td:nth-child(3) { width: 10%; }
+  .contracts-table th:nth-child(4), .contracts-table td:nth-child(4) { width: 14%; }
+  .contracts-table th:nth-child(7), .contracts-table td:nth-child(7) { width: 24%; }
+  .contracts-table th:nth-child(8), .contracts-table td:nth-child(8) { width: 24%; }
+  .contracts-table th, .contracts-table td { padding: .35rem .3rem; }
+  .contracts-player { white-space: normal; overflow-wrap: anywhere; }
+  .contracts-player small { display: none; }
+  .contracts-player a { min-height: 44px; }
+  .contracts-cap-hit { white-space: normal; overflow-wrap: anywhere; }
+  .contracts-cap-hit small { white-space: normal; }
+  .contracts-actions { flex-direction: column; align-items: stretch; }
+  .contracts-actions .button { width: 100%; min-height: 44px; padding-inline: .35rem; }
+  .contracts-table-scroll { max-height: 62dvh; }
+  .contracts-search input, .contracts-sort select { min-height: 44px; width: 100%; }
+  .contracts-filter { min-height: 44px; }
+
+  /* Box score e statistiche squadre: compatte, nome fisso. */
+  .box-score-table { min-width: 0; width: 100%; font-size: .84rem; }
+  .box-score-table th, .box-score-table td { padding: .4rem .35rem; }
+  .box-score-table th:first-child, .box-score-table td:first-child {
+    min-width: 104px; position: sticky; left: 0;
+    background: var(--surface); box-shadow: 1px 0 0 var(--border);
+  }
+  .team-statistics-table { font-size: .84rem; }
+  .team-statistics-table th:first-child, .team-statistics-table td:first-child {
+    min-width: 110px; position: sticky; left: 0;
+    background: var(--surface); box-shadow: 1px 0 0 var(--border);
+  }
+  .leader-table { min-width: 0; width: 100%; }
+
+  /* Piano allenamento: giorni impilati a card, select pieni. */
+  .training-plan-table { min-width: 0; width: 100%; }
+  .training-plan-table thead { display: none; }
+  .training-plan-table, .training-plan-table tbody,
+  .training-plan-table tr, .training-plan-table td { display: block; width: auto; }
+  .training-plan-table tr {
+    border-bottom: 2px solid var(--border); padding: .55rem .6rem;
+  }
+  .training-plan-table td { border: 0; padding: .25rem 0; }
+  .training-plan-table select { width: 100%; min-height: 44px; }
+
+  /* ---------- Fase 3: pagine lunghe e flussi densi ---------- */
+  /* Inbox: lista o messaggio a tutto schermo, con Indietro. */
+  .inbox-layout { grid-template-columns: minmax(0, 1fr); }
+  .inbox-list-card { max-height: none; overflow: visible; }
+  .inbox-layout:not(.inbox-open) .inbox-detail-card { display: none; }
+  .inbox-layout.inbox-open .inbox-list-card { display: none; }
+  .inbox-detail-card { min-height: calc(100dvh - 13rem); }
+  .inbox-back { display: inline-flex; margin-bottom: .7rem; }
+
+  /* Proponi a passi con barra bilancio sopra la nav. */
+  .trade-step-nav {
+    display: flex; gap: .45rem; overflow-x: auto; padding-bottom: .35rem;
+    margin-bottom: .6rem; scrollbar-width: none;
+  }
+  .trade-step-nav::-webkit-scrollbar { display: none; }
+  .trade-step-button { flex: 0 0 auto; }
+  .trade-builder[data-step="1"] .trade-columns,
+  .trade-builder[data-step="1"] .trade-summary,
+  .trade-builder[data-step="2"] .trade-toolbar,
+  .trade-builder[data-step="2"] .trade-summary,
+  .trade-builder[data-step="2"] .trade-columns > .trade-side:nth-child(2),
+  .trade-builder[data-step="3"] .trade-toolbar,
+  .trade-builder[data-step="3"] .trade-summary,
+  .trade-builder[data-step="3"] .trade-columns > .trade-side:nth-child(1),
+  .trade-builder[data-step="4"] .trade-toolbar,
+  .trade-builder[data-step="4"] .trade-columns { display: none; }
+  .trade-columns { grid-template-columns: minmax(0, 1fr); }
+  .trade-player-row, .trade-pick-row { min-height: 48px; }
+  .trade-sticky-bar {
+    bottom: calc(4.3rem + env(safe-area-inset-bottom));
+    z-index: 8;
+  }
+
+  /* Tattiche: campo subito in vista, token toccabili. */
+  .formation-field { height: min(68dvh, 540px); }
+  .formation-token { min-width: 48px; min-height: 48px; }
+  .formation-player-option { min-height: 52px; }
+
+  /* Indice categorie Statistiche/Albo. */
+  .mobile-index {
+    display: flex; gap: .45rem; overflow-x: auto; padding-bottom: .35rem;
+    margin-bottom: .7rem; scrollbar-width: none;
+  }
+  .mobile-index::-webkit-scrollbar { display: none; }
+  .mobile-index-chip { flex: 0 0 auto; }
+  .leader-card, .hall-titles, .hall-detail section { scroll-margin-top: 4.5rem; }
+
+  /* Partita: tabellone due squadre allineate, tempo in mezzo. */
+  .score-main {
+    display: grid; flex-wrap: nowrap;
+    grid-template-columns: minmax(0, 1fr) auto auto auto minmax(0, 1fr);
+    gap: .45rem; align-items: center;
+  }
+  .score-main .score-team:last-child { text-align: right; align-items: flex-end; }
+  /* Nomi squadra interi: senza questo, overflow-wrap:anywhere
+     (style.css) spezza "Rockets"/"Knights" a metà parola. */
+  .score-main .team-badge {
+    overflow-wrap: normal; word-break: normal;
+    font-size: .92rem; gap: .3rem; padding-left: .35rem;
+  }
+  .score-num { font-size: 1.6rem; }
+  .score-clock { font-size: .8rem; max-width: 4.6rem; }
+  .score-quarters { width: 100%; font-size: .82rem; }
+  .match-controls .chip { min-height: 48px; min-width: 3.4rem; }
+
+  /* Stadio: 3D e controlli a portata di pollice. */
+  .stadium-3d-canvas, .stadium-3d-stage canvas { max-height: 56dvh; }
+  .stadium-actions .button, .stadium-sector-row button { min-height: 48px; }
+
+  /* Modali piene, azioni sopra la safe-area. */
+  dialog {
+    width: calc(100vw - 1rem); max-width: calc(100vw - 1rem);
+    max-height: calc(100dvh - 1rem);
+  }
+  .message-dialog-actions, .dialog-actions {
+    position: sticky; bottom: 0; background: var(--surface);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .palette-panel { width: calc(100vw - 1rem); max-height: calc(100dvh - 1rem); }
+  .palette-option, .theme-option { min-height: 52px; }
+  .new-career-dialog { width: calc(100vw - 1rem); max-height: calc(100dvh - 1rem); }
+  .new-career-preview { min-height: 110px; }
+
+  /* Impostazioni e liste lunghe: target pieni. */
+  .settings-page .button, .save-actions .button { min-height: 48px; }
+  input, select, textarea { font-size: 16px; }
+
+  /* Correzioni da screenshot reali 390px. */
+  .more-button {
+    position: fixed; right: 0; bottom: 0; width: 20%;
+    z-index: 30; color: var(--text); background: var(--surface);
+    opacity: 1; visibility: visible;
+  }
+  .more-button span { color: var(--text); }
+  .app-header .muted { font-size: .7rem; }
+  .management-tabs > .box-tab-list .box-tab,
+  .management-subtabs > .box-tab-list .box-tab { flex: 0 0 auto; }
+  .roster-table { table-layout: fixed; }
+  .roster-table th:nth-child(1), .roster-table td:nth-child(1) { width: 28%; }
+  .roster-table th:nth-child(2), .roster-table td:nth-child(2) { width: 11%; }
+  .roster-table th:nth-child(3), .roster-table td:nth-child(3) { width: 9%; }
+  .roster-table th:nth-child(4), .roster-table td:nth-child(4) { width: 12%; }
+  .roster-table th:nth-child(5), .roster-table td:nth-child(5) { width: 14%; }
+  .roster-table th:nth-child(6), .roster-table td:nth-child(6) { width: 26%; }
+  .roster-table th.has-short-label .sort-label-full,
+  .contracts-table th.has-short-label .sort-label-full { display: none; }
+  .roster-table th.has-short-label .sort-label-short,
+  .contracts-table th.has-short-label .sort-label-short { display: inline; }
+  .potential-cell { padding-inline: .1rem !important; }
+  .potential-tooltip .info-tooltip-button { min-width: 40px; min-height: 44px; }
+  .roster-table .sort-button { padding: 0; font-size: .8rem; white-space: nowrap; }
+  .roster-table .sort-indicator { display: none; }
+  .roster-table .player-number { display: none; }
+  .roster-table .player-name { overflow-wrap: anywhere; }
+  .standings-wrap .season-table { table-layout: fixed; }
+  .standings-wrap .season-table th:nth-child(1),
+  .standings-wrap .season-table td:nth-child(1) { width: 8%; }
+  .standings-wrap .season-table th:nth-child(2),
+  .standings-wrap .season-table td:nth-child(2) { width: 32%; }
+  .conference-standings-wrap .season-table th:nth-child(4),
+  .conference-standings-wrap .season-table td:nth-child(4),
+  .division-standings-wrap .season-table th:nth-child(3),
+  .division-standings-wrap .season-table td:nth-child(3) { width: 17%; white-space: nowrap; }
+  .conference-standings-wrap .season-table th:nth-child(5),
+  .conference-standings-wrap .season-table td:nth-child(5),
+  .division-standings-wrap .season-table th:nth-child(4),
+  .division-standings-wrap .season-table td:nth-child(4) { width: 14%; white-space: nowrap; }
+  .conference-standings-wrap .season-table th:nth-child(8),
+  .conference-standings-wrap .season-table td:nth-child(8) { width: 29%; font-size: .8rem; white-space: nowrap; }
+  .standings-wrap .team-badge { font-size: .92rem; gap: .3rem; padding-left: .35rem; }
+  .info-tooltip-button {
+    border: 1px solid var(--border); border-radius: 999px; background: var(--bg);
+  }
+  .stadium-3d-overlay {
+    flex-wrap: wrap; gap: .4rem; max-width: 100%;
+  }
+  .stadium-3d-hint { white-space: normal; font-size: .78rem; }
+  .stadium-3d-reset { min-height: 44px; white-space: normal; }
+}
+
+/* Telefono in orizzontale: shell bassa, contenuto usabile. */
+@media (max-width: 859px) and (max-height: 500px) {
+  .app-header { padding-block: .3rem; }
+  .brand { font-size: 1rem; }
+  .app-header .muted { display: none; }
+  .main-nav a, .more-button { min-height: 48px; }
+  .layout { padding-bottom: calc(4.4rem + env(safe-area-inset-bottom)); }
+  .formation-field { height: 78dvh; }
+  .stadium-3d-canvas, .stadium-3d-stage canvas { max-height: 72dvh; }
+}
+
+/* Audit mobile 2026-12-24: target touch pieni anche dove regole
+   desktop compatte li schiacciavano (Rinnova 34px, ⓘ playoff 22px). */
+@media (max-width: 859px) {
+  .contracts-action .renewal-control .button,
+  .market-row-action { min-height: 44px; }
+  .playoff-status .info-tooltip-button {
+    width: 44px; height: 44px; min-width: 44px; min-height: 44px;
+  }
+  input[type="checkbox"], input[type="radio"] {
+    width: 28px; height: 28px; flex: 0 0 auto;
+  }
+  .page td a, .page li a { min-height: 44px; }
+  .page td a { display: inline-flex; align-items: center; }
+}
+
+/* Audit mobile 2026-12-24, residui: modale Rinnovo (dialog dentro
+   .contracts-actions ereditava button a tutta larghezza e titolo
+   schiacciato), ricerca senza uscita, verdict scambi troncato. */
+.search-close { display: none; }
+@media (max-width: 859px) {
+  .contracts-actions dialog .button { width: auto; }
+  .management-dialog-header h3 {
+    flex: 1 1 auto; min-width: 0; overflow-wrap: normal;
+  }
+  body.search-open .search-close {
+    display: block; width: 100%; min-height: 48px; margin-top: .6rem;
+    border: 1px solid var(--border); border-radius: 10px;
+    background: var(--surface); color: var(--text); font: inherit;
+    font-weight: 700; cursor: pointer;
+  }
+  .trade-sticky-verdict {
+    white-space: normal; overflow: visible; text-overflow: clip;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+    font-size: .82rem; line-height: 1.25;
+  }
+  .app-header .muted {
+    white-space: normal; overflow: visible; text-overflow: clip;
+    line-height: 1.2;
+  }
+  .formation-player-name { font-size: .62rem; }
+  .market-page .button, .market-row-action { min-height: 44px; }
+}
+@media (max-width: 859px) {
+  /* Dialog dentro celle tabella: niente allineamento ereditato. */
+  .management-dialog {
+    width: calc(100vw - 1rem); max-width: calc(100vw - 1rem);
+    box-sizing: border-box; text-align: left;
+  }
+  .management-dialog .chip-group {
+    flex-wrap: wrap; overflow-x: visible;
+  }
+  .management-dialog .button {
+    white-space: normal; max-width: 100%;
+  }
+  .management-dialog-header .info-tooltip-text {
+    left: 0; right: auto; max-width: calc(100vw - 3rem);
+  }
+}

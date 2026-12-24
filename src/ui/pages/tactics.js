@@ -12,9 +12,52 @@ import {
   effectiveOverall, ensureManagement, injuredPlayers, isAvailable,
   managementSummary, matchupCorner, matchupTarget, saveFormation,
   setMatchup, setSituationPackage, setStarter, setTactic, sortedByRole,
+  turnoverDepthChart,
 } from '../../engine/management.js';
 import { ROLE_LABELS } from './roster.js';
 import { opponentScoutingHistory, tendencyIdentity } from '../../engine/scouting.js';
+import { playerNumber } from '../components/player-avatar.js';
+import {
+  ensureTeamIdentity, identityFor, isCaptain, readableOn, resolvedKitColors,
+} from '../../engine/team-identity.js';
+import { kitSvg } from '../components/team-kit.js';
+
+// Token formazione come mini-maglia casa col numero: piccola (22px)
+// e con il valore effettivo spostato nel badge ruolo, così il gettone
+// resta alto quasi come prima e a 360/390px non copre i vicini più di
+// quanto già facesse. Solo presentazione: click, drag (assente) e
+// layout del campo non cambiano. Chiamate difensive per vecchi save.
+function formationKitArt(team, player, season) {
+  const safe = (build) => { try { return build() || ''; } catch { return ''; } };
+  const captain = safe(() => isCaptain(team, player)) === true;
+  const championPatch = season != null
+    && Number(safe(() => identityFor(team))?.championPatchSeason) === Number(season);
+  const surname = player.name.split(' ').slice(-1)[0].toUpperCase();
+  const svg = safe(() => kitSvg(team, 'home', {
+    number: playerNumber(player), name: surname, captain,
+    championPatch: championPatch ? season : false, view: 'front',
+  }));
+  if (!svg) return null;
+  const wrap = el('span', 'formation-token-kit');
+  wrap.setAttribute('aria-hidden', 'true');
+  wrap.style.cssText = 'display:inline-flex;width:22px;height:22px;flex:0 0 auto;pointer-events:none';
+  wrap.innerHTML = svg;
+  const node = wrap.querySelector('svg');
+  if (node) node.style.cssText = 'width:100%;height:100%;display:block';
+  return wrap;
+}
+
+// Colore maglia casa risolto per il fondo del token, con fallback ai
+// colori squadra storici se l'identità non è ancora disponibile.
+function homeKitColor(team, keys, fallback) {
+  try {
+    const colors = resolvedKitColors(team, 'home') ?? {};
+    for (const key of keys) {
+      if (/^#[0-9a-f]{6}$/i.test(colors[key] ?? '')) return colors[key];
+    }
+  } catch { /* fallback sotto */ }
+  return fallback;
+}
 
 const UNIT_LABELS = { attacco: 'Attacco', difesa: 'Difesa', speciali: 'Speciali' };
 // Schema immersivo sul campo (richiesta Riccardo): linea di
@@ -92,6 +135,7 @@ function playerMetricsLabel(player) {
 }
 
 function formationPanel(ctx, team, locked, status, onFormationChange) {
+  try { ensureTeamIdentity(team); } catch { /* identità opzionale */ }
   const wrap = el('div', 'management-panel');
   wrap.append(el('p', 'muted',
     'Schema sul campo: tocca un giocatore per cambiarlo dalla modale del ruolo. ' +
@@ -143,11 +187,28 @@ function formationPanel(ctx, team, locked, status, onFormationChange) {
     const surname = player.name.split(' ').slice(-1)[0];
     const name = el('span', 'formation-player-name', surname);
     name.title = player.name;
-    const value = el('span', 'formation-player-value',
-      `${effectiveOverall(player).toFixed(0)}${isAvailable(player) ? '' : ' 🤕'}`);
-    button.append(roleBadge, name, value);
+    // Valore nel badge ruolo (QB · 87): fa posto alla mini-maglia
+    // senza allungare il token; l'infortunio resta visibile.
+    roleBadge.textContent = `${label} · ${effectiveOverall(player).toFixed(0)}${isAvailable(player) ? '' : ' 🤕'}`;
+    const kit = formationKitArt(team, player, ctx.state.season);
+    button.append(roleBadge);
+    if (kit) button.append(kit);
+    button.append(name);
+    // Patch capitano in angolo, sopra il bordo: non copre nome/valore
+    // e non intercetta il tocco (il click resta del pulsante).
+    let captain = false;
+    try { captain = isCaptain(team, player) === true; } catch { captain = false; }
+    if (captain) {
+      const patch = el('span', 'formation-captain-patch', 'C');
+      patch.setAttribute('aria-hidden', 'true');
+      patch.style.cssText = 'position:absolute;top:-6px;right:-6px;width:16px;height:16px;'
+        + 'display:inline-flex;align-items:center;justify-content:center;border-radius:50%;'
+        + 'background:#ffd23f;color:#17202a;font-size:.62rem;font-weight:900;line-height:1;'
+        + 'border:1px solid rgb(0 0 0 / .45);pointer-events:none;z-index:1';
+      button.append(patch);
+    }
     button.setAttribute('aria-label',
-      `${label}: ${player.name}, ${playerMetricsLabel(player)}. Cambia titolare`);
+      `${label}: ${player.name}${captain ? ', capitano' : ''}, ${playerMetricsLabel(player)}. Cambia titolare`);
   }
 
   function refreshSlotButtons(role) {
@@ -261,8 +322,21 @@ function formationPanel(ctx, team, locked, status, onFormationChange) {
     const field = el('div', 'formation-field');
     field.setAttribute('role', 'group');
     field.setAttribute('aria-label', FIELD_CAPTIONS[unit]);
-    if (team.color) field.style.setProperty('--team-color', team.color);
-    if (team.accent) field.style.setProperty('--team-accent', team.accent);
+    // Fondo token dai colori risolti della divisa casa (fallback ai
+    // colori squadra storici per i vecchi salvataggi).
+    const tokenColor = homeKitColor(
+      team, ['jersey', 'primary', 'shirt', 'main', 'body'], team.color);
+    field.style.setProperty('--team-color', tokenColor);
+    // Testo token per contrasto sul fondo effettivo, come il banner
+    // partita: colore principale chiaro/bianco scelto dall'utente
+    // -> testo scuro, mai bianco su bianco. Il badge ruolo resta
+    // bianco sul suo fondo scuro (CSS).
+    const tokenText = readableOn(tokenColor, ['#ffffff', '#101820']);
+    field.style.setProperty('--team-text', tokenText);
+    field.style.setProperty('--team-text-shadow', tokenText === '#ffffff'
+      ? '0 1px 2px rgb(0 0 0 / .6)' : '0 1px 2px rgb(255 255 255 / .45)');
+    field.style.setProperty('--team-accent',
+      homeKitColor(team, ['accent', 'trim', 'secondary', 'stripe'], team.accent));
     const los = el('div', 'formation-los');
     los.setAttribute('aria-hidden', 'true');
     const caption = el('span', 'formation-field-caption', FIELD_CAPTIONS[unit]);
@@ -373,7 +447,7 @@ function savedFormationsCard(ctx, team, locked, status) {
   const card = el('section', 'card tactic-card playbook-saved');
   card.append(el('h3', null, 'Formazioni salvate'));
   card.append(el('p', 'muted',
-    `Fotografia di piano gara, pacchetti e matchup, richiamabile con un click. Massimo ${MAX_SAVED_FORMATIONS}.`));
+    `Fotografia di piano gara, pacchetti e matchup, richiamabile con un tocco. Massimo ${MAX_SAVED_FORMATIONS}.`));
   const list = el('div', 'playbook-saved-list');
   const renderList = () => {
     list.replaceChildren();
@@ -689,9 +763,28 @@ export function renderTactics(root, ctx) {
     ctx.save();
     ctx.refresh?.();
   });
+  const turnover = el('button', 'button', 'Turnover automatico');
+  turnover.type = 'button';
+  turnover.disabled = locked;
+  turnover.title = 'Manda a riposo i titolari sostituendoli con le migliori riserve disponibili: utile a qualificazione o seed già bloccati, prima dei playoff. Chi non ha riserva resta in campo.';
+  turnover.setAttribute('aria-label',
+    'Turnover automatico: manda a riposo i titolari sostituendoli con le migliori riserve disponibili. Chi non ha riserva resta in campo.');
+  turnover.addEventListener('click', () => {
+    const result = turnoverDepthChart(team);
+    ctx.save();
+    ctx.refresh?.();
+    const nextStatus = document.querySelector('.management-status');
+    if (nextStatus) {
+      nextStatus.textContent = result.rested.length
+        ? `Turnover automatico: ${result.rested.length} titolari a riposo, sostituiti dalle migliori riserve disponibili` +
+          (result.kept.length ? `; ${result.kept.length} restano in campo perché senza riserva disponibile` : '') +
+          '. Formazione automatica rimette i migliori.'
+        : 'Turnover automatico: nessuna riserva disponibile, formazione invariata.';
+    }
+  });
   const trainingLink = el('a', 'button', 'Allenamento');
   trainingLink.href = '#/allenamento';
-  actions.append(auto);
+  actions.append(auto, turnover);
   if (fixture) {
     const matchLink = el('a', 'button', 'Vai alla partita');
     matchLink.href = '#/partita';

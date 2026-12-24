@@ -101,11 +101,11 @@ assert.equal(migrated.teams[0].roster[0].potential, 84);
 // Colonne ordinabili: ordinamento puro asc/desc, testo e numeri,
 // filtro ruoli compatibile, aria-sort e pulsanti intestazione.
 const { sortPlayers, ROSTER_COLUMNS } = await import('../src/ui/pages/roster.js');
-assert.equal(ROSTER_COLUMNS.length, 8); // fase 3: + Forma e Condizione
+assert.equal(ROSTER_COLUMNS.length, 10); // + Potenziale dopo Overall, Salario dopo Potenziale
 const sample = [
-  { name: 'Zeno Bianchi', role: 'QB', age: 30, overall: 80, morale: 70, personality: 'Leader' },
-  { name: 'Alba Conti', role: 'WR', age: 22, overall: 90, morale: 60, personality: 'Freddo' },
-  { name: 'Marco Dini', role: 'QB', age: 25, overall: 80, morale: 85, personality: 'Leader' },
+  { name: 'Zeno Bianchi', role: 'QB', age: 30, overall: 80, potential: 82, morale: 70, personality: 'Leader', contract: { salary: 9.5 } },
+  { name: 'Alba Conti', role: 'WR', age: 22, overall: 90, potential: 95, morale: 60, personality: 'Freddo', contract: { salary: 3.2 } },
+  { name: 'Marco Dini', role: 'QB', age: 25, overall: 80, potential: 88, morale: 85, personality: 'Leader', contract: { salary: 5.1 } },
 ];
 assert.deepEqual(sortPlayers(sample, 'overall', 'desc').map((p) => p.name),
   ['Alba Conti', 'Marco Dini', 'Zeno Bianchi']); // pari overall: nome
@@ -117,6 +117,22 @@ assert.deepEqual(sortPlayers(sample, 'name', 'desc').map((p) => p.name),
 assert.deepEqual(
   sortPlayers(sample.filter((p) => p.role === 'QB'), 'morale', 'desc').map((p) => p.name),
   ['Marco Dini', 'Zeno Bianchi']);
+assert.deepEqual(sortPlayers(sample, 'salary', 'desc').map((p) => p.name),
+  ['Zeno Bianchi', 'Marco Dini', 'Alba Conti']);
+assert.deepEqual(sortPlayers(sample, 'potential', 'desc').map((p) => p.name),
+  ['Alba Conti', 'Marco Dini', 'Zeno Bianchi']);
+assert.match(rosterPage, /label: 'Potenziale'/);
+assert.match(rosterPage, /potentialTooltip\(\s*player, potentialEstimate\(team, player\)/);
+assert.match(read('src/ui/pages/finances.js'), /\['Potenziale', 'contracts-center', 'Pot\.'\]/);
+assert.match(read('src/ui/pages/finances.js'), /potentialTooltip\(/);
+assert.match(read('src/ui/components/info-tooltip.js'), /Potenziale stimato: \$\{range\}/);
+assert.match(rosterPage, /label: 'Salario'/);
+assert.match(rosterPage, /formatMoney\(player\.contract\?\.salary/);
+assert.match(playerPage, /Sposta in practice squad/);
+assert.match(playerPage, /Taglia giocatore/);
+assert.match(playerPage, /Promuovi in rosa/);
+assert.match(playerPage, /showConfirmDialog/);
+assert.match(read('assets/css/mobile.css'), /roster-table th:nth-child\(n\+7\)/);
 assert.match(rosterPage, /aria-sort/);
 assert.match(rosterPage, /sort-button/);
 assert.match(rosterPage, /button\.type = 'button'/);
