@@ -81,6 +81,10 @@ export function renderTabs(label, items, className = '', { initialIndex = 0, pre
       panels[i].hidden = !selected;
     });
     if (focus) buttons[index].focus();
+    // Tab-bar scorrevole su telefono: la tab attiva deve vedersi
+    // anche dopo refresh con selezione preservata in fondo alla fila.
+    const reveal = () => buttons[index]?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(reveal);
   }
   items.forEach((item, index) => {
     const button = el('button', 'box-tab', item.label);

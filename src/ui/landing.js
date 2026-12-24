@@ -1,13 +1,18 @@
-// Pagina iniziale riepilogativa (index.html, root del sito): per ora
-// si gioca solo online (niente download/installazione), con recupero salvataggi. Stessa origine del gioco, così
+// Pagina iniziale riepilogativa (index.html, root del sito): gioco
+// online oppure app installabile per giocare offline, con recupero salvataggi. Stessa origine del gioco, così
 // il salvataggio locale è lo stesso che il gioco ritrova all'apertura.
 import { loadGameAsync, importSave, saveGameAsync, backupCurrentSaveAsync, hasCorruptSaveAsync, isCareerSetupComplete } from '../state/save-load.js';
 import { showConfirmDialog } from './components/message-dialog.js';
+import { registerServiceWorker, setupInstallButton } from './components/install-app.js';
 
 const saveStatus = document.querySelector('#save-status');
 const playLink = document.querySelector('#play-link');
 const importInput = document.querySelector('#import-input');
 const importStatus = document.querySelector('#import-status');
+
+// Prima visita = precache scaricata: da qui in poi anche offline.
+registerServiceWorker();
+setupInstallButton(document.querySelector('#install-button'), document.querySelector('#install-status'));
 
 const standalone = window.matchMedia('(display-mode: standalone)').matches
   || window.navigator.standalone === true;

@@ -5,7 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Tank Bowl</title>
   <meta name="description" content="Tank Bowl: manageriale testuale di football americano.">
-  <meta name="theme-color" content="#008e97">
+  <meta name="theme-color" content="#006d77">
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="apple-mobile-web-app-title" content="Tank Bowl">
   <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="assets/icon.svg">
   <meta name="mobile-web-app-capable" content="yes">
@@ -51,6 +53,7 @@
       <input id="global-search-input" type="search" autocomplete="off" spellcheck="false"
         placeholder="Cerca giocatore, squadra, notizia…"
         role="combobox" aria-expanded="false" aria-controls="global-search-results" aria-autocomplete="list">
+      <button id="search-close" class="search-close" type="button">Chiudi ricerca</button>
       <div id="global-search-results" class="global-search-results" role="listbox" aria-label="Risultati ricerca" hidden></div>
     </form>
     <div class="header-actions">

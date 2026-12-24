@@ -6,6 +6,7 @@ import { exportSave, importSave, clearSaveAsync, backupCurrentSaveAsync } from '
 import { COLOR_THEMES, normalizeColorTheme } from '../theme.js';
 import { openNewCareerDialog } from '../components/new-career-dialog.js';
 import { showConfirmDialog } from '../components/message-dialog.js';
+import { setupInstallButton } from '../components/install-app.js';
 import { capSummary, formatMoney } from '../../engine/finances.js';
 import {
   KIT_MODELS, KIT_TYPES, WORDMARK_STYLES, bestSellingJersey,
@@ -474,18 +475,25 @@ export function renderSettings(root, ctx) {
   saveActions.append(exportButton, importLabel, resetButton);
   saveCard.append(saveActions);
 
-  // Per ora si gioca solo online: niente download/installazione app.
-  const onlineCard = el('section', 'card controls');
-  onlineCard.append(el('h3', null, 'Gioco online'));
-  onlineCard.append(el('p', 'muted',
-    'Tank Bowl per ora si gioca solo online nel browser: non serve scaricare o installare nulla. Salvataggio e partite restano su questo dispositivo.'));
+  // App installabile: dopo la prima installazione si gioca offline.
+  const appCard = el('section', 'card controls');
+  appCard.append(el('h3', null, 'App e offline'));
+  appCard.append(el('p', 'muted',
+    'Installa Tank Bowl come app su questo dispositivo per giocare anche senza connessione. La prima installazione e gli aggiornamenti richiedono la connessione; salvataggio e partite restano su questo dispositivo.'));
+  const installButton = el('button', 'button primary', 'Scarica e installa');
+  installButton.type = 'button';
+  const installStatus = el('p', 'muted');
+  installStatus.setAttribute('role', 'status');
+  const appActions = el('div', 'save-actions');
   const landingLink = el('a', 'button', 'Pagina iniziale');
   landingLink.href = 'index.html?vetrina=1';
-  onlineCard.append(landingLink);
+  appActions.append(installButton, landingLink);
+  appCard.append(appActions, installStatus);
+  setupInstallButton(installButton, installStatus);
   root.append(renderTabs('Sezioni impostazioni', [
     { label: 'Squadra', content: form },
     { label: 'Divise', content: (identityEditor = renderIdentityEditor(team, ctx)) },
     { label: 'Salvataggio', content: saveCard },
-    { label: 'Online', content: onlineCard },
+    { label: 'App', content: appCard },
   ], 'management-tabs settings-tabs'));
 }

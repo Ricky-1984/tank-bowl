@@ -324,7 +324,8 @@ const sw = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8'
 assert.match(sw, /tank-bowl-v\d+/);
 assert.ok(sw.includes("'./src/ui/components/stadium-3d.js'"));
 assert.ok(sw.includes("'./src/engine/stadium-visual.js'"));
-assert.doesNotMatch(sw, /assets\/vendor\/three/, 'vendor fuori precache, runtime cache');
+assert.ok(sw.includes("'./assets/vendor/three.module.min.js'"), 'vendor in precache: stadio 3D offline');
+assert.ok(sw.includes("'./assets/vendor/three.core.min.js'"), 'core in precache');
 // Geometria catino: ogni combinazione locale d'angolo (lato,
 // angolo, lato: 5×5×5) e i confini tra settori consecutivi.
 // I settori costruiti condividono il vertice interno e il raggio

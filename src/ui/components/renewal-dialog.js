@@ -116,7 +116,7 @@ export function renewalControl(ctx, team, player, onDone) {
     renderSummary();
     if (typeof dialog.showModal === 'function') dialog.showModal();
     else dialog.setAttribute('open', '');
-    propose.focus();
+    (propose.disabled ? close : propose).focus();
   });
   close.addEventListener('click', () => dialog.close());
   dialog.addEventListener('click', (event) => { if (event.target === dialog) dialog.close(); });

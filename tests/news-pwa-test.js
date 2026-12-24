@@ -301,10 +301,11 @@ assert.deepEqual(generateLeagueNews({ teams: [] }), []);
   assert.equal(manifest.scope, '.');
   assert.equal(manifest.display, 'standalone');
   assert.ok(manifest.theme_color && manifest.background_color);
-  assert.equal(manifest.icons.length, 1);
-  assert.equal(manifest.icons[0].src, 'assets/icon.svg');
-  assert.equal(manifest.icons[0].type, 'image/svg+xml');
-  assert.match(manifest.icons[0].purpose, /maskable/);
+  assert.equal(manifest.id, 'gioco.html');
+  assert.ok(manifest.icons.some((icon) => icon.sizes === '192x192'), 'icona 192');
+  assert.ok(manifest.icons.some((icon) => icon.sizes === '512x512' && icon.purpose === 'any'), 'icona 512');
+  assert.ok(manifest.icons.some((icon) => /maskable/.test(icon.purpose)), 'icona maskable');
+  assert.ok(manifest.icons.every((icon) => icon.src === 'assets/icon.svg'));
 
   const icon = read('assets/icon.svg');
   assert.match(icon, /<svg[^>]+viewBox="0 0 512 512"/);
@@ -317,6 +318,8 @@ assert.deepEqual(generateLeagueNews({ teams: [] }), []);
     './index.html', './gioco.html', './manifest.webmanifest', './assets/icon.svg',
     './assets/css/style.css', './assets/css/match.css', './assets/css/season.css',
     './assets/css/management.css', './assets/css/market.css', './assets/css/stadium.css',
+    './assets/vendor/three.module.min.js', './assets/vendor/three.core.min.js',
+    './src/ui/components/install-app.js',
   ]) {
     assert.ok(sw.includes(`'${url}'`), `precache contiene ${url}`);
   }

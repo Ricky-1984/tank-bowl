@@ -360,3 +360,62 @@
   .formation-field { height: 78dvh; }
   .stadium-3d-canvas, .stadium-3d-stage canvas { max-height: 72dvh; }
 }
+
+/* Audit mobile 2026-12-24: target touch pieni anche dove regole
+   desktop compatte li schiacciavano (Rinnova 34px, ⓘ playoff 22px). */
+@media (max-width: 859px) {
+  .contracts-action .renewal-control .button,
+  .market-row-action { min-height: 44px; }
+  .playoff-status .info-tooltip-button {
+    width: 44px; height: 44px; min-width: 44px; min-height: 44px;
+  }
+  input[type="checkbox"], input[type="radio"] {
+    width: 28px; height: 28px; flex: 0 0 auto;
+  }
+  .page td a, .page li a { min-height: 44px; }
+  .page td a { display: inline-flex; align-items: center; }
+}
+
+/* Audit mobile 2026-12-24, residui: modale Rinnovo (dialog dentro
+   .contracts-actions ereditava button a tutta larghezza e titolo
+   schiacciato), ricerca senza uscita, verdict scambi troncato. */
+.search-close { display: none; }
+@media (max-width: 859px) {
+  .contracts-actions dialog .button { width: auto; }
+  .management-dialog-header h3 {
+    flex: 1 1 auto; min-width: 0; overflow-wrap: normal;
+  }
+  body.search-open .search-close {
+    display: block; width: 100%; min-height: 48px; margin-top: .6rem;
+    border: 1px solid var(--border); border-radius: 10px;
+    background: var(--surface); color: var(--text); font: inherit;
+    font-weight: 700; cursor: pointer;
+  }
+  .trade-sticky-verdict {
+    white-space: normal; overflow: visible; text-overflow: clip;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+    font-size: .82rem; line-height: 1.25;
+  }
+  .app-header .muted {
+    white-space: normal; overflow: visible; text-overflow: clip;
+    line-height: 1.2;
+  }
+  .formation-player-name { font-size: .62rem; }
+  .market-page .button, .market-row-action { min-height: 44px; }
+}
+@media (max-width: 859px) {
+  /* Dialog dentro celle tabella: niente allineamento ereditato. */
+  .management-dialog {
+    width: calc(100vw - 1rem); max-width: calc(100vw - 1rem);
+    box-sizing: border-box; text-align: left;
+  }
+  .management-dialog .chip-group {
+    flex-wrap: wrap; overflow-x: visible;
+  }
+  .management-dialog .button {
+    white-space: normal; max-width: 100%;
+  }
+  .management-dialog-header .info-tooltip-text {
+    left: 0; right: auto; max-width: calc(100vw - 3rem);
+  }
+}

@@ -16,7 +16,7 @@ const landingCss = read('assets/css/landing.css');
 assert.ok(game.indexOf('assets/css/mobile.css') > game.indexOf('assets/css/stadium.css'),
   'mobile.css caricato per ultimo, vince sulla cascata desktop');
 assert.match(game, /id="search-toggle"/, 'icona ricerca mobile in header');
-assert.match(sw, /tank-bowl-v120/, 'cache aggiornata');
+assert.match(sw, /tank-bowl-v121/, 'cache aggiornata');
 assert.match(sw, /assets\/css\/mobile\.css/, 'mobile.css in precache');
 assert.match(sw, /mobile-index\.js/, 'mobile-index in precache');
 
@@ -82,5 +82,21 @@ assert.doesNotMatch(landing, /Ottimizzato per desktop/, 'niente badge solo deskt
 assert.match(landingCss, /@media \(max-width: 859px\)/, 'landing mobile');
 assert.match(css, /env\(safe-area-inset-bottom\)/, 'safe-area su barra e modali');
 assert.match(css, /max-height: 500px/, 'landscape telefono gestito');
+
+// Audit 2026-12-24: target touch pieni, card download landing.
+assert.match(css, /\.contracts-action \.renewal-control \.button,[\s\S]*?min-height: 44px/, 'Rinnova touch 44px');
+assert.match(css, /\.playoff-status \.info-tooltip-button \{[\s\S]*?min-height: 44px/, 'tooltip playoff touch 44px');
+assert.match(css, /input\[type="checkbox"\], input\[type="radio"\] \{[\s\S]*?width: 28px/, 'checkbox/radio grandi');
+assert.match(landing, /id="install-button"/, 'card Scarica e installa in landing mobile');
+assert.match(landingCss, /@media \(max-width: 760px\)[\s\S]*?\.choice-grid/, 'card scelta impilate su telefono');
+
+assert.match(app, /function closeMoreMenu\(\) \{\s*moreMenu\.hidden = true;/, 'menu Altro si chiude senza ricorsione');
+assert.doesNotMatch(app, /function closeMoreMenu\(\) \{\s*closeMoreMenu\(\);/, 'niente closeMoreMenu ricorsivo');
+
+assert.match(css, /\.contracts-actions dialog \.button \{ width: auto; \}/, 'modale Rinnovo non schiacciata');
+assert.match(read('gioco.html'), /id="search-close"/, 'ricerca mobile con uscita visibile');
+assert.match(app, /hashchange.*setMobileSearch\(false\)/, 'ricerca si chiude cambiando pagina');
+assert.match(read('src/ui/components/tabs.js'), /scrollIntoView/, 'tab attiva portata in vista');
+assert.match(css, /\.trade-sticky-verdict \{[\s\S]*?-webkit-line-clamp: 2/, 'verdict scambi leggibile');
 
 console.log('mobile-layout-test: ok');

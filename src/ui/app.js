@@ -16,6 +16,7 @@ import { renderMarket } from './pages/market.js';
 import { renderFinances } from './pages/finances.js';
 import { ensureSeason } from '../engine/season.js';
 import { renderSettings } from './pages/settings.js';
+import { registerServiceWorker } from './components/install-app.js';
 import { renderStadium } from './pages/stadium.js';
 import { COLOR_THEMES, applyColorTheme, applyTheme, colorThemeLabel, normalizeColorTheme, normalizeTheme } from './theme.js';
 import { captureTabSelections, clearPreservedTabSelections } from './components/tabs.js';
@@ -248,7 +249,8 @@ for (const page of PAGES) {
   if (!MOBILE_MAIN.includes(page[0])) moreMenu.append(navLink(page));
 }
 function closeMoreMenu() {
-  closeMoreMenu();
+  moreMenu.hidden = true;
+  moreButton.setAttribute('aria-expanded', 'false');
 }
 moreButton.addEventListener('click', () => {
   const open = moreMenu.hidden;
@@ -560,6 +562,11 @@ searchToggle?.addEventListener('click', () => {
   setMobileSearch(!document.body.classList.contains('search-open'));
 });
 searchResults?.addEventListener('click', () => setMobileSearch(false));
+document.querySelector('#search-close')?.addEventListener('click', () => {
+  setMobileSearch(false);
+  searchToggle?.focus();
+});
+window.addEventListener('hashchange', () => setMobileSearch(false));
 document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape' && document.body.classList.contains('search-open')) {
     setMobileSearch(false);
@@ -567,10 +574,6 @@ document.addEventListener('keydown', (event) => {
   }
 });
 
-// Service worker per cache e aggiornamenti del gioco online.
-// Per ora niente download/installazione dell'app (decisione 2026-12-20).
-if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => {
-    navigator.serviceWorker.register('service-worker.js').catch(() => {});
-  });
-}
+// Service worker: precache completa per l'app installabile/offline,
+// avviso (mai ricarica automatica) quando c'è una nuova versione.
+registerServiceWorker();

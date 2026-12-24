@@ -4,8 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Tank Bowl — Manageriale di football americano</title>
-  <meta name="description" content="Tank Bowl: manageriale testuale di football americano con lega a 32 squadre, per desktop e mobile. Gioca online nel browser. Gratis, senza account, salvataggi sul tuo dispositivo.">
-  <meta name="theme-color" content="#3f454d">
+  <meta name="description" content="Tank Bowl: manageriale testuale di football americano con lega a 32 squadre, per desktop e mobile. Gioca online o scarica l’app e gioca offline. Gratis, senza account, salvataggi sul tuo dispositivo.">
+  <meta name="theme-color" content="#006d77">
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Tank Bowl">
   <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="assets/icon.svg">
   <link rel="stylesheet" href="assets/css/landing.css">
@@ -16,7 +20,7 @@
   <header class="landing-header">
     <p class="brand"><img src="assets/icon.svg" alt="" width="36" height="36"> Tank Bowl</p>
     <nav aria-label="Sezioni della pagina">
-      <a href="#scegli">Gioca online</a>
+      <a href="#scegli">Gioca o scarica</a>
       <a href="#immagini">Immagini</a>
       <a href="#come-funziona">Come funziona</a>
       <a href="#salvataggi">Salvataggi</a>
@@ -49,19 +53,19 @@
         <li>💻📱 Desktop e mobile</li>
         <li>🆓 Gratis, senza account</li>
         <li>💾 Salvataggi sul tuo dispositivo</li>
-        <li>🌐 Si gioca online nel browser</li>
+        <li>⬇️ Scaricabile: giochi anche offline</li>
       </ul>
     </section>
 
     <section id="scegli" aria-labelledby="scegli-titolo">
-      <h2 id="scegli-titolo">Gioca online</h2>
+      <h2 id="scegli-titolo">Gioca online o scarica l’app</h2>
       <div class="choice-grid">
         <article class="choice-card decor-ball">
           <h3>▶️ Entra nel gioco</h3>
           <p>
-            Apri il gioco nel browser e inizia subito: per ora Tank Bowl si gioca solo online, senza scaricare o installare nulla.
-            Se su questo dispositivo hai già una carriera, la ritrovi qui e
-            puoi continuarla.
+            Apri il gioco nel browser e inizia subito, senza installare
+            nulla. Se su questo dispositivo hai già una carriera, la
+            ritrovi qui e puoi continuarla.
           </p>
           <p id="save-status" class="save-status" role="status">
             Controllo i salvataggi su questo dispositivo…
@@ -81,6 +85,19 @@
             computer. Attenzione: sostituisce la carriera presente su questo
             dispositivo.
           </p>
+        </article>
+        <article class="choice-card decor-posts">
+          <h3>⬇️ Scarica e installa</h3>
+          <p>
+            Installa Tank Bowl come app sul telefono o sul computer:
+            la prima installazione e gli aggiornamenti richiedono la
+            connessione, poi giochi anche senza connessione, con la
+            stessa carriera salvata su questo dispositivo.
+          </p>
+          <div class="choice-actions">
+            <button id="install-button" class="button button-primary" type="button">Scarica e installa</button>
+          </div>
+          <p id="install-status" class="muted" role="status"></p>
         </article>
       </div>
     </section>
@@ -158,7 +175,7 @@
     <section aria-labelledby="passi-titolo">
       <h2 id="passi-titolo">Per iniziare</h2>
       <ol class="steps">
-        <li><strong>Entra online:</strong> apri il gioco nel browser, senza scaricare o installare nulla.</li>
+        <li><strong>Entra o scarica:</strong> apri il gioco nel browser, oppure installa l’app per giocare anche offline.</li>
         <li><strong>Crea la tua squadra:</strong> nome, logo e colori li decidi tu alla prima apertura; la posizione nella lega è casuale all’avvio e resta fissa per tutta la carriera.</li>
         <li><strong>Vivi la settimana:</strong> rivedi il piano allenamenti, prepara la partita, avanza giorno per giorno.</li>
         <li><strong>Gioca la domenica</strong> (o il lunedì sera in prima TV) e punta ai playoff.</li>
@@ -181,8 +198,9 @@
         </article>
         <article class="feature-card decor-ball">
           <h3>⬆️ Aggiornamenti</h3>
-          <p>Giocando online hai sempre l’ultima versione, senza perdere la
-          carriera salvata su questo dispositivo.</p>
+          <p>Online o da app installata, quando arriva una nuova
+          versione ti viene proposto di ricaricare: la carriera salvata
+          su questo dispositivo non si perde.</p>
         </article>
       </div>
     </section>

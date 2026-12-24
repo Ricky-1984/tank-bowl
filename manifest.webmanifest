@@ -1,15 +1,16 @@
 {
   "name": "Tank Bowl",
   "short_name": "Tank Bowl",
-  "description": "Tank Bowl: manageriale testuale di football americano.",
+  "description": "Tank Bowl: manageriale testuale di football americano. Gioca anche offline.",
   "lang": "it",
   "dir": "ltr",
+  "id": "gioco.html",
   "start_url": "gioco.html",
   "scope": ".",
   "display": "standalone",
   "orientation": "any",
   "theme_color": "#006d77",
-  "background_color": "#f4f6f8",
+  "background_color": "#101820",
   "categories": [
     "games",
     "sports"
@@ -17,9 +18,21 @@
   "icons": [
     {
       "src": "assets/icon.svg",
-      "sizes": "any",
+      "sizes": "192x192",
       "type": "image/svg+xml",
-      "purpose": "any maskable"
+      "purpose": "any"
+    },
+    {
+      "src": "assets/icon.svg",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "assets/icon.svg",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
     }
   ]
 }
