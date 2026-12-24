@@ -10,7 +10,7 @@ import {
   trainingFocusDescription, trainingFocusLabel, trainingFocusOptions,
   applyTrainingTemplate, approveTrainingPlan, ensureManagement, hireStaff,
   hireStaffQuote, injuredPlayers, injuryLabel, managementSummary, renewStaff,
-  staffCandidates, staffEffectText, staffRetirementBand, updateTrainingSession,
+  staffCandidates, staffEffectText, staffRetirementBand, trainingLoadForecast, updateTrainingSession,
 } from '../../engine/management.js';
 import { formatDate, formatDateShort } from '../../engine/calendar.js';
 import { nextFixtureForTeam } from '../../engine/season.js';
@@ -87,6 +87,14 @@ function trainingPanel(ctx, team, locked, status) {
   header.append(el('p', 'muted',
     `${plan.reviewed ? 'Piano rivisto/approvato.' : 'Da rivedere: approva o correggi i singoli giorni.'} `
     + `Partita: ${formatDate(plan.matchDate)}.`));
+  const forecast = trainingLoadForecast(team);
+  const signed = forecast.delta > 0 ? `+${forecast.delta}` : String(forecast.delta);
+  header.append(el('p', 'training-load-forecast',
+    `Carico rimasto: ${forecast.training} sedute (${forecast.intense} reparti intensi, `
+    + `${forecast.normal} normali, ${forecast.light} leggeri) · riposo/recupero `
+    + `${forecast.rest + forecast.recovery} · rifinitura ${forecast.walkthrough}. `
+    + `Condizione titolari prevista prima della partita: ${forecast.current} → ${forecast.projected} (${signed}); `
+    + `dopo la partita circa ${forecast.afterMatch} (fatica partita −10).`));
   const actions = el('div', 'action-row');
   const approve = el('button', 'button primary', 'Approva piano');
   approve.type = 'button';
@@ -193,7 +201,7 @@ function trainingPanel(ctx, team, locked, status) {
         const result = updateTrainingSession(team, session.date, unit.id,
           { intensity: intensitySelect.value }, today);
         status.textContent = result.ok ? `${unit.label}: intensità aggiornata.` : result.reason;
-        if (result.ok) ctx.save();
+        if (result.ok) { ctx.save(); ctx.refresh?.(); }
         else ctx.refresh?.();
       });
       const stack = el('div', 'training-unit-stack');

@@ -341,6 +341,11 @@
   border-bottom: 1px solid var(--border);
 }
 .training-plan-header .action-row { margin-top: .75rem; }
+.training-load-forecast {
+  margin-top: .75rem; padding: .65rem .75rem; border: 1px solid var(--border);
+  border-radius: .6rem; background: var(--surface-muted, var(--surface));
+  font-weight: 650; overflow-wrap: break-word;
+}
 .training-plan-wrap { margin-top: 1rem; }
 .training-plan-table { min-width: 760px; table-layout: fixed; }
 .training-plan-table th, .training-plan-table td {

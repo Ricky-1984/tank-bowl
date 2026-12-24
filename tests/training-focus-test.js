@@ -8,10 +8,13 @@ import { createCareer } from '../src/state/game-state.js';
 import { exportSave, importSave } from '../src/state/save-load.js';
 import { nextUserFixture, simulateSeason } from '../src/engine/season.js';
 import {
-  TRAINING_UNIT_FOCUSES, TRAINING_UNITS, applyTrainingDay,
-  applyTrainingTemplate, ensureManagement, isTrainingFocus,
-  normalizeTrainingFocus, trainingFocusLabel, trainingFocusOptions,
-  trainingRatingBonuses, trainingSummaryLabel, updateTrainingSession,
+  TRAINING_UNIT_FOCUSES, TRAINING_UNITS, applyMatchConsequences,
+  applyTrainingDay, applyTrainingTemplate, ensureManagement,
+  generateTrainingPlan, isTrainingFocus, normalizeTrainingFocus,
+  normalizeTrainingPlan,
+  teamCondition, trainingFocusLabel, trainingFocusOptions,
+  trainingLoadForecast, trainingRatingBonuses, trainingSummaryLabel,
+  updateTrainingSession,
 } from '../src/engine/management.js';
 import { teamRatings } from '../src/engine/team-generator.js';
 
@@ -160,6 +163,55 @@ assert.ok(teamRatings(passingTeam).passOffense > teamRatings(rushingTeam).passOf
   }
 }
 
+// Ribilanciamento condizione 2026-12-24: intensa -2, fatica
+// partita fissa -10, staff debole a carico normale, settimana
+// protetta sotto 78 per tutti, previsione = formula reale.
+{
+  const career = createCareer({ seed: 'condizione-ribilanciamento' });
+  const team = career.teams.find((candidate) => candidate.id === career.userTeamId);
+  const opponent = career.teams.find((candidate) => candidate.id !== career.userTeamId);
+  for (const player of team.roster) { player.condition = 90; player.personality = 'Professionista'; }
+  const forecast = trainingLoadForecast(team);
+  assert.equal(forecast.current, 90);
+  assert.equal(forecast.afterMatch, forecast.projected - 10, 'fatica partita dichiarata -10');
+  for (const session of [...team.trainingPlan.sessions]) applyTrainingDay(career, session.date);
+  assert.equal(teamCondition(team), forecast.projected,
+    'previsione condizione uguale al piano applicato davvero');
+
+  // Fatica partita non dipende piu dall'intensita settimanale.
+  for (const player of team.roster) player.condition = 90;
+  team.training.intensity = 'intense';
+  applyMatchConsequences(career,
+    { season: 2026, stage: 'regular', round: 99, homeId: team.id, awayId: opponent.id,
+      winnerId: team.id, date: '2026-09-07' },
+    { score: [24, 17], injuries: [] });
+  assert.equal(teamCondition(team), 80, 'titolare intenso: 90 - 10, niente doppia penalita');
+
+  // Staff debole: piano generico normale, mai tutto intenso.
+  const weakCareer = createCareer({ seed: 'condizione-staff-debole' });
+  const weak = weakCareer.teams[0];
+  for (const member of Object.values(weak.staff)) member.level = 1;
+  for (const player of weak.roster) player.condition = 95;
+  const weakPlan = generateTrainingPlan(weakCareer, weak, {
+    fromDate: weakCareer.calendar.date,
+    nextFixture: { id: 'weak-next', date: weak.trainingPlan.matchDate, homeId: weak.id, awayId: weakCareer.teams[1].id },
+  });
+  assert.ok(weakPlan.sessions.filter((session) => session.type === 'training')
+    .every((session) => Object.values(session.units).every((unit) => unit.intensity === 'normal')),
+  'staff debole: carico normale, non intenso');
+
+  // Settimana protetta sotto 78 anche con staff debole.
+  for (const player of weak.roster) player.condition = 77;
+  const protectedPlan = generateTrainingPlan(weakCareer, weak, {
+    fromDate: weakCareer.calendar.date,
+    nextFixture: { id: 'weak-next-2', date: weakPlan.matchDate, homeId: weak.id, awayId: weakCareer.teams[1].id },
+  });
+  assert.match(protectedPlan.summary, /Settimana protetta/);
+  assert.ok(protectedPlan.sessions.every((session) => Object.values(session.units)
+    .every((unit) => unit.intensity !== 'intense')), 'protetta: niente intense');
+}
+
+
 // UI: opzioni per reparto, effetto sotto la scelta, niente lista
 // generica condivisa tra colonne.
 {
@@ -173,7 +225,10 @@ assert.ok(teamRatings(passingTeam).passOffense > teamRatings(rushingTeam).passOf
   assert.equal(trainingFocusLabel('offense', 'redZone'), 'Red zone');
   const css = read('assets/css/season.css');
   assert.match(css, /\.training-focus-effect/);
-  assert.match(read('service-worker.js'), /tank-bowl-v119/);
+  assert.match(page, /trainingLoadForecast\(team\)/, 'previsione carico in Allenamento');
+  assert.match(page, /Condizione titolari prevista prima della partita/);
+  assert.match(css, /\.training-load-forecast/);
+  assert.match(read('service-worker.js'), /tank-bowl-v120/);
 }
 
 console.log('training-focus-test: PASS');

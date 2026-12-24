@@ -1387,7 +1387,9 @@ export function applyMatchConsequences(state, fixture, result) {
         // neutro 65: vincere spinge sopra 80 solo insieme ad
         // allenamento intenso mirato, perdere fa scendere.
         player.form = clamp(Math.round(player.form + (tied ? 0 : won ? 3 : -2) + (65 - player.form) * 0.05), 5, 99);
-        const fatigue = team.training.intensity === 'intense' ? 13 : team.training.intensity === 'light' ? 7 : 10;
+        // Fatica partita fissa: l'intenso si paga nella seduta,
+        // non una seconda volta a fine partita.
+        const fatigue = 10;
         player.condition = clamp(player.condition - fatigue + (player.personality === 'Instancabile' ? 3 : 0), 0, 100);
       } else {
         // Panchina: la forma scende verso 48 (l'allenamento la
@@ -1482,7 +1484,7 @@ export function applyWeeklyManagement(state, key) {
       const focusWeight = trainingFocusDefinition(unitId, unitChoice.focus)?.roles[player.role] ?? 0.25;
       const intensityFactor = intensity === 'intense' ? 1.45 : intensity === 'light' ? 0.55 : 1;
       let conditionDelta = focus === 'recovery' ? 10 : focus === 'conditioning' ? 6 : 2;
-      conditionDelta -= intensity === 'intense' ? 7 : intensity === 'light' ? -3 : 0;
+      conditionDelta -= intensity === 'intense' ? 5 : intensity === 'light' ? -3 : 0;
       if (player.personality === 'Instancabile') conditionDelta += 3;
       player.condition = clamp(Math.round(player.condition
         + (conditionDelta + (82 - player.condition) * 0.08) * trainingFactor), 0, 100);
@@ -1583,11 +1585,25 @@ export function syncTrainingSummary(team) {
 export function normalizeTrainingPlan(team) {
   const plan = team.trainingPlan;
   if (plan?.sessions?.length) {
+    // Salvataggi gia avviati: un piano staff non rivisto non deve
+    // continuare a distruggere la condizione (es. HC interim e
+    // titolari a 12 in settimana 7). Se l'utente lo ha approvato
+    // o corretto (reviewed), la sua scelta resta intatta.
+    const condition = team.roster?.length ? teamCondition(team) : 85;
+    const weakStaff = staffQuality(team) <= 2.4;
+    const cap = plan.reviewed ? null
+      : condition < 60 ? 'light'
+        : condition < 78 || weakStaff ? 'normal' : null;
     for (const session of plan.sessions) {
       session.units = normalizeTrainingUnits(
         session.units, team.training?.focus ?? 'balanced', team.training?.intensity ?? 'normal');
       if (session.type !== 'training') {
         for (const unit of Object.values(session.units)) unit.intensity = 'light';
+      } else if (cap && !session.applied) {
+        for (const unit of Object.values(session.units)) {
+          if (unit.intensity === 'intense') unit.intensity = cap;
+          else if (cap === 'light' && unit.intensity === 'normal') unit.intensity = 'light';
+        }
       }
     }
   }
@@ -1729,9 +1745,10 @@ function sessionUnits(type, {
   }
   if (weakStaff) {
     // Piano generico: argomenti ruotati ma nessun adattamento a
-    // avversaria/condizione e carico sempre intenso.
+    // avversaria/condizione. Carico normale (leggero se protetto):
+    // lo staff scarso sbaglia gli argomenti, non distrugge i fisici.
     return Object.fromEntries(TRAINING_UNITS.map((unit) => [unit.id, {
-      focus: chosen[unit.id].focus, intensity: 'intense',
+      focus: chosen[unit.id].focus, intensity: intensity === 'light' ? 'light' : 'normal',
     }]));
   }
   return Object.fromEntries(TRAINING_UNITS.map((unit) => {
@@ -1775,7 +1792,7 @@ export function generateTrainingPlan(state, team, { fromDate, nextFixture = null
   }
   if (team.personality === 'difensiva') emphasis = 'defense';
   if (['passaggio', 'verticale', 'spendacciona'].includes(team.personality)) emphasis = 'offense';
-  const protect = !weakStaff && (condition < 72 || injured >= 4);
+  const protect = condition < 78 || injured >= 4;
   const priorities = staffFocusPriorities(team, opponent, protect);
   const sessions = [];
   let trainingIndex = 0;
@@ -1783,7 +1800,9 @@ export function generateTrainingPlan(state, team, { fromDate, nextFixture = null
     const toMatch = diffDays(date, matchDate);
     const sincePrevious = previousFixture?.date ? diffDays(previousFixture.date, date) : null;
     let type = 'training';
-    let intensity = protect ? 'light' : (team.training?.intensity ?? 'normal');
+    // Base normale: la sintesi settimanale riflette la seduta
+    // principale intensa e non deve rendere intense anche le altre.
+    let intensity = protect ? 'light' : 'normal';
     let note = '';
     if (sincePrevious === 1) { type = 'recovery'; note = 'Giorno dopo la gara: recupero e revisione piano.'; }
     else if (sincePrevious === 2 && toMatch >= 5) { type = 'rest'; note = 'Riposo programmato dallo staff.'; }
@@ -2009,7 +2028,7 @@ export function applyTrainingDay(state, date) {
       let conditionDelta = session.type === 'rest' ? 5
         : session.type === 'recovery' ? 5
           : session.type === 'walkthrough' ? 2
-            : unit.intensity === 'intense' ? -4 : unit.intensity === 'light' ? 2 : 0;
+            : unit.intensity === 'intense' ? -2 : unit.intensity === 'light' ? 2 : 0;
       if (player.personality === 'Instancabile') conditionDelta += 1;
       player.condition = clamp(Math.round(player.condition
         + (conditionDelta + (84 - player.condition) * 0.03) * trainingFactor), 0, 100);
@@ -2075,6 +2094,51 @@ export function applyTrainingDay(state, date) {
     }
   }
   return report;
+}
+
+
+// Previsione carico/condizione del piano rimasto, con la stessa
+// formula delle sedute giornaliere: niente stima separata in UI.
+// projected = condizione titolari prima della partita (fatica
+// partita esclusa, dichiarata a parte in afterMatch).
+export function trainingLoadForecast(team) {
+  ensureTeamManagement(team);
+  const sessions = (team.trainingPlan?.sessions ?? []).filter((session) => !session.applied);
+  const starters = fieldStarters(team);
+  const counts = { training: 0, intense: 0, normal: 0, light: 0, rest: 0, recovery: 0, walkthrough: 0 };
+  for (const session of sessions) {
+    if (session.type === 'training') {
+      counts.training++;
+      const units = normalizeTrainingUnits(session.units, team.training?.focus ?? 'balanced');
+      for (const unit of TRAINING_UNITS) counts[units[unit.id].intensity]++;
+    } else if (counts[session.type] !== undefined) counts[session.type]++;
+  }
+  const projectedPlayers = starters.map((player) => {
+    let condition = player.condition ?? 85;
+    for (const session of sessions) {
+      const units = normalizeTrainingUnits(session.units, team.training?.focus ?? 'balanced');
+      const unit = units[unitOfRole(player.role)];
+      let delta = session.type === 'rest' ? 5
+        : session.type === 'recovery' ? 5
+          : session.type === 'walkthrough' ? 2
+            : unit.intensity === 'intense' ? -2 : unit.intensity === 'light' ? 2 : 0;
+      if (player.personality === 'Instancabile') delta += 1;
+      condition = clamp(Math.round(condition + delta + (84 - condition) * 0.03), 0, 100);
+    }
+    return condition;
+  });
+  const current = teamCondition(team);
+  const projected = projectedPlayers.length
+    ? Math.round(projectedPlayers.reduce((sum, value) => sum + value, 0) / projectedPlayers.length)
+    : current;
+  return {
+    ...counts,
+    sessions: sessions.length,
+    current,
+    projected,
+    delta: projected - current,
+    afterMatch: clamp(projected - 10, 0, 100),
+  };
 }
 
 export function preparationRating(team) {
