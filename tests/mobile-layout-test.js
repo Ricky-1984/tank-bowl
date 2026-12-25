@@ -16,7 +16,7 @@ const landingCss = read('assets/css/landing.css');
 assert.ok(game.indexOf('assets/css/mobile.css') > game.indexOf('assets/css/stadium.css'),
   'mobile.css caricato per ultimo, vince sulla cascata desktop');
 assert.match(game, /id="search-toggle"/, 'icona ricerca mobile in header');
-assert.match(sw, /tank-bowl-v122/, 'cache aggiornata');
+assert.match(sw, /tank-bowl-v123/, 'cache aggiornata');
 assert.match(sw, /assets\/css\/mobile\.css/, 'mobile.css in precache');
 assert.match(sw, /mobile-index\.js/, 'mobile-index in precache');
 
@@ -26,10 +26,11 @@ assert.match(css, /\.search-toggle, \.roster-mobile-controls, \.inbox-back,\s*\.
   'elementi mobile nascosti su desktop');
 
 // Fase 1 shell
-assert.match(app, /MOBILE_MAIN = \['home', 'inbox', 'rosa', 'partita'\]/,
-  'Inbox nella barra inferiore, Lega in Altro');
-assert.match(css, /\.main-nav a\[data-page="inbox"\] \{ display: flex; \}/);
-assert.match(css, /\.main-nav a\[data-page="lega"\] \{ display: none; \}/);
+assert.match(game, /id="mobile-nav"/, 'barra inferiore a 5 aree');
+assert.doesNotMatch(game, /more-button|more-menu/, 'niente menu Altro');
+assert.match(app, /MOBILE_AREAS/, 'aree mobile in app');
+assert.match(css, /\.mobile-nav a \{ min-height: 56px/, 'aree touch piene');
+assert.match(css, /\.settings-toggle/, 'ingranaggio Impostazioni in header mobile');
 assert.match(css, /body\.search-open \.global-search/, 'ricerca mobile a tutto schermo');
 assert.match(app, /setMobileSearch/, 'toggle ricerca mobile');
 assert.match(css, /\.box-tab[^{]*\{[^}]*min-height: 44px/, 'tab touch 44px');
@@ -43,8 +44,6 @@ assert.match(css,
   'tab management in una riga scorrevole');
 assert.match(css, /\.score-main \.team-badge \{[^}]*overflow-wrap: normal/,
   'nomi squadra nel tabellone mai spezzati a metà parola');
-assert.match(css, /\.more-menu \{[^}]*grid-template-columns: repeat\(2/, 'Altro a griglia 2 colonne');
-assert.match(app, /closeMoreMenu/, 'Altro si chiude fuori/Esc');
 
 // Fase 2 tabelle
 assert.match(css, /\.roster-table th:nth-child\(n\+7\)/, 'Rosa: potenziale e salario visibili, colonne secondarie nascoste');
@@ -90,8 +89,7 @@ assert.match(css, /input\[type="checkbox"\], input\[type="radio"\] \{[\s\S]*?wid
 assert.match(landing, /id="install-button"/, 'card Scarica e installa in landing mobile');
 assert.match(landingCss, /@media \(max-width: 760px\)[\s\S]*?\.choice-grid/, 'card scelta impilate su telefono');
 
-assert.match(app, /function closeMoreMenu\(\) \{\s*moreMenu\.hidden = true;/, 'menu Altro si chiude senza ricorsione');
-assert.doesNotMatch(app, /function closeMoreMenu\(\) \{\s*closeMoreMenu\(\);/, 'niente closeMoreMenu ricorsivo');
+assert.doesNotMatch(app, /closeMoreMenu|moreMenu/, 'nessun residuo menu Altro in app');
 
 assert.match(css, /\.contracts-actions dialog \.button \{ width: auto; \}/, 'modale Rinnovo non schiacciata');
 assert.match(read('gioco.html'), /id="search-close"/, 'ricerca mobile con uscita visibile');

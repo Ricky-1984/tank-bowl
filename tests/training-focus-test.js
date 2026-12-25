@@ -228,7 +228,7 @@ assert.ok(teamRatings(passingTeam).passOffense > teamRatings(rushingTeam).passOf
   assert.match(page, /trainingLoadForecast\(team\)/, 'previsione carico in Allenamento');
   assert.match(page, /Condizione titolari prevista prima della partita/);
   assert.match(css, /\.training-load-forecast/);
-  assert.match(read('service-worker.js'), /tank-bowl-v122/);
+  assert.match(read('service-worker.js'), /tank-bowl-v123/);
 }
 
 console.log('training-focus-test: PASS');

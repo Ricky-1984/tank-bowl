@@ -29,7 +29,7 @@ assert.match(all, /minmax\(min\(76px, 100%\), 1fr\)/, 'loghi mobile');
 assert.match(all, /input, select, textarea \{ max-width: 100%; min-width: 0; \}/);
 assert.match(all, /\.button, .chip \{[^}]*max-width: 100%/);
 assert.match(all, /dialog \{ max-width: calc\(100vw - 2rem\); \}/);
-assert.match(all, /\.more-menu \{[^}]*max-height: calc\(100dvh - 6rem\)/);
+assert.match(all, /\.mobile-hub-card \{[^}]*min-height: 76px/, 'schede hub mobile contenute');
 
 // Testi lunghi (nomi squadra/giocatore, importi) vanno a capo.
 for (const selector of [

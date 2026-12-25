@@ -29,28 +29,20 @@
   .card { padding: .85rem; border-radius: 12px; }
   .page h2 { font-size: 1.35rem; }
 
-  /* Barra inferiore: Home, Inbox (badge), Rosa, Partita, Altro. */
-  .main-nav a[data-page="lega"] { display: none; }
-  .main-nav a[data-page="inbox"] { display: flex; }
-  .main-nav a { position: relative; }
-  .main-nav a, .more-button { min-height: 56px; font-size: .74rem; }
-  .main-nav .nav-icon { font-size: 1.05rem; line-height: 1; }
-  .main-nav .nav-badge {
+  /* Barra inferiore: 5 aree, badge messaggi su Oggi. */
+  .mobile-nav a { min-height: 56px; font-size: .74rem; }
+  .mobile-nav .nav-icon { font-size: 1.05rem; line-height: 1; }
+  .mobile-nav .nav-badge {
     position: absolute; top: .3rem; right: calc(50% - 1.35rem);
     margin: 0; min-width: 1.3rem; min-height: 1.3rem; font-size: .72rem;
   }
-  .more-menu {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    left: .6rem; right: .6rem;
-    bottom: calc(4.1rem + env(safe-area-inset-bottom));
-    max-height: calc(100dvh - 7rem);
+  .settings-toggle {
+    flex: 0 0 auto; width: 44px; height: 44px; min-height: 44px;
+    display: inline-flex; align-items: center; justify-content: center;
+    border: 2px solid var(--header-muted); border-radius: 999px;
+    background: rgb(255 255 255 / .12); color: var(--header-text);
+    font-size: 1.05rem; line-height: 1; text-decoration: none;
   }
-  .more-menu a {
-    flex-direction: column; justify-content: center; gap: .25rem;
-    min-height: 64px; text-align: center; font-size: .86rem;
-  }
-  .more-menu .nav-icon { font-size: 1.25rem; }
-  .more-menu .nav-badge { position: static; margin: 0; }
 
   /* Ricerca globale a tutto schermo dall'icona 🔍. */
   body.search-open .app-header { z-index: 45; }
@@ -298,12 +290,6 @@
   input, select, textarea { font-size: 16px; }
 
   /* Correzioni da screenshot reali 390px. */
-  .more-button {
-    position: fixed; right: 0; bottom: 0; width: 20%;
-    z-index: 30; color: var(--text); background: var(--surface);
-    opacity: 1; visibility: visible;
-  }
-  .more-button span { color: var(--text); }
   .app-header .muted { font-size: .7rem; }
   .management-tabs > .box-tab-list .box-tab,
   .management-subtabs > .box-tab-list .box-tab { flex: 0 0 auto; }
@@ -355,7 +341,7 @@
   .app-header { padding-block: .3rem; }
   .brand { font-size: 1rem; }
   .app-header .muted { display: none; }
-  .main-nav a, .more-button { min-height: 48px; }
+  .mobile-nav a { min-height: 48px; }
   .layout { padding-bottom: calc(4.4rem + env(safe-area-inset-bottom)); }
   .formation-field { height: 78dvh; }
   .stadium-3d-canvas, .stadium-3d-stage canvas { max-height: 72dvh; }
