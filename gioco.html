@@ -44,9 +44,10 @@
       <p class="brand"><span aria-hidden="true">🏆</span> Tank Bowl</p>
       <p class="muted" id="header-date">Manageriale testuale di football americano</p>
     </div>
-    <button id="palette-toggle" class="palette-toggle" type="button" aria-label="Colori e tema" aria-haspopup="dialog" title="Colori e tema">
+    <button id="palette-toggle" class="palette-toggle" type="button" aria-label="Aspetto e menu" aria-haspopup="dialog" title="Aspetto e menu">
       <span aria-hidden="true">🎨</span>
     </button>
+    <a id="settings-toggle" class="settings-toggle" href="#/impostazioni" aria-label="Impostazioni" title="Impostazioni"><span aria-hidden="true">⚙️</span></a>
     <button id="search-toggle" class="search-toggle" type="button" aria-label="Cerca giocatore, squadra o notizia" aria-expanded="false" aria-controls="global-search"><span aria-hidden="true">🔍</span></button>
     <form id="global-search" class="global-search" role="search">
       <label class="visually-hidden" for="global-search-input">Cerca giocatore, squadra o notizia</label>
@@ -62,12 +63,12 @@
   </header>
   <div class="layout">
     <nav id="main-nav" class="main-nav" aria-label="Menu principale"></nav>
-    <main id="page" class="page" tabindex="-1"></main>
+    <div class="page-wrap">
+      <nav id="mobile-segment" class="mobile-segment" aria-label="Sezioni" hidden></nav>
+      <main id="page" class="page" tabindex="-1"></main>
+    </div>
   </div>
-  <div id="more-menu" class="more-menu" hidden aria-label="Altre pagine"></div>
-  <button id="more-button" class="more-button" type="button" aria-expanded="false" aria-controls="more-menu">
-    <span aria-hidden="true">☰</span><span>Altro</span>
-  </button>
+  <nav id="mobile-nav" class="mobile-nav" aria-label="Aree"></nav>
   <script type="module" src="src/ui/app.js"></script>
 </body>
 </html>

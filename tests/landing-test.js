@@ -57,7 +57,7 @@ assert.match(js, /display-mode: standalone/, 'riconosce app installata');
 assert.ok(sw.includes("'./index.html'"), 'precache pagina iniziale (root)');
 assert.ok(sw.includes("'./gioco.html'"), 'precache gioco');
 assert.ok(sw.includes("'./assets/css/landing.css'"), 'precache css landing');
-assert.match(sw, /tank-bowl-v122/);
+assert.match(sw, /tank-bowl-v123/);
 assert.ok(sw.includes("'./assets/vendor/three.module.min.js'"), 'Three.js in precache per stadio offline');
 assert.ok(sw.includes("'./assets/vendor/three.core.min.js'"), 'Three core in precache');
 assert.ok(sw.includes("'./src/ui/components/install-app.js'"), 'modulo installa in precache');

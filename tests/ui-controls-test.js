@@ -13,10 +13,10 @@ assert.equal((match.match(/type="radio" name="speed"/g) || []).length, 3);
 assert.match(match, /setSpeed\(1\)/);
 assert.doesNotMatch(match, /<select name="speed">/);
 assert.match(css, /\.chip \{[^}]*border-radius: 999px/);
-assert.match(css, /\.more-button \{ display: flex;/);
-assert.match(app, /if \(!MOBILE_MAIN\.includes\(page\[0\]\)\) moreMenu\.append/);
+assert.match(css, /\.mobile-nav \{ position: fixed;/);
+assert.match(app, /for \(const area of MOBILE_AREAS\)/, 'barra mobile a 5 aree');
 // Sidebar desktop sempre visibile: niente pulsante hamburger, niente
-// stato chiuso ricordato; mobile invariato (barra inferiore + Altro).
+// stato chiuso ricordato; mobile a 5 aree con switch Diretto/Schede.
 assert.doesNotMatch(index, /id="menu-toggle"|class="menu-toggle"|tank-bowl-sidebar|data-sidebar/);
 assert.doesNotMatch(css, /\.menu-toggle|data-sidebar/);
 assert.doesNotMatch(app, /menuToggle|sidebar\.js|loadSidebar|saveSidebar|toggledSidebar/);

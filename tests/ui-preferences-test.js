@@ -33,7 +33,7 @@ assert.match(style, /\.app-header \{[^}]*background: var\(--header-bg\)/s);
 const index = read('gioco.html');
 const app = read('src/ui/app.js');
 assert.doesNotMatch(index, /id="theme-toggle"/, 'niente secondo pulsante tema in header');
-assert.match(index, /id="palette-toggle"[^>]*aria-label="Colori e tema"/);
+assert.match(index, /id="palette-toggle"[^>]*aria-label="Aspetto e menu"/);
 assert.match(style, /\.palette-toggle[^{]*\{[^}]*min-height: 44px/s);
 assert.equal(resolveTheme('auto'), 'dark');
 assert.equal(resolveTheme(undefined), 'dark');
