@@ -57,7 +57,7 @@ assert.match(js, /display-mode: standalone/, 'riconosce app installata');
 assert.ok(sw.includes("'./index.html'"), 'precache pagina iniziale (root)');
 assert.ok(sw.includes("'./gioco.html'"), 'precache gioco');
 assert.ok(sw.includes("'./assets/css/landing.css'"), 'precache css landing');
-assert.match(sw, /tank-bowl-v121/);
+assert.match(sw, /tank-bowl-v122/);
 assert.ok(sw.includes("'./assets/vendor/three.module.min.js'"), 'Three.js in precache per stadio offline');
 assert.ok(sw.includes("'./assets/vendor/three.core.min.js'"), 'Three core in precache');
 assert.ok(sw.includes("'./src/ui/components/install-app.js'"), 'modulo installa in precache');
@@ -71,6 +71,8 @@ for (const shot of ['screenshot-home', 'screenshot-lega', 'screenshot-stadio']) 
   assert.ok(img.length < 120000, `screenshot leggero: ${shot}`);
 }
 assert.match(page, /Uno sguardo al gioco/);
+assert.match(page, /Lo stadio 3D/, 'screenshot stadio aggiornato al 3D');
+assert.match(page, /124\.000 posti con box VIP e dirigibile sponsor/);
 assert.match(page, /class="hero-decor"[^>]*aria-hidden="true"/, 'decorazione hero nascosta a screen reader');
 assert.match(css, /\.decor-ball::after/, 'palla sullo sfondo card');
 assert.match(css, /\.decor-posts::after/, 'pali sullo sfondo card');
