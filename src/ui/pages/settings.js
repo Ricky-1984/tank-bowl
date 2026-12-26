@@ -494,12 +494,14 @@ export function renderSettings(root, ctx) {
   installButton.type = 'button';
   const installStatus = el('p', 'muted');
   installStatus.setAttribute('role', 'status');
+  const offlineStatus = el('p', 'muted offline-status');
+  offlineStatus.setAttribute('role', 'status');
   const appActions = el('div', 'save-actions');
   const landingLink = el('a', 'button', 'Pagina iniziale');
   landingLink.href = 'index.html?vetrina=1';
   appActions.append(installButton, landingLink);
-  appCard.append(appActions, installStatus);
-  setupInstallButton(installButton, installStatus);
+  appCard.append(appActions, installStatus, offlineStatus);
+  setupInstallButton(installButton, installStatus, offlineStatus);
   root.append(renderTabs('Sezioni impostazioni', [
     { label: 'Squadra', content: form },
     { label: 'Divise', content: (identityEditor = renderIdentityEditor(team, ctx)) },

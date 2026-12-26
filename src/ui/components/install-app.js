@@ -5,13 +5,36 @@
 let deferredPrompt = null;
 const listeners = new Set();
 
-export function isStandaloneApp() {
-  return window.matchMedia('(display-mode: standalone)').matches
-    || window.navigator.standalone === true;
+// Brave su Android non crea una vera app (WebAPK come Chrome) ma solo
+// una scorciatoia nella schermata Home: l'offline non è garantito e va
+// detto prima, non scoperto in modalità aereo. Brave si riconosce solo
+// da navigator.brave.isBrave() (lo user agent è quello di Chrome).
+export const BRAVE_ANDROID_WARNING = 'Su Brave Android l’installazione crea '
+  + 'una scorciatoia e l’offline non è garantito. Per giocare senza '
+  + 'connessione apri Tank Bowl in Chrome e scegli Installa app.';
+
+let braveBrowser = false;
+
+export function isBraveAndroid() {
+  return braveBrowser && /Android/.test(navigator.userAgent);
 }
 
 function notify() {
   for (const listener of listeners) listener();
+}
+
+navigator.brave?.isBrave?.()
+  .then((isBrave) => {
+    if (isBrave && !braveBrowser) {
+      braveBrowser = true;
+      notify();
+    }
+  })
+  .catch(() => {});
+
+export function isStandaloneApp() {
+  return window.matchMedia('(display-mode: standalone)').matches
+    || window.navigator.standalone === true;
 }
 
 window.addEventListener('beforeinstallprompt', (event) => {
@@ -27,6 +50,7 @@ window.addEventListener('appinstalled', () => {
 
 export function installInstructions() {
   const ua = navigator.userAgent;
+  if (isBraveAndroid()) return BRAVE_ANDROID_WARNING;
   if (/iPhone|iPad|iPod/.test(ua)) {
     return 'Su iPhone/iPad: apri questa pagina in Safari, tocca Condividi '
       + 'e poi “Aggiungi a schermata Home”. Installa prima di iniziare '
@@ -41,15 +65,91 @@ export function installInstructions() {
     + 'di Chrome/Edge, oppure menu del browser → “Installa Tank Bowl”.';
 }
 
-// Collega un pulsante Installa e un elemento di stato. Ritorna una
-// funzione per scollegare (pagine del gioco ri-renderizzate).
-export function setupInstallButton(button, status) {
+// Chiede al service worker se la precache è completa davvero: risponde
+// lui, che conosce l'elenco dei file, contando quanti sono in cache.
+// Ritorna { ready, cached, total } oppure null se non verificabile.
+export async function offlineReadyStatus() {
+  if (!('serviceWorker' in navigator)) return null;
+  try {
+    const registration = await Promise.race([
+      navigator.serviceWorker.ready,
+      new Promise((resolve) => { setTimeout(() => resolve(null), 15000); }),
+    ]);
+    const worker = registration?.active ?? navigator.serviceWorker.controller;
+    if (!worker) return null;
+    return await new Promise((resolve) => {
+      const channel = new MessageChannel();
+      const timer = setTimeout(() => resolve(null), 5000);
+      channel.port1.onmessage = (event) => {
+        clearTimeout(timer);
+        resolve(event.data ?? null);
+      };
+      worker.postMessage({ type: 'tank-bowl-offline-status' }, [channel.port2]);
+    });
+  } catch {
+    return null;
+  }
+}
+
+// Mostra "Offline pronto" solo a precache verificata completa; finché
+// manca qualcosa dice quanti file mancano, così si sa che conviene
+// restare connessi. Riprova per un po' (prima visita: la precache si
+// sta ancora scaricando) e si ferma quando è pronto o la pagina cambia.
+function watchOfflineStatus(element) {
+  if (!element) return () => {};
+  let stopped = false;
+  let timer = null;
+  const render = async (attempt) => {
+    if (stopped) return;
+    const status = await offlineReadyStatus();
+    if (stopped) return;
+    if (status?.ready) {
+      element.textContent = '✅ Offline pronto in questo browser: '
+        + 'il gioco è scaricato e si apre anche senza connessione.';
+      element.classList.add('is-ready');
+      return;
+    }
+    element.classList.remove('is-ready');
+    element.textContent = status
+      ? `⏳ Offline non ancora pronto (${status.cached}/${status.total} file scaricati): resta connesso qualche secondo.`
+      : '⏳ Preparo l’offline: resta connesso qualche secondo.';
+    if (attempt < 15) {
+      timer = setTimeout(() => render(attempt + 1), 2000);
+    } else if (status) {
+      element.textContent = `⚠️ Offline non completo (${status.cached}/${status.total} file): ricarica la pagina da connesso per completare il download.`;
+    }
+  };
+  render(0);
+  return () => {
+    stopped = true;
+    if (timer) clearTimeout(timer);
+  };
+}
+
+// Collega un pulsante Installa, un elemento di stato e (opzionale) un
+// elemento per lo stato offline. Ritorna una funzione per scollegare
+// (pagine del gioco ri-renderizzate).
+export function setupInstallButton(button, status, offlineStatus) {
   if (!button) return () => {};
+  let offlineElement = offlineStatus ?? null;
+  if (!offlineElement && status?.parentNode) {
+    offlineElement = document.createElement('p');
+    offlineElement.className = 'muted offline-status';
+    offlineElement.setAttribute('role', 'status');
+    status.after(offlineElement);
+  }
+  const stopWatchingOffline = watchOfflineStatus(offlineElement);
   const render = () => {
     if (isStandaloneApp()) {
       button.textContent = 'App già installata';
       button.disabled = true;
       if (status) status.textContent = 'Stai usando l’app installata: funziona anche senza connessione.';
+    } else if (isBraveAndroid()) {
+      // Niente promesse: su Brave è una scorciatoia, l'offline vero
+      // passa da Chrome. Il pulsante resta per chi la vuole comunque.
+      button.textContent = 'Crea scorciatoia';
+      button.disabled = false;
+      if (status) status.textContent = `⚠️ ${BRAVE_ANDROID_WARNING}`;
     } else if (deferredPrompt) {
       button.textContent = 'Installa Tank Bowl';
       button.disabled = false;
@@ -63,17 +163,26 @@ export function setupInstallButton(button, status) {
   const onClick = async () => {
     if (isStandaloneApp()) return;
     if (!deferredPrompt) {
-      if (status) status.textContent = installInstructions();
+      if (status) {
+        status.textContent = isBraveAndroid()
+          ? `⚠️ ${BRAVE_ANDROID_WARNING}`
+          : installInstructions();
+      }
       return;
     }
     const prompt = deferredPrompt;
     deferredPrompt = null;
     await prompt.prompt();
     const choice = await prompt.userChoice.catch(() => null);
-    if (status) {
-      status.textContent = choice?.outcome === 'accepted'
-        ? 'Installazione avviata: trovi Tank Bowl tra le tue app.'
-        : installInstructions();
+    if (choice?.outcome === 'accepted') {
+      // Niente render(): riscriverebbe lo stato appena mostrato.
+      button.disabled = true;
+      if (status) {
+        status.textContent = isBraveAndroid()
+          ? `Scorciatoia creata. ⚠️ ${BRAVE_ANDROID_WARNING}`
+          : 'Installazione avviata: trovi Tank Bowl tra le tue app.';
+      }
+      return;
     }
     render();
   };
@@ -83,6 +192,7 @@ export function setupInstallButton(button, status) {
   return () => {
     button.removeEventListener('click', onClick);
     listeners.delete(render);
+    stopWatchingOffline();
   };
 }
 

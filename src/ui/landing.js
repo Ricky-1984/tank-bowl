@@ -12,7 +12,7 @@ const importStatus = document.querySelector('#import-status');
 
 // Prima visita = precache scaricata: da qui in poi anche offline.
 registerServiceWorker();
-setupInstallButton(document.querySelector('#install-button'), document.querySelector('#install-status'));
+setupInstallButton(document.querySelector('#install-button'), document.querySelector('#install-status'), document.querySelector('#offline-status'));
 
 const standalone = window.matchMedia('(display-mode: standalone)').matches
   || window.navigator.standalone === true;

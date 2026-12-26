@@ -47,6 +47,26 @@ const installApp = read('src/ui/components/install-app.js');
 assert.match(installApp, /beforeinstallprompt/, 'prompt installazione catturato');
 assert.match(installApp, /Aggiungi a schermata Home/, 'istruzioni iOS');
 assert.match(installApp, /Nuova versione/, 'avviso aggiornamento senza ricarica automatica');
+assert.match(installApp, /navigator\.brave\?\.isBrave/, 'Brave rilevato da navigator.brave');
+assert.match(installApp, /Su Brave Android l’installazione crea[\s\S]*una scorciatoia e l’offline non è garantito/, 'avviso Brave Android');
+assert.match(installApp, /connessione apri Tank Bowl in Chrome e scegli Installa app/, 'avviso Brave indica Chrome');
+assert.match(installApp, /Offline pronto in questo browser/, 'indicatore offline pronto');
+assert.match(installApp, /tank-bowl-offline-status/, 'stato offline chiesto al service worker');
+assert.match(page, /id="offline-status"/, 'stato offline in landing');
+// Variante solo-testo: apple-touch-icon torna a icon.svg come su
+// main (Safari recente usa l'SVG per la schermata Home, gli iOS più
+// vecchi lo ignorano e ricadono sul fallback, come senza tag; il PNG
+// 180 resta l'unica cosa che darebbe un'icona vera anche lì) e
+// niente PNG in precache; restano le icone SVG del manifest.
+assert.match(page, /apple-touch-icon" href="assets\/icon\.svg"/, 'apple-touch-icon SVG in landing');
+assert.match(gamePage, /apple-touch-icon" href="assets\/icon\.svg"/, 'apple-touch-icon SVG nel gioco');
+assert.doesNotMatch(sw, /icon-(192|512|maskable-512|180)\.png/, 'niente icone PNG in precache');
+assert.ok(sw.includes("'./assets/icon.svg'"), 'precache icona SVG');
+assert.ok(manifest.icons.every((icon) => icon.type === 'image/svg+xml'), 'solo icone SVG nel manifest');
+assert.ok(manifest.icons.some((icon) => icon.sizes === '192x192' && icon.purpose === 'any'), 'icona SVG 192 any');
+assert.ok(manifest.icons.some((icon) => icon.sizes === '512x512' && icon.purpose === 'any'), 'icona SVG 512 any');
+assert.ok(manifest.icons.some((icon) => icon.sizes === '512x512' && /maskable/.test(icon.purpose)), 'icona SVG maskable 512');
+assert.match(sw, /tank-bowl-offline-status/, 'SW risponde sullo stato offline');
 assert.match(js, /loadGameAsync\(\)/, 'rileva carriera esistente (IndexedDB)');
 assert.match(js, /Continua la carriera/);
 assert.match(js, /importSave\(/, 'import validato come nel gioco');
@@ -57,7 +77,7 @@ assert.match(js, /display-mode: standalone/, 'riconosce app installata');
 assert.ok(sw.includes("'./index.html'"), 'precache pagina iniziale (root)');
 assert.ok(sw.includes("'./gioco.html'"), 'precache gioco');
 assert.ok(sw.includes("'./assets/css/landing.css'"), 'precache css landing');
-assert.match(sw, /tank-bowl-v124/);
+assert.match(sw, /tank-bowl-v125/);
 assert.ok(sw.includes("'./assets/vendor/three.module.min.js'"), 'Three.js in precache per stadio offline');
 assert.ok(sw.includes("'./assets/vendor/three.core.min.js'"), 'Three core in precache');
 assert.ok(sw.includes("'./src/ui/components/install-app.js'"), 'modulo installa in precache');

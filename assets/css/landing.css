@@ -269,3 +269,6 @@ p { margin: 0 0 0.8rem; }
   .shot-card img { border-radius: .5rem; }
   body { padding-bottom: env(safe-area-inset-bottom); }
 }
+
+/* Stato offline verificato (landing e Impostazioni -> App) */
+.offline-status.is-ready { font-weight: 700; }

@@ -806,3 +806,6 @@ p + .button, ul + .button, ol + .button { margin-top: .7rem; }
   }
   .roster-table .player-number { font-size: .92em; }
 }
+
+/* Stato offline verificato (landing e Impostazioni -> App) */
+.offline-status.is-ready { font-weight: 700; }
