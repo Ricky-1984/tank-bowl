@@ -53,18 +53,18 @@ const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf
   assert.deepEqual(summary.bestRecord, { wins: 14, losses: 4 });
 }
 
-// UI: header con pulsante stili subito prima della ricerca, menu
+// UI: header con ingranaggio unico subito prima della ricerca, menu
 // Cronologia, tooltip info sui quattro controlli, scorciatoia Ctrl+K.
 {
   const index = read('gioco.html');
   const headerText = index.indexOf('header-text');
-  const palette = index.indexOf('id="palette-toggle"');
+  const palette = index.indexOf('id="settings-toggle"');
   const search = index.indexOf('id="global-search"');
   const actions = index.indexOf('header-actions');
   assert.ok(headerText < palette && palette < search && search < actions,
-    'pulsante stili subito prima della ricerca');
-  assert.match(index, /<\/button>\s*<form id="global-search"/,
-    'nessun controllo tra pulsante stili e ricerca');
+    'ingranaggio subito prima della ricerca');
+  assert.match(index, /id="settings-toggle"[\s\S]*?<\/a>\s*<button id="search-toggle"/,
+    'nessun controllo tra ingranaggio e ricerca');
   assert.match(index, /<div class="header-actions">\s*<button id="header-continue"[^>]*>Continua<\/button>/,
     'unico Continua in header dopo la ricerca');
   assert.match(index, /role="combobox"[^>]*aria-controls="global-search-results"/);
@@ -110,7 +110,7 @@ const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf
   // QA visiva 2026-12-18: in intestazione modale il tooltip si apre
   // sotto l'icona, altrimenti esce dal dialog e viene tagliato.
   assert.match(css, /\.management-dialog-header \.info-tooltip-text \{[\s\S]*?top: calc\(100%/, 'tooltip modale verso il basso');
-  assert.match(read('service-worker.js'), /tank-bowl-v127/, 'cache PWA aggiornata');
+  assert.match(read('service-worker.js'), /tank-bowl-v128/, 'cache PWA aggiornata');
 }
 
 // Cronologia ridisegnata: niente intro testuale né card evento,

@@ -42,7 +42,8 @@ const style = read('assets/css/style.css');
 const settings = read('src/ui/pages/settings.js');
 assert.match(game, /id="mobile-nav"/, 'barra aree in gioco.html');
 assert.doesNotMatch(game, /id="mobile-segment"/, 'niente segmento sezioni');
-assert.match(game, /id="settings-toggle"/, 'ingranaggio Impostazioni mobile');
+assert.match(game, /id="settings-toggle"/, 'ingranaggio Impostazioni e aspetto');
+assert.doesNotMatch(game, /palette-toggle|🎨/, 'niente pulsante colori in header');
 assert.doesNotMatch(game, /Altro/, 'niente voce Altro');
 assert.match(app, /renderMobileHub/, 'hub a schede renderizzato');
 assert.match(app, /clearMobileMenuPreference/, 'vecchia preferenza ripulita all\'avvio');
@@ -51,9 +52,9 @@ assert.doesNotMatch(app, /<h3>Menu telefono|data-mobile-menu|syncMobileSegment/,
 assert.doesNotMatch(settings, /name="mobileMenuMode"/, 'niente switch in Impostazioni');
 assert.match(app, /has-unread/, 'Messaggi evidenziata nell\'hub Oggi con nuovi');
 assert.match(app, /Leggili tutti scorrendo/, 'Messaggi per prima con nuovi da leggere');
-assert.match(style, /\.mobile-nav, \.settings-toggle \{ display: none !important; \}/,
-  'shell mobile nascosta su desktop');
+assert.match(style, /\.mobile-nav \{ display: none !important; \}/,
+  'barra aree nascosta su desktop, ingranaggio visibile');
 assert.match(read('service-worker.js'), /mobile-nav\.js/, 'mobile-nav in precache offline');
-assert.match(read('service-worker.js'), /tank-bowl-v127/, 'cache v127');
+assert.match(read('service-worker.js'), /tank-bowl-v128/, 'cache v128');
 
 console.log('mobile-menu-test: ok');

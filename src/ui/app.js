@@ -19,7 +19,7 @@ import { ensureSeason } from '../engine/season.js';
 import { renderSettings } from './pages/settings.js';
 import { registerServiceWorker } from './components/install-app.js';
 import { renderStadium } from './pages/stadium.js';
-import { COLOR_THEMES, applyColorTheme, applyTheme, colorThemeLabel, normalizeColorTheme, normalizeTheme } from './theme.js';
+import { applyColorTheme, applyTheme, normalizeColorTheme, normalizeTheme } from './theme.js';
 import { captureTabSelections, clearPreservedTabSelections } from './components/tabs.js';
 import { openNewCareerDialog } from './components/new-career-dialog.js';
 import { renderCareerHistory } from './pages/career-history.js';
@@ -91,27 +91,16 @@ state.settings.colorTheme = normalizeColorTheme(state.settings.colorTheme);
 applyTheme(state.settings.theme);
 applyColorTheme(state.settings.colorTheme);
 
-// Unico pulsante colori in header: apre la modale con tema
-// Scuro (partenza consigliata)/Chiaro e palette, sincronizzata con Impostazioni.
-const paletteToggle = document.querySelector('#palette-toggle');
-const THEME_LABELS = { dark: 'Scuro', light: 'Chiaro' };
+// Tema e palette stanno nella pagina Impostazioni (tab Aspetto),
+// aperta dall'unico ingranaggio in header, mobile e desktop:
+// niente pulsante colori separato né modale.
 function syncAppearanceControls() {
-  const themeSelect = document.querySelector('select[name="theme"]');
-  if (themeSelect) themeSelect.value = state.settings.theme;
   document.querySelectorAll('.theme-option').forEach((option) => {
     option.setAttribute('aria-checked', String(option.dataset.theme === state.settings.theme));
-  });
-  document.querySelectorAll('input[name="colorTheme"]').forEach((input) => {
-    input.checked = input.value === state.settings.colorTheme;
   });
   document.querySelectorAll('.palette-option').forEach((option) => {
     option.setAttribute('aria-checked', String(option.dataset.palette === state.settings.colorTheme));
   });
-  if (paletteToggle) {
-    const label = `Aspetto. Palette: ${colorThemeLabel(state.settings.colorTheme)}; tema: ${THEME_LABELS[state.settings.theme]}`;
-    paletteToggle.setAttribute('aria-label', label);
-    paletteToggle.title = label;
-  }
 }
 function setColorTheme(palette) {
   state.settings.colorTheme = applyColorTheme(palette);
@@ -123,76 +112,6 @@ function setTheme(theme) {
   persistState();
   syncAppearanceControls();
 }
-// Modale colori dall'header: tema e palette con anteprima, applicati
-// subito. Dialog nativo: focus trap ed Esc; alla chiusura il focus torna
-// al tasto 🎨. Il Chiudi sta nell'intestazione fissa in alto, sempre
-// visibile anche scorrendo la lista delle palette.
-let palettePanel = null;
-function openPalettePanel() {
-  if (!palettePanel) {
-    palettePanel = document.createElement('dialog');
-    palettePanel.className = 'palette-panel';
-    palettePanel.setAttribute('aria-labelledby', 'palette-panel-title');
-    palettePanel.innerHTML = `
-      <div class="palette-panel-header">
-        <div>
-          <h2 id="palette-panel-title">Aspetto</h2>
-          <p class="muted">Le scelte si applicano subito.</p>
-        </div>
-        <button type="button" class="button palette-panel-close">Chiudi</button>
-      </div>
-      <div class="palette-panel-body">
-        <h3>Tema</h3>
-        <div class="theme-options" role="radiogroup" aria-label="Tema">
-          <button type="button" class="theme-option" data-theme="dark" role="radio"><span aria-hidden="true">🌙</span> Scuro</button>
-          <button type="button" class="theme-option" data-theme="light" role="radio"><span aria-hidden="true">☀️</span> Chiaro</button>
-        </div>
-        <h3>Palette colori</h3>
-        <div class="palette-grid" role="radiogroup" aria-label="Palette colori"></div>
-      </div>`;
-    palettePanel.querySelectorAll('.theme-option[data-theme]').forEach((option) => {
-      option.addEventListener('click', () => setTheme(option.dataset.theme));
-    });
-    const grid = palettePanel.querySelector('.palette-grid');
-    for (const palette of COLOR_THEMES) {
-      const option = document.createElement('button');
-      option.type = 'button';
-      option.className = 'palette-option';
-      option.dataset.palette = palette.id;
-      option.setAttribute('role', 'radio');
-      option.setAttribute('aria-checked', String(palette.id === state.settings.colorTheme));
-      option.innerHTML = `<span class="palette-swatches" aria-hidden="true"><span style="background:${palette.primary}"></span><span style="background:${palette.secondary}"></span></span><span>${palette.label}</span>`;
-      option.addEventListener('click', () => setColorTheme(palette.id));
-      grid.append(option);
-    }
-    palettePanel.querySelector('.palette-panel-close').addEventListener('click', () => palettePanel.close());
-    palettePanel.addEventListener('click', (event) => {
-      if (event.target === palettePanel) palettePanel.close();
-    });
-    palettePanel.addEventListener('close', () => paletteToggle?.focus());
-    palettePanel.addEventListener('keydown', (event) => {
-      if (!['ArrowDown', 'ArrowRight', 'ArrowUp', 'ArrowLeft', 'Home', 'End'].includes(event.key)) return;
-      const group = document.activeElement?.classList.contains('theme-option')
-        ? '.theme-option[data-theme]' : '.palette-option';
-      const options = [...palettePanel.querySelectorAll(group)];
-      const index = options.indexOf(document.activeElement);
-      if (index < 0) return;
-      event.preventDefault();
-      const next = event.key === 'Home' ? 0
-        : event.key === 'End' ? options.length - 1
-        : (index + (event.key === 'ArrowDown' || event.key === 'ArrowRight' ? 1 : -1) + options.length) % options.length;
-      options[next].focus();
-    });
-    document.body.append(palettePanel);
-  }
-  syncAppearanceControls();
-  if (typeof palettePanel.showModal === 'function') palettePanel.showModal();
-  else palettePanel.setAttribute('open', '');
-  palettePanel.scrollTop = 0;
-  palettePanel.querySelector('.palette-panel-close')?.focus();
-}
-paletteToggle?.addEventListener('click', openPalettePanel);
-syncAppearanceControls();
 
 const ctx = {
   get state() { return state; },

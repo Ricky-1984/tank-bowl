@@ -278,13 +278,6 @@ export function renderSettings(root, ctx) {
       <input type="hidden" name="logo">
     </div>
     <p class="muted settings-wide salary-cap-mode"></p>
-    <label>Tema
-      <select name="theme">
-        <option value="dark">Scuro</option>
-        <option value="light">Chiaro</option>
-      </select>
-    </label>
-    <fieldset class="palette-field settings-wide"><legend>Palette colori (chiara e scura)</legend><div class="palette-grid"></div></fieldset>
     <button type="submit" class="button primary">Salva impostazioni</button>
     <p class="muted" role="status"></p>`;
   const cap = capSummary(ctx.state, team);
@@ -381,22 +374,6 @@ export function renderSettings(root, ctx) {
   logoDialog.addEventListener('click', (event) => { if (event.target === logoDialog) logoDialog.close(); });
   logoDialog.addEventListener('close', () => logoOpen.focus());
 
-  const paletteGrid = form.querySelector('.palette-grid');
-  const currentPalette = normalizeColorTheme(ctx.state.settings.colorTheme);
-  for (const palette of COLOR_THEMES) {
-    const label = el('label', 'palette-choice');
-    label.innerHTML = `<input type="radio" name="colorTheme" value="${palette.id}">
-      <span class="palette-swatches" aria-hidden="true"><span style="background:${palette.primary}"></span><span style="background:${palette.secondary}"></span></span>
-      <span>${palette.label}</span>`;
-    const input = label.querySelector('input');
-    input.checked = palette.id === currentPalette;
-    input.addEventListener('change', () => ctx.applyColorTheme(palette.id));
-    paletteGrid.append(label);
-  }
-  const themeSelect = form.querySelector('[name=theme]');
-  themeSelect.value = ctx.state.settings.theme === 'light' ? 'light' : 'dark';
-  // Il tema si applica subito e resta salvato, senza aspettare il pulsante Salva.
-  themeSelect.addEventListener('change', () => ctx.applyTheme(themeSelect.value));
   form.addEventListener('submit', (event) => {
     event.preventDefault();
     const data = new FormData(form);
@@ -404,8 +381,6 @@ export function renderSettings(root, ctx) {
     team.color = String(data.get('color'));
     team.accent = String(data.get('accent'));
     team.logo = String(data.get('logo'));
-    ctx.applyTheme(String(data.get('theme')));
-    ctx.applyColorTheme(String(data.get('colorTheme')));
     ctx.save();
     // Anteprima Divise allineata a nome/colori/logo appena salvati.
     if (identityEditor) {
@@ -415,6 +390,42 @@ export function renderSettings(root, ctx) {
     }
     form.querySelector('[role=status]').textContent = 'Impostazioni salvate.';
   });
+
+  // Aspetto: tema e palette nella stessa pagina Impostazioni,
+  // applicati subito (niente pulsante colori in header né modale).
+  const appearanceCard = el('section', 'card appearance-card');
+  appearanceCard.append(el('h3', null, 'Aspetto'));
+  appearanceCard.append(el('p', 'muted', 'Tema e palette si applicano subito e restano salvati.'));
+  appearanceCard.append(el('h4', null, 'Tema'));
+  const themeOptions = el('div', 'theme-options');
+  themeOptions.setAttribute('role', 'radiogroup');
+  themeOptions.setAttribute('aria-label', 'Tema');
+  for (const [theme, label] of [['dark', '🌙 Scuro'], ['light', '☀️ Chiaro']]) {
+    const option = el('button', 'theme-option', label);
+    option.type = 'button';
+    option.dataset.theme = theme;
+    option.setAttribute('role', 'radio');
+    option.setAttribute('aria-checked', String(ctx.state.settings.theme === theme));
+    option.addEventListener('click', () => ctx.applyTheme(theme));
+    themeOptions.append(option);
+  }
+  appearanceCard.append(themeOptions);
+  appearanceCard.append(el('h4', null, 'Palette colori'));
+  const paletteGrid = el('div', 'palette-grid');
+  paletteGrid.setAttribute('role', 'radiogroup');
+  paletteGrid.setAttribute('aria-label', 'Palette colori');
+  const currentPalette = normalizeColorTheme(ctx.state.settings.colorTheme);
+  for (const palette of COLOR_THEMES) {
+    const option = el('button', 'palette-option');
+    option.type = 'button';
+    option.dataset.palette = palette.id;
+    option.setAttribute('role', 'radio');
+    option.setAttribute('aria-checked', String(palette.id === currentPalette));
+    option.innerHTML = `<span class="palette-swatches" aria-hidden="true"><span style="background:${palette.primary}"></span><span style="background:${palette.secondary}"></span></span><span>${palette.label}</span>`;
+    option.addEventListener('click', () => ctx.applyColorTheme(palette.id));
+    paletteGrid.append(option);
+  }
+  appearanceCard.append(paletteGrid);
 
   const saveCard = el('section', 'card controls');
   saveCard.append(el('h3', null, 'Salvataggio'));
@@ -493,6 +504,7 @@ export function renderSettings(root, ctx) {
   appCard.append(appActions, installStatus, offlineStatus);
   setupInstallButton(installButton, installStatus, offlineStatus);
   root.append(renderTabs('Sezioni impostazioni', [
+    { label: 'Aspetto', content: appearanceCard },
     { label: 'Squadra', content: form },
     { label: 'Divise', content: (identityEditor = renderIdentityEditor(team, ctx)) },
     { label: 'Salvataggio', content: saveCard },
