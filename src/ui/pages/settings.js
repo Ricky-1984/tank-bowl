@@ -284,12 +284,6 @@ export function renderSettings(root, ctx) {
         <option value="light">Chiaro</option>
       </select>
     </label>
-    <label>Menu telefono
-      <select name="mobileMenuMode">
-        <option value="diretto">Diretto — apri subito la sezione</option>
-        <option value="schede">Schede — prima le grandi schede</option>
-      </select>
-    </label>
     <fieldset class="palette-field settings-wide"><legend>Palette colori (chiara e scura)</legend><div class="palette-grid"></div></fieldset>
     <button type="submit" class="button primary">Salva impostazioni</button>
     <p class="muted" role="status"></p>`;
@@ -403,10 +397,6 @@ export function renderSettings(root, ctx) {
   themeSelect.value = ctx.state.settings.theme === 'light' ? 'light' : 'dark';
   // Il tema si applica subito e resta salvato, senza aspettare il pulsante Salva.
   themeSelect.addEventListener('change', () => ctx.applyTheme(themeSelect.value));
-  const mobileMenuSelect = form.querySelector('[name=mobileMenuMode]');
-  mobileMenuSelect.value = ctx.mobileMenuMode === 'schede' ? 'schede' : 'diretto';
-  // Preferenza del dispositivo, applicata subito come il tema.
-  mobileMenuSelect.addEventListener('change', () => ctx.applyMobileMenuMode(mobileMenuSelect.value));
   form.addEventListener('submit', (event) => {
     event.preventDefault();
     const data = new FormData(form);
@@ -494,12 +484,14 @@ export function renderSettings(root, ctx) {
   installButton.type = 'button';
   const installStatus = el('p', 'muted');
   installStatus.setAttribute('role', 'status');
+  const offlineStatus = el('p', 'muted offline-status');
+  offlineStatus.setAttribute('role', 'status');
   const appActions = el('div', 'save-actions');
   const landingLink = el('a', 'button', 'Pagina iniziale');
   landingLink.href = 'index.html?vetrina=1';
   appActions.append(installButton, landingLink);
-  appCard.append(appActions, installStatus);
-  setupInstallButton(installButton, installStatus);
+  appCard.append(appActions, installStatus, offlineStatus);
+  setupInstallButton(installButton, installStatus, offlineStatus);
   root.append(renderTabs('Sezioni impostazioni', [
     { label: 'Squadra', content: form },
     { label: 'Divise', content: (identityEditor = renderIdentityEditor(team, ctx)) },

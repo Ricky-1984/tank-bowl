@@ -305,7 +305,13 @@ assert.deepEqual(generateLeagueNews({ teams: [] }), []);
   assert.ok(manifest.icons.some((icon) => icon.sizes === '192x192'), 'icona 192');
   assert.ok(manifest.icons.some((icon) => icon.sizes === '512x512' && icon.purpose === 'any'), 'icona 512');
   assert.ok(manifest.icons.some((icon) => /maskable/.test(icon.purpose)), 'icona maskable');
-  assert.ok(manifest.icons.every((icon) => icon.src === 'assets/icon.svg'));
+  // Variante solo-testo: niente PNG (non pushabili dal connettore
+  // GitHub, solo UTF-8); le SVG coprono any 192/512 e maskable 512,
+  // come già provato da Riccardo installando da Chrome sul Pixel 10.
+  assert.ok(manifest.icons.every((icon) => icon.type === 'image/svg+xml'), 'solo icone SVG nel manifest');
+  assert.ok(manifest.icons.some((icon) => icon.src === 'assets/icon.svg' && icon.sizes === '192x192' && icon.purpose === 'any'), 'icona SVG 192 any');
+  assert.ok(manifest.icons.some((icon) => icon.src === 'assets/icon.svg' && icon.sizes === '512x512' && icon.purpose === 'any'), 'icona SVG 512 any');
+  assert.ok(manifest.icons.some((icon) => icon.src === 'assets/icon.svg' && icon.sizes === '512x512' && /maskable/.test(icon.purpose)), 'icona SVG maskable 512');
 
   const icon = read('assets/icon.svg');
   assert.match(icon, /<svg[^>]+viewBox="0 0 512 512"/);
@@ -323,6 +329,7 @@ assert.deepEqual(generateLeagueNews({ teams: [] }), []);
   ]) {
     assert.ok(sw.includes(`'${url}'`), `precache contiene ${url}`);
   }
+  assert.doesNotMatch(sw, /icon-(192|512|maskable-512|180)\.png/, 'niente PNG in precache (variante solo-testo)');
   assert.match(sw, /addEventListener\('install'/);
   assert.match(sw, /addEventListener\('activate'/);
   assert.match(sw, /addEventListener\('fetch'/);

@@ -16,7 +16,7 @@ const landingCss = read('assets/css/landing.css');
 assert.ok(game.indexOf('assets/css/mobile.css') > game.indexOf('assets/css/stadium.css'),
   'mobile.css caricato per ultimo, vince sulla cascata desktop');
 assert.match(game, /id="search-toggle"/, 'icona ricerca mobile in header');
-assert.match(sw, /tank-bowl-v124/, 'cache aggiornata');
+assert.match(sw, /tank-bowl-v126/, 'cache aggiornata');
 assert.match(sw, /assets\/css\/mobile\.css/, 'mobile.css in precache');
 assert.match(sw, /mobile-index\.js/, 'mobile-index in precache');
 
@@ -60,8 +60,9 @@ assert.doesNotMatch(css, /min-width: (5[2-9]\d|[6-9]\d\d|\d{4,})px/,
   'nessuna tabella mobile sopra i 520px di min-width');
 
 // Fase 3 flussi
-assert.match(css, /\.inbox-layout\.inbox-open \.inbox-list-card \{ display: none; \}/,
-  'Inbox messaggio a tutto schermo');
+assert.match(css, /\.inbox-mobile-bar \{[^}]*position: fixed/s,
+  'Messaggi: barra Segna come letti fissa sopra la nav');
+assert.doesNotMatch(css, /inbox-open/, 'niente entra/indietro nei Messaggi mobile');
 assert.match(read('src/ui/pages/inbox.js'), /inbox-back/, 'Inbox con Indietro');
 assert.doesNotMatch(read('src/ui/pages/inbox.js'), /elenco a sinistra/,
   'niente testo desktop in Inbox');

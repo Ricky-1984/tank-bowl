@@ -3,7 +3,7 @@
 // La registrazione avviene in src/ui/app.js; qui solo cache.
 // A ogni deploy con JS/CSS cambiati va alzata la versione cache,
 // perché gli asset sono cache-first (la navigazione è network-first).
-const CACHE_NAME = 'tank-bowl-v124';
+const CACHE_NAME = 'tank-bowl-v126';
 
 const PRECACHE_URLS = [
   './',
@@ -154,5 +154,28 @@ self.addEventListener('fetch', (event) => {
       await cache.put(request, response.clone());
     }
     return response;
+  })());
+});
+
+// Stato offline verificabile: la pagina chiede e il worker conta
+// quanti file della precache sono davvero in cache, così "Offline
+// pronto" compare solo a download completo (la precache è resiliente
+// e un file mancante non deve passare inosservato).
+self.addEventListener('message', (event) => {
+  if (event.data?.type !== 'tank-bowl-offline-status') return;
+  const port = event.ports?.[0];
+  if (!port) return;
+  event.waitUntil((async () => {
+    const cache = await caches.open(CACHE_NAME);
+    const checks = await Promise.all(
+      PRECACHE_URLS.map((url) => cache.match(url, { ignoreSearch: true })),
+    );
+    const cached = checks.filter(Boolean).length;
+    port.postMessage({
+      ready: cached === PRECACHE_URLS.length,
+      cached,
+      total: PRECACHE_URLS.length,
+      cacheName: CACHE_NAME,
+    });
   })());
 });
