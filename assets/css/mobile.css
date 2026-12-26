@@ -17,7 +17,7 @@
     font-size: .76rem; white-space: nowrap;
     overflow: hidden; text-overflow: ellipsis;
   }
-  .palette-toggle, .search-toggle {
+  .search-toggle {
     flex: 0 0 auto; width: 44px; height: 44px; min-height: 44px;
     display: inline-flex; align-items: center; justify-content: center;
     border: 2px solid var(--header-muted); border-radius: 999px;
@@ -307,8 +307,8 @@
     position: sticky; bottom: 0; background: var(--surface);
     padding-bottom: env(safe-area-inset-bottom);
   }
-  .palette-panel { width: calc(100vw - 1rem); max-height: calc(100dvh - 1rem); }
   .palette-option, .theme-option { min-height: 52px; }
+  .theme-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .new-career-dialog { width: calc(100vw - 1rem); max-height: calc(100dvh - 1rem); }
   .new-career-preview { min-height: 110px; }
 

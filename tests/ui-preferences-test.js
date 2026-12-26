@@ -19,8 +19,8 @@ const root = { dataset: {} };
 assert.equal(applyTheme('dark', root), 'dark');
 assert.equal(root.dataset.theme, 'dark');
 assert.doesNotMatch(settings, /value="auto"|Automatico/);
-assert.match(settings, /value="light"/);
-assert.match(settings, /value="dark"/);
+assert.match(settings, /\['light', '☀️ Chiaro'\]/);
+assert.match(settings, /\['dark', '🌙 Scuro'\]/);
 assert.match(style, /\[data-theme="dark"\]/);
 assert.doesNotMatch(style, /prefers-color-scheme/, 'niente tema automatico da sistema nel gioco');
 
@@ -28,13 +28,15 @@ assert.doesNotMatch(style, /prefers-color-scheme/, 'niente tema automatico da si
 assert.match(style, /--header-bg:/);
 assert.match(style, /\.app-header \{[^}]*background: var\(--header-bg\)/s);
 
-// Unico pulsante colori in header: tema e palette nella stessa modale,
-// sincronizzata con Scuro/Chiaro in Impostazioni.
+// Unico ingranaggio in header (mobile e desktop): tema e palette
+// stanno nella tab Aspetto della pagina Impostazioni, niente 🎨 né modale.
 const index = read('gioco.html');
 const app = read('src/ui/app.js');
 assert.doesNotMatch(index, /id="theme-toggle"/, 'niente secondo pulsante tema in header');
-assert.match(index, /id="palette-toggle"[^>]*aria-label="Aspetto"/);
-assert.match(style, /\.palette-toggle[^{]*\{[^}]*min-height: 44px/s);
+assert.doesNotMatch(index, /palette-toggle|🎨/, 'niente pulsante colori in header');
+assert.match(index, /id="settings-toggle"[^>]*href="#\/impostazioni"[^>]*aria-label="Impostazioni e aspetto"/);
+assert.match(style, /\.settings-toggle \{[^}]*min-height: 44px/s);
+assert.doesNotMatch(style, /\.mobile-nav, \.settings-toggle \{ display: none/, 'ingranaggio visibile anche desktop');
 assert.equal(resolveTheme('auto'), 'dark');
 assert.equal(resolveTheme(undefined), 'dark');
 assert.equal(resolveTheme('light'), 'light');
@@ -42,13 +44,13 @@ assert.equal(resolveTheme('dark'), 'dark');
 assert.equal(toggledTheme('auto'), 'light');
 assert.equal(toggledTheme('light'), 'dark');
 assert.equal(toggledTheme('dark'), 'light');
-assert.match(app, /class="theme-options"/);
-assert.doesNotMatch(app, /data-theme="auto"|Automatico/);
-assert.match(app, /data-theme="dark"[\s\S]*?data-theme="light"/, 'Scuro proposto per primo');
-assert.match(app, /data-theme="light"/);
-assert.match(app, /data-theme="dark"/);
-assert.match(app, /setTheme\(option\.dataset\.theme\)/);
-assert.match(app, /select\[name="theme"\]/);
+assert.match(settings, /class', 'theme-options'|theme-options/);
+assert.doesNotMatch(settings, /data-theme="auto"|Automatico/);
+assert.match(settings, /\['dark', '🌙 Scuro'\], \['light', '☀️ Chiaro'\]/, 'Scuro proposto per primo');
+assert.match(settings, /dataset\.theme = theme/);
+assert.match(settings, /ctx\.applyTheme\(theme\)/);
+assert.match(app, /function setTheme\(theme\)/);
+assert.doesNotMatch(settings, /name="theme"|name="colorTheme"/, 'niente duplicati tema/palette nel form Squadra');
 assert.doesNotMatch(app, /prefers-color-scheme/);
 
 // Velocità: niente istantaneo, partenza sempre x1, cambio durante la cronaca.
@@ -61,10 +63,10 @@ assert.match(match, /900 \/ currentSpeed/);
 assert.equal(createCareer().settings.theme, 'dark', 'nuova carriera parte in Scuro');
 assert.equal('speed' in createCareer().settings, false);
 
-console.log('OK tema Scuro di partenza/Chiaro nella modale colori, header distintivo, cronaca parte x1 senza istantaneo');
+console.log('OK tema Scuro di partenza/Chiaro in Impostazioni-Aspetto, ingranaggio unico, cronaca parte x1 senza istantaneo');
 
 // Palette con nomi di stile inventati + loghi + salvataggio nella card.
-import { COLOR_THEMES, applyColorTheme, nextColorTheme, normalizeColorTheme } from '../src/ui/theme.js';
+import { COLOR_THEMES, applyColorTheme, browserChromeColor, nextColorTheme, normalizeColorTheme } from '../src/ui/theme.js';
 import { LOGO_CATALOG, LOGO_CATEGORIES, LOGO_CHOICES, logoLabel } from '../src/data/names.js';
 assert.equal(COLOR_THEMES.length, 32);
 assert.equal(new Set(COLOR_THEMES.map((p) => p.id)).size, COLOR_THEMES.length);
@@ -80,21 +82,47 @@ assert.equal(nextColorTheme(COLOR_THEMES.at(-1).id), COLOR_THEMES[0].id);
 const paletteRoot = { dataset: {} };
 assert.equal(applyColorTheme('faro-atlantico', paletteRoot), 'faro-atlantico');
 assert.equal(paletteRoot.dataset.palette, 'faro-atlantico');
-assert.equal((index.match(/id="palette-toggle"/g) ?? []).length, 1, 'un solo pulsante colori');
-assert.match(app, /paletteToggle\?\.addEventListener\('click', openPalettePanel\)/);
-assert.match(index, /aria-haspopup="dialog"/);
-// Pannellino header: scelta diretta con anteprime, non ciclo una a una.
-assert.match(app, /palette-panel/);
-assert.match(app, /role', 'radio'/);
-assert.match(app, /aria-checked/);
-assert.match(app, /showModal/);
+// Barre di sistema alto/basso e barra inferiore nei colori scelti:
+// il meta theme-color segue palette+tema (prima restava sul verde acqua
+// di partenza) e la barra aree usa gli stessi colori dell'header.
+assert.equal(browserChromeColor('vino-e-oro', 'light'), '#5a141f');
+assert.equal(browserChromeColor('vino-e-oro', 'dark'), '#4a101b');
+assert.equal(browserChromeColor('commanders', 'light'), '#5a141f', 'vecchio id migrato');
+const chromeMeta = { content: '#006d77' };
+const chromeRoot = {
+  dataset: { theme: 'light', palette: 'brezza-oceanica' },
+  ownerDocument: { querySelector: () => chromeMeta },
+};
+applyColorTheme('vino-e-oro', chromeRoot);
+assert.equal(chromeMeta.content, '#5a141f', 'meta segue la palette');
+applyTheme('dark', chromeRoot);
+assert.equal(chromeMeta.content, '#4a101b', 'meta segue il tema');
+for (const palette of COLOR_THEMES) {
+  for (const theme of ['light', 'dark']) {
+    assert.match(palette.chrome[theme], /^#[0-9a-f]{6}$/);
+    assert.ok(index.includes(`'${palette.id}':['${palette.chrome.light}','${palette.chrome.dark}']`),
+      `mappa pre-disegno gioco.html allineata per ${palette.id}`);
+  }
+}
+assert.match(index, /meta\[name="theme-color"\][\s\S]*?chrome\[1\] : chrome\[0\]/);
+assert.match(style, /\.mobile-nav \{[^}]*background: var\(--header-bg\)[^}]*border-top: 3px solid var\(--header-accent\)/s);
+assert.match(style, /\.mobile-nav a \{[^}]*color: color-mix\(in srgb, var\(--header-muted\) 55%, var\(--header-text\)\)/s);
+assert.match(style, /\.mobile-nav a\[aria-current="page"\] \{ color: var\(--header-text\); box-shadow: inset 0 3px 0 var\(--header-accent\); \}/);
+// Il colore barre è il primo stop del gradiente header della palette.
+for (const block of style.matchAll(/:root\[data-palette="([^"]+)"\](\[data-theme="dark"\])?\{([^}]+)\}/g)) {
+  const first = block[3].match(/--header-bg:linear-gradient\(135deg,(#[0-9a-f]{6}),/i)[1];
+  assert.equal(browserChromeColor(block[1], block[2] ? 'dark' : 'light'), first, `${block[1]} barre = header`);
+}
+assert.equal((index.match(/id="settings-toggle"/g) ?? []).length, 1, 'un solo ingranaggio in header');
+assert.doesNotMatch(app, /palette-panel|openPalettePanel/, 'niente modale colori');
+assert.doesNotMatch(style, /palette-panel|palette-toggle/, 'niente CSS modale/pulsante colori');
+// Aspetto è la prima tab di Impostazioni: scelta diretta con anteprime.
+assert.match(settings, /label: 'Aspetto', content: appearanceCard/);
+assert.match(settings, /dataset\.palette = palette\.id/);
+assert.match(settings, /ctx\.applyColorTheme\(palette\.id\)/);
+assert.match(settings, /role', 'radio'/);
+assert.match(settings, /aria-checked/);
 assert.doesNotMatch(app, /nextColorTheme\(state/);
-assert.match(style, /\.palette-panel\{/);
-// Chiudi fisso in alto: intestazione sticky, niente azioni in fondo.
-assert.match(app, /palette-panel-header[\s\S]*?palette-panel-close">Chiudi[\s\S]*?palette-panel-body/);
-assert.doesNotMatch(app, /palette-panel-actions/);
-assert.match(style, /\.palette-panel-header\{position:sticky;top:0/);
-assert.match(settings, /name="colorTheme"/);
 assert.match(settings, /palette-swatches/);
 assert.ok(LOGO_CHOICES.length > 48, 'più di 96 loghi in categorie con ricerca');
 assert.equal(LOGO_CATALOG.length, LOGO_CHOICES.length);
@@ -144,4 +172,4 @@ for (const block of style.matchAll(/:root\[data-palette="([^"]+)"\](?:\[data-the
     assert.ok(contrast(vars[fg], vars[bg]) >= 4.5, `${block[1]} ${fg} su ${bg}: ${contrast(vars[fg], vars[bg]).toFixed(2)}`);
   }
 }
-console.log('OK palette nomi di stile chiaro/scuro contrasto AA, pannellino header, 96 loghi in categorie con ricerca, salvataggio nella card');
+console.log('OK palette nomi di stile chiaro/scuro contrasto AA, tab Aspetto in Impostazioni, 96 loghi in categorie con ricerca, salvataggio nella card');

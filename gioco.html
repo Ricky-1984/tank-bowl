@@ -22,6 +22,12 @@
       const legacy = {waves:'brezza-oceanica',commanders:'vino-e-oro',patriots:'faro-atlantico',chiefs:'fiamma-dorata',cowboys:'cielo-dacciaio',packers:'foresta-dorata',steelers:'acciaio-e-oro',raiders:'notte-dargento',eagles:'laguna-di-mezzanotte',niners:'baia-scarlatta',bills:'ghiaccio-e-brace',vikings:'aurora-viola',broncos:'canyon-al-tramonto',saints:'velluto-antico'};
       const savedPalette = legacy[settings?.colorTheme] ?? settings?.colorTheme;
       document.documentElement.dataset.palette = palettes.includes(savedPalette) ? savedPalette : 'brezza-oceanica';
+      // Barre di sistema (alto/basso) nei colori scelti, già prima del
+      // primo disegno: stesso colore iniziale dell'header per palette/tema.
+      const chromeColors = { 'brezza-oceanica':['#006d77','#0b4a56'], 'vino-e-oro':['#5a141f','#4a101b'], 'faro-atlantico':['#002244','#001a38'], 'fiamma-dorata':['#a30d24','#7a0a1d'], 'cielo-dacciaio':['#002a73','#00245f'], 'foresta-dorata':['#184d2b','#123d22'], 'acciaio-e-oro':['#101820','#101820'], 'notte-dargento':['#111111','#111111'], 'laguna-di-mezzanotte':['#004c54','#003a41'], 'baia-scarlatta':['#8f0000','#6d0000'], 'ghiaccio-e-brace':['#002a73','#00245f'], 'aurora-viola':['#4f2683','#3d1c66'], 'canyon-al-tramonto':['#7a2a08','#5c2005'], 'velluto-antico':['#101820','#101820'], 'deserto-scarlatto':['#5c1226','#450e1c'], 'brace-di-mezzanotte':['#1a0508','#140406'], 'ametista-notturna':['#17104d','#110c3a'], 'cascata-azzurra':['#06344d','#04273a'], 'lago-profondo':['#0b162a','#081020'], 'strisce-di-brace':['#3d1503','#2e1002'], 'terra-bruciata':['#311d00','#251600'], 'argento-reale':['#063a5c','#042c45'], 'stella-del-sud':['#03202f','#021823'], 'ferro-di-cavallo':['#001a3a','#00142c'], 'giungla-dorata':['#00333d','#00262e'], 'fulmine-pastello':['#06405f','#043047'], 'tramonto-reale':['#001f57','#001741'], 'grattacielo-blu':['#0b2265','#081a4c'], 'verde-metropoli':['#0a3527','#08281d'], 'pioggia-neon':['#00142e','#000f22'], 'vela-rossa':['#5c0505','#450404'], 'fiume-dacciaio':['#0c2340','#091a30'] };
+      const chrome = chromeColors[document.documentElement.dataset.palette];
+      document.querySelector('meta[name="theme-color"]').content =
+        document.documentElement.dataset.theme === 'dark' ? chrome[1] : chrome[0];
     } catch {
       document.documentElement.dataset.theme = 'dark';
       document.documentElement.dataset.palette = 'brezza-oceanica';
@@ -44,10 +50,7 @@
       <p class="brand"><span aria-hidden="true">🏆</span> Tank Bowl</p>
       <p class="muted" id="header-date">Manageriale testuale di football americano</p>
     </div>
-    <button id="palette-toggle" class="palette-toggle" type="button" aria-label="Aspetto" aria-haspopup="dialog" title="Aspetto">
-      <span aria-hidden="true">🎨</span>
-    </button>
-    <a id="settings-toggle" class="settings-toggle" href="#/impostazioni" aria-label="Impostazioni" title="Impostazioni"><span aria-hidden="true">⚙️</span></a>
+    <a id="settings-toggle" class="settings-toggle" href="#/impostazioni" aria-label="Impostazioni e aspetto" title="Impostazioni e aspetto"><span aria-hidden="true">⚙️</span></a>
     <button id="search-toggle" class="search-toggle" type="button" aria-label="Cerca giocatore, squadra o notizia" aria-expanded="false" aria-controls="global-search"><span aria-hidden="true">🔍</span></button>
     <form id="global-search" class="global-search" role="search">
       <label class="visually-hidden" for="global-search-input">Cerca giocatore, squadra o notizia</label>
