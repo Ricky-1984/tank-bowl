@@ -108,9 +108,12 @@ input[type="color"]::-moz-color-swatch { border: 0; border-radius: 8px; }
 /* Mobile: barra inferiore a 5 aree (Oggi, Squadra, Partita, Club,
    Lega). La sidebar desktop (.main-nav) resta nascosta sotto 860px. */
 .main-nav { display: none; }
-.mobile-nav { position: fixed; z-index: 10; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: repeat(5, 1fr); background: var(--surface); border-top: 1px solid var(--border); padding-bottom: env(safe-area-inset-bottom); }
-.mobile-nav a { position: relative; min-height: 58px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .1rem; color: var(--text); text-decoration: none; font-size: .82rem; font-weight: 650; }
-.mobile-nav a[aria-current="page"] { color: var(--accent); box-shadow: inset 0 3px 0 var(--accent); }
+/* Barra inferiore negli stessi colori dell'header (palette scelta):
+   prima era superficie bianca/scura neutra, staccata dall'alto. */
+.mobile-nav { position: fixed; z-index: 10; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: repeat(5, 1fr); background: var(--header-bg); border-top: 3px solid var(--header-accent); padding-bottom: env(safe-area-inset-bottom); }
+.mobile-nav a { position: relative; min-height: 58px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .1rem; color: color-mix(in srgb, var(--header-muted) 55%, var(--header-text)); text-decoration: none; font-size: .82rem; font-weight: 650; }
+.mobile-nav a[aria-current="page"] { color: var(--header-text); box-shadow: inset 0 3px 0 var(--header-accent); }
+.mobile-nav .nav-badge { box-shadow: 0 0 0 2px var(--header-text); }
 .mobile-hub { display: grid; gap: .7rem; }
 .mobile-hub-card { display: flex; align-items: center; gap: .85rem; min-height: 76px; padding: .9rem 1rem; border: 1px solid var(--border); border-radius: 16px; background: var(--surface); color: var(--text); text-decoration: none; }
 .mobile-hub-icon { font-size: 1.7rem; line-height: 1; }

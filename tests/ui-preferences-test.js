@@ -64,7 +64,7 @@ assert.equal('speed' in createCareer().settings, false);
 console.log('OK tema Scuro di partenza/Chiaro nella modale colori, header distintivo, cronaca parte x1 senza istantaneo');
 
 // Palette con nomi di stile inventati + loghi + salvataggio nella card.
-import { COLOR_THEMES, applyColorTheme, nextColorTheme, normalizeColorTheme } from '../src/ui/theme.js';
+import { COLOR_THEMES, applyColorTheme, browserChromeColor, nextColorTheme, normalizeColorTheme } from '../src/ui/theme.js';
 import { LOGO_CATALOG, LOGO_CATEGORIES, LOGO_CHOICES, logoLabel } from '../src/data/names.js';
 assert.equal(COLOR_THEMES.length, 32);
 assert.equal(new Set(COLOR_THEMES.map((p) => p.id)).size, COLOR_THEMES.length);
@@ -80,6 +80,37 @@ assert.equal(nextColorTheme(COLOR_THEMES.at(-1).id), COLOR_THEMES[0].id);
 const paletteRoot = { dataset: {} };
 assert.equal(applyColorTheme('faro-atlantico', paletteRoot), 'faro-atlantico');
 assert.equal(paletteRoot.dataset.palette, 'faro-atlantico');
+// Barre di sistema alto/basso e barra inferiore nei colori scelti:
+// il meta theme-color segue palette+tema (prima restava sul verde acqua
+// di partenza) e la barra aree usa gli stessi colori dell'header.
+assert.equal(browserChromeColor('vino-e-oro', 'light'), '#5a141f');
+assert.equal(browserChromeColor('vino-e-oro', 'dark'), '#4a101b');
+assert.equal(browserChromeColor('commanders', 'light'), '#5a141f', 'vecchio id migrato');
+const chromeMeta = { content: '#006d77' };
+const chromeRoot = {
+  dataset: { theme: 'light', palette: 'brezza-oceanica' },
+  ownerDocument: { querySelector: () => chromeMeta },
+};
+applyColorTheme('vino-e-oro', chromeRoot);
+assert.equal(chromeMeta.content, '#5a141f', 'meta segue la palette');
+applyTheme('dark', chromeRoot);
+assert.equal(chromeMeta.content, '#4a101b', 'meta segue il tema');
+for (const palette of COLOR_THEMES) {
+  for (const theme of ['light', 'dark']) {
+    assert.match(palette.chrome[theme], /^#[0-9a-f]{6}$/);
+    assert.ok(index.includes(`'${palette.id}':['${palette.chrome.light}','${palette.chrome.dark}']`),
+      `mappa pre-disegno gioco.html allineata per ${palette.id}`);
+  }
+}
+assert.match(index, /meta\[name="theme-color"\][\s\S]*?chrome\[1\] : chrome\[0\]/);
+assert.match(style, /\.mobile-nav \{[^}]*background: var\(--header-bg\)[^}]*border-top: 3px solid var\(--header-accent\)/s);
+assert.match(style, /\.mobile-nav a \{[^}]*color: color-mix\(in srgb, var\(--header-muted\) 55%, var\(--header-text\)\)/s);
+assert.match(style, /\.mobile-nav a\[aria-current="page"\] \{ color: var\(--header-text\); box-shadow: inset 0 3px 0 var\(--header-accent\); \}/);
+// Il colore barre è il primo stop del gradiente header della palette.
+for (const block of style.matchAll(/:root\[data-palette="([^"]+)"\](\[data-theme="dark"\])?\{([^}]+)\}/g)) {
+  const first = block[3].match(/--header-bg:linear-gradient\(135deg,(#[0-9a-f]{6}),/i)[1];
+  assert.equal(browserChromeColor(block[1], block[2] ? 'dark' : 'light'), first, `${block[1]} barre = header`);
+}
 assert.equal((index.match(/id="palette-toggle"/g) ?? []).length, 1, 'un solo pulsante colori');
 assert.match(app, /paletteToggle\?\.addEventListener\('click', openPalettePanel\)/);
 assert.match(index, /aria-haspopup="dialog"/);
