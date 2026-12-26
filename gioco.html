@@ -28,6 +28,12 @@
       const chrome = chromeColors[document.documentElement.dataset.palette];
       document.querySelector('meta[name="theme-color"]').content =
         document.documentElement.dataset.theme === 'dark' ? chrome[1] : chrome[0];
+      // La barra gesti in basso dell'app installata segue il
+      // theme_color del manifest: punta subito a quello della
+      // palette/tema scelti, così Chrome aggiorna la WebAPK.
+      document.querySelector('link[rel="manifest"]').href =
+        'manifests/' + document.documentElement.dataset.palette + '-' +
+        document.documentElement.dataset.theme + '.webmanifest';
     } catch {
       document.documentElement.dataset.theme = 'dark';
       document.documentElement.dataset.palette = 'brezza-oceanica';

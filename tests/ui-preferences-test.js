@@ -66,7 +66,7 @@ assert.equal('speed' in createCareer().settings, false);
 console.log('OK tema Scuro di partenza/Chiaro in Impostazioni-Aspetto, ingranaggio unico, cronaca parte x1 senza istantaneo');
 
 // Palette con nomi di stile inventati + loghi + salvataggio nella card.
-import { COLOR_THEMES, applyColorTheme, browserChromeColor, nextColorTheme, normalizeColorTheme } from '../src/ui/theme.js';
+import { COLOR_THEMES, applyColorTheme, browserChromeColor, nextColorTheme, normalizeColorTheme, paletteManifestHref } from '../src/ui/theme.js';
 import { LOGO_CATALOG, LOGO_CATEGORIES, LOGO_CHOICES, logoLabel } from '../src/data/names.js';
 assert.equal(COLOR_THEMES.length, 32);
 assert.equal(new Set(COLOR_THEMES.map((p) => p.id)).size, COLOR_THEMES.length);
@@ -89,14 +89,33 @@ assert.equal(browserChromeColor('vino-e-oro', 'light'), '#5a141f');
 assert.equal(browserChromeColor('vino-e-oro', 'dark'), '#4a101b');
 assert.equal(browserChromeColor('commanders', 'light'), '#5a141f', 'vecchio id migrato');
 const chromeMeta = { content: '#006d77' };
+const chromeManifest = { href: 'manifest.webmanifest' };
 const chromeRoot = {
   dataset: { theme: 'light', palette: 'brezza-oceanica' },
-  ownerDocument: { querySelector: () => chromeMeta },
+  ownerDocument: { querySelector: (sel) => (sel.includes('manifest') ? chromeManifest : chromeMeta) },
 };
 applyColorTheme('vino-e-oro', chromeRoot);
 assert.equal(chromeMeta.content, '#5a141f', 'meta segue la palette');
+// Barra gesti in basso dell'app installata: segue il theme_color del
+// manifest, quindi il link punta al manifest della palette/tema scelti.
+assert.equal(chromeManifest.href, 'manifests/vino-e-oro-light.webmanifest', 'manifest segue la palette');
 applyTheme('dark', chromeRoot);
 assert.equal(chromeMeta.content, '#4a101b', 'meta segue il tema');
+assert.equal(chromeManifest.href, 'manifests/vino-e-oro-dark.webmanifest', 'manifest segue il tema');
+assert.equal(paletteManifestHref('commanders', 'light'), 'manifests/vino-e-oro-light.webmanifest', 'vecchio id migrato nel manifest');
+// Ogni palette/tema ha il suo manifest con theme_color = colore barre e
+// stesso id/start_url/scope risolti del manifest di partenza.
+for (const palette of COLOR_THEMES) {
+  for (const theme of ['light', 'dark']) {
+    const variant = JSON.parse(read(paletteManifestHref(palette.id, theme)));
+    assert.equal(variant.theme_color, palette.chrome[theme], `${palette.id}-${theme} theme_color`);
+    assert.equal(variant.background_color, palette.chrome[theme], `${palette.id}-${theme} background_color`);
+    assert.equal(variant.id, '../gioco.html');
+    assert.equal(variant.start_url, '../gioco.html');
+    assert.equal(variant.scope, '../');
+    assert.ok(variant.icons.every((icon) => icon.src === '../assets/icon.svg'));
+  }
+}
 for (const palette of COLOR_THEMES) {
   for (const theme of ['light', 'dark']) {
     assert.match(palette.chrome[theme], /^#[0-9a-f]{6}$/);

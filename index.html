@@ -12,6 +12,25 @@
   <meta name="apple-mobile-web-app-title" content="Tank Bowl">
   <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="assets/icon.svg">
+  <script>
+    // Colori barre (alto e basso) dalla palette/tema salvati, già prima
+    // del primo disegno: meta per la barra di stato, manifest della
+    // palette per la barra gesti dell'app installata (theme_color).
+    try {
+      const settings = JSON.parse(localStorage.getItem('tank-bowl-settings-v2') || 'null');
+      const palettes = ['brezza-oceanica','vino-e-oro','faro-atlantico','fiamma-dorata','cielo-dacciaio','foresta-dorata','acciaio-e-oro','notte-dargento','laguna-di-mezzanotte','baia-scarlatta','ghiaccio-e-brace','aurora-viola','canyon-al-tramonto','velluto-antico','deserto-scarlatto','brace-di-mezzanotte','ametista-notturna','cascata-azzurra','lago-profondo','strisce-di-brace','terra-bruciata','argento-reale','stella-del-sud','ferro-di-cavallo','giungla-dorata','fulmine-pastello','tramonto-reale','grattacielo-blu','verde-metropoli','pioggia-neon','vela-rossa','fiume-dacciaio'];
+      const legacy = {waves:'brezza-oceanica',commanders:'vino-e-oro',patriots:'faro-atlantico',chiefs:'fiamma-dorata',cowboys:'cielo-dacciaio',packers:'foresta-dorata',steelers:'acciaio-e-oro',raiders:'notte-dargento',eagles:'laguna-di-mezzanotte',niners:'baia-scarlatta',bills:'ghiaccio-e-brace',vikings:'aurora-viola',broncos:'canyon-al-tramonto',saints:'velluto-antico'};
+      const savedPalette = legacy[settings?.colorTheme] ?? settings?.colorTheme;
+      const palette = palettes.includes(savedPalette) ? savedPalette : 'brezza-oceanica';
+      const theme = settings?.theme === 'light' ? 'light' : 'dark';
+      const chromeColors = { 'brezza-oceanica':['#006d77','#0b4a56'], 'vino-e-oro':['#5a141f','#4a101b'], 'faro-atlantico':['#002244','#001a38'], 'fiamma-dorata':['#a30d24','#7a0a1d'], 'cielo-dacciaio':['#002a73','#00245f'], 'foresta-dorata':['#184d2b','#123d22'], 'acciaio-e-oro':['#101820','#101820'], 'notte-dargento':['#111111','#111111'], 'laguna-di-mezzanotte':['#004c54','#003a41'], 'baia-scarlatta':['#8f0000','#6d0000'], 'ghiaccio-e-brace':['#002a73','#00245f'], 'aurora-viola':['#4f2683','#3d1c66'], 'canyon-al-tramonto':['#7a2a08','#5c2005'], 'velluto-antico':['#101820','#101820'], 'deserto-scarlatto':['#5c1226','#450e1c'], 'brace-di-mezzanotte':['#1a0508','#140406'], 'ametista-notturna':['#17104d','#110c3a'], 'cascata-azzurra':['#06344d','#04273a'], 'lago-profondo':['#0b162a','#081020'], 'strisce-di-brace':['#3d1503','#2e1002'], 'terra-bruciata':['#311d00','#251600'], 'argento-reale':['#063a5c','#042c45'], 'stella-del-sud':['#03202f','#021823'], 'ferro-di-cavallo':['#001a3a','#00142c'], 'giungla-dorata':['#00333d','#00262e'], 'fulmine-pastello':['#06405f','#043047'], 'tramonto-reale':['#001f57','#001741'], 'grattacielo-blu':['#0b2265','#081a4c'], 'verde-metropoli':['#0a3527','#08281d'], 'pioggia-neon':['#00142e','#000f22'], 'vela-rossa':['#5c0505','#450404'], 'fiume-dacciaio':['#0c2340','#091a30'] };
+      const chrome = chromeColors[palette];
+      document.querySelector('meta[name="theme-color"]').content =
+        theme === 'dark' ? chrome[1] : chrome[0];
+      document.querySelector('link[rel="manifest"]').href =
+        'manifests/' + palette + '-' + theme + '.webmanifest';
+    } catch { /* partenza: manifest e meta di default */ }
+  </script>
   <link rel="stylesheet" href="assets/css/landing.css">
   <link rel="stylesheet" href="assets/css/dialogs.css">
 </head>

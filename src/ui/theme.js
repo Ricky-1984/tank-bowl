@@ -94,9 +94,22 @@ export function browserChromeColor(palette, theme) {
   return item.chrome[normalizeTheme(theme)];
 }
 
+// Manifest della palette/tema scelti: la barra gesti Android dell'app
+// installata prende il colore dal theme_color del manifest con cui la
+// WebAPK è stata creata/aggiornata, non dal meta theme-color (che guida
+// solo la barra di stato in alto). Per questo ogni palette/tema ha il
+// suo manifest in manifests/ (stesso id/start_url/scope risolti) e il
+// link viene scambiato a ogni cambio: Chrome aggiorna la WebAPK e la
+// barra in basso segue i colori scelti alla riapertura dell'app.
+export function paletteManifestHref(palette, theme) {
+  return `manifests/${normalizeColorTheme(palette)}-${normalizeTheme(theme)}.webmanifest`;
+}
+
 export function syncBrowserChrome(root = globalThis.document?.documentElement) {
   const meta = root?.ownerDocument?.querySelector?.('meta[name="theme-color"]');
   if (meta) meta.content = browserChromeColor(root.dataset.palette, root.dataset.theme);
+  const link = root?.ownerDocument?.querySelector?.('link[rel="manifest"]');
+  if (link) link.href = paletteManifestHref(root.dataset.palette, root.dataset.theme);
 }
 
 export function applyTheme(theme, root = globalThis.document?.documentElement) {
