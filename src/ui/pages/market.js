@@ -613,7 +613,7 @@ export function previousDraftRows(state) {
       playerName: player?.name ?? pick.prospectName ?? prospect?.name ?? 'Giocatore',
       role: player?.role ?? prospect?.role ?? '—',
       overall: player?.overall ?? null,
-      currentValue: player ? playerTradeValue(player) : null,
+      currentValue: player ? playerTradeValue(player, state) : null,
       isUserTeam: pick.ownerTeamId === state.userTeamId,
     };
   });
@@ -1078,7 +1078,7 @@ export function tradeRoleSearchResults(state, { role = 'Tutti', query = '', sort
       if (role !== 'Tutti' && player.role !== role) continue;
       if (needle && !`${player.name} ${player.role} ${owner.city} ${owner.name}`
         .toLowerCase().includes(needle)) continue;
-      results.push({ player, team: owner, value: playerTradeValue(player) });
+      results.push({ player, team: owner, value: playerTradeValue(player, state) });
     }
   }
   return results.sort(sorters[sort] ?? sorters.valore);
@@ -1624,7 +1624,7 @@ function tradesPanel(ctx, team, refresh, status) {
 
   function sortedPlayers(side) {
     const sorters = {
-      valore: (a, b) => playerTradeValue(b) - playerTradeValue(a),
+      valore: (a, b) => playerTradeValue(b, state) - playerTradeValue(a, state),
       overall: (a, b) => b.overall - a.overall,
       eta: (a, b) => a.age - b.age || b.overall - a.overall,
       stipendio: (a, b) => (a.contract?.salary ?? 0) - (b.contract?.salary ?? 0),
@@ -1696,13 +1696,13 @@ function tradesPanel(ctx, team, refresh, status) {
         row.setAttribute('aria-pressed', String(player.id === side.selected()));
         row.setAttribute('aria-label',
           `${player.name}, ${player.role} ${player.overall}, ${player.age} anni, `
-          + `valore ${playerTradeValue(player)}, ${formatMoney(player.contract?.salary ?? 0)} all'anno`);
+          + `valore ${playerTradeValue(player, state)}, ${formatMoney(player.contract?.salary ?? 0)} all'anno`);
         row.append(
           el('span', 'trade-player-name', player.name),
           el('span', 'trade-player-role', player.role),
           el('span', null, String(player.overall)),
           el('span', 'muted trade-player-age', `${player.age} anni`),
-          el('strong', null, String(playerTradeValue(player))),
+          el('strong', null, String(playerTradeValue(player, state))),
           el('span', 'muted', formatMoney(player.contract?.salary ?? 0)),
         );
         row.addEventListener('click', () => {

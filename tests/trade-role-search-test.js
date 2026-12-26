@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createCareer } from '../src/state/game-state.js';
 import { playerTradeValue } from '../src/engine/market.js';
-import { tradeRoleSearchResults } from '../src/ui/pages/market.js';
+import { previousDraftRows, tradeRoleSearchResults } from '../src/ui/pages/market.js';
 
 const state = createCareer({ seed: 'trade-role-search' });
 const user = state.teams.find((team) => team.isUser);
@@ -17,8 +17,8 @@ assert.ok(all.every((row) => row.team.id !== user.id && !row.team.isUser),
   'mai giocatori della propria rosa');
 assert.ok(all.every((row) => row.team.roster.includes(row.player)),
   'ogni riga punta al giocatore nella rosa della sua squadra');
-assert.ok(all.every((row) => row.value === playerTradeValue(row.player)),
-  'valore mostrato = valore di scambio del motore');
+assert.ok(all.every((row) => row.value === playerTradeValue(row.player, state)),
+  'valore mostrato = valore di scambio del motore (con state)');
 
 // Ordinamento di default per valore decrescente, deterministico.
 for (let i = 1; i < all.length; i++) {
@@ -73,6 +73,51 @@ assert.deepEqual(
   tradeRoleSearchResults(state, { role: 'QB' }).map((row) => row.player.id),
   'ordinamento ignoto ricade sul valore');
 
+// Regressione valori con state (correzione sorella Offerte
+// ricevute): con un gradino economia attivo il prezzo di mercato
+// indicizzato cambia il valore vero del motore; ricerca per ruolo
+// e draft precedente devono mostrare quello, non il valore senza
+// state. Esempio dichiarato: QB 90, 27 anni, 12 M€ x 3 anni, nel
+// 2035 (base 2026, tre gradini cap): 79,5 senza state, 84,9 vero.
+const steppedPlayer = {
+  id: 'stepped-qb', name: 'Quarto Gradino', role: 'QB', age: 27,
+  overall: 90, potential: 91,
+  contract: {
+    salary: 12, baseSalary: 12, yearsLeft: 3, type: 'veteran',
+    guaranteedPct: 0.4, bonusProration: [],
+  },
+};
+const steppedState = {
+  season: 2035,
+  economy: { baseSeason: 2026, priceRegime: 'full' },
+  userTeamId: 'team-a',
+  teams: [
+    { id: 'team-a', city: 'Alfa', name: 'Bulls', isUser: true, roster: [], practiceSquad: [] },
+    {
+      id: 'team-b', city: 'Beta', name: 'Wolves', isUser: false,
+      roster: [steppedPlayer], practiceSquad: [],
+    },
+  ],
+  freeAgents: [],
+  draft: {
+    year: 2034,
+    prospects: [{ id: 'stepped-qb', name: 'Quarto Gradino', role: 'QB' }],
+    picks: [{
+      overallPick: 1, round: 1, ownerTeamId: 'team-b',
+      prospectId: 'stepped-qb', prospectName: 'Quarto Gradino',
+    }],
+  },
+};
+assert.equal(playerTradeValue(steppedPlayer), 79.5,
+  'esempio: valore senza state (vecchio mostrato)');
+assert.equal(playerTradeValue(steppedPlayer, steppedState), 84.9,
+  'esempio: valore vero del motore con state');
+assert.equal(
+  tradeRoleSearchResults(steppedState, { role: 'QB' })[0].value, 84.9,
+  'ricerca per ruolo mostra il valore con state');
+assert.equal(previousDraftRows(steppedState)[0].currentValue, 84.9,
+  'draft precedente mostra il valore attuale con state');
+
 // Aggancio UI: sezione prima della scelta squadra, dentro il passo
 // 1 mobile, click che prepara «Loro danno» senza inviare nulla.
 const page = readFileSync(new URL('../src/ui/pages/market.js', import.meta.url), 'utf8');
@@ -92,5 +137,17 @@ assert.match(page, /Vai a «Tu dai»/, 'prossimo passo esplicito');
 assert.match(page, /roleSearchList\.scrollTop = scrollTop/, 'scroll lista preservato');
 assert.doesNotMatch(page, /pickLeaguePlayer[\s\S]{0,900}executeTrade/,
   'il click di ricerca non esegue mai lo scambio');
+
+// Builder scambi (ordinamento, aria-label e valore in riga): i tre
+// punti DOM passano state come il motore; nessun playerTradeValue
+// senza state resta nella pagina Mercato.
+assert.match(page, /valore: \(a, b\) => playerTradeValue\(b, state\) - playerTradeValue\(a, state\)/,
+  'builder: ordinamento per valore con state');
+assert.match(page, /valore \$\{playerTradeValue\(player, state\)\}/,
+  'builder: aria-label con state');
+assert.match(page, /String\(playerTradeValue\(player, state\)\)/,
+  'builder: valore mostrato in riga con state');
+assert.doesNotMatch(page, /playerTradeValue\((player|a|b)\)/,
+  'nessun valore di scambio senza state in market.js');
 
 console.log('trade-role-search-test PASS · 1643 giocatori, 31 squadre, filtri/ordinamenti/UI');

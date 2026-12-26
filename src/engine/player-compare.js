@@ -110,7 +110,7 @@ export function comparePlayers(state, leftId, rightId) {
         return { value, label: player.contract ? `${value} ${value === 1 ? 'anno' : 'anni'}` : '—' };
       }
       case 'tradeValue': {
-        const value = playerTradeValue(player);
+        const value = playerTradeValue(player, state);
         return { value, label: String(value) };
       }
       default: {

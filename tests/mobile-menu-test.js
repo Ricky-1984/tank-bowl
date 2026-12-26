@@ -65,6 +65,6 @@ assert.match(settings, /name="mobileMenuMode"/, 'switch sincronizzato in Imposta
 assert.match(style, /\.mobile-nav, \.mobile-segment, \.settings-toggle \{ display: none !important; \}/,
   'shell mobile nascosta su desktop');
 assert.match(read('service-worker.js'), /mobile-nav\.js/, 'mobile-nav in precache offline');
-assert.match(read('service-worker.js'), /tank-bowl-v123/, 'cache v123');
+assert.match(read('service-worker.js'), /tank-bowl-v124/, 'cache v124');
 
 console.log('mobile-menu-test: ok');

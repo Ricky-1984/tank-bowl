@@ -12,6 +12,7 @@ import {
 import {
   comparablePlayers, comparePlayers, defaultComparePartner,
 } from '../src/engine/player-compare.js';
+import { playerTradeValue } from '../src/engine/market.js';
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 
@@ -73,6 +74,49 @@ if (mine.age !== partner.player.age) {
 assert.equal(comparison.score.left + comparison.score.right,
   comparison.rows.filter((row) => row.winner).length, 'punteggio voci coerente');
 assert.equal(comparePlayers(state, mine.id, 'inesistente'), null);
+
+// Regressione valore di scambio con state (stesso esempio della
+// ricerca per ruolo): QB 90, 27 anni, 12 M€ x 3 anni, nel 2035
+// (base 2026, tre gradini cap): 79,5 senza state, 84,9 vero. La
+// riga «Valore di scambio» del confronto deve mostrare 84,9.
+const steppedPlayer = {
+  id: 'stepped-qb', name: 'Quarto Gradino', role: 'QB', age: 27,
+  overall: 90, potential: 91,
+  contract: {
+    salary: 12, baseSalary: 12, yearsLeft: 3, type: 'veteran',
+    guaranteedPct: 0.4, bonusProration: [],
+  },
+};
+const partnerPlayer = {
+  ...steppedPlayer, id: 'partner-qb', name: 'Partner', overall: 85, potential: 86,
+};
+const steppedState = {
+  season: 2035,
+  economy: { baseSeason: 2026, priceRegime: 'full' },
+  userTeamId: 'team-a',
+  teams: [
+    {
+      id: 'team-a', city: 'Alfa', name: 'Bulls', isUser: true,
+      roster: [partnerPlayer], practiceSquad: [],
+    },
+    {
+      id: 'team-b', city: 'Beta', name: 'Wolves', isUser: false,
+      roster: [steppedPlayer], practiceSquad: [],
+    },
+  ],
+  freeAgents: [],
+};
+assert.equal(playerTradeValue(steppedPlayer), 79.5,
+  'esempio: valore senza state (vecchio mostrato)');
+assert.equal(playerTradeValue(steppedPlayer, steppedState), 84.9,
+  'esempio: valore vero del motore con state');
+const steppedComparison = comparePlayers(steppedState, 'stepped-qb', 'partner-qb');
+const tradeValueRow = steppedComparison.rows.find((row) => row.field === 'tradeValue');
+assert.equal(tradeValueRow.label, 'Valore di scambio');
+assert.equal(tradeValueRow.left.value, 84.9,
+  'confronto: valore di scambio con state');
+assert.equal(tradeValueRow.left.label, '84.9',
+  'confronto: etichetta valore di scambio con state');
 
 // UI: selettore CPU + scouting storico in Tattiche, confronto in
 // scheda/rosa/scambi/rinnovi.
