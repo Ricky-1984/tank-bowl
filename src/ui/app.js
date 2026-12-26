@@ -1,5 +1,5 @@
 // Avvio e routing multipagina (hash). Mobile: 5 aree (Oggi, Squadra,
-// Partita, Club, Lega) con switch Diretto/Schede; niente menu Altro.
+// Partita, Club, Lega) solo a schede; niente menu Altro.
 // Desktop: sidebar sinistra sempre visibile sotto l'header.
 import { createCareer } from '../state/game-state.js';
 import { loadGameAsync, saveGameAsync, saveSettingsMirror, isCareerSetupComplete } from '../state/save-load.js';
@@ -27,8 +27,7 @@ import { searchGlobal } from '../engine/global-search.js';
 import { formatDate } from '../engine/calendar.js';
 import { continueDescription, runContinue } from './components/continue-button.js';
 import {
-  MOBILE_AREAS, areaForPage, areaHref, loadMobileMenuMode, mobileArea,
-  normalizeMobileMenuMode, saveMobileMenuMode, sectionForPage,
+  MOBILE_AREAS, areaForPage, areaHref, clearMobileMenuPreference, mobileArea,
 } from './mobile-nav.js';
 
 const PAGES = [
@@ -47,10 +46,9 @@ const PAGES = [
   ['cronologia', 'Cronologia', '🕘', renderCareerHistory],
   ['impostazioni', 'Impostazioni', '⚙️', renderSettings],
 ];
-// Modalità menu telefono (solo ≤859px): preferenza del dispositivo,
-// default Diretto. Desktop invariato in entrambe le modalità.
-let mobileMenuMode = loadMobileMenuMode();
-const lastSectionByArea = {};
+// Menu telefono solo a schede: la vecchia preferenza Diretto/Schede
+// viene ripulita, chi era in Diretto passa a Schede senza fare nulla.
+clearMobileMenuPreference();
 
 const loadedGame = await loadGameAsync();
 const savedGame = isCareerSetupComplete(loadedGame) ? loadedGame : null;
@@ -109,13 +107,8 @@ function syncAppearanceControls() {
   document.querySelectorAll('.palette-option').forEach((option) => {
     option.setAttribute('aria-checked', String(option.dataset.palette === state.settings.colorTheme));
   });
-  document.querySelectorAll('.mobile-menu-option').forEach((option) => {
-    option.setAttribute('aria-checked', String(option.dataset.mobileMenu === mobileMenuMode));
-  });
-  const mobileMenuSelect = document.querySelector('select[name="mobileMenuMode"]');
-  if (mobileMenuSelect) mobileMenuSelect.value = mobileMenuMode;
   if (paletteToggle) {
-    const label = `Aspetto e menu. Palette: ${colorThemeLabel(state.settings.colorTheme)}; tema: ${THEME_LABELS[state.settings.theme]}; menu telefono: ${mobileMenuMode === 'schede' ? 'Schede' : 'Diretto'}`;
+    const label = `Aspetto. Palette: ${colorThemeLabel(state.settings.colorTheme)}; tema: ${THEME_LABELS[state.settings.theme]}`;
     paletteToggle.setAttribute('aria-label', label);
     paletteToggle.title = label;
   }
@@ -130,19 +123,6 @@ function setTheme(theme) {
   persistState();
   syncAppearanceControls();
 }
-function setMobileMenuMode(mode) {
-  mobileMenuMode = saveMobileMenuMode(normalizeMobileMenuMode(mode));
-  syncAppearanceControls();
-  // Da un hub Schede a Diretto si entra nell'ultima sezione dell'area;
-  // dentro una sezione si resta esattamente lì, cambia solo la shell.
-  const path = location.hash.replace('#/', '');
-  const [id, param] = path.split('/');
-  if (mobileMenuMode === 'diretto' && id === 'menu' && param) {
-    location.hash = areaHref(param, 'diretto', lastSectionByArea);
-    return;
-  }
-  render({ preserveUi: true });
-}
 // Modale colori dall'header: tema e palette con anteprima, applicati
 // subito. Dialog nativo: focus trap ed Esc; alla chiusura il focus torna
 // al tasto 🎨. Il Chiudi sta nell'intestazione fissa in alto, sempre
@@ -156,7 +136,7 @@ function openPalettePanel() {
     palettePanel.innerHTML = `
       <div class="palette-panel-header">
         <div>
-          <h2 id="palette-panel-title">Aspetto e menu</h2>
+          <h2 id="palette-panel-title">Aspetto</h2>
           <p class="muted">Le scelte si applicano subito.</p>
         </div>
         <button type="button" class="button palette-panel-close">Chiudi</button>
@@ -167,20 +147,11 @@ function openPalettePanel() {
           <button type="button" class="theme-option" data-theme="dark" role="radio"><span aria-hidden="true">🌙</span> Scuro</button>
           <button type="button" class="theme-option" data-theme="light" role="radio"><span aria-hidden="true">☀️</span> Chiaro</button>
         </div>
-        <h3>Menu telefono</h3>
-        <div class="theme-options mobile-menu-options" role="radiogroup" aria-label="Menu telefono">
-          <button type="button" class="theme-option mobile-menu-option" data-mobile-menu="diretto" role="radio">Diretto<small>Apri subito la sezione</small></button>
-          <button type="button" class="theme-option mobile-menu-option" data-mobile-menu="schede" role="radio">Schede<small>Prima le grandi schede</small></button>
-        </div>
-        <p class="muted">Vale solo sul telefono (schermi fino a 859px) e resta salvato su questo dispositivo.</p>
         <h3>Palette colori</h3>
         <div class="palette-grid" role="radiogroup" aria-label="Palette colori"></div>
       </div>`;
     palettePanel.querySelectorAll('.theme-option[data-theme]').forEach((option) => {
       option.addEventListener('click', () => setTheme(option.dataset.theme));
-    });
-    palettePanel.querySelectorAll('.mobile-menu-option').forEach((option) => {
-      option.addEventListener('click', () => setMobileMenuMode(option.dataset.mobileMenu));
     });
     const grid = palettePanel.querySelector('.palette-grid');
     for (const palette of COLOR_THEMES) {
@@ -201,8 +172,8 @@ function openPalettePanel() {
     palettePanel.addEventListener('close', () => paletteToggle?.focus());
     palettePanel.addEventListener('keydown', (event) => {
       if (!['ArrowDown', 'ArrowRight', 'ArrowUp', 'ArrowLeft', 'Home', 'End'].includes(event.key)) return;
-      const group = document.activeElement?.classList.contains('mobile-menu-option') ? '.mobile-menu-option'
-        : document.activeElement?.classList.contains('theme-option') ? '.theme-option[data-theme]' : '.palette-option';
+      const group = document.activeElement?.classList.contains('theme-option')
+        ? '.theme-option[data-theme]' : '.palette-option';
       const options = [...palettePanel.querySelectorAll(group)];
       const index = options.indexOf(document.activeElement);
       if (index < 0) return;
@@ -228,8 +199,6 @@ const ctx = {
   save: () => persistState(),
   applyTheme: (theme) => setTheme(theme),
   applyColorTheme: (palette) => setColorTheme(palette),
-  get mobileMenuMode() { return mobileMenuMode; },
-  applyMobileMenuMode: (mode) => setMobileMenuMode(mode),
   // Ridisegno dopo un'azione sulla stessa pagina: l'utente resta
   // dove stava (tab selezionata, scroll, modale aperta), non viene
   // riportato alla prima tab né in cima alla pagina.
@@ -273,7 +242,6 @@ headerContinue?.addEventListener('click', () => {
 const nav = document.querySelector('#main-nav');
 const main = document.querySelector('#page');
 const mobileNav = document.querySelector('#mobile-nav');
-const mobileSegment = document.querySelector('#mobile-segment');
 
 function navLink([id, label, icon]) {
   const link = document.createElement('a');
@@ -285,8 +253,8 @@ function navLink([id, label, icon]) {
 for (const page of PAGES) nav.append(navLink(page));
 
 // Barra inferiore mobile: cinque aree stabili, nessuna voce Altro.
-// Le destinazioni cambiano con la modalità (Diretto/Schede) e con
-// l'ultima sezione usata; badge messaggi sull'area Oggi.
+// Ogni area apre il suo hub a schede (Partita va diretta); badge
+// messaggi sull'area Oggi.
 const mobileAreaLinks = new Map();
 for (const area of MOBILE_AREAS) {
   const link = document.createElement('a');
@@ -299,7 +267,7 @@ function syncMobileNav(route, unread) {
   for (const area of MOBILE_AREAS) {
     const link = mobileAreaLinks.get(area.id);
     if (!link) continue;
-    link.href = areaHref(area.id, mobileMenuMode, lastSectionByArea);
+    link.href = areaHref(area.id);
     const active = areaForPage(route.navId) === area.id
       || (route.id === 'menu' && route.areaId === area.id);
     if (active) link.setAttribute('aria-current', 'page');
@@ -315,29 +283,7 @@ function syncMobileNav(route, unread) {
       ? `Oggi, ${unread} nuovi messaggi da leggere` : area.label);
   }
 }
-// Segmento sezioni in alto, solo modalità Diretto e aree con più
-// sezioni. In Schede si cambia sezione dall'hub (ritocco dell'area).
-function syncMobileSegment(route) {
-  if (!mobileSegment) return;
-  mobileSegment.replaceChildren();
-  const areaId = areaForPage(route.navId);
-  const area = areaId ? mobileArea(areaId) : null;
-  if (mobileMenuMode !== 'diretto' || !area || area.sections.length < 2
-    || route.id === 'menu') {
-    mobileSegment.hidden = true;
-    return;
-  }
-  mobileSegment.hidden = false;
-  mobileSegment.setAttribute('aria-label', `Sezioni ${area.label}`);
-  for (const [id, label] of area.sections) {
-    const link = document.createElement('a');
-    link.href = `#/${id}`;
-    link.textContent = label;
-    if (sectionForPage(route.navId) === id) link.setAttribute('aria-current', 'page');
-    mobileSegment.append(link);
-  }
-}
-// Hub Schede: grandi schede una per riga, stesse rotte delle sezioni.
+// Hub a schede: grandi schede una per riga, stesse rotte delle sezioni.
 function renderMobileHub(root, context, areaId) {
   const area = mobileArea(areaId) ?? MOBILE_AREAS[0];
   const unread = context.state.inbox?.filter((message) => !message.read).length ?? 0;
@@ -346,15 +292,21 @@ function renderMobileHub(root, context, areaId) {
   root.append(heading);
   const grid = document.createElement('div');
   grid.className = 'mobile-hub';
-  for (const [id, label, icon, description] of area.sections) {
+  // Con messaggi nuovi, Messaggi va per prima ed evidenziata:
+  // si leggono tutti scorrendo, senza entra/indietro.
+  const sections = area.id === 'oggi' && unread
+    ? [...area.sections].sort(([a], [b]) => (a === 'inbox' ? -1 : b === 'inbox' ? 1 : 0))
+    : area.sections;
+  for (const [id, label, icon, description] of sections) {
     const card = document.createElement('a');
-    card.className = 'mobile-hub-card';
+    card.className = `mobile-hub-card${id === 'inbox' && unread ? ' has-unread' : ''}`;
     card.href = `#/${id}`;
     const badge = id === 'inbox' && unread ? ` · ${unread} nuovi` : '';
     card.innerHTML = `<span class="mobile-hub-icon" aria-hidden="true"></span><span class="mobile-hub-text"><strong></strong><small></small></span><span aria-hidden="true">›</span>`;
     card.querySelector('.mobile-hub-icon').textContent = icon;
     card.querySelector('strong').textContent = `${label}${badge}`;
-    card.querySelector('small').textContent = description;
+    card.querySelector('small').textContent = id === 'inbox' && unread
+      ? `${unread} nuovi · Leggili tutti scorrendo` : description;
     grid.append(card);
   }
   if (area.id === 'squadra') {
@@ -383,7 +335,8 @@ function renderStoria(root) {
     card.innerHTML = `<span class="mobile-hub-icon" aria-hidden="true"></span><span class="mobile-hub-text"><strong></strong><small></small></span><span aria-hidden="true">›</span>`;
     card.querySelector('.mobile-hub-icon').textContent = icon;
     card.querySelector('strong').textContent = label;
-    card.querySelector('small').textContent = description;
+    card.querySelector('small').textContent = id === 'inbox' && unread
+      ? `${unread} nuovi · Leggili tutti scorrendo` : description;
     grid.append(card);
   }
   root.append(grid);
@@ -558,12 +511,7 @@ function render({ preserveUi = false } = {}) {
     if (link.dataset.page === route.navId) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   }
-  const routeArea = areaForPage(route.navId);
-  if (routeArea && route.id !== 'menu') {
-    lastSectionByArea[routeArea] = sectionForPage(route.navId);
-  }
   syncMobileNav(route, unread);
-  syncMobileSegment(route);
   if (!careerSetupComplete) {
     // Niente gioco diretto senza scelta: dietro la maschera c'è solo
     // questo invito, mai una squadra preimpostata già giocabile.

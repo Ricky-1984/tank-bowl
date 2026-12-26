@@ -1,11 +1,9 @@
 // Shell mobile a 5 aree (≤859px): Oggi, Squadra, Partita, Club, Lega.
-// Due modalità con switch, stesse pagine e rotte:
-// - Diretto: l'area apre subito l'ultima sezione usata, segmento in alto.
-// - Schede: l'area apre un hub con grandi schede; ritoccare l'area
-//   da una sezione riporta all'hub.
-// La preferenza è del dispositivo (localStorage), non della carriera:
-// import/export e desktop non la cambiano. Default: Diretto.
-export const MOBILE_MENU_MODES = ['diretto', 'schede'];
+// Solo Schede (decisione di Riccardo 2026-12-26 dopo la prova sul
+// telefono): l'area apre un hub con grandi schede, una per riga;
+// ritoccare l'area da una sezione riporta all'hub. Partita, sezione
+// unica, va diretta. La vecchia preferenza Diretto/Schede salvata
+// sul dispositivo viene ripulita e ignorata.
 export const MOBILE_MENU_STORAGE_KEY = 'tank-bowl-mobile-menu-v1';
 
 export const MOBILE_AREAS = [
@@ -56,26 +54,9 @@ const PAGE_AREA = {
   mercato: 'club', finanze: 'club', stadio: 'club',
   lega: 'lega', statistiche: 'lega', albo: 'lega', cronologia: 'lega', storia: 'lega',
 };
-const PAGE_SECTION = { albo: 'storia', cronologia: 'storia' };
-
-export function normalizeMobileMenuMode(mode) {
-  return MOBILE_MENU_MODES.includes(mode) ? mode : 'diretto';
-}
-
-export function loadMobileMenuMode(storage = globalThis.localStorage) {
-  try {
-    return normalizeMobileMenuMode(storage?.getItem(MOBILE_MENU_STORAGE_KEY));
-  } catch {
-    return 'diretto';
-  }
-}
-
-export function saveMobileMenuMode(mode, storage = globalThis.localStorage) {
-  const normalized = normalizeMobileMenuMode(mode);
-  try {
-    storage?.setItem(MOBILE_MENU_STORAGE_KEY, normalized);
-  } catch { /* preferenza non salvabile: resta valida per la sessione */ }
-  return normalized;
+// Ripulisce la vecchia preferenza Diretto/Schede: non serve più.
+export function clearMobileMenuPreference(storage = globalThis.localStorage) {
+  try { storage?.removeItem(MOBILE_MENU_STORAGE_KEY); } catch { /* niente da ripulire */ }
 }
 
 export function mobileArea(areaId) {
@@ -86,20 +67,10 @@ export function areaForPage(pageId) {
   return PAGE_AREA[pageId] ?? null;
 }
 
-export function sectionForPage(pageId) {
-  return PAGE_SECTION[pageId] ?? pageId;
-}
-
-// Destinazione del tocco sull'area nella barra inferiore.
-// Diretto: ultima sezione usata (o la prima dell'area).
-// Schede: hub dell'area; Partita è una sezione sola, va diretta.
-export function areaHref(areaId, mode, lastSectionByArea = {}) {
+// Destinazione del tocco sull'area nella barra inferiore: hub con
+// le grandi schede; Partita è una sezione sola, va diretta.
+export function areaHref(areaId) {
   const area = mobileArea(areaId);
   if (!area) return '#/home';
-  if (normalizeMobileMenuMode(mode) === 'schede' && area.sections.length > 1) {
-    return `#/menu/${area.id}`;
-  }
-  const last = lastSectionByArea[area.id];
-  const section = area.sections.some(([id]) => id === last) ? last : area.sections[0][0];
-  return `#/${section}`;
+  return area.sections.length > 1 ? `#/menu/${area.id}` : `#/${area.sections[0][0]}`;
 }

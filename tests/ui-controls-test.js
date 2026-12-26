@@ -16,7 +16,7 @@ assert.match(css, /\.chip \{[^}]*border-radius: 999px/);
 assert.match(css, /\.mobile-nav \{ position: fixed;/);
 assert.match(app, /for \(const area of MOBILE_AREAS\)/, 'barra mobile a 5 aree');
 // Sidebar desktop sempre visibile: niente pulsante hamburger, niente
-// stato chiuso ricordato; mobile a 5 aree con switch Diretto/Schede.
+// stato chiuso ricordato; mobile a 5 aree solo a schede.
 assert.doesNotMatch(index, /id="menu-toggle"|class="menu-toggle"|tank-bowl-sidebar|data-sidebar/);
 assert.doesNotMatch(css, /\.menu-toggle|data-sidebar/);
 assert.doesNotMatch(app, /menuToggle|sidebar\.js|loadSidebar|saveSidebar|toggledSidebar/);

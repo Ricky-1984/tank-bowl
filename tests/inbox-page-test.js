@@ -1,7 +1,7 @@
 // Esegui: node tests/inbox-page-test.js
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { groupInboxMessages, inboxMessageBody } from '../src/ui/pages/inbox.js';
+import { groupInboxMessages, inboxMessageBody, isLongInboxMessage, unreadInArrivalOrder } from '../src/ui/pages/inbox.js';
 
 const read = (path) => readFile(new URL(path, import.meta.url), 'utf8');
 const [app, home, inbox, css, styleCss, market, search, sw, season] = await Promise.all([
@@ -125,15 +125,16 @@ assert.match(inbox, /Apri box score/);
 assert.match(css, /\.inbox-detail-body \{[^}]*white-space: pre-line/s);
 assert.match(styleCss, /\.nav-badge \{/);
 
-// Niente più modale inbox in Home e niente segna-tutti/segna-letto.
+// Niente più modale inbox in Home e niente segna-tutti sul desktop:
+// sul telefono la barra fissa segna solo i nuovi mostrati.
 for (const source of [home, inbox]) {
-  assert.doesNotMatch(source, /Segna tutti|Segna come letto|inbox-dialog|inbox-read-all/);
+  assert.doesNotMatch(source, /Segna tutti|inbox-dialog|inbox-read-all/);
 }
 assert.doesNotMatch(css, /inbox-dialog|inbox-read-all/);
 
 // I messaggi mercato portano la data, come quelli stagione.
 assert.match(market, /date: state\.calendar\?\.date \?\? null/);
-assert.match(sw, /tank-bowl-v125/);
+assert.match(sw, /tank-bowl-v126/);
 // I nuovi Rapporti disponibilità nascono già un giocatore per riga.
 assert.match(season, /Rapporto disponibilità',[\s\S]*?join\('\\n'\)/);
 // Nuovi messaggi offseason/scadenze e news Home nascono a righe e
@@ -144,5 +145,25 @@ assert.match(season, /Chiusura \$\{formatDateShort\(timeline\.closureDate\)\}\\n
 assert.match(home, /news-body/);
 assert.match(css, /\.news-body \{[^}]*white-space: pre-line/s);
 assert.match(sw, /src\/ui\/pages\/inbox\.js/);
+
+
+// Telefono: nuovi già aperti in ordine di arrivo (inbox salvata dal
+// più recente), barra fissa con Annulla, già letti sul posto, lunghi
+// con Leggi tutto. Desktop invariato (controlli sopra).
+assert.deepEqual(
+  unreadInArrivalOrder([
+    { id: 'nuovo-3', read: false }, { id: 'letto', read: true },
+    { id: 'nuovo-2', read: false }, { id: 'nuovo-1', read: false },
+  ]).map((message) => message.id),
+  ['nuovo-1', 'nuovo-2', 'nuovo-3'], 'nuovi dal più vecchio al più nuovo');
+assert.equal(isLongInboxMessage({ body: 'Breve.' }), false);
+assert.equal(isLongInboxMessage({ body: Array(12).fill('Riga di rapporto.').join('\n') }), true);
+assert.match(inbox, /renderMobileInbox/, 'flusso messaggi mobile dedicato');
+assert.match(inbox, /max-width: 859px/, 'solo telefono, desktop invariato');
+assert.match(inbox, /Segna \$\{unread\.length\} come/, 'barra Segna N come letti');
+assert.match(inbox, /inbox-undo-read/, 'Annulla dopo Segna come letti');
+assert.match(inbox, /Leggi tutto/, 'messaggi lunghi espandibili sul posto');
+assert.match(inbox, /Già letti/, 'archivio già letti sotto i nuovi');
+assert.doesNotMatch(inbox, /← Messaggi[\s\S]*renderMobileInbox/, 'niente indietro nel flusso mobile');
 
 console.log('inbox-page-test: PASS');
