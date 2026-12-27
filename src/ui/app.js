@@ -188,7 +188,7 @@ function syncMobileNav(route, unread) {
     if (!link) continue;
     link.href = areaHref(area.id);
     const active = areaForPage(route.navId) === area.id
-      || (route.id === 'menu' && route.areaId === area.id);
+      || route.areaId === area.id;
     if (active) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
     const badge = link.querySelector('.nav-badge');
@@ -231,7 +231,9 @@ function renderMobileHub(root, context, areaId) {
   if (area.id === 'squadra') {
     const card = document.createElement('a');
     card.className = 'mobile-hub-card';
-    card.href = '#/impostazioni';
+    // Diretta sulla tab Divise: senza parametro Impostazioni
+    // aprirebbe Aspetto e servirebbe un secondo tocco.
+    card.href = '#/impostazioni/divise';
     card.innerHTML = `<span class="mobile-hub-icon" aria-hidden="true">👕</span><span class="mobile-hub-text"><strong>Divise e identità</strong><small>Maglie, casco e monogramma</small></span><span aria-hidden="true">›</span>`;
     grid.append(card);
   }
@@ -288,6 +290,16 @@ function currentRoute() {
   }
   if (id === 'inbox' && param) {
     return { id, label: 'Inbox', navId: 'inbox', renderPage: (root, context) => renderInbox(root, context, decodeURIComponent(param)) };
+  }
+  if (id === 'impostazioni' && param) {
+    // Deep-link a una tab di Impostazioni (es. Divise dall'hub
+    // Squadra, che resta l'area attiva nella barra inferiore).
+    // L'ingranaggio senza parametro apre Aspetto, la prima tab.
+    return {
+      id, label: 'Impostazioni', navId: 'impostazioni',
+      areaId: param === 'divise' ? 'squadra' : null,
+      renderPage: (root, context) => renderSettings(root, context, param),
+    };
   }
   const page = PAGES.find(([pageId]) => pageId === id) ?? PAGES[0];
   return { id: page[0], label: page[1], navId: page[0], renderPage: page[3] };

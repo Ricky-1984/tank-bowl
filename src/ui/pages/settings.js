@@ -259,7 +259,11 @@ function renderIdentityEditor(team, ctx) {
   return root;
 }
 
-export function renderSettings(root, ctx) {
+// Tab iniziale da deep-link (#/impostazioni/divise dall'hub Squadra);
+// senza parametro resta Aspetto, come dall'ingranaggio in header.
+const SETTINGS_TABS = ['aspetto', 'squadra', 'divise', 'salvataggio', 'app'];
+
+export function renderSettings(root, ctx, initialTab = 'aspetto') {
   const team = userTeam(ctx.state);
   let identityEditor = null;
   root.append(el('h2', null, 'Impostazioni'));
@@ -509,5 +513,7 @@ export function renderSettings(root, ctx) {
     { label: 'Divise', content: (identityEditor = renderIdentityEditor(team, ctx)) },
     { label: 'Salvataggio', content: saveCard },
     { label: 'App', content: appCard },
-  ], 'management-tabs settings-tabs'));
+  ], 'management-tabs settings-tabs', {
+    initialIndex: Math.max(0, SETTINGS_TABS.indexOf(initialTab)),
+  }));
 }
