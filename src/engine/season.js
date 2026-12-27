@@ -239,6 +239,7 @@ function playerPerformanceScore(row, winnerId) {
     + value('extraPointsMade')
     + value('twoPointConversions') * 2
     + value('puntYards') * 0.01
+    + (value('kickoffReturnYards') + value('puntReturnYards')) * 0.06
     - value('fumblesLost') * 3
     // A parità di prestazione pesa chi ha portato a casa la gara,
     // senza impedire a un giocatore sconfitto di essere il migliore.
@@ -286,6 +287,8 @@ function playerPerformanceSummary(row) {
   if (value('punts')) {
     parts.push(`${value('punts')} punt, media ${(value('puntYards') / value('punts')).toLocaleString('it-IT', { maximumFractionDigits: 1 })} yard`);
   }
+  const returnYards = value('kickoffReturnYards') + value('puntReturnYards');
+  if (returnYards) parts.push(`${returnYards} yard su ritorno`);
   if (value('twoPointConversions')) parts.push(`${value('twoPointConversions')} conversioni da 2`);
   return parts.slice(0, 4).join('; ');
 }

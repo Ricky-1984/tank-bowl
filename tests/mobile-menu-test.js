@@ -50,11 +50,19 @@ assert.match(app, /clearMobileMenuPreference/, 'vecchia preferenza ripulita all\
 assert.doesNotMatch(app, /<h3>Menu telefono|data-mobile-menu|syncMobileSegment/,
   'niente switch Diretto/Schede nel pannello Aspetto');
 assert.doesNotMatch(settings, /name="mobileMenuMode"/, 'niente switch in Impostazioni');
+// La scheda Divise dell'hub Squadra apre diretta la tab Divise,
+// non Aspetto (niente secondo tocco); l'ingranaggio resta su Aspetto.
+assert.match(app, /card\.href = '#\/impostazioni\/divise'/,
+  'scheda Divise diretta sulla sua tab');
+assert.match(app, /id === 'impostazioni' && param/,
+  'rotta deep-link tab Impostazioni');
+assert.match(settings, /SETTINGS_TABS = \['aspetto', 'squadra', 'divise'/,
+  'tab iniziale Impostazioni da parametro');
 assert.match(app, /has-unread/, 'Messaggi evidenziata nell\'hub Oggi con nuovi');
 assert.match(app, /Leggili tutti scorrendo/, 'Messaggi per prima con nuovi da leggere');
 assert.match(style, /\.mobile-nav \{ display: none !important; \}/,
   'barra aree nascosta su desktop, ingranaggio visibile');
 assert.match(read('service-worker.js'), /mobile-nav\.js/, 'mobile-nav in precache offline');
-assert.match(read('service-worker.js'), /tank-bowl-v129/, 'cache v129');
+assert.match(read('service-worker.js'), /tank-bowl-v132/, 'cache v132');
 
 console.log('mobile-menu-test: ok');

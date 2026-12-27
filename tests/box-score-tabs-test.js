@@ -19,7 +19,7 @@ const css = await readFile(new URL('../assets/css/match.css', import.meta.url), 
 // Tab esterne: confronto + una per squadra; sottotab per reparto.
 assert.match(source, /label: 'Confronto squadre'/);
 assert.match(source, /ariaLabel: `Prestazioni \$\{team\.name\}`/);
-for (const group of ['Passaggio', 'Corsa', 'Ricezione', 'Difesa', 'Calci']) {
+for (const group of ['Passaggio', 'Corsa', 'Ricezione', 'Difesa', 'Special team']) {
   assert.match(source, new RegExp(`title: '${group}'`));
 }
 // Pattern ARIA tabs completo.

@@ -94,16 +94,25 @@ export const SITUATION_PACKAGES = {
       { id: 'attack', label: 'Chiudi la partita', description: 'Continua ad attaccare per il touchdown che la chiude: più rischio.' },
     ],
   },
+  onsideKick: {
+    label: 'Kickoff in svantaggio',
+    description: 'Solo quarto quarto, dopo un tuo touchdown o field goal e sotto nel punteggio: onside kick per riprendersi subito la palla. Recupero 8%: se riesce parti circa dalle tue 45, se fallisce l’avversaria parte circa dalle tue 45. È una mossa disperata, mai a sorpresa.',
+    options: [
+      { id: 'auto', label: 'Automatico', description: 'Onside solo nel finale vero: sotto di 1–8 negli ultimi 2 minuti, o di 9–16 nell’ultimo minuto.' },
+      { id: 'normal', label: 'Normale', description: 'Mai onside: kickoff profondo e fiducia nella difesa per riprendersi la palla.' },
+      { id: 'aggressive', label: 'Aggressivo', description: 'Onside prima: sotto di 1–8 negli ultimi 5 minuti, o di 9–16 negli ultimi 3. Più tentativi, più campo corto regalato se fallisce.' },
+    ],
+  },
 };
 export const MAX_SAVED_FORMATIONS = 6;
 
 function defaultPlaybook(team) {
   const byPersonality = {
-    aggressiva: { thirdLong: 'air', redZone: 'pass', twoMinuteBehind: 'hurry', twoMinuteAhead: 'attack' },
-    spendacciona: { thirdLong: 'air', redZone: 'pass', twoMinuteBehind: 'hurry', twoMinuteAhead: 'auto' },
+    aggressiva: { thirdLong: 'air', redZone: 'pass', twoMinuteBehind: 'hurry', twoMinuteAhead: 'attack', onsideKick: 'aggressive' },
+    spendacciona: { thirdLong: 'air', redZone: 'pass', twoMinuteBehind: 'hurry', twoMinuteAhead: 'auto', onsideKick: 'aggressive' },
     verticale: { thirdLong: 'air', redZone: 'auto', twoMinuteBehind: 'hurry', twoMinuteAhead: 'auto' },
     passaggio: { thirdLong: 'auto', redZone: 'pass', twoMinuteBehind: 'hurry', twoMinuteAhead: 'auto' },
-    difensiva: { thirdLong: 'safe', redZone: 'run', twoMinuteBehind: 'calm', twoMinuteAhead: 'clock' },
+    difensiva: { thirdLong: 'safe', redZone: 'run', twoMinuteBehind: 'calm', twoMinuteAhead: 'clock', onsideKick: 'normal' },
     corsa: { thirdLong: 'safe', redZone: 'run', twoMinuteBehind: 'auto', twoMinuteAhead: 'clock' },
     fisica: { thirdLong: 'safe', redZone: 'run', twoMinuteBehind: 'auto', twoMinuteAhead: 'clock' },
     ricostruzione: { thirdLong: 'auto', redZone: 'auto', twoMinuteBehind: 'auto', twoMinuteAhead: 'auto' },
@@ -111,7 +120,7 @@ function defaultPlaybook(team) {
   return {
     packages: {
       thirdLong: 'auto', redZone: 'auto',
-      twoMinuteBehind: 'auto', twoMinuteAhead: 'auto',
+      twoMinuteBehind: 'auto', twoMinuteAhead: 'auto', onsideKick: 'auto',
       ...(team.isUser ? {} : byPersonality[team.personality] ?? {}),
     },
     matchup: { mode: 'off', cbId: null },
@@ -274,7 +283,7 @@ export const TRAINING_UNIT_FOCUSES = {
   special: [
     { id: 'kicking', label: 'Calci', description: 'K e LS: field goal ed extra point più precisi.', roles: { K: 1, LS: 0.8, P: 0.25 }, ratings: { kicking: 1 }, risk: 0.7 },
     { id: 'punting', label: 'Punt', description: 'P e LS: punt più lunghi e posizione di campo migliore.', roles: { P: 1, LS: 0.8, K: 0.25 }, ratings: { kicking: 0.55 }, risk: 0.7 },
-    { id: 'returns', label: 'Ritorni', description: 'Ritorni e copertura dei calci: campo guadagnato sugli special team.', roles: { K: 0.55, P: 0.55, LS: 0.8 }, ratings: { kicking: 0.35 }, risk: 1.1 },
+    { id: 'returns', label: 'Ritorni', description: 'Returner KR/PR e copertura dei calci: campo guadagnato sugli special team.', roles: { WR: 0.65, RB: 0.65, K: 0.35, P: 0.35, LS: 0.8 }, ratings: { kicking: 0.2, returns: 1 }, risk: 1.1 },
   ],
 };
 
@@ -1030,6 +1039,100 @@ export function setStarter(team, role, slotIndex, playerId) {
   return true;
 }
 
+// Returner special team: due slot separati, KR (kickoff) e PR
+// (punt), candidati solo WR/RB. Automatico come in NFL: KR al
+// miglior RB non titolare disponibile, PR al miglior WR non
+// titolare disponibile (fallback all'altro ruolo non titolare,
+// poi a un titolare solo se non esiste alternativa). Manuale puo'
+// forzare anche un titolare, pagando fatica/rischio dichiarati.
+// CPU: sempre automatico, stessa regola dell'utente.
+export const RETURNER_SLOTS = {
+  kickoff: { id: 'kickoff', label: 'KR', title: 'Ritorno kickoff', autoRole: 'RB' },
+  punt: { id: 'punt', label: 'PR', title: 'Ritorno punt', autoRole: 'WR' },
+};
+
+export function ensureReturners(team) {
+  const current = (team.returners && typeof team.returners === 'object') ? team.returners : {};
+  team.returners = {};
+  for (const slot of Object.keys(RETURNER_SLOTS)) {
+    const choice = current[slot] ?? {};
+    const manualPlayer = choice.mode === 'player'
+      ? (team.roster ?? []).find((player) => player.id === choice.playerId
+        && ['WR', 'RB'].includes(player.role))
+      : null;
+    team.returners[slot] = manualPlayer
+      ? { mode: 'player', playerId: manualPlayer.id }
+      : { mode: 'auto', playerId: null };
+  }
+  return team.returners;
+}
+
+// Valore ritorno trasparente: valore effettivo (overall, forma,
+// morale, condizione) + piccolo bonus ruolo (RB sul kickoff, WR
+// sul punt) + effetto eta'. Nessun attributo nascosto nuovo.
+export function returnerValue(player, slot) {
+  if (!player) return 0;
+  const roleBonus = (slot === 'kickoff' && player.role === 'RB')
+    || (slot === 'punt' && player.role === 'WR') ? 1.5 : 0;
+  const age = Number.isFinite(player.age) ? player.age : 27;
+  const ageBonus = age <= 25 ? 1 : age >= 30 ? -Math.min(4, (age - 29) * 0.7) : 0;
+  return round1(effectiveOverall(player) + roleBonus + ageBonus);
+}
+
+function automaticReturner(team, slot, excludeId = null) {
+  const fieldIds = new Set(fieldStarters(team).map((player) => player.id));
+  const preferredRole = RETURNER_SLOTS[slot].autoRole;
+  const otherRole = preferredRole === 'RB' ? 'WR' : 'RB';
+  const candidates = (team.roster ?? [])
+    .filter((player) => ['WR', 'RB'].includes(player.role) && isAvailable(player)
+      && player.id !== excludeId)
+    .sort((a, b) => returnerValue(b, slot) - returnerValue(a, slot)
+      || b.overall - a.overall || a.name.localeCompare(b.name, 'it'));
+  return candidates.find((player) => player.role === preferredRole && !fieldIds.has(player.id))
+    ?? candidates.find((player) => player.role === otherRole && !fieldIds.has(player.id))
+    ?? candidates.find((player) => player.role === preferredRole)
+    ?? candidates[0]
+    ?? (team.roster ?? []).filter((player) => ['WR', 'RB'].includes(player.role))
+      .sort((a, b) => returnerValue(b, slot) - returnerValue(a, slot))[0]
+    ?? null;
+}
+
+// Chi ritorna davvero: manuale disponibile resta; manuale
+// infortunato/tagliato viene coperto dall'automatico senza
+// cancellare la preferenza (al rientro torna lui).
+export function returnerFor(team, slot) {
+  if (!RETURNER_SLOTS[slot]) return null;
+  ensureReturners(team);
+  const choice = team.returners[slot];
+  if (choice.mode === 'player') {
+    const manual = (team.roster ?? []).find((player) => player.id === choice.playerId);
+    if (manual && isAvailable(manual)) return manual;
+    return automaticReturner(team, slot, manual?.id ?? null) ?? manual ?? null;
+  }
+  return automaticReturner(team, slot);
+}
+
+export function returnersFor(team) {
+  return {
+    kickoff: returnerFor(team, 'kickoff'),
+    punt: returnerFor(team, 'punt'),
+  };
+}
+
+export function setReturner(team, slot, mode, playerId = null) {
+  if (!RETURNER_SLOTS[slot]) return false;
+  ensureReturners(team);
+  if (mode === 'auto') {
+    team.returners[slot] = { mode: 'auto', playerId: null };
+    return true;
+  }
+  const player = (team.roster ?? []).find((candidate) => candidate.id === playerId
+    && ['WR', 'RB'].includes(candidate.role));
+  if (mode !== 'player' || !player) return false;
+  team.returners[slot] = { mode: 'player', playerId: player.id };
+  return true;
+}
+
 function validOption(group, value, fallback) {
   return TACTIC_OPTIONS[group].some((option) => option.id === value) ? value : fallback;
 }
@@ -1064,6 +1167,7 @@ export function ensureTeamManagement(team, seed = 'tank-bowl', state = null) {
     syncInjuryFields(player);
   }
   autoDepthChart(team, { onlyMissing: true });
+  ensureReturners(team);
   ensurePlaybook(team);
   return team;
 }
@@ -1279,7 +1383,7 @@ const INJURY_LABELS = {
   LS: ['schiena bloccata', 'spalla contusa'],
 };
 
-function injuryRisk(team, player) {
+function injuryRisk(team, player, exposureMultiplier = 1) {
   const doctor = team.staff?.doctor?.level ?? 3;
   let risk = 0.0135 + Math.max(0, player.age - 29) * 0.0016;
   // Centro medico: rischio ∓5% per livello sopra/sotto 1.
@@ -1291,7 +1395,7 @@ function injuryRisk(team, player) {
   if (player.personality === 'Fragile') risk += 0.010;
   if (player.personality === 'Instancabile') risk -= 0.006;
   risk += Math.max(0, 70 - (player.condition ?? 85)) * 0.00035;
-  return clamp(risk, 0.003, 0.055);
+  return clamp(risk * exposureMultiplier, 0.002, 0.07);
 }
 
 // Infortuni generati a fine partita con RNG ausiliario: non toccano
@@ -1300,9 +1404,19 @@ export function generateMatchInjuries(teams, random) {
   const injuries = [];
   for (const team of teams) {
     ensureTeamManagement(team);
-    const exposed = fieldStarters(team).filter(isAvailable);
+    const starters = fieldStarters(team).filter(isAvailable);
+    const starterSet = new Set(starters.map((player) => player.id));
+    const returnerSet = new Set(Object.values(returnersFor(team))
+      .filter((player) => player && isAvailable(player)).map((player) => player.id));
+    // Esposti: titolari + returner. Riserva returner rischio basso
+    // ma non zero; titolare forzato nei ritorni rischio maggiorato.
+    const exposed = [...starters,
+      ...(team.roster ?? []).filter((player) => returnerSet.has(player.id)
+        && !starterSet.has(player.id))];
     for (const player of exposed) {
-      if (!random.chance(injuryRisk(team, player))) continue;
+      const exposure = returnerSet.has(player.id)
+        ? (starterSet.has(player.id) ? 1.35 : 0.55) : 1;
+      if (!random.chance(injuryRisk(team, player, exposure))) continue;
       const doctor = team.staff.doctor.level;
       // Giorni di recupero (livello 2): molti rientri a cavallo della
       // partita successiva, così domenica/lunedì fa la differenza.
@@ -1367,21 +1481,24 @@ export function applyMatchConsequences(state, fixture, result) {
     const won = fixture.winnerId === teamId;
     const margin = Math.abs((result.score?.[0] ?? 0) - (result.score?.[1] ?? 0));
     const starters = new Set(fieldStarters(team).map((player) => player.id));
+    const returnerSet = new Set(Object.values(returnersFor(team)).filter(Boolean).map((player) => player.id));
     const headCoach = team.staff.headCoach.level;
     const leaders = team.roster.filter((player) => starters.has(player.id)
       && ['Leader', 'Uomo spogliatoio'].includes(player.personality)).length;
     for (const player of team.roster) {
       const starter = starters.has(player.id);
       let delta = moraleDelta(player, { won, tied, starter, margin });
+      if (!starter && returnerSet.has(player.id)) delta += player.overall >= 82 ? 2 : 0.7;
       delta += (headCoach - 3) * 0.35 + Math.min(1.2, leaders * 0.18) * (tied ? 0.7 : won ? 1 : 0.4);
       // Il morale tende lentamente verso 65: niente spirali infinite.
       delta += (65 - player.morale) * 0.035;
       player.morale = clamp(Math.round(player.morale + delta), 5, 99);
+      const returner = returnerSet.has(player.id);
       player.moraleReason = tied
-        ? (starter ? 'Pareggio da titolare' : 'Pareggio, ma dalla panchina')
+        ? (starter ? 'Pareggio da titolare' : returner ? 'Pareggio, in campo nei ritorni' : 'Pareggio, ma dalla panchina')
         : won
-          ? (starter ? 'Vittoria da titolare' : 'Vittoria, ma dalla panchina')
-          : (starter ? 'Sconfitta da titolare' : 'Sconfitta e panchina');
+          ? (starter ? 'Vittoria da titolare' : returner ? 'Vittoria, in campo nei ritorni' : 'Vittoria, ma dalla panchina')
+          : (starter ? 'Sconfitta da titolare' : returner ? 'Sconfitta, in campo nei ritorni' : 'Sconfitta e panchina');
       if (starter) {
         // Vittoria +3, sconfitta -2, con regressione verso il
         // neutro 65: vincere spinge sopra 80 solo insieme ad
@@ -1389,8 +1506,13 @@ export function applyMatchConsequences(state, fixture, result) {
         player.form = clamp(Math.round(player.form + (tied ? 0 : won ? 3 : -2) + (65 - player.form) * 0.05), 5, 99);
         // Fatica partita fissa: l'intenso si paga nella seduta,
         // non una seconda volta a fine partita.
-        const fatigue = 10;
+        const fatigue = 10 + (returner ? 2 : 0);
         player.condition = clamp(player.condition - fatigue + (player.personality === 'Instancabile' ? 3 : 0), 0, 100);
+      } else if (returner) {
+        // Riserva returner: gioca davvero sugli special team, quindi
+        // niente recupero da panchina: piccola fatica e forma tenuta.
+        player.form = clamp(Math.round(player.form + (62 - player.form) * 0.06), 5, 99);
+        player.condition = clamp(player.condition - 3 + (player.personality === 'Instancabile' ? 2 : 0), 0, 100);
       } else {
         // Panchina: la forma scende verso 48 (l'allenamento la
         // sostiene in parte: equilibrio tipico 57-65 secondo peso).
@@ -1625,7 +1747,7 @@ export function trainingSummaryLabel(team) {
 // argomento spinge il suo rating, ripetere lo stesso rende meno e
 // il totale resta sotto il vecchio bonus di focus generico.
 export function trainingRatingBonuses(team) {
-  const bonuses = { passOffense: 0, runOffense: 0, passDefense: 0, runDefense: 0, kicking: 0 };
+  const bonuses = { passOffense: 0, runOffense: 0, passDefense: 0, runDefense: 0, kicking: 0, returns: 0 };
   const sessions = team.trainingPlan?.sessions?.length
     ? team.trainingPlan.sessions
     : [{ type: 'training', units: normalizeTrainingUnits(
@@ -1667,6 +1789,7 @@ export function trainingRatingBonuses(team) {
     bonuses[rating] = clamp(bonuses[rating] + prep, -0.25, 0.85);
   }
   bonuses.kicking = clamp(bonuses.kicking, -0.1, 0.85);
+  bonuses.returns = clamp(bonuses.returns, -0.1, 0.85);
   return bonuses;
 }
 export const TRAINING_TEMPLATES = [
@@ -2013,16 +2136,21 @@ export function applyTrainingDay(state, date) {
     const random = createRandom(`${state.seed}-seduta-${date}-${team.id}`);
     let grown = 0;
     let load = 0;
+    const returnerSet = new Set(Object.values(returnersFor(team)).filter(Boolean).map((player) => player.id));
     const sessionPlayers = [
       ...team.roster.map((player) => ({ player, practice: false })),
       ...(team.practiceSquad ?? []).map((player) => ({ player, practice: true })),
     ];
     for (const { player, practice } of sessionPlayers) {
       const trainingFactor = practice ? PRACTICE_TRAINING_FACTOR : 1;
-      const unitId = unitOfRole(player.role);
+      // Seduta Ritorni: i due returner si allenano con gli Speciali
+      // (peso pieno), non come generici WR/RB dell'attacco.
+      const returnerTraining = !practice && returnerSet.has(player.id)
+        && session.units.special?.focus === 'returns';
+      const unitId = returnerTraining ? 'special' : unitOfRole(player.role);
       const unit = session.units[unitId];
       const definition = trainingFocusDefinition(unitId, unit.focus);
-      const focusWeight = definition?.roles[player.role] ?? 0.25;
+      const focusWeight = returnerTraining ? 1 : (definition?.roles[player.role] ?? 0.25);
       const intensityFactor = unit.intensity === 'intense' ? 1.45 : unit.intensity === 'light' ? 0.55 : 1;
       if (!practice && session.type === 'training') load += intensityFactor;
       let conditionDelta = session.type === 'rest' ? 5
@@ -2045,9 +2173,9 @@ export function applyTrainingDay(state, date) {
       if (session.type === 'training' && isAvailable(player) && player.overall < player.potential) {
         let chance = 0.008 * intensityFactor + focusWeight * 0.01;
         if (player.age <= 25) chance += 0.01;
-        const coordinator = unitOfRole(player.role) === 'offense'
+        const coordinator = unitId === 'offense'
           ? team.staff.offensiveCoordinator.level
-          : unitOfRole(player.role) === 'defense' ? team.staff.defensiveCoordinator.level : 3;
+          : unitId === 'defense' ? team.staff.defensiveCoordinator.level : 3;
         chance += (coordinator - 3) * 0.003 + ((team.staff.scout.level ?? 3) - 3) * 0.002;
         chance *= facilityFactors(team.stadium?.facilities).trainingGrowthMultiplier;
         if (player.personality === 'Professionista') chance += 0.005;

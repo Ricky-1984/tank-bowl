@@ -157,8 +157,10 @@ assert.deepEqual(generateLeagueNews({ teams: [] }), []);
 
   const table = standings(state);
   const standingsItem = news.find((item) => item.kind === 'standings');
-  assert.ok(standingsItem.body.includes(`${table[0].team.city} ${table[0].team.name}`.trim()),
-    'leader vero in classifica');
+  for (const leader of table.filter((row) => row.conferenceRank === 1)) {
+    assert.ok(standingsItem.body.includes(`${leader.team.city} ${leader.team.name}`.trim()),
+      'leader Conference veri in classifica');
+  }
   assert.equal((standingsItem.body.match(/Confine playoff/g) ?? []).length, 2);
   assert.match(standingsItem.body, /East:/);
   assert.match(standingsItem.body, /West:/);

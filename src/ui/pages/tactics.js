@@ -9,9 +9,10 @@ import { teamRatings } from '../../engine/team-generator.js';
 import {
   MAX_SAVED_FORMATIONS, SITUATION_PACKAGES, SLOT_UNITS, STARTER_SLOTS,
   TACTIC_OPTIONS, applyFormation, autoDepthChart, deleteFormation,
-  effectiveOverall, ensureManagement, injuredPlayers, isAvailable,
+  effectiveOverall, ensureManagement, fieldStarters, injuredPlayers, isAvailable,
   managementSummary, matchupCorner, matchupTarget, saveFormation,
-  setMatchup, setSituationPackage, setStarter, setTactic, sortedByRole,
+  returnerFor, returnerValue, setMatchup, setReturner, setSituationPackage,
+  setStarter, setTactic, sortedByRole,
   turnoverDepthChart,
 } from '../../engine/management.js';
 import { ROLE_LABELS } from './roster.js';
@@ -78,13 +79,14 @@ const FIELD_POSITIONS = {
     'CB-0': [7, 41], 'S-0': [36, 81], 'S-1': [64, 81], 'CB-1': [93, 41],
   },
   speciali: {
-    'LS-0': [50, 30], 'K-0': [74, 58], 'P-0': [50, 84],
+    'LS-0': [50, 30], 'K-0': [26, 56], 'P-0': [74, 56],
+    'KR-0': [26, 84], 'PR-0': [74, 84],
   },
 };
 const FIELD_CAPTIONS = {
   attacco: 'Schema offensivo: 2 WR a sinistra, TE e WR a destra, QB e RB dietro la linea',
   difesa: 'Schema difensivo: 4 DL sulla linea, 3 LB dietro, 2 CB larghi e 2 S profonde',
-  speciali: 'Speciali: long snapper sulla linea, kicker e punter dietro',
+  speciali: 'Speciali: long snapper, kicker, punter e returner KR/PR',
 };
 const GROUP_LABELS = {
   offense: 'Identità offensiva', defense: 'Identità difensiva',
@@ -139,7 +141,8 @@ function formationPanel(ctx, team, locked, status, onFormationChange) {
   const wrap = el('div', 'management-panel');
   wrap.append(el('p', 'muted',
     'Schema sul campo: tocca un giocatore per cambiarlo dalla modale del ruolo. ' +
-    'Gli infortunati restano titolari nominali, in campo subentra la migliore riserva.'));
+    'In Speciali, KR/PR sono i returner: automatico = RB non titolare sul kickoff e WR non titolare sul punt. ' +
+    'Puoi forzare un titolare, ma paga più fatica e rischio infortunio.'));
 
   const slotButtons = [];
   let opener = null;
@@ -175,6 +178,28 @@ function formationPanel(ctx, team, locked, status, onFormationChange) {
 
   function renderSlotButton(entry) {
     const { button, role, slot, count } = entry;
+    if (entry.kind === 'returner') {
+      const player = returnerFor(team, entry.returnerSlot);
+      const mode = team.returners[entry.returnerSlot].mode;
+      button.replaceChildren();
+      const roleBadge = el('span', 'formation-token-role',
+        `${role}${player ? ` · ${returnerValue(player, entry.returnerSlot).toFixed(0)}` : ''}`);
+      button.append(roleBadge);
+      if (player) {
+        const kit = formationKitArt(team, player, ctx.state.season);
+        if (kit) button.append(kit);
+        const surname = player.name.split(' ').slice(-1)[0];
+        const name = el('span', 'formation-player-name', surname);
+        name.title = player.name;
+        button.append(name);
+        button.setAttribute('aria-label',
+          `${entry.returnerTitle}: ${player.name} (${player.role}), valore ritorno ${returnerValue(player, entry.returnerSlot).toFixed(0)}, ${mode === 'auto' ? 'automatico' : 'scelta manuale'}, ${playerMetricsLabel(player)}. Cambia returner`);
+      } else {
+        button.append(el('span', 'formation-player-name', '—'));
+        button.setAttribute('aria-label', `${entry.returnerTitle}: nessun returner disponibile. Scegli il returner`);
+      }
+      return;
+    }
     const player = team.roster.find((candidate) => candidate.id === team.depthChart[role][slot]);
     const label = slotLabel(role, slot, count);
     button.replaceChildren();
@@ -213,13 +238,94 @@ function formationPanel(ctx, team, locked, status, onFormationChange) {
 
   function refreshSlotButtons(role) {
     for (const entry of slotButtons) {
-      if (entry.role === role) renderSlotButton(entry);
+      if (entry.role === role || (entry.kind === 'returner' && ['WR', 'RB'].includes(role))) {
+        renderSlotButton(entry);
+      }
     }
   }
 
   function openDialog(entry) {
     if (locked) return;
     opener = entry.button;
+    if (entry.kind === 'returner') {
+      const slot = entry.returnerSlot;
+      const currentPlayer = returnerFor(team, slot);
+      const mode = team.returners[slot].mode;
+      dialogTitle.textContent = `Scegli ${entry.returnerTitle} (${entry.role})`;
+      dialogDescription.textContent = slot === 'kickoff'
+        ? 'Automatico: miglior RB non titolare disponibile. Manuale: qualsiasi WR/RB; un titolare guadagna campo ma paga più fatica e rischio infortunio. Valore ritorno = valore effettivo, ruolo ed età.'
+        : 'Automatico: miglior WR non titolare disponibile. Manuale: qualsiasi WR/RB; un titolare guadagna campo ma paga più fatica e rischio infortunio. Valore ritorno = valore effettivo, ruolo ed età.';
+      columns.children[1].textContent = 'Rit.';
+      options.setAttribute('aria-label', `WR e RB disponibili per ${entry.returnerTitle}`);
+      options.replaceChildren();
+      const autoOption = el('button', `formation-player-option${mode === 'auto' ? ' is-current' : ''}`);
+      autoOption.type = 'button';
+      if (mode === 'auto') autoOption.setAttribute('aria-current', 'true');
+      const autoIdentity = el('span', 'formation-player-identity');
+      autoIdentity.append(
+        el('strong', null, 'Automatico'),
+        el('small', null, currentPlayer
+          ? `Ora: ${currentPlayer.name} (${currentPlayer.role}) · non titolare se disponibile`
+          : 'Nessun WR/RB disponibile'),
+      );
+      autoOption.append(autoIdentity,
+        el('span', 'formation-player-metric', currentPlayer ? returnerValue(currentPlayer, slot).toFixed(0) : '—'),
+        el('span', 'formation-player-metric', '—'),
+        el('span', 'formation-player-metric', '—'),
+        el('span', 'formation-player-metric', '—'));
+      autoOption.setAttribute('aria-label', `Automatico per ${entry.returnerTitle}${currentPlayer ? `, ora ${currentPlayer.name}` : ''}`);
+      autoOption.addEventListener('click', () => {
+        setReturner(team, slot, 'auto');
+        ctx.save();
+        refreshSlotButtons('WR');
+        onFormationChange?.();
+        status.textContent = `${entry.returnerTitle} in automatico${currentPlayer ? `: ${currentPlayer.name}` : ''}. Formazione salvata.`;
+        dialog.close();
+      });
+      options.append(autoOption);
+      const fieldIds = new Set(fieldStarters(team).map((player) => player.id));
+      const candidates = team.roster
+        .filter((player) => ['WR', 'RB'].includes(player.role))
+        .sort((a, b) => returnerValue(b, slot) - returnerValue(a, slot)
+          || b.overall - a.overall || a.name.localeCompare(b.name, 'it'));
+      for (const player of candidates) {
+        const current = mode === 'player' && team.returners[slot].playerId === player.id;
+        const starter = fieldIds.has(player.id);
+        const option = el('button', `formation-player-option${current ? ' is-current' : ''}`);
+        option.type = 'button';
+        option.dataset.playerId = player.id;
+        if (current) option.setAttribute('aria-current', 'true');
+        const identity = el('span', 'formation-player-identity');
+        identity.append(
+          el('strong', null, `${player.name} (${player.role})${isAvailable(player) ? '' : ` · 🤕 inf. ${player.injuryDays} gg`}`),
+          el('small', null, current ? '★ Scelta manuale attuale'
+            : starter ? 'Titolare offensivo · più fatica e rischio'
+              : 'Non titolare · scelta da special team'),
+        );
+        option.append(identity,
+          el('span', 'formation-player-metric', returnerValue(player, slot).toFixed(0)),
+          el('span', 'formation-player-metric', String(player.form)),
+          el('span', 'formation-player-metric', String(player.morale)),
+          el('span', 'formation-player-metric', String(player.condition)));
+        option.setAttribute('aria-label',
+          `Scegli ${player.name} (${player.role}) per ${entry.returnerTitle}, valore ritorno ${returnerValue(player, slot).toFixed(0)}, ${starter ? 'titolare offensivo' : 'non titolare'}, ${playerMetricsLabel(player)}`);
+        option.addEventListener('click', () => {
+          if (!setReturner(team, slot, 'player', player.id)) return;
+          ctx.save();
+          refreshSlotButtons('WR');
+          onFormationChange?.();
+          status.textContent = `${player.name} è il returner ${entry.role} manuale. Formazione salvata.`;
+          dialog.close();
+        });
+        options.append(option);
+      }
+      if (typeof dialog.showModal === 'function') dialog.showModal();
+      else dialog.setAttribute('open', '');
+      (options.querySelector('.is-current') ?? options.querySelector('button') ?? close).focus();
+      return;
+    }
+    dialogDescription.textContent = 'Tocca un giocatore per metterlo titolare. Se è già titolare in un altro slot dello stesso ruolo, i due si scambiano di posto.';
+    columns.children[1].textContent = 'Eff.';
     const { role, slot, count } = entry;
     const label = slotLabel(role, slot, count);
     const currentId = team.depthChart[role][slot];
@@ -355,6 +461,29 @@ function formationPanel(ctx, team, locked, status, onFormationChange) {
         button.setAttribute('aria-haspopup', 'dialog');
         button.setAttribute('aria-controls', dialog.id);
         const entry = { button, role, slot, count, x, y };
+        slotButtons.push(entry);
+        entries.push(entry);
+        renderSlotButton(entry);
+        button.addEventListener('click', () => openDialog(entry));
+      }
+    }
+    if (unit === 'speciali') {
+      for (const [returnerSlot, role, returnerTitle] of [
+        ['kickoff', 'KR', 'Ritorno kickoff'],
+        ['punt', 'PR', 'Ritorno punt'],
+      ]) {
+        const [x, y] = FIELD_POSITIONS.speciali[`${role}-0`];
+        const button = el('button', 'formation-player-button formation-token');
+        button.type = 'button';
+        button.disabled = locked;
+        button.style.left = `${x}%`;
+        button.style.top = `${y}%`;
+        button.setAttribute('aria-haspopup', 'dialog');
+        button.setAttribute('aria-controls', dialog.id);
+        const entry = {
+          button, role, slot: 0, count: 1, x, y,
+          kind: 'returner', returnerSlot, returnerTitle,
+        };
         slotButtons.push(entry);
         entries.push(entry);
         renderSlotButton(entry);
