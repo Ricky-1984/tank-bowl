@@ -3,7 +3,7 @@
 // Nessuna grafica qui dentro: la UI decide come mostrare gli eventi.
 import { createRandom } from '../utils/random.js';
 import { teamRatings } from './team-generator.js';
-import { effectiveOverall, ensureTeamManagement, fieldStarters, generateMatchInjuries, isAvailable, matchupCorner, matchupTarget, starterIds } from './management.js';
+import { effectiveOverall, ensureTeamManagement, fieldStarters, generateMatchInjuries, isAvailable, matchupCorner, matchupTarget, returnerFor, returnerValue, starterIds, trainingRatingBonuses } from './management.js';
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 
@@ -15,7 +15,8 @@ export const PLAYER_STAT_FIELDS = [
   'interceptions', 'forcedFumbles', 'fumbleRecoveries',
   'defensiveTouchdowns', 'safeties', 'fieldGoalsMade',
   'fieldGoalsAttempted', 'extraPointsMade', 'extraPointsAttempted',
-  'twoPointConversions', 'punts', 'puntYards',
+  'twoPointConversions', 'punts', 'puntYards', 'kickoffReturns',
+  'kickoffReturnYards', 'puntReturns', 'puntReturnYards', 'puntFairCatches',
 ];
 
 function emptyPlayerStats(player, team) {
@@ -127,7 +128,9 @@ export function simulateMatch(home, away, options = {}) {
     touchdowns: 0, fieldGoals: 0, fieldGoalAttempts: 0,
     extraPoints: 0, extraPointAttempts: 0, twoPointConversions: 0,
     interceptionsThrown: 0, fumblesLost: 0, sacksTaken: 0, safeties: 0,
-    defensiveTouchdowns: 0, punts: 0, puntYards: 0, firstDowns: 0, plays: 0,
+    defensiveTouchdowns: 0, punts: 0, puntYards: 0, kickoffReturns: 0,
+    kickoffReturnYards: 0, puntReturns: 0, puntReturnYards: 0,
+    puntFairCatches: 0, firstDowns: 0, plays: 0,
     turnovers: 0,
   }));
   // Attribuzione individuale con RNG separato: scegliere chi fa la
@@ -212,18 +215,88 @@ export function simulateMatch(home, away, options = {}) {
     if (attemptConversion) conversion(quarter, clock, teamIndex);
   };
 
+
+  // Ritorni kickoff/punt: RNG separato, medie di partenza quasi
+  // invariate (kickoff ~30, punt ~28), varianza ed effetto piccolo
+  // del returner (+-1 yard circa per 10 punti di valore ritorno).
+  const returnRandom = createRandom(`${seed}-ritorni`);
+  const returnEffect = (teamIndex, slot) => {
+    const player = returnerFor(teams[teamIndex], slot);
+    const valueEffect = player
+      ? clamp((returnerValue(player, slot) - 78) * 0.1, -1.5, 1.5) : 0;
+    const trainingEffect = clamp(trainingRatingBonuses(teams[teamIndex]).returns, 0, 0.85) * 0.5;
+    return { player, yards: valueEffect + trainingEffect };
+  };
+  let pendingDriveText = null;
+  const kickoffStart = (receiving, { base = 28.6, label = 'Kickoff' } = {}) => {
+    const { player, yards } = returnEffect(receiving, 'kickoff');
+    if (returnRandom.chance(0.22)) {
+      pendingDriveText = `${label} in end zone: palla a ${teams[receiving].name} sulle proprie 35.`;
+      return 35;
+    }
+    const start = Math.round(clamp(base + returnRandom.normal() * 5.5 + yards, 12, 55));
+    const catchYard = Math.round(clamp(4 + returnRandom.normal() * 2, 0, 10));
+    const returnYards = Math.max(0, start - catchYard);
+    if (player) {
+      stats[receiving].kickoffReturns++;
+      stats[receiving].kickoffReturnYards += returnYards;
+      credit(receiving, player, 'kickoffReturns');
+      credit(receiving, player, 'kickoffReturnYards', returnYards);
+    }
+    pendingDriveText = player
+      ? `${label}: ritorno di ${player.name} per ${returnYards} yard, palla a ${teams[receiving].name} sulle proprie ${start}.`
+      : `${label}: palla a ${teams[receiving].name} sulle proprie ${start}.`;
+    return start;
+  };
+  const puntOutcome = (punting, receiving, fromYardLine) => {
+    const punter = pickPlayer(punting, ['P'], 6);
+    const { player, yards } = returnEffect(receiving, 'punt');
+    const punterEffect = punter
+      ? clamp((effectiveOverall(punter) - 78) * -0.07, -1, 1) : 0;
+    const start = Math.round(clamp(28 + returnRandom.normal() * 5.5 + yards + punterEffect, 5, 48));
+    const fairCatch = returnRandom.chance(0.25);
+    let returnYards = 0;
+    let catchYard = start;
+    if (fairCatch) {
+      stats[receiving].puntFairCatches++;
+      if (player) credit(receiving, player, 'puntFairCatches');
+    } else {
+      returnYards = Math.round(clamp(13 + returnRandom.normal() * 6 + yards, 0, 32));
+      returnYards = Math.min(returnYards, Math.max(0, start - 1));
+      catchYard = start - returnYards;
+      stats[receiving].puntReturns++;
+      stats[receiving].puntReturnYards += returnYards;
+      if (player) {
+        credit(receiving, player, 'puntReturns');
+        credit(receiving, player, 'puntReturnYards', returnYards);
+      }
+    }
+    // Yard del punt coerenti con posizione, ricezione e partenza.
+    const puntYards = Math.max(12, Math.round((100 - catchYard) - fromYardLine));
+    stats[punting].punts++;
+    stats[punting].puntYards += puntYards;
+    credit(punting, punter, 'punts');
+    credit(punting, punter, 'puntYards', puntYards);
+    const detail = !player
+      ? `palla a ${teams[receiving].name} sulle proprie ${start}`
+      : fairCatch
+        ? `fair catch di ${player.name} sulle proprie ${start}`
+        : `ritorno di ${player.name} per ${returnYards} yard, palla sulle proprie ${start}`;
+    return { punter, puntYards, start, detail };
+  };
+
   push(1, 900, null, 'info',
     `Kickoff! ${home.city} ${home.name} ospitano ${away.city} ${away.name}.`);
 
   let offense = random.chance(0.5) ? 0 : 1;
-  let yardLine = 30;
+  let yardLine = kickoffStart(offense);
 
   for (let quarter = 1; quarter <= 4; quarter++) {
     let clock = 900;
     if (quarter === 3) {
       offense = 1 - offense;
-      yardLine = 30;
       push(quarter, clock, null, 'info', 'Inizia il secondo tempo.');
+      yardLine = kickoffStart(offense);
     }
     while (clock > 0) {
       const defense = 1 - offense;
@@ -236,7 +309,8 @@ export function simulateMatch(home, away, options = {}) {
       let driveOver = false;
 
       push(quarter, clock, offense, 'drive',
-        `Palla a ${off.name}, ${fieldLabel(yardLine, off, def)}.`);
+        pendingDriveText ?? `Palla a ${off.name}, ${fieldLabel(yardLine, off, def)}.`);
+      pendingDriveText = null;
 
       while (!driveOver && clock > 0) {
         const lateAndBehind = quarter === 4 && clock < 240 && score[offense] < score[defense];
@@ -250,7 +324,8 @@ export function simulateMatch(home, away, options = {}) {
             const kicker = pickPlayer(offense, ['K'], 6);
             stats[offense].fieldGoalAttempts++;
             credit(offense, kicker, 'fieldGoalsAttempted');
-            if (random.chance(makeProb)) {
+            const fgMade = random.chance(makeProb);
+            if (fgMade) {
               stats[offense].fieldGoals++;
               credit(offense, kicker, 'fieldGoalsMade');
               addScore(quarter, clock, offense, 'field-goal', 3,
@@ -259,7 +334,9 @@ export function simulateMatch(home, away, options = {}) {
               push(quarter, clock, offense, 'play',
                 `Field goal da ${distance + 17} yard sbagliato da ${kicker.name}.`);
             }
-            offense = defense; yardLine = 30; driveOver = true; break;
+            offense = defense;
+            yardLine = fgMade ? kickoffStart(offense) : 30;
+            driveOver = true; break;
           }
           const aggression = tactics[offense].fourthDown;
           const goForIt = aggression === 'conservative'
@@ -269,16 +346,11 @@ export function simulateMatch(home, away, options = {}) {
               : toGo <= 2 || lateAndBehind || (quarter === 4 && clock < 420 && score[offense] < score[defense]);
           if (!goForIt) {
             clock -= random.int(8, 15);
-            const punter = pickPlayer(offense, ['P'], 6);
-            const puntYards = aux.int(38, 56);
-            stats[offense].punts++;
-            stats[offense].puntYards += puntYards;
-            credit(offense, punter, 'punts');
-            credit(offense, punter, 'puntYards', puntYards);
+            const punt = puntOutcome(offense, defense, yardLine);
             push(quarter, clock, offense, 'play',
-              `Punt di ${punter.name} da ${puntYards} yard: palla a ${def.name}.`);
+              `Punt di ${punt.punter.name} da ${punt.puntYards} yard: ${punt.detail}.`);
             offense = defense;
-            yardLine = random.int(18, 38);
+            yardLine = punt.start;
             driveOver = true; break;
           }
         }
@@ -341,7 +413,7 @@ export function simulateMatch(home, away, options = {}) {
               credit(defense, defender, 'defensiveTouchdowns');
               touchdown(quarter, clock, defense, 'pick-six',
                 `${downLabel}: INTERCETTO di ${defender.name}… ritornato in TOUCHDOWN! PICK-SIX ${def.name}!`);
-              offense = offense; yardLine = 30;
+              yardLine = kickoffStart(offense);
             } else {
               push(quarter, clock, defense, 'turnover',
                 `${downLabel}: INTERCETTO di ${defender.name}! Palla a ${def.name}.`);
@@ -362,7 +434,7 @@ export function simulateMatch(home, away, options = {}) {
               credit(defense, defender, 'safeties');
               addScore(quarter, clock, defense, 'safety', 2,
                 `${downLabel}: SACK di ${defender.name} in end zone! SAFETY per ${def.name}: due punti alla difesa e palla che torna a loro col free kick.`);
-              offense = defense; yardLine = 35;
+              offense = defense; yardLine = kickoffStart(offense, { base: 33.6, label: 'Free kick' });
               driveOver = true; break;
             }
             toGo += loss;
@@ -386,7 +458,7 @@ export function simulateMatch(home, away, options = {}) {
               credit(offense, qb, 'passTouchdowns'); credit(offense, receiver, 'receivingTouchdowns');
               touchdown(quarter, clock, offense, 'touchdown',
                 `${downLabel}: lancio di ${qb.name} per ${receiver.name}… TOUCHDOWN ${off.name}!`);
-              offense = defense; yardLine = 30; driveOver = true; break;
+              offense = defense; yardLine = kickoffStart(offense); driveOver = true; break;
             }
             credit(defense, tackler(defense), 'tackles');
             push(quarter, clock, offense, 'play',
@@ -410,7 +482,7 @@ export function simulateMatch(home, away, options = {}) {
               credit(defense, defender, 'defensiveTouchdowns');
               touchdown(quarter, clock, defense, 'fumble-return',
                 `${downLabel}: FUMBLE di ${runner.name}! ${defender.name} raccoglie e corre in end zone: TOUCHDOWN difensivo ${def.name}!`);
-              yardLine = 30;
+              yardLine = kickoffStart(offense);
             } else {
               push(quarter, clock, defense, 'turnover',
                 `${downLabel}: FUMBLE di ${runner.name} recuperato da ${defender.name}! Palla a ${def.name}.`);
@@ -427,7 +499,7 @@ export function simulateMatch(home, away, options = {}) {
             credit(offense, runner, 'rushTouchdowns');
             touchdown(quarter, clock, offense, 'touchdown',
               `${downLabel}: corsa di ${runner.name} in end zone: TOUCHDOWN ${off.name}!`);
-            offense = defense; yardLine = 30; driveOver = true; break;
+            offense = defense; yardLine = kickoffStart(offense); driveOver = true; break;
           }
           if (yardLine <= 0) {
             const defender = tackler(defense);
@@ -435,7 +507,7 @@ export function simulateMatch(home, away, options = {}) {
             credit(defense, defender, 'tackles'); credit(defense, defender, 'safeties');
             addScore(quarter, clock, defense, 'safety', 2,
               `${downLabel}: ${runner.name} placcato in end zone da ${defender.name}! SAFETY per ${def.name}.`);
-            offense = defense; yardLine = 35; driveOver = true; break;
+            offense = defense; yardLine = kickoffStart(offense, { base: 33.6, label: 'Free kick' }); driveOver = true; break;
           }
           credit(defense, tackler(defense), 'tackles');
           push(quarter, clock, offense, 'play',
@@ -616,9 +688,10 @@ export function simulateMatch(home, away, options = {}) {
       const startClock = clock;
       clock = Math.max(0, clock - duration);
       possessions++;
-      const startYard = aux.int(20, 35);
+      const startYard = kickoffStart(offense, { base: 26.1, label: 'Kickoff overtime' });
       push(5, startClock, offense, 'drive',
-        `Overtime, ${label}: palla a ${teams[offense].name} dalle proprie ${startYard}.`);
+        `Overtime, ${label}: ${pendingDriveText}`);
+      pendingDriveText = null;
 
       if (outcome === 'touchdown') {
         const identity = tactics[offense].offense;
@@ -716,15 +789,12 @@ export function simulateMatch(home, away, options = {}) {
           push(5, clock, offense, 'play',
             `Overtime: field goal da ${distance} yard sbagliato da ${kicker.name}: nessun punto per ${teams[offense].name}.`);
         } else if (!desperate && sub < 0.77) {
-          creditDrive(offense, aux.int(4, 34));
-          const punter = pickPlayer(offense, ['P'], 6);
-          const puntYards = aux.int(38, 56);
-          stats[offense].punts++;
-          stats[offense].puntYards += puntYards;
-          credit(offense, punter, 'punts');
-          credit(offense, punter, 'puntYards', puntYards);
+          const puntDriveYards = aux.int(4, 34);
+          creditDrive(offense, puntDriveYards);
+          const punt = puntOutcome(offense, defense,
+            clamp(startYard + puntDriveYards, 5, 85));
           push(5, clock, offense, 'play',
-            `Overtime: punt di ${punter.name} da ${puntYards} yard: possesso di ${teams[offense].name} chiuso senza punti.`);
+            `Overtime: punt di ${punt.punter.name} da ${punt.puntYards} yard: ${punt.detail}. Possesso di ${teams[offense].name} chiuso senza punti.`);
         } else {
           creditDrive(offense, aux.int(12, 42));
           push(5, clock, defense, 'turnover',

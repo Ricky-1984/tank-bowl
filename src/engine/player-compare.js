@@ -64,6 +64,8 @@ const SEASON_STAT_ROWS = [
   ['forcedFumbles', 'Fumble forzati'],
   ['fieldGoalsMade', 'Field goal'],
   ['punts', 'Punt'],
+  ['kickoffReturnYards', 'Yard ritorno kickoff'],
+  ['puntReturnYards', 'Yard ritorno punt'],
 ];
 
 // Righe di confronto: better = 'higher' | 'lower' | null (neutra).
