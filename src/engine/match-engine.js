@@ -17,6 +17,7 @@ export const PLAYER_STAT_FIELDS = [
   'fieldGoalsAttempted', 'extraPointsMade', 'extraPointsAttempted',
   'twoPointConversions', 'punts', 'puntYards', 'kickoffReturns',
   'kickoffReturnYards', 'puntReturns', 'puntReturnYards', 'puntFairCatches',
+  'onsideAttempts', 'onsideRecoveries',
 ];
 
 function emptyPlayerStats(player, team) {
@@ -130,7 +131,8 @@ export function simulateMatch(home, away, options = {}) {
     interceptionsThrown: 0, fumblesLost: 0, sacksTaken: 0, safeties: 0,
     defensiveTouchdowns: 0, punts: 0, puntYards: 0, kickoffReturns: 0,
     kickoffReturnYards: 0, puntReturns: 0, puntReturnYards: 0,
-    puntFairCatches: 0, firstDowns: 0, plays: 0,
+    puntFairCatches: 0, onsideAttempts: 0, onsideRecoveries: 0,
+    firstDowns: 0, plays: 0,
     turnovers: 0,
   }));
   // Attribuzione individuale con RNG separato: scegliere chi fa la
@@ -228,11 +230,31 @@ export function simulateMatch(home, away, options = {}) {
     return { player, yards: valueEffect + trainingEffect };
   };
   let pendingDriveText = null;
-  const kickoffStart = (receiving, { base = 28.6, label = 'Kickoff' } = {}) => {
+  // Kickoff pendente: si risolve solo quando il drive successivo
+  // inizia davvero. Se il punteggio chiude il primo tempo o la
+  // partita, nessun ritorno viene accreditato a vuoto (ritorni
+  // fantasma) e il secondo tempo parte dal suo kickoff.
+  let pendingKickoff = null;
+  const resolveKickoff = (receiving, { base = 28.6, label = 'Kickoff', onsideBy = null } = {}) => {
+    if (onsideBy !== null) {
+      const kicker = pickPlayer(onsideBy, ['K'], 6);
+      stats[onsideBy].onsideAttempts++;
+      credit(onsideBy, kicker, 'onsideAttempts');
+      if (returnRandom.chance(0.08)) {
+        const start = Math.round(clamp(45 + returnRandom.normal() * 3, 38, 52));
+        stats[onsideBy].onsideRecoveries++;
+        credit(onsideBy, kicker, 'onsideRecoveries');
+        pendingDriveText = `Onside kick di ${kicker.name}: RECUPERATO da ${teams[onsideBy].name}! Palla a ${teams[onsideBy].name} sulle proprie ${start}.`;
+        return { offense: onsideBy, yardLine: start };
+      }
+      const start = Math.round(clamp(55 + returnRandom.normal() * 3, 48, 62));
+      pendingDriveText = `Onside kick di ${kicker.name}: recuperato da ${teams[receiving].name}, palla sulle ${100 - start} avversarie.`;
+      return { offense: receiving, yardLine: start };
+    }
     const { player, yards } = returnEffect(receiving, 'kickoff');
     if (returnRandom.chance(0.22)) {
       pendingDriveText = `${label} in end zone: palla a ${teams[receiving].name} sulle proprie 35.`;
-      return 35;
+      return { offense: receiving, yardLine: 35 };
     }
     const start = Math.round(clamp(base + returnRandom.normal() * 5.5 + yards, 12, 55));
     const catchYard = Math.round(clamp(4 + returnRandom.normal() * 2, 0, 10));
@@ -246,7 +268,29 @@ export function simulateMatch(home, away, options = {}) {
     pendingDriveText = player
       ? `${label}: ritorno di ${player.name} per ${returnYards} yard, palla a ${teams[receiving].name} sulle proprie ${start}.`
       : `${label}: palla a ${teams[receiving].name} sulle proprie ${start}.`;
-    return start;
+    return { offense: receiving, yardLine: start };
+  };
+  const scheduleKickoff = (receiving, options = {}) => {
+    pendingKickoff = { receiving, ...options };
+    return 30;
+  };
+  // Onside solo in svantaggio nel quarto quarto, dopo touchdown o
+  // field goal di chi calcia (mai free kick, overtime o a
+  // sorpresa). Soglie dal pacchetto Playbook "Kickoff in
+  // svantaggio": automatico finale vero, aggressivo prima,
+  // normale mai. Stessa regola utente e CPU.
+  const kickoffAfterScore = (kicking, receiving, quarter, clock) => {
+    const mode = teams[kicking].playbook?.packages?.onsideKick ?? 'auto';
+    const deficit = score[receiving] - score[kicking];
+    let onside = false;
+    if (quarter === 4 && clock > 0 && deficit >= 1 && deficit <= 16) {
+      if (mode === 'auto') {
+        onside = (deficit <= 8 && clock <= 120) || (deficit >= 9 && clock <= 60);
+      } else if (mode === 'aggressive') {
+        onside = (deficit <= 8 && clock <= 300) || (deficit >= 9 && clock <= 180);
+      }
+    }
+    return scheduleKickoff(receiving, onside ? { onsideBy: kicking } : {});
   };
   const puntOutcome = (punting, receiving, fromYardLine) => {
     const punter = pickPlayer(punting, ['P'], 6);
@@ -289,16 +333,22 @@ export function simulateMatch(home, away, options = {}) {
     `Kickoff! ${home.city} ${home.name} ospitano ${away.city} ${away.name}.`);
 
   let offense = random.chance(0.5) ? 0 : 1;
-  let yardLine = kickoffStart(offense);
+  let yardLine = scheduleKickoff(offense);
 
   for (let quarter = 1; quarter <= 4; quarter++) {
     let clock = 900;
     if (quarter === 3) {
       offense = 1 - offense;
       push(quarter, clock, null, 'info', 'Inizia il secondo tempo.');
-      yardLine = kickoffStart(offense);
+      yardLine = scheduleKickoff(offense);
     }
     while (clock > 0) {
+      if (pendingKickoff) {
+        const resolved = resolveKickoff(pendingKickoff.receiving, pendingKickoff);
+        offense = resolved.offense;
+        yardLine = resolved.yardLine;
+        pendingKickoff = null;
+      }
       const defense = 1 - offense;
       const off = teams[offense];
       const def = teams[defense];
@@ -334,8 +384,8 @@ export function simulateMatch(home, away, options = {}) {
               push(quarter, clock, offense, 'play',
                 `Field goal da ${distance + 17} yard sbagliato da ${kicker.name}.`);
             }
+            yardLine = fgMade ? kickoffAfterScore(offense, defense, quarter, clock) : 30;
             offense = defense;
-            yardLine = fgMade ? kickoffStart(offense) : 30;
             driveOver = true; break;
           }
           const aggression = tactics[offense].fourthDown;
@@ -413,7 +463,7 @@ export function simulateMatch(home, away, options = {}) {
               credit(defense, defender, 'defensiveTouchdowns');
               touchdown(quarter, clock, defense, 'pick-six',
                 `${downLabel}: INTERCETTO di ${defender.name}… ritornato in TOUCHDOWN! PICK-SIX ${def.name}!`);
-              yardLine = kickoffStart(offense);
+              yardLine = kickoffAfterScore(defense, offense, quarter, clock);
             } else {
               push(quarter, clock, defense, 'turnover',
                 `${downLabel}: INTERCETTO di ${defender.name}! Palla a ${def.name}.`);
@@ -434,7 +484,7 @@ export function simulateMatch(home, away, options = {}) {
               credit(defense, defender, 'safeties');
               addScore(quarter, clock, defense, 'safety', 2,
                 `${downLabel}: SACK di ${defender.name} in end zone! SAFETY per ${def.name}: due punti alla difesa e palla che torna a loro col free kick.`);
-              offense = defense; yardLine = kickoffStart(offense, { base: 33.6, label: 'Free kick' });
+              offense = defense; yardLine = scheduleKickoff(offense, { base: 33.6, label: 'Free kick' });
               driveOver = true; break;
             }
             toGo += loss;
@@ -458,7 +508,8 @@ export function simulateMatch(home, away, options = {}) {
               credit(offense, qb, 'passTouchdowns'); credit(offense, receiver, 'receivingTouchdowns');
               touchdown(quarter, clock, offense, 'touchdown',
                 `${downLabel}: lancio di ${qb.name} per ${receiver.name}… TOUCHDOWN ${off.name}!`);
-              offense = defense; yardLine = kickoffStart(offense); driveOver = true; break;
+              yardLine = kickoffAfterScore(offense, defense, quarter, clock);
+              offense = defense; driveOver = true; break;
             }
             credit(defense, tackler(defense), 'tackles');
             push(quarter, clock, offense, 'play',
@@ -482,7 +533,7 @@ export function simulateMatch(home, away, options = {}) {
               credit(defense, defender, 'defensiveTouchdowns');
               touchdown(quarter, clock, defense, 'fumble-return',
                 `${downLabel}: FUMBLE di ${runner.name}! ${defender.name} raccoglie e corre in end zone: TOUCHDOWN difensivo ${def.name}!`);
-              yardLine = kickoffStart(offense);
+              yardLine = kickoffAfterScore(defense, offense, quarter, clock);
             } else {
               push(quarter, clock, defense, 'turnover',
                 `${downLabel}: FUMBLE di ${runner.name} recuperato da ${defender.name}! Palla a ${def.name}.`);
@@ -499,7 +550,8 @@ export function simulateMatch(home, away, options = {}) {
             credit(offense, runner, 'rushTouchdowns');
             touchdown(quarter, clock, offense, 'touchdown',
               `${downLabel}: corsa di ${runner.name} in end zone: TOUCHDOWN ${off.name}!`);
-            offense = defense; yardLine = kickoffStart(offense); driveOver = true; break;
+            yardLine = kickoffAfterScore(offense, defense, quarter, clock);
+            offense = defense; driveOver = true; break;
           }
           if (yardLine <= 0) {
             const defender = tackler(defense);
@@ -507,7 +559,7 @@ export function simulateMatch(home, away, options = {}) {
             credit(defense, defender, 'tackles'); credit(defense, defender, 'safeties');
             addScore(quarter, clock, defense, 'safety', 2,
               `${downLabel}: ${runner.name} placcato in end zone da ${defender.name}! SAFETY per ${def.name}.`);
-            offense = defense; yardLine = kickoffStart(offense, { base: 33.6, label: 'Free kick' }); driveOver = true; break;
+            offense = defense; yardLine = scheduleKickoff(offense, { base: 33.6, label: 'Free kick' }); driveOver = true; break;
           }
           credit(defense, tackler(defense), 'tackles');
           push(quarter, clock, offense, 'play',
@@ -688,7 +740,7 @@ export function simulateMatch(home, away, options = {}) {
       const startClock = clock;
       clock = Math.max(0, clock - duration);
       possessions++;
-      const startYard = kickoffStart(offense, { base: 26.1, label: 'Kickoff overtime' });
+      const startYard = resolveKickoff(offense, { base: 26.1, label: 'Kickoff overtime' }).yardLine;
       push(5, startClock, offense, 'drive',
         `Overtime, ${label}: ${pendingDriveText}`);
       pendingDriveText = null;

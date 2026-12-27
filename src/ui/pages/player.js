@@ -115,6 +115,8 @@ const STAT_LABELS = {
   puntReturns: 'Ritorni punt',
   puntReturnYards: 'Yard su ritorno punt',
   puntFairCatches: 'Fair catch su punt',
+  onsideAttempts: 'Onside kick tentati',
+  onsideRecoveries: 'Onside kick recuperati',
   snaps: 'Snap giocati',
 };
 
@@ -154,7 +156,7 @@ export function playerSeasonStats(player, scope = 'total') {
   const source = playerStatsForScope(player, scope);
   const keys = [...(ROLE_STATS[player.role] ?? ['games', 'starts'])];
   // Ritorni solo se registrati: niente righe a zero per ogni WR/RB.
-  for (const key of ['kickoffReturns', 'kickoffReturnYards', 'puntReturns', 'puntReturnYards', 'puntFairCatches']) {
+  for (const key of ['kickoffReturns', 'kickoffReturnYards', 'puntReturns', 'puntReturnYards', 'puntFairCatches', 'onsideAttempts', 'onsideRecoveries']) {
     if ((Number(source[key]) || 0) > 0 && !keys.includes(key)) keys.push(key);
   }
   const rows = keys.map((key) => {

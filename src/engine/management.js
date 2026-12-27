@@ -94,16 +94,25 @@ export const SITUATION_PACKAGES = {
       { id: 'attack', label: 'Chiudi la partita', description: 'Continua ad attaccare per il touchdown che la chiude: più rischio.' },
     ],
   },
+  onsideKick: {
+    label: 'Kickoff in svantaggio',
+    description: 'Solo quarto quarto, dopo un tuo touchdown o field goal e sotto nel punteggio: onside kick per riprendersi subito la palla. Recupero 8%: se riesce parti circa dalle tue 45, se fallisce l’avversaria parte circa dalle tue 45. È una mossa disperata, mai a sorpresa.',
+    options: [
+      { id: 'auto', label: 'Automatico', description: 'Onside solo nel finale vero: sotto di 1–8 negli ultimi 2 minuti, o di 9–16 nell’ultimo minuto.' },
+      { id: 'normal', label: 'Normale', description: 'Mai onside: kickoff profondo e fiducia nella difesa per riprendersi la palla.' },
+      { id: 'aggressive', label: 'Aggressivo', description: 'Onside prima: sotto di 1–8 negli ultimi 5 minuti, o di 9–16 negli ultimi 3. Più tentativi, più campo corto regalato se fallisce.' },
+    ],
+  },
 };
 export const MAX_SAVED_FORMATIONS = 6;
 
 function defaultPlaybook(team) {
   const byPersonality = {
-    aggressiva: { thirdLong: 'air', redZone: 'pass', twoMinuteBehind: 'hurry', twoMinuteAhead: 'attack' },
-    spendacciona: { thirdLong: 'air', redZone: 'pass', twoMinuteBehind: 'hurry', twoMinuteAhead: 'auto' },
+    aggressiva: { thirdLong: 'air', redZone: 'pass', twoMinuteBehind: 'hurry', twoMinuteAhead: 'attack', onsideKick: 'aggressive' },
+    spendacciona: { thirdLong: 'air', redZone: 'pass', twoMinuteBehind: 'hurry', twoMinuteAhead: 'auto', onsideKick: 'aggressive' },
     verticale: { thirdLong: 'air', redZone: 'auto', twoMinuteBehind: 'hurry', twoMinuteAhead: 'auto' },
     passaggio: { thirdLong: 'auto', redZone: 'pass', twoMinuteBehind: 'hurry', twoMinuteAhead: 'auto' },
-    difensiva: { thirdLong: 'safe', redZone: 'run', twoMinuteBehind: 'calm', twoMinuteAhead: 'clock' },
+    difensiva: { thirdLong: 'safe', redZone: 'run', twoMinuteBehind: 'calm', twoMinuteAhead: 'clock', onsideKick: 'normal' },
     corsa: { thirdLong: 'safe', redZone: 'run', twoMinuteBehind: 'auto', twoMinuteAhead: 'clock' },
     fisica: { thirdLong: 'safe', redZone: 'run', twoMinuteBehind: 'auto', twoMinuteAhead: 'clock' },
     ricostruzione: { thirdLong: 'auto', redZone: 'auto', twoMinuteBehind: 'auto', twoMinuteAhead: 'auto' },
@@ -111,7 +120,7 @@ function defaultPlaybook(team) {
   return {
     packages: {
       thirdLong: 'auto', redZone: 'auto',
-      twoMinuteBehind: 'auto', twoMinuteAhead: 'auto',
+      twoMinuteBehind: 'auto', twoMinuteAhead: 'auto', onsideKick: 'auto',
       ...(team.isUser ? {} : byPersonality[team.personality] ?? {}),
     },
     matchup: { mode: 'off', cbId: null },

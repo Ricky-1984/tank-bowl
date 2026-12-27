@@ -112,6 +112,7 @@ function teamRows(home, away, result) {
     ['Ritorni kickoff (numero/yard)', `${h.kickoffReturns ?? 0}/${h.kickoffReturnYards ?? 0}`, `${a.kickoffReturns ?? 0}/${a.kickoffReturnYards ?? 0}`],
     ['Ritorni punt (numero/yard)', `${h.puntReturns ?? 0}/${h.puntReturnYards ?? 0}`, `${a.puntReturns ?? 0}/${a.puntReturnYards ?? 0}`],
     ['Fair catch su punt', h.puntFairCatches ?? 0, a.puntFairCatches ?? 0],
+    ['Onside kick (recuperati/tentati)', `${h.onsideRecoveries ?? 0}/${h.onsideAttempts ?? 0}`, `${a.onsideRecoveries ?? 0}/${a.onsideAttempts ?? 0}`],
   ];
   return table(`Statistiche squadre: ${home.name} contro ${away.name}`,
     ['Statistica', home.name, away.name], rows);
@@ -149,9 +150,10 @@ const GROUPS = [
   },
   {
     title: 'Special team',
-    headers: ['Giocatore', 'FG', 'Extra point', 'Punt', 'Yard punt', 'KR', 'PR', 'Fair catch'],
+    headers: ['Giocatore', 'FG', 'Extra point', 'Punt', 'Yard punt', 'KR', 'PR', 'Fair catch', 'Onside'],
     filter: (row) => row.fieldGoalsAttempted > 0 || row.extraPointsAttempted > 0 || row.punts > 0
-      || (row.kickoffReturns ?? 0) > 0 || (row.puntReturns ?? 0) > 0 || (row.puntFairCatches ?? 0) > 0,
+      || (row.kickoffReturns ?? 0) > 0 || (row.puntReturns ?? 0) > 0 || (row.puntFairCatches ?? 0) > 0
+      || (row.onsideAttempts ?? 0) > 0,
     sort: (a, b) => (b.kickoffReturnYards ?? 0) + (b.puntReturnYards ?? 0)
       - ((a.kickoffReturnYards ?? 0) + (a.puntReturnYards ?? 0))
       || b.fieldGoalsMade - a.fieldGoalsMade,
@@ -159,7 +161,8 @@ const GROUPS = [
       `${row.extraPointsMade}/${row.extraPointsAttempted}`, row.punts, row.puntYards,
       `${row.kickoffReturns ?? 0}/${row.kickoffReturnYards ?? 0}`,
       `${row.puntReturns ?? 0}/${row.puntReturnYards ?? 0}`,
-      row.puntFairCatches ?? 0],
+      row.puntFairCatches ?? 0,
+      `${row.onsideRecoveries ?? 0}/${row.onsideAttempts ?? 0}`],
   },
 ];
 
