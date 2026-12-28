@@ -1,7 +1,9 @@
 // Vista 3D vera dello stadio (Three.js low-poly procedurale).
 // Libreria ospitata nel repo e caricata solo aprendo la pagina
-// Stadio; render su richiesta (niente loop continuo), DPR limitato,
-// fallback alla pianta SVG se WebGL non parte.
+// Stadio; render su richiesta, più loop leggero solo per la
+// mascotte animata a bordo campo quando è visibile (statica con
+// prefers-reduced-motion), DPR limitato, fallback alla pianta SVG
+// se WebGL non parte.
 import { el } from './team-badge.js';
 import {
   deriveStadiumVisualModel, stadiumSectorGeometry,
@@ -74,6 +76,9 @@ export function createStadium3dView({ fallback = null, className = '' } = {}) {
   let failed = false;
   let disposed = false;
   let frame = 0;
+  let animFrame = 0;
+  let mascotRig = null;
+  let viewVisible = true;
   const orbit = { azimuth: 0.72, polar: 0.86, radius: 178 };
   const homeOrbit = { ...orbit };
   let orbitTouched = false;
@@ -101,6 +106,10 @@ export function createStadium3dView({ fallback = null, className = '' } = {}) {
       + (model.blimp ? 26 : 0);
     if (!orbitTouched) orbit.radius = homeOrbit.radius;
     element.dataset.description = model.description;
+    if (model.mascot) {
+      element.dataset.mascot = model.mascot.name;
+      element.dataset.mascotArchetype = model.mascot.archetype;
+    }
     stage.setAttribute('aria-label', model.description);
     if (mounted) buildWorld();
     else void maybeMount();
@@ -159,7 +168,11 @@ export function createStadium3dView({ fallback = null, className = '' } = {}) {
 
   const intersection = typeof IntersectionObserver === 'function'
     ? new IntersectionObserver((entries) => {
-      if (entries.some((entry) => entry.isIntersecting)) void maybeMount();
+      viewVisible = entries.some((entry) => entry.isIntersecting);
+      if (viewVisible) {
+        void maybeMount();
+        startMascotAnimation();
+      }
     }, { threshold: 0.04 })
     : null;
   intersection?.observe(element);
@@ -167,6 +180,8 @@ export function createStadium3dView({ fallback = null, className = '' } = {}) {
     ? new ResizeObserver(() => { resize(); requestRender(); })
     : null;
   resizeObserver?.observe(stage);
+  const onVisibility = () => { if (!document.hidden && viewVisible) startMascotAnimation(); };
+  document.addEventListener('visibilitychange', onVisibility);
   // Se la tab è già visibile al primo render, monta senza aspettare.
   requestAnimationFrame(() => { if (element.offsetParent !== null) void maybeMount(); });
 
@@ -179,22 +194,60 @@ export function createStadium3dView({ fallback = null, className = '' } = {}) {
     camera.updateProjectionMatrix();
   }
 
+  function applyCamera() {
+    const target = new THREE.Vector3(0, 8, 0);
+    camera.position.set(
+      target.x + orbit.radius * Math.sin(orbit.polar) * Math.sin(orbit.azimuth),
+      target.y + orbit.radius * Math.cos(orbit.polar),
+      target.z + orbit.radius * Math.sin(orbit.polar) * Math.cos(orbit.azimuth),
+    );
+    camera.lookAt(target);
+  }
+
   function requestRender() {
     if (!mounted || disposed || frame) return;
     frame = requestAnimationFrame(() => {
       frame = 0;
       if (!mounted || disposed || !renderer) return;
       resize();
-      const target = new THREE.Vector3(0, 8, 0);
-      camera.position.set(
-        target.x + orbit.radius * Math.sin(orbit.polar) * Math.sin(orbit.azimuth),
-        target.y + orbit.radius * Math.cos(orbit.polar),
-        target.z + orbit.radius * Math.sin(orbit.polar) * Math.cos(orbit.azimuth),
-      );
-      camera.lookAt(target);
+      applyCamera();
       renderer.render(scene, camera);
       element.dataset.rendered = 'true';
     });
+  }
+
+  // Animazione mascotte: rimbalzo e braccia secondo la posa scelta.
+  // Solo con vista montata e visibile; reduced-motion = posa ferma.
+  function startMascotAnimation() {
+    if (animFrame || !mounted || disposed || !mascotRig) return;
+    if (globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    const tick = (time) => {
+      animFrame = 0;
+      if (!mounted || disposed || !renderer || !mascotRig) return;
+      if (!viewVisible || document.hidden) return;
+      const t = time / 1000;
+      const rig = mascotRig;
+      const bounce = Math.abs(Math.sin(t * 3.4));
+      rig.body.position.y = rig.baseY + bounce * (rig.pose === 'muscoli' ? 0.35 : 0.85);
+      rig.body.rotation.y = Math.sin(t * 1.7) * 0.16;
+      if (rig.pose === 'esultanza') {
+        rig.armL.rotation.z = 2.55 + Math.sin(t * 6.8) * 0.28;
+        rig.armR.rotation.z = -2.55 - Math.cos(t * 6.8) * 0.28;
+      } else if (rig.pose === 'muscoli') {
+        rig.armL.rotation.z = 1.85 + Math.sin(t * 3.4) * 0.14;
+        rig.armR.rotation.z = -1.85 - Math.sin(t * 3.4) * 0.14;
+      } else {
+        rig.armL.rotation.z = 0.35 + Math.sin(t * 3.4) * 0.10;
+        rig.armR.rotation.z = -2.45 + Math.sin(t * 7.2) * 0.42;
+      }
+      if (rig.flag) rig.flag.rotation.y = Math.sin(t * 4.6) * 0.30;
+      applyCamera();
+      renderer.render(scene, camera);
+      element.dataset.rendered = 'true';
+      element.dataset.mascotAnimated = 'true';
+      animFrame = requestAnimationFrame(tick);
+    };
+    animFrame = requestAnimationFrame(tick);
   }
 
   function bindControls(canvas) {
@@ -270,6 +323,9 @@ export function createStadium3dView({ fallback = null, className = '' } = {}) {
   function disposeRenderer() {
     if (frame) cancelAnimationFrame(frame);
     frame = 0;
+    if (animFrame) cancelAnimationFrame(animFrame);
+    animFrame = 0;
+    mascotRig = null;
     if (world) { scene?.remove(world); disposeObject(world); world = null; }
     renderer?.dispose?.();
     renderer?.forceContextLoss?.();
@@ -283,6 +339,7 @@ export function createStadium3dView({ fallback = null, className = '' } = {}) {
     liveViews.delete(view);
     intersection?.disconnect();
     resizeObserver?.disconnect();
+    document.removeEventListener('visibilitychange', onVisibility);
     disposeRenderer();
   }
 
@@ -290,6 +347,7 @@ export function createStadium3dView({ fallback = null, className = '' } = {}) {
   function buildWorld() {
     if (!mounted || !model) return;
     if (world) { scene.remove(world); disposeObject(world); }
+    mascotRig = null;
     world = new THREE.Group();
     scene.add(world);
     const { appearance } = model;
@@ -1656,7 +1714,263 @@ export function createStadium3dView({ fallback = null, className = '' } = {}) {
       crane.rotation.y = yawOutward(changedGeo) + 0.35;
       group.add(crane);
     }
+
+    // Mascotte a bordo campo: costume low-poly in divisa casa
+    // (maglia, monogramma, 00), testa per archetipo, accessorio e
+    // posa dall'identità squadra. Animata da startMascotAnimation
+    // (rimbalzo + braccia); statica con prefers-reduced-motion.
+    // Posizione sul lato sud vicino all'angolo est: nella vista
+    // iniziale (camera sud-est) si vede senza coprire campo e LED.
+    function addMascot() {
+      const mascot = model.mascot;
+      if (!mascot) return;
+      const home = model.kitColors?.home ?? {};
+      const jersey = home.jersey ?? model.color;
+      const trim = home.trim ?? model.accent;
+      const numberColor = home.number ?? '#ffffff';
+      const pants = home.pants ?? '#ffffff';
+      const furBase = {
+        feroce: '#8a6a4f', agile: '#d98e4a', uccello: '#e8eef2',
+        mitologica: '#3f9e8f', guerriero: '#e8b48c', robot: '#b9c6d2',
+        oggetto: '#dfe7ee', natura: '#7fbf5a',
+      }[mascot.archetype] ?? '#d9a066';
+      const fur = mat(furBase, 0.85);
+      const furDark = mat(shade(furBase, 0.62), 0.85);
+      const jerseyMat = mat(jersey, 0.8);
+      const trimMat = mat(trim, 0.7);
+      const accentMat = mat(model.accent, 0.65);
+      const darkMat = mat(0x17202a, 0.6);
+      const whiteMat = mat(0xffffff, 0.6);
+      const group = new THREE.Group();
+      group.name = 'mascotte-bordo-campo';
+      const body = new THREE.Group();
+      body.name = 'mascotte-corpo';
+      group.add(body);
+
+      const sphere = (radius, material, x, y, z, sx = 1, sy = 1, sz = 1) => {
+        const mesh = new THREE.Mesh(new THREE.SphereGeometry(radius, 20, 14), material);
+        mesh.position.set(x, y, z);
+        mesh.scale.set(sx, sy, sz);
+        mesh.castShadow = true; mesh.receiveShadow = true;
+        return mesh;
+      };
+      const cone = (radius, height, material, x, y, z, rz = 0, rx = 0) => {
+        const mesh = new THREE.Mesh(new THREE.ConeGeometry(radius, height, 12), material);
+        mesh.position.set(x, y, z);
+        mesh.rotation.set(rx, 0, rz);
+        mesh.castShadow = true;
+        return mesh;
+      };
+
+      // Gambe, scarpe e torso in maglia con monogramma e 00.
+      for (const side of [-1, 1]) {
+        body.add(box(1.15, 2.4, 1.25, mat(pants, 0.85), side * 0.85, 1.45, 0));
+        body.add(box(1.5, 0.65, 2.5, accentMat, side * 0.85, 0.35, 0.35));
+      }
+      const torso = sphere(2.35, jerseyMat, 0, 4.35, 0, 1.12, 1.18, 0.88);
+      body.add(torso);
+      const chest = canvasTexture(THREE, 256, 256, (g, w, h) => {
+        g.clearRect(0, 0, w, h);
+        g.fillStyle = trim; g.fillRect(18, 18, w - 36, 26);
+        g.fillStyle = numberColor;
+        g.textAlign = 'center'; g.textBaseline = 'middle';
+        g.font = '900 54px system-ui';
+        g.fillText(model.monogram ?? '', w / 2, 88);
+        g.font = '900 92px system-ui';
+        g.fillText('00', w / 2, 178);
+      });
+      const chestPlane = new THREE.Mesh(
+        new THREE.PlaneGeometry(3.4, 3.4),
+        new THREE.MeshStandardMaterial({
+          map: chest, transparent: true, roughness: 0.8,
+          emissive: 0xffffff, emissiveMap: chest,
+          emissiveIntensity: appearance.scene === 'night' ? 0.35 : 0.08,
+        }),
+      );
+      chestPlane.position.set(0, 4.45, 2.02);
+      body.add(chestPlane);
+
+      // Braccia con perno alla spalla: la posa la decide l'animazione
+      // (o la posa statica qui sotto con reduced-motion).
+      const makeArm = (side) => {
+        const arm = new THREE.Group();
+        arm.position.set(side * 2.45, 5.65, 0);
+        const limb = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.62, 0.52, 3.1, 10), jerseyMat);
+        limb.position.y = -1.45;
+        limb.castShadow = true;
+        const cuff = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.68, 0.68, 0.7, 10), trimMat);
+        cuff.position.y = -2.75;
+        const hand = sphere(0.78, fur, 0, -3.35, 0);
+        arm.add(limb, cuff, hand);
+        body.add(arm);
+        return arm;
+      };
+      const armL = makeArm(-1);
+      const armR = makeArm(1);
+      if (mascot.pose === 'esultanza') {
+        armL.rotation.z = 2.55; armR.rotation.z = -2.55;
+      } else if (mascot.pose === 'muscoli') {
+        armL.rotation.z = 1.85; armR.rotation.z = -1.85;
+        body.add(sphere(1.05, jerseyMat, -2.9, 5.15, 0, 1.15, 0.9, 0.9));
+        body.add(sphere(1.05, jerseyMat, 2.9, 5.15, 0, 1.15, 0.9, 0.9));
+      } else {
+        armL.rotation.z = 0.35; armR.rotation.z = -2.45;
+      }
+
+      // Testa per archetipo: stesse famiglie dell'SVG.
+      const head = new THREE.Group();
+      head.position.y = 8.15;
+      body.add(head);
+      head.add(sphere(2.15, fur, 0, 0, 0, 1.05, 1, 0.95));
+      // Occhi e sorriso comuni (il robot usa la visiera).
+      if (mascot.archetype !== 'robot') {
+        for (const side of [-1, 1]) {
+          head.add(sphere(0.34, whiteMat, side * 0.72, 0.28, 1.92, 1, 1.2, 0.55));
+          head.add(sphere(0.17, darkMat, side * 0.72, 0.24, 2.12, 1, 1.2, 0.5));
+        }
+      }
+      switch (mascot.archetype) {
+        case 'feroce':
+          head.add(cone(0.55, 1.7, furDark, -1.55, 1.95, 0, 0.5));
+          head.add(cone(0.55, 1.7, furDark, 1.55, 1.95, 0, -0.5));
+          head.add(sphere(1.05, mat(shade(furBase, 1.45), 0.85), 0, -0.72, 1.55, 1.25, 0.8, 0.8));
+          head.add(sphere(0.42, darkMat, 0, -0.28, 2.28, 1.25, 0.8, 0.6));
+          head.add(cone(0.20, 0.85, whiteMat, -0.72, -1.28, 2.05, 0, Math.PI));
+          head.add(cone(0.20, 0.85, whiteMat, 0.72, -1.28, 2.05, 0, Math.PI));
+          break;
+        case 'agile':
+          head.add(cone(0.62, 2.3, fur, -1.45, 2.25, 0, 0.42));
+          head.add(cone(0.62, 2.3, fur, 1.45, 2.25, 0, -0.42));
+          head.add(cone(0.34, 1.4, mat(0xf4c7b8, 0.8), -1.45, 2.2, 0.28, 0.42));
+          head.add(cone(0.34, 1.4, mat(0xf4c7b8, 0.8), 1.45, 2.2, 0.28, -0.42));
+          head.add(sphere(0.95, mat(shade(furBase, 1.4), 0.85), 0, -0.78, 1.6, 1.2, 0.82, 0.8));
+          head.add(sphere(0.34, darkMat, 0, -0.42, 2.32, 1.15, 0.85, 0.6));
+          break;
+        case 'uccello':
+          for (const dx of [-0.8, 0, 0.8]) {
+            head.add(cone(0.34, 1.9, accentMat, dx, 2.35, -0.2, dx * 0.45));
+          }
+          head.add(cone(0.85, 1.9, mat(0xf59e0b, 0.65), 0, -0.62, 2.25, 0, Math.PI / 2));
+          head.add(sphere(2.2, mat(jersey, 0.85), 0, 0.95, -0.25, 1.02, 0.62, 0.95));
+          break;
+        case 'mitologica':
+          head.add(cone(0.5, 2.1, mat(0xf2e3c6, 0.7), -1.85, 1.75, 0, 0.95));
+          head.add(cone(0.5, 2.1, mat(0xf2e3c6, 0.7), 1.85, 1.75, 0, -0.95));
+          head.add(cone(0.75, 1.9, accentMat, -2.25, 0.25, -0.2, 1.35));
+          head.add(cone(0.75, 1.9, accentMat, 2.25, 0.25, -0.2, -1.35));
+          head.add(cone(0.45, 1.25, accentMat, 0, 2.25, 0));
+          head.add(cone(0.18, 0.75, whiteMat, -0.68, -1.22, 2.02, 0, Math.PI));
+          head.add(cone(0.18, 0.75, whiteMat, 0.68, -1.22, 2.02, 0, Math.PI));
+          break;
+        case 'robot': {
+          const visor = box(3.15, 1.35, 0.5, mat(0x101c2e, 0.35), 0, 0.32, 1.88);
+          head.add(visor);
+          const eyeMat = new THREE.MeshStandardMaterial({
+            color: 0x54e0ff, emissive: 0x54e0ff, emissiveIntensity: 1.6, roughness: 0.3,
+          });
+          head.add(sphere(0.30, eyeMat, -0.72, 0.32, 2.16, 1, 1, 0.5));
+          head.add(sphere(0.30, eyeMat, 0.72, 0.32, 2.16, 1, 1, 0.5));
+          head.add(box(1.9, 0.55, 0.4, mat(0x101c2e, 0.4), 0, -1.05, 1.92));
+          const antenna = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.13, 0.13, 1.7, 8), furDark);
+          antenna.position.y = 2.75;
+          head.add(antenna);
+          head.add(sphere(0.42, accentMat, 0, 3.7, 0));
+          head.add(box(0.55, 1.5, 1.1, jerseyMat, -2.28, 0, 0));
+          head.add(box(0.55, 1.5, 1.1, jerseyMat, 2.28, 0, 0));
+          break;
+        }
+        case 'oggetto':
+          head.add(cone(1.55, 2.6, accentMat, 0, 2.75, 0));
+          head.add(cone(0.8, 2.2, jerseyMat, -2.15, -0.9, -0.2, 0.8));
+          head.add(cone(0.8, 2.2, jerseyMat, 2.15, -0.9, -0.2, -0.8));
+          head.add(sphere(0.78, mat(0xbfe9ff, 0.3), 0, 1.05, 1.78, 1, 1, 0.55));
+          break;
+        case 'natura':
+          head.add(cone(0.62, 2.2, mat(0x3d9150, 0.85), 0.35, 2.6, 0, -0.35));
+          head.add(cone(0.55, 1.9, mat(0x57a95e, 0.85), -1.35, 2.15, 0, 0.85));
+          head.add(cone(0.55, 1.9, mat(0x57a95e, 0.85), 1.35, 2.15, 0, -0.85));
+          head.add(sphere(0.34, furDark, 0, -0.55, 2.12, 1.15, 0.8, 0.55));
+          break;
+        default: // guerriero: elmo con cresta accent e paraguance
+          head.add(sphere(2.28, mat(0xc7d0da, 0.42), 0, 0.62, -0.28, 1.04, 0.88, 0.98));
+          head.add(box(0.55, 1.65, 3.1, accentMat, 0, 2.55, -0.1));
+          head.add(box(0.5, 2.1, 1.7, mat(0xaeb9c6, 0.5), -2.02, -0.75, 0.55));
+          head.add(box(0.5, 2.1, 1.7, mat(0xaeb9c6, 0.5), 2.02, -0.75, 0.55));
+          head.add(box(3.5, 0.5, 0.45, jerseyMat, 0, 1.28, 1.92));
+          break;
+      }
+
+      // Accessorio: bandiera con monogramma, pallone o megafono.
+      let flag = null;
+      if (mascot.accessory === 'bandiera') {
+        flag = new THREE.Group();
+        flag.name = 'mascotte-bandiera';
+        const pole = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.14, 0.14, 9.5, 8), mat(0x8a5a2b, 0.8));
+        pole.position.y = 4.2;
+        pole.castShadow = true;
+        flag.add(pole);
+        const flagTexture = canvasTexture(THREE, 384, 224, (g, w, h) => {
+          g.fillStyle = jersey; g.fillRect(0, 0, w, h);
+          g.fillStyle = trim; g.fillRect(0, h * 0.42, w, h * 0.18);
+          g.fillStyle = numberColor;
+          g.textAlign = 'center'; g.textBaseline = 'middle';
+          g.font = '900 96px system-ui';
+          g.fillText(model.monogram ?? '', w / 2, h * 0.30);
+          g.font = '900 44px system-ui';
+          g.fillText((mascot.name ?? '').toUpperCase(), w / 2, h * 0.80, w - 30);
+        });
+        const cloth = new THREE.Mesh(
+          new THREE.PlaneGeometry(5.6, 3.25, 8, 1),
+          new THREE.MeshStandardMaterial({
+            map: flagTexture, side: THREE.DoubleSide, roughness: 0.8,
+            emissive: 0xffffff, emissiveMap: flagTexture,
+            emissiveIntensity: appearance.scene === 'night' ? 0.4 : 0.10,
+          }),
+        );
+        const positions = cloth.geometry.attributes.position;
+        for (let v = 0; v < positions.count; v++) {
+          const fx = positions.getX(v);
+          positions.setZ(v, Math.sin((fx + 2.8) / 5.6 * Math.PI * 1.5) * 0.42);
+        }
+        cloth.geometry.computeVertexNormals();
+        cloth.position.set(2.85, 7.15, 0);
+        cloth.castShadow = true;
+        flag.add(cloth);
+        flag.position.set(-3.55, 0, 0.6);
+        flag.rotation.y = 0.35;
+        group.add(flag);
+      } else if (mascot.accessory === 'pallone') {
+        const ball = sphere(1.15, mat(0x8a4b21, 0.7), 3.15, 2.15, 1.15, 1.35, 0.88, 0.88);
+        ball.rotation.z = -0.5;
+        group.add(ball);
+        const stripe = box(2.5, 0.22, 0.22, whiteMat, 3.15, 2.5, 2.02);
+        stripe.rotation.z = -0.5;
+        group.add(stripe);
+      } else if (mascot.accessory === 'megafono') {
+        const horn = cone(1.45, 2.9, accentMat, 3.85, 6.4, 0.9, -Math.PI / 2.35);
+        group.add(horn);
+        group.add(box(0.8, 1.5, 0.8, darkMat, 2.85, 5.35, 0.9));
+      }
+
+      // A bordo campo lato sud, verso l'angolo est, girata verso la
+      // camera iniziale e la tribuna: visibile ma fuori dal gioco.
+      group.position.set(30, 0.72, 16);
+      group.rotation.y = 0.55;
+      group.scale.setScalar(1.8);
+      world.add(group);
+      mascotRig = {
+        group, body, armL, armR, flag,
+        pose: mascot.pose, baseY: 0,
+      };
+      element.dataset.mascot3d = 'true';
+    }
+    addMascot();
     requestRender();
+    startMascotAnimation();
   }
 
   return view;

@@ -249,11 +249,11 @@ assert.match(css, /\.identity-kit-preview \{[\s\S]*aspect-ratio: 4 \/ 3/,
 assert.match(css, /\.identity-kit-front \{[\s\S]*width: 48%/,
   'maglia fronte dominante su mobile');
 assert.match(css, /identity-preview-wordmark/, 'wordmark sul palco anteprima');
-assert.match(css, /\.identity-editor-grid, \.identity-brand-grid \{ grid-template-columns: minmax\(0, 1fr\)/,
+assert.match(css, /\.identity-editor-grid, \.identity-brand-grid, \.identity-mascot-grid \{\s*grid-template-columns: minmax\(0, 1fr\)/,
   'controlli impilati su mobile');
 assert.ok(!/(^|\n)\.card \{|(^|\n)body \{/.test(css), 'nessuna regola globale fuori identity');
 const sw = read('service-worker.js');
-assert.match(sw, /tank-bowl-v134/, 'cache v133');
+assert.match(sw, /tank-bowl-v135/, 'cache v135');
 assert.match(read('src/ui/components/team-kit.js'), /readableOn\(field, \['#ffffff', colors\.trim, '#111111'\]\)/, 'stemma colletto: quasi-nero tra i colori candidati delle lettere');
 for (const asset of ['identity.css', 'team-identity.js', 'team-kit.js']) {
   assert.ok(sw.includes(asset), `precache ${asset}`);

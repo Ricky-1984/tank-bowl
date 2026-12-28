@@ -1,5 +1,6 @@
 // Identità visiva squadra: divise, caschi, monogramma, wordmark,
-// capitano, patch campione, numeri ritirati e lancio alternativa.
+// capitano, patch campione, numeri ritirati, lancio alternativa
+// e mascotte (nome, archetipo, accessorio, posa).
 // Solo identità/economia merchandising dichiarata: nessun effetto
 // su gameplay, morale, forma o probabilità di vittoria.
 import { hashSeed } from '../utils/random.js';
@@ -15,6 +16,19 @@ export const KIT_MODELS = [
 ];
 export const WORDMARK_STYLES = ['classico', 'moderno', 'universitario', 'aggressivo'];
 export const ALTERNATE_LAUNCH_COST = 6; // M€, addebitato dalle finanze.
+// Mascotte: corpo comune + testa per archetipo, colori dalla divisa
+// casa. 'auto' segue nome/logo squadra finché l'utente non sceglie.
+export const MASCOT_ARCHETYPES = [
+  'feroce', 'agile', 'uccello', 'mitologica',
+  'guerriero', 'robot', 'oggetto', 'natura',
+];
+export const MASCOT_ACCESSORIES = ['bandiera', 'pallone', 'megafono', 'nessuno'];
+export const MASCOT_POSES = ['saluto', 'esultanza', 'muscoli'];
+export const MASCOT_ARCHETYPE_LABELS = {
+  feroce: 'Animale feroce', agile: 'Animale agile', uccello: 'Uccello',
+  mitologica: 'Creatura mitologica', guerriero: 'Guerriero',
+  robot: 'Robot', oggetto: 'Oggetto', natura: 'Natura',
+};
 
 const HELMET_SHELLS = ['primary', 'accent', 'white', 'black'];
 const HELMET_STRIPES = ['none', 'single', 'double'];
@@ -103,6 +117,145 @@ function defaultCaptainId(team) {
   return [...pool].sort((a, b) => (b.overall ?? 0) - (a.overall ?? 0))[0]?.id ?? null;
 }
 
+// Archetipo e nome mascotte automatici da nome/logo squadra: le 32
+// template sono coperte una a una, i nomi liberi dell'utente cadono
+// sulle parole chiave (Gladiatori -> guerriero) o sul logo scelto.
+const MASCOT_BY_TEAM_NAME = {
+  Waves: 'natura', Rockets: 'oggetto', Flames: 'natura', Suns: 'natura',
+  Legions: 'guerriero', Eagles: 'uccello', Frost: 'natura', Stags: 'agile',
+  Bulls: 'feroce', Coyotes: 'agile', Stallions: 'agile', Oaks: 'natura',
+  Sharks: 'feroce', Anchors: 'oggetto', Navigators: 'guerriero',
+  Corsairs: 'guerriero', Kraken: 'mitologica', Palms: 'natura',
+  Dragons: 'mitologica', Comets: 'oggetto', Gorillas: 'feroce',
+  Owls: 'uccello', Bison: 'feroce', Miners: 'guerriero', Rhinos: 'feroce',
+  Hippos: 'feroce', Foxes: 'agile', Maples: 'natura', Storm: 'natura',
+  Magma: 'natura', Royals: 'guerriero', Knights: 'guerriero',
+};
+const MASCOT_BY_NAME = [
+  [/gorilla|bison|shark|squal|bull|toro|rhino|rinoceronte|hippo|ippopotamo|bear|orso|lions?|leone|tiger|tigre|wolf|lupo|coyote|panther|pantera|jaguar|giaguaro|boar|cinghiale|alligator|alligatore|viking|vichingh/i, 'feroce'],
+  [/fox|volpe|stag|cervo|stallion|cavallo|horse|mustang|rabbit|coniglio|cat|gatto|lynx|lince|deer|antelope|gazzella|ram|ariete|goat|capra|dolphin|delfino/i, 'agile'],
+  [/eagle|aquila|owl|gufo|hawk|falco|falcon|raven|corvo|cardinal|hawk|bird|uccello|pelican|pellicano|penguin|pinguino/i, 'uccello'],
+  [/kraken|dragon|drago|phoenix|fenice|griffin|grifone|unicorn|unicorno|hydra|idra|titan|titano|monster|mostro|serpent|serpente|wyvern|pegasus|pegaso/i, 'mitologica'],
+  [/legion|legionari|gladiator|gladiatori|corsair|corsari|pirate|pirati|knight|cavalieri|miners|minatori|royal|reali|navigator|navigatori|warrior|guerrieri|spartan|spartani|centurion|centurioni|vikings|raider|soldier|soldati|samurai|ninja|outlaw|banditi|cowboy|vaquero/i, 'guerriero'],
+  [/robot|cyborg|android|androide|mech|bot|cyber|astro|cosmo|orbit|satellite/i, 'robot'],
+  [/rocket|razzo|anchor|ancora|comet|cometa|jet|aereo|train|treno|hammer|martello|steel|acciaio|iron|ferro|shield|scudo|crown|corona|compass|bussola|star|stella/i, 'oggetto'],
+  [/wave|onda|flame|fiamma|sun|sole|frost|ghiaccio|oak|quercia|palm|palma|storm|tempesta|magma|maple|acero|thunder|tuono|lightning|fulmine|river|fiume|mountain|montagna|forest|foresta|volcano|vulcano|tornado|hurricane|uragano|snow|neve|fire|fuoco/i, 'natura'],
+];
+const MASCOT_BY_LOGO = {
+  '🦍': 'feroce', '🦬': 'feroce', '🦈': 'feroce', '🐂': 'feroce', '🦏': 'feroce',
+  '🦛': 'feroce', '🐻': 'feroce', '🦁': 'feroce', '🐯': 'feroce', '🐺': 'feroce',
+  '🐊': 'feroce', '🐗': 'feroce',
+  '🦊': 'agile', '🦌': 'agile', '🐴': 'agile', '🐰': 'agile', '🐱': 'agile',
+  '🐬': 'agile', '🐐': 'agile',
+  '🦅': 'uccello', '🦉': 'uccello', '🦉‍': 'uccello', '🐦': 'uccello',
+  '🦆': 'uccello', '🐧': 'uccello',
+  '🐙': 'mitologica', '🐉': 'mitologica', '🦄': 'mitologica', '🐲': 'mitologica',
+  '🛡️': 'guerriero', '⚔️': 'guerriero', '👑': 'guerriero', '⛏️': 'guerriero',
+  '🧭': 'guerriero', '🏴': 'guerriero', '🪖': 'guerriero',
+  '🤖': 'robot', '👾': 'robot',
+  '🚀': 'oggetto', '⚓': 'oggetto', '☄️': 'oggetto', '⭐': 'oggetto',
+  '🌊': 'natura', '🔥': 'natura', '☀️': 'natura', '❄️': 'natura',
+  '🌲': 'natura', '🌴': 'natura', '⚡': 'natura', '🌋': 'natura', '🍁': 'natura',
+};
+const MASCOT_DEFAULT_NAMES = [
+  [/gladiator|gladiatori/i, 'Gladio'],
+  [/gorilla/i, 'Kong'],
+  [/kraken/i, 'Krako'],
+  [/dragon|drago/i, 'Drako'],
+  [/shark|squal/i, 'Pinna'],
+  [/eagle|aquila/i, 'Ala'],
+  [/owl|gufo/i, 'Ulula'],
+  [/fox|volpe/i, 'Volpino'],
+  [/bison/i, 'Biso'],
+  [/rocket|razzo/i, 'Razzo'],
+  [/wave|onda/i, 'Ondina'],
+  [/flame|fiamma|magma/i, 'Fiammetta'],
+  [/legion/i, 'Legio'],
+  [/knight|cavalieri/i, 'Sir Tank'],
+  [/corsair|corsari/i, 'Capitan Tank'],
+  [/miner|minatori/i, 'Piccone'],
+  [/royal/i, 'Sua Maestà'],
+  [/storm|tempesta/i, 'Tuono'],
+  [/palm|palma/i, 'Palmino'],
+  [/anchor|ancora/i, 'Ancora'],
+  [/navigator/i, 'Bussola'],
+  [/comet|cometa/i, 'Cometina'],
+  [/sun|sole/i, 'Solino'],
+  [/frost|ghiaccio/i, 'Gelo'],
+  [/oak|quercia/i, 'Quercino'],
+  [/maple|acero/i, 'Acerino'],
+  [/bull|toro/i, 'Torello'],
+  [/rhino/i, 'Rino'],
+  [/hippo/i, 'Ippo'],
+  [/stag|cervo/i, 'Cervino'],
+  [/stallion|cavallo/i, 'Galoppo'],
+  [/coyote/i, 'Coy'],
+];
+const MASCOT_ARCHETYPE_NAMES = {
+  feroce: 'Bruto', agile: 'Scatto', uccello: 'Ala', mitologica: 'Mito',
+  guerriero: 'Gladio', robot: 'Robo', oggetto: 'Tankino', natura: 'Natura',
+};
+
+export function automaticMascotArchetype(team) {
+  const lastWord = String(team?.name ?? '').trim().split(/\s+/).at(-1);
+  if (MASCOT_BY_TEAM_NAME[lastWord]) return MASCOT_BY_TEAM_NAME[lastWord];
+  const text = `${team?.city ?? ''} ${team?.name ?? ''}`;
+  for (const [pattern, archetype] of MASCOT_BY_NAME) {
+    if (pattern.test(text)) return archetype;
+  }
+  return MASCOT_BY_LOGO[team?.logo] ?? 'guerriero';
+}
+
+function defaultMascotName(team, archetype) {
+  const text = `${team?.city ?? ''} ${team?.name ?? ''}`;
+  for (const [pattern, name] of MASCOT_DEFAULT_NAMES) {
+    if (pattern.test(text)) return name;
+  }
+  return MASCOT_ARCHETYPE_NAMES[archetype] ?? 'Tankino';
+}
+
+function sanitizeMascotName(value, fallback) {
+  const clean = String(value ?? '')
+    .replace(/[<>&"']/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 24)
+    .trim();
+  return clean || fallback;
+}
+
+function sanitizeMascot(team, raw, seed, isUser) {
+  const mascot = raw && typeof raw === 'object' ? raw : {};
+  const archetypeChoice = mascot.archetype === 'auto'
+    || MASCOT_ARCHETYPES.includes(mascot.archetype)
+    ? mascot.archetype : 'auto';
+  const resolvedArchetype = archetypeChoice === 'auto'
+    ? automaticMascotArchetype(team) : archetypeChoice;
+  return {
+    name: sanitizeMascotName(mascot.name, defaultMascotName(team, resolvedArchetype)),
+    archetype: archetypeChoice,
+    accessory: valid(mascot.accessory, MASCOT_ACCESSORIES,
+      isUser ? 'bandiera' : pick(MASCOT_ACCESSORIES, Math.floor(seed / 41))),
+    pose: valid(mascot.pose, MASCOT_POSES,
+      isUser ? 'saluto' : pick(MASCOT_POSES, Math.floor(seed / 43))),
+  };
+}
+
+// Mascotte risolta per rendering: archetipo effettivo (auto -> da
+// nome/logo) più scelte salvate. Solo identità, nessun effetto.
+export function mascotFor(team) {
+  const identity = ensureTeamIdentity(team);
+  const mascot = identity?.mascot ?? sanitizeMascot(team, {}, teamSeed(team), false);
+  return {
+    name: mascot.name,
+    archetype: mascot.archetype === 'auto'
+      ? automaticMascotArchetype(team) : mascot.archetype,
+    archetypeChoice: mascot.archetype,
+    accessory: mascot.accessory,
+    pose: mascot.pose,
+  };
+}
+
 // Completa/normalizza team.identity in place (vecchi salvataggi
 // inclusi) preservando ogni scelta valida già salvata.
 export function ensureTeamIdentity(team) {
@@ -156,6 +309,11 @@ export function ensureTeamIdentity(team) {
   } else if (!Number.isFinite(raw.alternateLaunch.season)) {
     identity.alternateLaunch.season = null;
   }
+  // Mascotte in place con riferimento stabile, come i kit: l'editor
+  // la tiene in mano mentre ensure gira a ogni rendering.
+  const rawMascot = raw.mascot && typeof raw.mascot === 'object' ? raw.mascot : {};
+  Object.assign(rawMascot, sanitizeMascot(team, rawMascot, seed, isUser));
+  identity.mascot = rawMascot;
   // Numeri ritirati davvero fuori uso: chi arriva (draft, free
   // agency, scambio) con quel numero o con un duplicato viene
   // rinumerato nella fascia del ruolo. Il proprietario storico

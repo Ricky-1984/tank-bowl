@@ -8,8 +8,9 @@ import { renderBoxScore } from '../components/box-score.js';
 import { showChampionsModal } from '../components/champions-modal.js';
 import { TACTIC_OPTIONS, injuredPlayers, trainingSummaryLabel } from '../../engine/management.js';
 import { formatDate } from '../../engine/calendar.js';
-import { ensureTeamIdentity, matchKits } from '../../engine/team-identity.js';
+import { ensureTeamIdentity, mascotFor, matchKits } from '../../engine/team-identity.js';
 import { helmetSvg, kitSvg, monogramSvg, wordmarkHtml } from '../components/team-kit.js';
+import { mascotSvg } from '../components/team-mascot.js';
 
 // Identità visiva partita: caschi/kit/monogrammi scelti da matchKits
 // (casa/trasferta/alternativa, finale neutra, seed playoff). Solo
@@ -100,10 +101,13 @@ function matchupSide(team, sideKit) {
     + 'flex:1 1 8.5rem;min-width:0;max-width:100%;text-align:center';
   const art = el('div', 'match-matchup-art');
   art.style.cssText = 'display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:.4rem;max-width:100%';
-  const helmet = identityArt(safeArt(() => helmetSvg(team, type)), 54, 'match-helmet-art');
-  const kit = identityArt(safeArt(() => kitSvg(team, type, { number: '', view: 'front' })), 50, 'match-kit-art');
+  const helmet = identityArt(safeArt(() => helmetSvg(team, type)), 50, 'match-helmet-art');
+  const kit = identityArt(safeArt(() => kitSvg(team, type, { number: '', view: 'front' })), 46, 'match-kit-art');
+  const mascot = identityArt(
+    safeArt(() => mascotSvg(team, { decorative: true })), 48, 'match-mascot-art');
   if (helmet) art.append(helmet);
   if (kit) art.append(kit);
+  if (mascot) art.append(mascot);
   if (art.children.length) side.append(art);
   const wordmark = safeArt(() => wordmarkHtml(team));
   if (wordmark) {
@@ -120,6 +124,12 @@ function matchupSide(team, sideKit) {
   if (monogram) kitLine.append(monogram);
   kitLine.append(el('span', null, KIT_LABELS[type] ?? 'Divisa'));
   side.append(kitLine);
+  const mascotName = safeArt(() => mascotFor(team).name);
+  if (mascotName) {
+    const mascotLine = el('span', 'muted match-mascot-name', `Mascotte: ${mascotName}`);
+    mascotLine.style.cssText = 'font-size:.82rem;font-weight:700;overflow-wrap:anywhere';
+    side.append(mascotLine);
+  }
   return side;
 }
 
@@ -493,11 +503,15 @@ export function renderMatch(root, ctx, fixtureId = null) {
     content.style.cssText = 'display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:.4rem .7rem;max-width:100%';
     if (scoringTeam) {
       const helmet = identityArt(
-        safeArt(() => helmetSvg(scoringTeam, sideKit?.type ?? 'home')), 44, 'score-banner-helmet');
+        safeArt(() => helmetSvg(scoringTeam, sideKit?.type ?? 'home')), 42, 'score-banner-helmet');
       const kit = identityArt(
-        safeArt(() => kitSvg(scoringTeam, sideKit?.type ?? 'home', { number: '', view: 'front' })), 42, 'score-banner-kit');
+        safeArt(() => kitSvg(scoringTeam, sideKit?.type ?? 'home', { number: '', view: 'front' })), 40, 'score-banner-kit');
+      const mascot = identityArt(
+        safeArt(() => mascotSvg(scoringTeam, { decorative: true, pose: 'esultanza' })),
+        44, 'score-banner-mascot');
       if (helmet) content.append(helmet);
       if (kit) content.append(kit);
+      if (mascot) content.append(mascot);
     }
     content.append(el('span', 'score-banner-text',
       `${SCORING_LABEL[scoring.kind] ?? 'PUNTI!'} ${scoring.teamName}`));

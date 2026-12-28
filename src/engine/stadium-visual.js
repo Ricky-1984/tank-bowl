@@ -6,7 +6,8 @@ import {
   FACILITIES, SECTORS, normalizeAppearance, sectorCapacity, stadiumCapacity,
 } from './stadium.js';
 import {
-  alternateLaunchMultiplier, identityFor, monogramFor, resolvedKitColors, wordmarkFor,
+  alternateLaunchMultiplier, identityFor, mascotFor, monogramFor,
+  resolvedKitColors, wordmarkFor,
 } from './team-identity.js';
 
 const HEIGHT = { none: 0, open: 11, covered: 17, double: 27, triple: 37 };
@@ -271,6 +272,7 @@ export function deriveStadiumVisualModel({
   // Identità: monogramma/wordmark e colori kit risolti (casa e
   // alternativa) per LED, end zone, banner, pubblico e dirigibile.
   const identity = team ? identityFor(team) : null;
+  const mascot = team ? mascotFor(team) : null;
   const monogram = team ? monogramFor(team) : 'TB';
   const wordmark = team ? wordmarkFor(team) : 'Tank Bowl';
   const kitColors = {
@@ -305,6 +307,7 @@ export function deriveStadiumVisualModel({
       : null,
     vipCount ? `box VIP in ${vipCount} ${vipCount === 1 ? 'settore' : 'settori'}` : null,
     blimp ? `dirigibile sponsor ${blimpLabel} in volo sopra lo stadio` : null,
+    mascot ? `mascotte ${mascot.name} a bordo campo` : null,
     `Monogramma ${monogram} e wordmark ${wordmark} su LED, end zone${blimp ? ' e dirigibile' : ''}`,
     trophyCase.titles.length
       ? `bacheca con ${trophyCase.titles.length} ${trophyCase.titles.length === 1 ? 'titolo' : 'titoli'} (${trophyCase.titles.map((title) => title.season).join(', ')}) appesi in tribuna`
@@ -335,7 +338,9 @@ export function deriveStadiumVisualModel({
       kitColors,
       retiredNumbers: trophyCase.retiredNumbers,
       alternateLaunch: identity?.alternateLaunch ?? { season: null },
+      mascot,
     },
+    mascot,
     kitColors,
     titles: trophyCase.titles,
     finals: trophyCase.finals,
