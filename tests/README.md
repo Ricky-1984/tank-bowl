@@ -30,3 +30,4 @@ Test automatici con Node, senza dipendenze: `node tests/match-engine-test.js` si
 - `neutral-final-test.js`: finale Tank Bowl in campo neutro, vantaggio casa zero, pool incassi e costi organizzazione divisi a metà, quota utente in messaggio/rapporto anche da nominale trasferta.
 - `draft-cut-choice-test.js`: draft a rosa piena (60) con più scelte che posti: l'utente sceglie chi tagliare in modale (niente taglio automatico/silenzioso), candidati mai sotto il minimo titolare salvo prospetto stesso ruolo, CPU con taglio automatico dell'esubero più debole.
 - `returners-test.js`: returner KR/PR automatici RB+WR non titolari per utente/CPU, manuale/infortunio, effetto campo, conseguenze condizione, statistiche coerenti e UI Speciali/box score.
+- `data-integrity-test.js`: niente giocatori clonati (deduplica rosa/practice/pool), statistiche practice azzerate e riparate dai box score, guardrail finanziari CPU anti-spirale dead money.

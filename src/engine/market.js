@@ -268,6 +268,60 @@ export const FREE_AGENT_SIGNING_BONUS_RATE = 0.16;
 
 // ---------- Contratti, free agent, practice squad ----------
 
+// Deduplica difensiva (migrazione salvataggi con cloni, 2026-12-28):
+// lo stesso ID non può stare in due posti. Vince la copia in rosa,
+// poi quella in practice, poi il free agent; a parità di posto vince
+// il contratto più lungo e poi più partite stagionali registrate.
+// Le copie perdenti escono senza buyout/dead money: non sono mai
+// esistite davvero.
+export function dedupePlayers(state) {
+  const places = [];
+  for (const team of state.teams) {
+    for (const player of team.roster ?? []) places.push({ player, tier: 0, team, list: 'roster' });
+    for (const player of team.practiceSquad ?? []) places.push({ player, tier: 1, team, list: 'practiceSquad' });
+  }
+  for (const player of state.freeAgents ?? []) places.push({ player, tier: 2, team: null, list: 'freeAgents' });
+  const byId = new Map();
+  for (const place of places) {
+    if (!place.player?.id) continue;
+    const group = byId.get(place.player.id) ?? [];
+    group.push(place);
+    byId.set(place.player.id, group);
+  }
+  let removed = 0;
+  // Rimozioni per occorrenza: lo stesso oggetto può essere stato
+  // inserito due volte in memoria, non solo clonato nel salvataggio.
+  const removals = new Map();
+  for (const group of byId.values()) {
+    if (group.length < 2) continue;
+    const ranked = [...group].sort((a, b) =>
+      a.tier - b.tier
+      || (b.player.contract?.yearsLeft ?? 0) - (a.player.contract?.yearsLeft ?? 0)
+      || (b.player.seasonStats?.games ?? 0) - (a.player.seasonStats?.games ?? 0));
+    for (const loser of ranked.slice(1)) {
+      const key = `${loser.team?.id ?? 'pool'}|${loser.list}`;
+      const byPlayer = removals.get(key) ?? new Map();
+      byPlayer.set(loser.player, (byPlayer.get(loser.player) ?? 0) + 1);
+      removals.set(key, byPlayer);
+      removed++;
+    }
+  }
+  if (!removed) return 0;
+  const prune = (list, teamId, listName) => (list ?? []).filter((player) => {
+    const byPlayer = removals.get(`${teamId}|${listName}`);
+    const count = byPlayer?.get(player) ?? 0;
+    if (!count) return true;
+    byPlayer.set(player, count - 1);
+    return false;
+  });
+  for (const team of state.teams) {
+    team.roster = prune(team.roster, team.id, 'roster');
+    team.practiceSquad = prune(team.practiceSquad, team.id, 'practiceSquad');
+  }
+  state.freeAgents = prune(state.freeAgents, 'pool', 'freeAgents');
+  return removed;
+}
+
 const ensuredMarketStates = new WeakMap();
 export function ensureMarket(state) {
   if (!state || !Array.isArray(state.teams)) return state;
@@ -282,9 +336,12 @@ export function ensureMarket(state) {
   state.market ??= {};
   state.market.version = 1;
   state.freeAgents = Array.isArray(state.freeAgents) ? state.freeAgents : [];
-  for (const player of state.freeAgents) ensureContract(player);
   for (const team of state.teams) {
     team.practiceSquad = Array.isArray(team.practiceSquad) ? team.practiceSquad.slice(0, PRACTICE_SQUAD_LIMIT) : [];
+  }
+  dedupePlayers(state);
+  for (const player of state.freeAgents) ensureContract(player);
+  for (const team of state.teams) {
     for (const player of team.practiceSquad) ensureContract(player);
   }
   ensurePicks(state);
@@ -700,8 +757,11 @@ export function playerKeepScore(state, team, player, context = null) {
     + (SCARCE_ROLES.has(player.role) && (counts[player.role] ?? 0) <= (minimums[player.role] ?? 1) + 1 ? 3 : 0)
     - agePenalty
     - contractCapHit(player, state.season) * 1.05
-    - quote.futureDead * 0.35
-    + quote.cash * 0.1
+    // In rosso il buyout cash e il dead money futuro pesano di più:
+    // tagliare chi costa tanto da tagliare alimenta la spirale
+    // (caso Foxes 2029: cassa -101 M€, dead money 50 M€).
+    - quote.futureDead * ((team.finance?.cash ?? 0) < 0 ? 0.6 : 0.35)
+    + quote.cash * ((team.finance?.cash ?? 0) < 0 ? 0.35 : 0.1)
     - Math.max(0, quote.capSpaceDelta) * 0.55
     + cheapControl);
 }
@@ -1002,7 +1062,7 @@ export function fillCpuPracticeSquad(state, team, { target = 9 } = {}) {
     const candidates = [...state.freeAgents]
       .filter((player) => !failed.has(player.id) && practiceSlotAvailable(team, player))
       .filter((player) => team.finance.cash >= 0
-        || practiceContractSalary(player, state) <= 0.6)
+        || practiceContractSalary(player, state) <= 0.8)
       .map((player) => ({
         player,
         score: (player.potential ?? player.overall) * 0.55
@@ -1192,10 +1252,16 @@ export function cpuCapReentry(state, team, { targetSpace = null } = {}) {
         continue;
       }
     }
-    // Tagli a bassa densità con risparmio cap reale positivo.
+    // Tagli a bassa densità con risparmio cap reale positivo e
+    // senza alimentare la spirale: niente buyout cash oltre il
+    // pavimento cassa e dead money futuro proporzionato al
+    // risparmio immediato. Se nessun taglio è sano, si aspetta:
+    // meglio sopra la riserva che distrutti in cassa.
     const candidates = cutCandidatesByDensity(state, team)
       .map((entry) => ({ ...entry, quote: buyoutQuote(state, team, entry.player) }))
-      .filter(({ quote }) => quote.capSpaceDelta >= 0.4);
+      .filter(({ quote }) => quote.capSpaceDelta >= 0.4
+        && (quote.cash <= 1 || team.finance.cash - quote.cash >= plan.cashFloor)
+        && quote.futureDead <= Math.max(3, quote.capSpaceDelta * 1.5));
     if (!candidates.length) break;
     const candidate = candidates[0].player;
     const result = cutPlayer(state, team.id, candidate.id,
@@ -1473,7 +1539,6 @@ export function beginOffseason(state, { standingsRows, archiveSeason }) {
   // Chi non rientra nel budget viene lasciato scadere consapevolmente.
   renewCpuContracts(state);
   const retired = [];
-  const practiceReleased = [];
   const expired = [];
   for (const team of state.teams) {
     const staying = [];
@@ -1564,7 +1629,9 @@ export function beginOffseason(state, { standingsRows, archiveSeason }) {
     // Rotazione practice CPU: anziani senza potenziale e prospetti
     // fermi escono nel pool; la practice utente resta intatta.
     if (team.id !== state.userTeamId && !team.isUser) {
-      practiceReleased.push(...rotateCpuPracticeSquad(state, team));
+      // rotateCpuPracticeSquad inserisce già i rilasciati nel pool:
+      // riaggiungerli qui creava i cloni (2026-12-28).
+      rotateCpuPracticeSquad(state, team);
     }
     for (const member of Object.values(team.staff ?? {})) member.age = Math.min(75, (member.age ?? 45) + 1);
     autoDepthChart(team, { onlyMissing: true });
@@ -1581,7 +1648,6 @@ export function beginOffseason(state, { standingsRows, archiveSeason }) {
   }
   state.freeAgents = [
     ...expired.map(({ player }) => player),
-    ...practiceReleased,
     ...state.freeAgents,
   ];
   supplementFreeAgents(state);
@@ -2167,7 +2233,10 @@ export function signFreeAgentToPracticeSquad(state, teamId, playerId) {
   const player = state.freeAgents[index];
   const salary = practiceContractSalary(player, state);
   const signingBonus = Math.round(salary * 0.1 * 100) / 100;
-  if (team.finance.cash - signingBonus < -25) {
+  // Emergenza cassa: la practice economica (bonus minimo) resta
+  // firmabile anche in rosso profondo, altrimenti la practice
+  // crolla e lo sviluppo si ferma (caso Foxes 2029).
+  if (team.finance.cash - signingBonus < -25 && salary > 0.8) {
     return { ok: false, reason: `Cassa insufficiente: bonus firma ${formatMoney(signingBonus)}` };
   }
   state.freeAgents.splice(index, 1);
@@ -2782,12 +2851,32 @@ export function enforceSalaryCap(state, teamId) {
       moves.push(result);
       continue;
     }
-    // A 53 (o ruoli al minimo): esce il contratto peggiore per
-    // qualità/prezzo ed entra un minimo dello stesso ruolo.
-    const candidate = [...team.roster]
+    // A 53 (o ruoli al minimo): esce un contratto costoso ed entra
+    // un minimo dello stesso ruolo. Il rientro è obbligatorio, ma
+    // la scelta guarda l'effetto netto reale: risparmio cap dopo
+    // dead money corrente e rimpiazzo, contro dead money futuro e
+    // buyout cash generati. Tagliare il peggiore per densità senza
+    // guardare il buyout creava la spirale Foxes (2026-12-28).
+    const evaluated = [...team.roster]
       .filter((player) => contractCapHit(player, state.season) > 1.2)
-      .sort((a, b) => score(a) - score(b))[0];
-    if (!candidate) break;
+      .sort((a, b) => score(a) - score(b))
+      .slice(0, 14)
+      .map((player) => {
+        const quote = buyoutQuote(state, team, player);
+        const cheapest = [...state.freeAgents]
+          .filter((fa) => fa.role === player.role)
+          .map((fa) => effectiveFreeAgentAskingPrice(fa, state))
+          .sort((a, b) => a - b)[0] ?? 0.7;
+        const net = roundMoney(quote.capHit - quote.currentDead - cheapest);
+        const cost = roundMoney(quote.futureDead + quote.cash * 0.5);
+        return { player, quote, net, cost, keep: score(player) };
+      });
+    if (!evaluated.length) break;
+    const healthy = evaluated.filter((entry) => entry.net >= 0.3);
+    const chosen = healthy.length
+      ? healthy.sort((a, b) => (a.cost / a.net) - (b.cost / b.net) || a.keep - b.keep)[0]
+      : evaluated.sort((a, b) => b.net - a.net || a.cost - b.cost)[0];
+    const candidate = chosen.player;
     // Rimpiazzo a prezzo reale (sconto invenduto incluso): mai
     // firme d'emergenza a 0,55 inventate. Se il pool non ha un
     // candidato economico del ruolo, minimi generati nel pool comune.

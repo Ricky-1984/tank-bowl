@@ -1098,7 +1098,10 @@ export function continueSeason(state, { jump = false } = {}) {
 function resetSeasonStats(state, { archiveCareer = false } = {}) {
   for (const team of state.teams) {
     team.wins = 0; team.losses = 0; team.ties = 0; team.pointsFor = 0; team.pointsAgainst = 0;
-    for (const player of team.roster) {
+    // Anche practice squad e free agent: chi inizia in practice e
+    // viene promosso non deve portarsi dietro le statistiche della
+    // stagione precedente (leader gonfiati, 2026-12-28).
+    for (const player of [...team.roster, ...(team.practiceSquad ?? [])]) {
       if (archiveCareer && player.seasonStats) {
         player.careerStats ??= {};
         for (const [field, value] of Object.entries(player.seasonStats)) {
@@ -1109,6 +1112,17 @@ function resetSeasonStats(state, { archiveCareer = false } = {}) {
       player.regularSeasonStats = {};
       player.playoffStats = {};
     }
+  }
+  for (const player of state.freeAgents ?? []) {
+    if (archiveCareer && player.seasonStats) {
+      player.careerStats ??= {};
+      for (const [field, value] of Object.entries(player.seasonStats)) {
+        if (Number.isFinite(value)) player.careerStats[field] = (player.careerStats[field] ?? 0) + value;
+      }
+    }
+    player.seasonStats = {};
+    player.regularSeasonStats = {};
+    player.playoffStats = {};
   }
 }
 
@@ -1317,6 +1331,59 @@ export function ensureSeason(state) {
     }
     state.statsSplitVersion = 1;
   }
+  // Riparazione statistiche sporche dalla practice (2026-12-28): chi
+  // era in practice squad a inizio stagione si portava dietro i
+  // numeri dell'anno prima. Se i totali salvati superano la somma
+  // dei box score della stagione corrente, li ricostruiamo da lì.
+  // Solo i giocatori incoerenti vengono toccati.
+  if (state.statsRepairVersion !== 1) {
+    const played = (state.schedule ?? []).filter((fixture) =>
+      fixture.played && fixture.boxScore && fixture.season === state.season);
+    if (played.length || !OFFSEASON_PHASES.includes(state.phase)) {
+      const sums = new Map();
+      for (const fixture of played) {
+        const splitField = fixture.stage === 'regular' ? 'regularSeasonStats' : 'playoffStats';
+        for (const rows of fixture.boxScore.players ?? []) {
+          for (const row of expandPlayerRows(rows)) {
+            const entry = sums.get(row.playerId)
+              ?? { seasonStats: { games: 0 }, regularSeasonStats: { games: 0 }, playoffStats: { games: 0 } };
+            for (const target of [entry.seasonStats, entry[splitField]]) {
+              target.games++;
+              for (const field of PLAYER_STAT_FIELDS) {
+                if (row[field]) target[field] = (target[field] ?? 0) + row[field];
+              }
+            }
+            sums.set(row.playerId, entry);
+          }
+        }
+      }
+      const allPlayers = [
+        ...state.teams.flatMap((team) => [...(team.roster ?? []), ...(team.practiceSquad ?? [])]),
+        ...(state.freeAgents ?? []),
+      ];
+      for (const player of allPlayers) {
+        const entry = sums.get(player.id);
+        const saved = player.seasonStats ?? {};
+        const dirty = PLAYER_STAT_FIELDS.some((field) =>
+          (saved[field] ?? 0) > (entry?.seasonStats[field] ?? 0) + 0.001)
+          || (saved.games ?? 0) > played.length;
+        if (!dirty) continue;
+        const starts = Math.min(saved.starts ?? 0, entry?.seasonStats.games ?? 0);
+        player.seasonStats = { ...(entry?.seasonStats ?? { games: 0 }), starts };
+        player.regularSeasonStats = {
+          ...(entry?.regularSeasonStats ?? { games: 0 }),
+          starts: Math.min(player.regularSeasonStats?.starts ?? starts,
+            entry?.regularSeasonStats.games ?? 0),
+        };
+        player.playoffStats = {
+          ...(entry?.playoffStats ?? { games: 0 }),
+          starts: Math.min(player.playoffStats?.starts ?? 0,
+            entry?.playoffStats.games ?? 0),
+        };
+      }
+      state.statsRepairVersion = 1;
+    }
+  }
   state.week ??= 1;
   ensureCalendar(state);
   syncTeamRecords(state);
@@ -1343,13 +1410,15 @@ export function beginOffseason(state) {
         standingsRows: table,
         computeRecords,
       }));
-      for (const team of state.teams) {
-        for (const player of team.roster) {
-          if (player.seasonStats) {
-            player.careerStats ??= {};
-            for (const [field, value] of Object.entries(player.seasonStats)) {
-              if (Number.isFinite(value)) player.careerStats[field] = (player.careerStats[field] ?? 0) + value;
-            }
+      const archivePlayers = [
+        ...state.teams.flatMap((team) => [...team.roster, ...(team.practiceSquad ?? [])]),
+        ...(state.freeAgents ?? []),
+      ];
+      for (const player of archivePlayers) {
+        if (player.seasonStats) {
+          player.careerStats ??= {};
+          for (const [field, value] of Object.entries(player.seasonStats)) {
+            if (Number.isFinite(value)) player.careerStats[field] = (player.careerStats[field] ?? 0) + value;
           }
         }
       }
