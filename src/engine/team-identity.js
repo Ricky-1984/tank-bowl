@@ -1,6 +1,7 @@
 // Identità visiva squadra: divise, caschi, monogramma, wordmark,
 // capitano, patch campione, numeri ritirati, lancio alternativa
-// e mascotte (nome, archetipo, accessorio, posa).
+// e mascotte (nome, archetipo, accessorio, posa, espressione,
+// copricapo, manto, divisa, numero e taglia).
 // Solo identità/economia merchandising dichiarata: nessun effetto
 // su gameplay, morale, forma o probabilità di vittoria.
 import { hashSeed } from '../utils/random.js';
@@ -16,14 +17,20 @@ export const KIT_MODELS = [
 ];
 export const WORDMARK_STYLES = ['classico', 'moderno', 'universitario', 'aggressivo'];
 export const ALTERNATE_LAUNCH_COST = 6; // M€, addebitato dalle finanze.
-// Mascotte: corpo comune + testa per archetipo, colori dalla divisa
-// casa. 'auto' segue nome/logo squadra finché l'utente non sceglie.
+// Mascotte: corpo comune + testa per archetipo, divisa a scelta
+// (casa/trasferta/alternativa). 'auto' segue nome/logo squadra
+// finché l'utente non sceglie. Solo identità, nessun bonus.
 export const MASCOT_ARCHETYPES = [
   'feroce', 'agile', 'uccello', 'mitologica',
   'guerriero', 'robot', 'oggetto', 'natura',
 ];
 export const MASCOT_ACCESSORIES = ['bandiera', 'pallone', 'megafono', 'nessuno'];
 export const MASCOT_POSES = ['saluto', 'esultanza', 'muscoli'];
+export const MASCOT_EXPRESSIONS = ['sorridente', 'fiera', 'grintosa'];
+export const MASCOT_HEADWEAR = ['nessuno', 'cappellino', 'fascia', 'occhiali'];
+export const MASCOT_FUR_TONES = ['naturale', 'squadra', 'chiaro', 'scuro'];
+export const MASCOT_KITS = ['casa', 'trasferta', 'alternativa'];
+export const MASCOT_SIZES = ['compatta', 'normale', 'gigante'];
 export const MASCOT_ARCHETYPE_LABELS = {
   feroce: 'Animale feroce', agile: 'Animale agile', uccello: 'Uccello',
   mitologica: 'Creatura mitologica', guerriero: 'Guerriero',
@@ -224,6 +231,12 @@ function sanitizeMascotName(value, fallback) {
   return clean || fallback;
 }
 
+function sanitizeMascotNumber(value, fallback) {
+  const digits = String(value ?? '').replace(/\D/g, '');
+  if (!digits) return fallback;
+  return String(Math.max(0, Math.min(99, Number(digits)))).padStart(2, '0');
+}
+
 function sanitizeMascot(team, raw, seed, isUser) {
   const mascot = raw && typeof raw === 'object' ? raw : {};
   const archetypeChoice = mascot.archetype === 'auto'
@@ -238,6 +251,24 @@ function sanitizeMascot(team, raw, seed, isUser) {
       isUser ? 'bandiera' : pick(MASCOT_ACCESSORIES, Math.floor(seed / 41))),
     pose: valid(mascot.pose, MASCOT_POSES,
       isUser ? 'saluto' : pick(MASCOT_POSES, Math.floor(seed / 43))),
+    expression: valid(mascot.expression, MASCOT_EXPRESSIONS,
+      isUser ? 'sorridente' : pick(MASCOT_EXPRESSIONS, Math.floor(seed / 47))),
+    // CPU: varietà con misura, quasi sempre divisa casa, manto
+    // naturale, nessun copricapo e taglia normale.
+    headwear: valid(mascot.headwear, MASCOT_HEADWEAR,
+      isUser || Math.abs(Math.floor(seed / 53)) % 10 < 6
+        ? 'nessuno' : pick(MASCOT_HEADWEAR.slice(1), Math.floor(seed / 53))),
+    furTone: valid(mascot.furTone, MASCOT_FUR_TONES,
+      isUser || Math.abs(Math.floor(seed / 59)) % 10 < 7
+        ? 'naturale' : pick(MASCOT_FUR_TONES.slice(1), Math.floor(seed / 59))),
+    kit: valid(mascot.kit, MASCOT_KITS,
+      isUser || Math.abs(Math.floor(seed / 61)) % 10 < 7 ? 'casa'
+        : Math.abs(Math.floor(seed / 61)) % 10 < 9 ? 'alternativa' : 'trasferta'),
+    size: valid(mascot.size, MASCOT_SIZES,
+      isUser || Math.abs(Math.floor(seed / 67)) % 10 < 7
+        ? 'normale' : pick(['compatta', 'gigante'], Math.floor(seed / 67))),
+    number: sanitizeMascotNumber(mascot.number,
+      isUser ? '00' : String(Math.abs(seed) % 100).padStart(2, '0')),
   };
 }
 
@@ -253,6 +284,12 @@ export function mascotFor(team) {
     archetypeChoice: mascot.archetype,
     accessory: mascot.accessory,
     pose: mascot.pose,
+    expression: mascot.expression,
+    headwear: mascot.headwear,
+    furTone: mascot.furTone,
+    kit: mascot.kit,
+    size: mascot.size,
+    number: mascot.number,
   };
 }
 

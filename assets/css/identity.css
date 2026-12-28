@@ -48,6 +48,10 @@
   width: min(240px, 72vw); filter: drop-shadow(0 16px 20px rgb(0 0 0 / .38));
 }
 .identity-mascot-name { font-size: 1.25rem; font-weight: 900; text-align: center; overflow-wrap: anywhere; }
+/* Dieci scelte mascotte: due colonne su desktop, nome a tutta
+   larghezza; su telefono una colonna con target grandi. */
+.identity-mascot-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; }
+.identity-mascot-controls > label:first-child { grid-column: 1 / -1; }
 .identity-mascot-sub { text-align: center; }
 
 .identity-kit-preview {
@@ -200,6 +204,7 @@
     grid-template-columns: minmax(0, 1fr);
   }
   .identity-mascot-preview .identity-mascot-svg { width: min(210px, 68vw); }
+  .identity-mascot-controls { grid-template-columns: minmax(0, 1fr); }
   .identity-kit-preview { aspect-ratio: 1 / 1.04; min-height: 330px; border-radius: 14px; }
   .identity-kit-front { width: 48%; top: 24%; left: 52%; }
   .identity-kit-helmet { width: 40%; left: -1%; top: 18%; }

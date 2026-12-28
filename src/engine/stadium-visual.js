@@ -307,7 +307,7 @@ export function deriveStadiumVisualModel({
       : null,
     vipCount ? `box VIP in ${vipCount} ${vipCount === 1 ? 'settore' : 'settori'}` : null,
     blimp ? `dirigibile sponsor ${blimpLabel} in volo sopra lo stadio` : null,
-    mascot ? `mascotte ${mascot.name} a bordo campo` : null,
+    mascot ? `mascotte ${mascot.name} fuori dallo stadio, sul piazzale d'ingresso` : null,
     `Monogramma ${monogram} e wordmark ${wordmark} su LED, end zone${blimp ? ' e dirigibile' : ''}`,
     trophyCase.titles.length
       ? `bacheca con ${trophyCase.titles.length} ${trophyCase.titles.length === 1 ? 'titolo' : 'titoli'} (${trophyCase.titles.map((title) => title.season).join(', ')}) appesi in tribuna`

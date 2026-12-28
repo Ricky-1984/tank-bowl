@@ -572,7 +572,7 @@ export function renderStadium(root, ctx) {
     grid.append(effectsCard);
     grid.append(trophyCaseCard());
     // Card mascotte in Panoramica: stessa identità dell'editor
-    // Divise, a bordo campo anche nella vista 3D qui sopra.
+    // Divise, fuori dallo stadio 3D sul piazzale d'ingresso.
     try {
       const mascot = mascotFor(team);
       const mascotCard = el('section', 'card stadium-mascot-card');
@@ -585,10 +585,10 @@ export function renderStadium(root, ctx) {
       if (svg) svg.style.cssText = 'width:min(180px,60vw);height:auto;display:block';
       mascotCard.append(art);
       mascotCard.append(el('p', 'muted',
-        `${MASCOT_ARCHETYPE_LABELS[mascot.archetype]} in divisa casa, numero 00: `
-        + 'la trovi a bordo campo nella vista 3D, in preparazione partita e '
-        + 'nel banner punti. Nome, archetipo, accessorio e posa si cambiano '
-        + 'in Impostazioni → Divise.'));
+        `${MASCOT_ARCHETYPE_LABELS[mascot.archetype]}, numero ${mascot.number}: `
+        + 'la trovi fuori dallo stadio nella vista 3D, sul piazzale '
+        + 'd’ingresso, in preparazione partita e nel banner punti. '
+        + 'Aspetto, divisa e numero si cambiano in Impostazioni → Divise.'));
       grid.append(mascotCard);
     } catch { /* mascotte decorativa */ }
     wrap.append(grid);
