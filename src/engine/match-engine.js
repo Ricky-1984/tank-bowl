@@ -333,12 +333,16 @@ export function simulateMatch(home, away, options = {}) {
     `Kickoff! ${home.city} ${home.name} ospitano ${away.city} ${away.name}.`);
 
   let offense = random.chance(0.5) ? 0 : 1;
+  // Chi riceve il kickoff iniziale lascia quello del secondo tempo
+  // all'altra squadra, come in NFL: non dipende da chi aveva palla
+  // alla fine del secondo quarto.
+  const openingReceiver = offense;
   let yardLine = scheduleKickoff(offense);
 
   for (let quarter = 1; quarter <= 4; quarter++) {
     let clock = 900;
     if (quarter === 3) {
-      offense = 1 - offense;
+      offense = 1 - openingReceiver;
       push(quarter, clock, null, 'info', 'Inizia il secondo tempo.');
       yardLine = scheduleKickoff(offense);
     }

@@ -63,6 +63,12 @@ function run(mode, games = 800) {
       recoveries += teamStats.onsideRecoveries;
       krStats += teamStats.kickoffReturns;
     });
+    // Kickoff iniziale e di secondo tempo a squadre diverse.
+    const openingDrive = result.events.find((event) => event.type === 'drive' && event.quarter === 1);
+    const secondHalfDrive = result.events.find((event) => event.type === 'drive' && event.quarter === 3);
+    assert.ok(openingDrive && secondHalfDrive, `${mode}: drive di apertura dei due tempi`);
+    assert.notEqual(secondHalfDrive.teamId, openingDrive.teamId,
+      `${mode}: il secondo tempo riceve l'altra squadra`);
     for (const event of result.events) {
       if (event.text.startsWith('Onside kick')) {
         chronicleOnside++;
@@ -94,6 +100,6 @@ assert.match(management, /Recupero 8%/);
 const boxScore = readFileSync(new URL('../src/ui/components/box-score.js', import.meta.url), 'utf8');
 assert.match(boxScore, /Onside kick \(recuperati\/tentati\)/);
 const sw = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
-assert.match(sw, /tank-bowl-v132/);
+assert.match(sw, /tank-bowl-v133/);
 
 console.log(`OK onside in svantaggio: auto ${auto.attempts} tentativi, aggressivo ${aggressive.attempts}, recupero ${(recoveryRate * 100).toFixed(1)}%, ritorni fantasma 0`);
