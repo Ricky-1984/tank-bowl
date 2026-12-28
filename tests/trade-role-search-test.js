@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createCareer } from '../src/state/game-state.js';
 import { playerTradeValue } from '../src/engine/market.js';
-import { previousDraftRows, tradeRoleSearchResults } from '../src/ui/pages/market.js';
+import { offerPlayerStatus, previousDraftRows, tradeRoleSearchResults } from '../src/ui/pages/market.js';
+import { starterIds } from '../src/engine/management.js';
 
 const state = createCareer({ seed: 'trade-role-search' });
 const user = state.teams.find((team) => team.isUser);
@@ -149,5 +150,23 @@ assert.match(page, /String\(playerTradeValue\(player, state\)\)/,
   'builder: valore mostrato in riga con state');
 assert.doesNotMatch(page, /playerTradeValue\((player|a|b)\)/,
   'nessun valore di scambio senza state in market.js');
+
+// Offerte ricevute: titolare o riserva a colpo d'occhio, stessa
+// fonte di Rosa/Formazione (depthChart), su entrambi i lati.
+const userStarters = starterIds(user);
+const myStarter = user.roster.find((player) => userStarters.has(player.id));
+const myReserve = user.roster.find((player) => !userStarters.has(player.id));
+assert.equal(offerPlayerStatus(user, myStarter, { own: true }).starter, true);
+assert.match(offerPlayerStatus(user, myStarter, { own: true }).label,
+  new RegExp(`^★ Titolare tuo · ${myStarter.role}\\d+$`));
+assert.equal(offerPlayerStatus(user, myReserve, { own: true }).starter, false);
+assert.match(offerPlayerStatus(user, myReserve, { own: true }).label,
+  new RegExp(`^Riserva tuo · \\d+° ${myReserve.role} in rosa$`));
+const other = state.teams.find((team) => !team.isUser);
+const theirStarter = other.roster.find((player) => starterIds(other).has(player.id));
+assert.match(offerPlayerStatus(other, theirStarter).label, /^★ Titolare da loro · /);
+assert.equal(offerPlayerStatus(null, myStarter), null);
+assert.match(page, /market-offer-status/);
+assert.match(page, /offerSide\('Dai'[\s\S]{0,120}0, true\)/);
 
 console.log('trade-role-search-test PASS · 1643 giocatori, 31 squadre, filtri/ordinamenti/UI');

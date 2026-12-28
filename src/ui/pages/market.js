@@ -25,6 +25,7 @@ import {
   signRecommendedFreeAgents, simulateDraftUntilUser,
   teamLabel, teamPicks,
 } from '../../engine/market.js';
+import { sortedByRole, starterIds } from '../../engine/management.js';
 import { ROSTER_TEMPLATE } from '../../engine/team-generator.js';
 import { playerNumber } from '../components/player-avatar.js';
 import { ensureTeamIdentity, identityFor, isCaptain } from '../../engine/team-identity.js';
@@ -1084,12 +1085,38 @@ export function tradeRoleSearchResults(state, { role = 'Tutti', query = '', sort
   return results.sort(sorters[sort] ?? sorters.valore);
 }
 
+// Stato in formazione del giocatore in un'offerta ricevuta: da
+// cellulare, senza aprire Rosa/Formazione, si deve capire subito se
+// chi ti chiedono è un tuo titolare o una riserva (e simmetricamente
+// se chi ricevi è titolare da loro). Titolare = slot scelto in
+// depthChart (la stessa fonte di Rosa, scheda giocatore e motore);
+// riserva = posizione nel ruolo in rosa per valore effettivo.
+export function offerPlayerStatus(owner, player, { own = false } = {}) {
+  if (!owner || !player) return null;
+  const where = own ? 'tuo' : 'da loro';
+  if (starterIds(owner).has(player.id)) {
+    const slot = (owner.depthChart?.[player.role] ?? []).indexOf(player.id);
+    return {
+      starter: true,
+      label: `★ Titolare ${where}${slot >= 0 ? ` · ${player.role}${slot + 1}` : ''}`,
+    };
+  }
+  const rank = sortedByRole(owner, player.role)
+    .findIndex((candidate) => candidate.id === player.id);
+  return {
+    starter: false,
+    label: `Riserva ${where}${rank >= 0 ? ` · ${rank + 1}° ${player.role} in rosa` : ''}`,
+  };
+}
+
 function tradesPanel(ctx, team, refresh, status) {
   const state = ctx.state;
   const wrap = el('div', 'management-panel');
   const offers = generateTradeOffers(state);
   const playerById = (id) => state.teams.flatMap((item) => item.roster)
     .find((player) => player.id === id) ?? null;
+  const ownerByPlayerId = (id) => state.teams
+    .find((item) => item.roster.some((player) => player.id === id)) ?? null;
   const pickById = (id) => state.market.picks.find((pick) => pick.id === id) ?? null;
   // Scelte sempre in ordine leggibile: anno, round, valore.
   const sortedPicks = (picks) => [...picks].sort((a, b) =>
@@ -1101,7 +1128,7 @@ function tradesPanel(ctx, team, refresh, status) {
   // motore, sconto consolidamento sugli asset e salario trattenuto a
   // valore pieno, quindi somma piena e sconto restano visibili e le
   // righe sommano sempre al totale mostrato.
-  function offerSide(title, total, playerIds, pickIds, retainedPct = 0) {
+  function offerSide(title, total, playerIds, pickIds, retainedPct = 0, own = false) {
     const side = el('section', 'market-offer-side');
     const heading = el('div', 'market-offer-side-heading');
     heading.append(el('h6', null, title),
@@ -1117,10 +1144,16 @@ function tradesPanel(ctx, team, refresh, status) {
       const value = playerTradeValue(player, state);
       rawTotal += value;
       const row = el('li', 'market-offer-item');
-      row.append(
-        el('span', null, `${player.name} · ${player.role} ${player.overall}`),
-        el('strong', null, String(value)),
-      );
+      const playerText = el('span', 'market-offer-player');
+      playerText.append(el('span', null,
+        `${player.name} · ${player.role} ${player.overall}`));
+      const status = offerPlayerStatus(ownerByPlayerId(id), player, { own });
+      if (status) {
+        playerText.append(el('small',
+          `market-offer-status${status.starter ? ' is-starter' : ''}`,
+          status.label));
+      }
+      row.append(playerText, el('strong', null, String(value)));
       list.append(row);
       if (retainedPct) {
         const plan = retainedSalaryPlan(state, player, retainedPct);
@@ -1165,7 +1198,10 @@ function tradesPanel(ctx, team, refresh, status) {
     const lines = [`${teamLabel(state, offer.fromTeamId)} offre:`];
     for (const id of offer.receivePlayerIds ?? []) {
       const player = playerById(id);
-      if (player) lines.push(`· ${player.name} (${player.role} ${player.overall})`);
+      if (player) {
+        const status = offerPlayerStatus(ownerByPlayerId(id), player);
+        lines.push(`· ${player.name} (${player.role} ${player.overall}${status ? `, ${status.label}` : ''})`);
+      }
     }
     for (const pick of sortedPicks((offer.receivePickIds ?? []).map(pickById).filter(Boolean))) {
       lines.push(`· ${pickLabel(state, pick)}`);
@@ -1173,7 +1209,10 @@ function tradesPanel(ctx, team, refresh, status) {
     lines.push('In cambio di:');
     for (const id of offer.givePlayerIds ?? []) {
       const player = playerById(id);
-      if (player) lines.push(`· ${player.name} (${player.role} ${player.overall})`);
+      if (player) {
+        const status = offerPlayerStatus(ownerByPlayerId(id), player, { own: true });
+        lines.push(`· ${player.name} (${player.role} ${player.overall}${status ? `, ${status.label}` : ''})`);
+      }
     }
     for (const pick of sortedPicks((offer.givePickIds ?? []).map(pickById).filter(Boolean))) {
       lines.push(`· ${pickLabel(state, pick)}`);
@@ -1193,7 +1232,7 @@ function tradesPanel(ctx, team, refresh, status) {
       sides.append(
         offerSide('Ricevi', offer.offerValue, offer.receivePlayerIds, offer.receivePickIds,
           offer.retainedReceivePct ?? 0),
-        offerSide('Dai', offer.targetValue, offer.givePlayerIds, offer.givePickIds),
+        offerSide('Dai', offer.targetValue, offer.givePlayerIds, offer.givePickIds, 0, true),
       );
       card.append(sides);
       const releaseNote = offer.summary?.match(/\(([^)]*taglierebbe[^)]*)\)\.?$/)?.[1];

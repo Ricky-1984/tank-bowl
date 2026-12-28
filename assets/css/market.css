@@ -71,6 +71,18 @@
   gap: .8rem; overflow-wrap: anywhere;
 }
 .market-offer-item strong { font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* Titolare o riserva sotto il nome: a colpo d'occhio da cellulare,
+   senza aprire Rosa/Formazione per decidere sull'offerta. */
+.market-offer-player { display: grid; gap: .15rem; min-width: 0; }
+.market-offer-status {
+  justify-self: start; padding: .08rem .45rem; border-radius: 999px;
+  border: 1px solid var(--border); color: var(--muted);
+  font-size: .78rem; font-weight: 750; white-space: nowrap;
+}
+.market-offer-status.is-starter {
+  color: var(--accent); border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+}
 .market-offer-discount { color: var(--muted); }
 .market-offer-note { margin: .5rem 0 0; }
 .market-picker h5 { margin: 0 0 .5rem; font-size: 1rem; }
