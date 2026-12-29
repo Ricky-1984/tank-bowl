@@ -3133,8 +3133,29 @@ export function maintainCpuRosters(state) {
   }
   return moves;
 }
-// Le CPU possono "rubare" dalla practice squad utente con un'offerta:
-// se accettata, il giocatore va a loro e tu incassi un indennizzo.
+// Offerte practice squad in entrambe le direzioni, con la stessa
+// formula: le CPU possono "rubare" dalla practice utente con un
+// indennizzo (l'utente accetta o rifiuta) e l'utente può offrire
+// lo stesso indennizzo per un giocatore della practice CPU, che
+// entra direttamente nella sua rosa. Massimo due movimenti a
+// settimana per direzione, overall minimo 68, solo preseason e
+// stagione regolare. Chi compra paga l'indennizzo in cassa e un
+// contratto da rosa di 2 anni al 70% dello stipendio di mercato.
+export const PRACTICE_OFFER_MIN_OVERALL = 68;
+export const PRACTICE_OFFER_WEEKLY_LIMIT = 2;
+
+export function practiceOfferCompensation(player) {
+  return Math.round((0.6 + Math.max(0, player.overall - 65) * 0.12) * 100) / 100;
+}
+
+export function practiceOfferSalary(player) {
+  return Math.round(Math.max(0.6, salaryFor(player) * 0.7) * 100) / 100;
+}
+
+function practiceOfferWeekKey(state) {
+  return `${state.season}-${state.phase}-${state.week ?? 0}`;
+}
+
 export function practiceSquadOffers(state) {
   ensureMarket(state);
   const user = state.teams.find((team) => team.id === state.userTeamId);
@@ -3142,15 +3163,16 @@ export function practiceSquadOffers(state) {
   const random = createRandom(`${state.seed}-ps-offerte-${state.season}-${state.week}`);
   const dismissed = new Set(state.market.dismissedPracticeOffers ?? []);
   return user.practiceSquad
-    .filter((player) => player.overall >= 68 && random.chance(0.4))
-    .slice(0, 2)
+    .filter((player) => player.overall >= PRACTICE_OFFER_MIN_OVERALL && random.chance(0.4))
+    .slice(0, PRACTICE_OFFER_WEEKLY_LIMIT)
     .map((player) => {
       const cpu = random.pick(state.teams.filter((team) => !team.isUser));
       return {
         id: `ps-offerta-${state.season}-${state.week}-${player.id}-${cpu.id}`,
         playerId: player.id, playerName: player.name, role: player.role,
         overall: player.overall, fromTeamId: cpu.id,
-        compensation: Math.round((0.6 + Math.max(0, player.overall - 65) * 0.12) * 100) / 100,
+        compensation: practiceOfferCompensation(player),
+        salary: practiceOfferSalary(player),
       };
     })
     .filter((offer) => !dismissed.has(offer.id));
@@ -3165,6 +3187,27 @@ export function dismissPracticeOffer(state, offer) {
   return { ok: true };
 }
 
+// Trasferimento practice -> rosa dell'altra squadra: stessa
+// contabilità in entrambe le direzioni (indennizzo in cassa,
+// contratto 2 anni al 70% del mercato, depth chart aggiornata).
+function transferPracticePlayer(state, fromTeam, toTeam, player, compensation) {
+  const index = fromTeam.practiceSquad.findIndex((candidate) => candidate.id === player.id);
+  if (index < 0) return null;
+  fromTeam.practiceSquad.splice(index, 1);
+  const salary = practiceOfferSalary(player);
+  delete player.practiceSeasons;
+  delete player.faDiscount;
+  delete player.faWeeksUnsigned;
+  player.contract = { salary, yearsLeft: 2, type: 'veteran' };
+  player.morale = clamp((player.morale ?? 65) + 3, 5, 99);
+  player.moraleReason = 'Promosso in rosa dalla practice squad avversaria';
+  toTeam.roster.push(player);
+  addLedger(state, fromTeam, `Indennizzo practice squad ${player.name}`, compensation, 'mercato');
+  addLedger(state, toTeam, `Acquisto practice squad ${player.name}`, -compensation, 'mercato');
+  autoDepthChart(toTeam, { onlyMissing: true });
+  return { player, salary, compensation };
+}
+
 export function acceptPracticeOffer(state, offer) {
   ensureMarket(state);
   if (state.liveMatch) return { ok: false, reason: 'Partita in corso: mercato bloccato fino a fine cronaca' };
@@ -3173,7 +3216,7 @@ export function acceptPracticeOffer(state, offer) {
   const index = user?.practiceSquad.findIndex((player) => player.id === offer.playerId) ?? -1;
   if (!user || !cpu || index < 0) return { ok: false, reason: 'Offerta non più valida' };
   const player = user.practiceSquad[index];
-  const salary = Math.round(Math.max(0.6, salaryFor(player) * 0.7) * 100) / 100;
+  const salary = practiceOfferSalary(player);
   let worst = null;
   if (cpu.roster.length >= ROSTER_LIMIT) {
     const minimums = Object.fromEntries(STARTER_SLOTS);
@@ -3189,14 +3232,84 @@ export function acceptPracticeOffer(state, offer) {
   const capCheck = checkSalaryCap(state, cpu, [...projected, salary], { incomingSalary: salary });
   if (!capCheck.ok) return { ok: false, reason: capCheck.reason, capCheck };
   if (worst) cutPlayer(state, cpu.id, worst.id);
-  user.practiceSquad.splice(index, 1);
-  player.contract = { salary, yearsLeft: 2, type: 'veteran' };
-  cpu.roster.push(player);
-  addLedger(state, user, `Indennizzo practice squad ${player.name}`, offer.compensation, 'mercato');
-  addLedger(state, cpu, `Acquisto practice squad ${player.name}`, -offer.compensation, 'mercato');
+  const moved = transferPracticePlayer(state, user, cpu, player, offer.compensation);
   dismissPracticeOffer(state, offer);
-  autoDepthChart(cpu, { onlyMissing: true });
-  return { ok: true, player };
+  return { ok: true, player, salary: moved.salary };
+}
+
+// Practice squad avversarie sfogliabili dall'utente: stessa
+// visibilità che le CPU hanno sulla sua, ordinate per overall.
+export function cpuPracticeSquadPlayers(state) {
+  ensureMarket(state);
+  return state.teams
+    .filter((team) => team.id !== state.userTeamId)
+    .flatMap((team) => (team.practiceSquad ?? []).map((player) => ({
+      teamId: team.id,
+      teamName: teamLabel(state, team.id),
+      player,
+      compensation: practiceOfferCompensation(player),
+      salary: practiceOfferSalary(player),
+      eligible: player.overall >= PRACTICE_OFFER_MIN_OVERALL,
+    })))
+    .sort((a, b) => b.player.overall - a.player.overall
+      || (b.player.potential ?? 0) - (a.player.potential ?? 0)
+      || a.player.name.localeCompare(b.player.name, 'it'));
+}
+
+export function userPracticeOfferStatus(state) {
+  ensureMarket(state);
+  const key = practiceOfferWeekKey(state);
+  const used = (state.market.userPracticeAcquisitions ?? [])
+    .filter((entry) => entry.key === key).length;
+  return {
+    used,
+    remaining: Math.max(0, PRACTICE_OFFER_WEEKLY_LIMIT - used),
+    limit: PRACTICE_OFFER_WEEKLY_LIMIT,
+  };
+}
+
+// Offerta dell'utente per un giocatore della practice CPU: entra
+// subito nella sua rosa (nessun taglio automatico: se la rosa è
+// piena deve fare posto lui, come per le promozioni).
+export function offerForCpuPracticePlayer(state, fromTeamId, playerId) {
+  ensureMarket(state);
+  if (!['regular', 'preseason'].includes(state.phase)) {
+    return { ok: false, reason: 'Le offerte practice si fanno in preseason e stagione regolare' };
+  }
+  if (state.liveMatch) return { ok: false, reason: 'Partita in corso: mercato bloccato fino a fine cronaca' };
+  const user = state.teams.find((team) => team.id === state.userTeamId);
+  const cpu = state.teams.find((team) => team.id === fromTeamId && team.id !== state.userTeamId);
+  const player = cpu?.practiceSquad.find((candidate) => candidate.id === playerId) ?? null;
+  if (!user || !cpu || !player) return { ok: false, reason: 'Giocatore non più nella practice avversaria' };
+  if (player.overall < PRACTICE_OFFER_MIN_OVERALL) {
+    return { ok: false, reason: `Overall ${player.overall}: le offerte practice partono da ${PRACTICE_OFFER_MIN_OVERALL}` };
+  }
+  if (userPracticeOfferStatus(state).remaining <= 0) {
+    return { ok: false, reason: `Hai già preso ${PRACTICE_OFFER_WEEKLY_LIMIT} giocatori dalle practice avversarie questa settimana` };
+  }
+  const limit = state.phase === 'preseason' ? PRESEASON_LIMIT : ROSTER_LIMIT;
+  if (user.roster.length >= limit) {
+    return { ok: false, reason: `Rosa già a ${limit}: taglia un giocatore per fare spazio` };
+  }
+  const compensation = practiceOfferCompensation(player);
+  if (user.finance.cash - compensation < -25) {
+    return { ok: false, reason: `Cassa insufficiente: indennizzo ${formatMoney(compensation)}` };
+  }
+  const salary = practiceOfferSalary(player);
+  const capCheck = checkSalaryCap(state, user,
+    [...user.roster.map((item) => contractCapHit(item, state.season)), salary],
+    { incomingSalary: salary });
+  if (!capCheck.ok) return { ok: false, reason: capCheck.reason, capCheck };
+  const moved = transferPracticePlayer(state, cpu, user, player, compensation);
+  state.market.userPracticeAcquisitions = [
+    ...(state.market.userPracticeAcquisitions ?? []),
+    { key: practiceOfferWeekKey(state), playerId: player.id, fromTeamId: cpu.id },
+  ].slice(-40);
+  // La CPU rimpiazza il posto practice la settimana successiva,
+  // come dopo una sua promozione per merito/infortunio.
+  state.market.practiceRefillDue ??= {};
+  state.market.practiceRefillDue[cpu.id] = practiceOfferWeekKey(state);
+  return { ok: true, player, salary: moved.salary, compensation };
 }
 
 // ---------- Scambi ----------

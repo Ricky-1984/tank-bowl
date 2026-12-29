@@ -6,9 +6,12 @@ import { createCareer } from '../src/state/game-state.js';
 import { payroll } from '../src/engine/finances.js';
 import { PRACTICE_TRAINING_FACTOR, applyWeeklyManagement } from '../src/engine/management.js';
 import {
-  PRACTICE_SQUAD_LIMIT, acceptPracticeOffer, cutPlayer, dismissPracticeOffer,
-  ensureInSeasonFreeAgents, freeAgentPoolTargets, maintainCpuRosters, practiceContractSalary, practiceSquadOffers,
-  promotePracticePlayer, releasePracticePlayer, signFreeAgentToPracticeSquad,
+  PRACTICE_OFFER_MIN_OVERALL, PRACTICE_OFFER_WEEKLY_LIMIT, PRACTICE_SQUAD_LIMIT,
+  acceptPracticeOffer, cpuPracticeSquadPlayers, cutPlayer, dismissPracticeOffer,
+  ensureInSeasonFreeAgents, freeAgentPoolTargets, maintainCpuRosters,
+  offerForCpuPracticePlayer, practiceContractSalary, practiceOfferCompensation,
+  practiceOfferSalary, practiceSquadOffers, promotePracticePlayer, releasePracticePlayer,
+  signFreeAgentToPracticeSquad, userPracticeOfferStatus,
 } from '../src/engine/market.js';
 
 const state = createCareer({ seed: 'practice-in-stagione' });
@@ -215,5 +218,108 @@ assert.equal(PRACTICE_TRAINING_FACTOR, 0.5);
   assert.ok(team.practiceSquad.some((p) => p.form !== 30), 'forma practice aggiornata');
 }
 assert.match(marketPage, /ci si allena a ritmo ridotto/);
+
+// Offerte dell'utente per le practice CPU: stessa formula delle
+// offerte CPU, entra in rosa, max 2 a settimana, niente tagli
+// automatici a rosa piena, sotto overall 68 niente offerta.
+{
+  const buyState = createCareer({ seed: 'practice-avversarie' });
+  const buyer = buyState.teams.find((team) => team.id === buyState.userTeamId);
+  const seller = buyState.teams.find((team) => !team.isUser);
+  const otherSeller = buyState.teams.filter((team) => !team.isUser)[1];
+  const makePractice = (team, id, overall) => {
+    const player = { ...team.roster[0], id, name: `Practice ${id}`, overall,
+      potential: overall + 4, age: 24, injuryDays: 0,
+      contract: { salary: 0.5, yearsLeft: 1, type: 'practice' } };
+    team.practiceSquad = [...(team.practiceSquad ?? []), player];
+    return player;
+  };
+  const star = makePractice(seller, 'ps-cpu-1', 80);
+  const second = makePractice(otherSeller, 'ps-cpu-2', 78);
+  const third = makePractice(otherSeller, 'ps-cpu-3', 76);
+  const weak = makePractice(seller, 'ps-cpu-debole', PRACTICE_OFFER_MIN_OVERALL - 1);
+
+  // Elenco avversarie: visibile, ordinato, con indennizzo e
+  // stipendio dalla stessa formula delle offerte CPU.
+  const listed = cpuPracticeSquadPlayers(buyState);
+  const listedStar = listed.find((entry) => entry.player.id === star.id);
+  assert.ok(listedStar, 'practice CPU elencata');
+  assert.equal(listedStar.compensation, practiceOfferCompensation(star));
+  assert.equal(listedStar.salary, practiceOfferSalary(star));
+  assert.equal(listedStar.eligible, true);
+  assert.equal(listed.find((entry) => entry.player.id === weak.id).eligible, false);
+  assert.ok(!listed.some((entry) => entry.teamId === buyer.id), 'niente propria practice in elenco');
+
+  // Sotto overall minimo: rifiutata con motivo.
+  const weakOffer = offerForCpuPracticePlayer(buyState, seller.id, weak.id);
+  assert.equal(weakOffer.ok, false);
+  assert.match(weakOffer.reason, /68/);
+
+  // Rosa piena: rifiutata, nessun taglio automatico.
+  assert.equal(buyer.roster.length, 53);
+  const fullOffer = offerForCpuPracticePlayer(buyState, seller.id, star.id);
+  assert.equal(fullOffer.ok, false);
+  assert.match(fullOffer.reason, /taglia un giocatore/);
+  assert.equal(buyer.roster.length, 53, 'nessun taglio automatico per l’utente');
+  assert.ok(seller.practiceSquad.some((player) => player.id === star.id));
+
+  // Fatto posto: acquisto riuscito, contabilità simmetrica.
+  const cuttable = [...buyer.roster]
+    .filter((player) => buyer.roster.filter((c) => c.role === player.role).length > 3)
+    .sort((a, b) => a.overall - b.overall)[0];
+  assert.equal(cutPlayer(buyState, buyer.id, cuttable.id).ok, true);
+  const buyerCash = buyer.finance.cash;
+  const sellerCash = seller.finance.cash;
+  const bought = offerForCpuPracticePlayer(buyState, seller.id, star.id);
+  assert.equal(bought.ok, true, bought.reason);
+  assert.ok(buyer.roster.some((player) => player.id === star.id), 'giocatore nella rosa utente');
+  assert.ok(!seller.practiceSquad.some((player) => player.id === star.id), 'fuori dalla practice CPU');
+  assert.equal(star.contract.yearsLeft, 2);
+  assert.equal(star.contract.salary, practiceOfferSalary(star));
+  assert.ok(Math.abs((buyerCash - buyer.finance.cash) - bought.compensation) < 0.01,
+    'indennizzo pagato in cassa');
+  assert.ok(Math.abs((seller.finance.cash - sellerCash) - bought.compensation) < 0.01,
+    'indennizzo incassato dalla CPU');
+  assert.equal(userPracticeOfferStatus(buyState).remaining, PRACTICE_OFFER_WEEKLY_LIMIT - 1);
+
+  // Secondo acquisto ok, terzo nella stessa settimana bloccato.
+  const cuttable2 = [...buyer.roster]
+    .filter((player) => player.id !== star.id
+      && buyer.roster.filter((c) => c.role === player.role).length > 3)
+    .sort((a, b) => a.overall - b.overall)[0];
+  assert.equal(cutPlayer(buyState, buyer.id, cuttable2.id).ok, true);
+  assert.equal(offerForCpuPracticePlayer(buyState, otherSeller.id, second.id).ok, true);
+  const cuttable3 = [...buyer.roster]
+    .filter((player) => ![star.id, second.id].includes(player.id)
+      && buyer.roster.filter((c) => c.role === player.role).length > 3)
+    .sort((a, b) => a.overall - b.overall)[0];
+  assert.equal(cutPlayer(buyState, buyer.id, cuttable3.id).ok, true);
+  const thirdOffer = offerForCpuPracticePlayer(buyState, otherSeller.id, third.id);
+  assert.equal(thirdOffer.ok, false, 'max 2 acquisti practice a settimana');
+  assert.match(thirdOffer.reason, /questa settimana/);
+  // Settimana successiva: si può di nuovo.
+  buyState.week += 1;
+  assert.equal(userPracticeOfferStatus(buyState).remaining, PRACTICE_OFFER_WEEKLY_LIMIT);
+  assert.equal(offerForCpuPracticePlayer(buyState, otherSeller.id, third.id).ok, true);
+
+  // Fuori fase (offseason/playoff) e a cronaca in corso: bloccato.
+  buyState.phase = 'wildcard';
+  const playoffTarget = makePractice(seller, 'ps-cpu-playoff', 79);
+  assert.equal(offerForCpuPracticePlayer(buyState, seller.id, playoffTarget.id).ok, false);
+  buyState.phase = 'regular';
+  buyState.liveMatch = { fixtureId: 'test' };
+  assert.equal(offerForCpuPracticePlayer(buyState, seller.id, playoffTarget.id).ok, false);
+  delete buyState.liveMatch;
+
+  // UI: tab Avversarie con offerta e conferma, practice visibile
+  // anche nella pagina Rosa avversaria.
+  assert.match(marketPage, /Practice avversarie/);
+  assert.match(marketPage, /Offri indennizzo/);
+  assert.match(marketPage, /offerForCpuPracticePlayer/);
+  assert.match(marketPage, /cpuPracticeSquadPlayers/);
+  const rosterPage = readFileSync(new URL('../src/ui/pages/roster.js', import.meta.url), 'utf8');
+  assert.match(rosterPage, /Practice squad \(\$\{practice\.length\}\)/);
+  assert.match(rosterPage, /Mercato → Rosa e practice → Avversarie/);
+}
 
 console.log('practice-squad-test PASS · firma/promozione/taglio/offerte CPU in stagione');
