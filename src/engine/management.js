@@ -438,7 +438,7 @@ function staffName(random, used) {
 
 // ---------- Staff vivo (Fase 4) ----------
 // Contratti con scadenza e stipendio bloccato alla firma (prezzo
-// di mercato indicizzato agli introiti: +4,2% ogni 3 stagioni,
+// di mercato indicizzato agli introiti: +2,1% ogni anno,
 // stessa regola dichiarata delle entrate), esperienza e
 // progressione/declino, ritiri annunciati un anno prima, pool
 // candidati persistente e finito (~50, 10 per ruolo) condiviso:
@@ -483,14 +483,22 @@ export function staffRetirementBand(age) {
 
 const roundMoney2 = (value) => Math.round(value * 100) / 100;
 const seasonOfState = (state) => (Number.isInteger(state?.season) ? state.season : null);
-// Indicizzazione stipendi staff: stessa scala introiti (+4,2%
-// ogni 3 stagioni dalla base di carriera), dichiarata in UI.
+// Indicizzazione stipendi staff: stessa scala introiti (+2,1%
+// ogni anno dalla combinata 2026-12-29, ancorata ai livelli
+// storici nei salvataggi esistenti), dichiarata in UI. Formula
+// speculare a incomeMultiplier in finances.js (niente import:
+// finances importa management).
 export function staffIncomeFactor(state) {
   const season = seasonOfState(state);
   const base = Number.isInteger(state?.economy?.baseSeason)
     ? state.economy.baseSeason : season;
   if (season === null || base === null) return 1;
-  return Math.pow(1.042, Math.max(0, Math.floor((season - base) / 3)));
+  const start = Number.isInteger(state?.economy?.combinedStartSeason)
+    ? state.economy.combinedStartSeason : season + 1;
+  const legacy = (value) => Math.pow(1.042, Math.max(0, Math.floor((value - base) / 3)));
+  if (start <= base) return Math.pow(1.021, Math.max(0, season - base));
+  if (season < start) return legacy(season);
+  return legacy(start - 1) * Math.pow(1.021, season - (start - 1));
 }
 // Prezzo di mercato base (non indicizzato) per ruolo/livello.
 export function staffBaseSalary(member, roleId) {

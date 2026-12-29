@@ -67,7 +67,7 @@ export function openNewCareerDialog({
       <header class="new-career-header">
         <div>
           <h2 id="new-career-title">Crea la tua squadra</h2>
-          <p id="new-career-description" class="muted">Scegli nome, logo e colori: potrai cambiarli in seguito. Conference e Division ti vengono assegnate a sorte all'avvio e restano fisse per tutta la carriera. Il salary cap è obbligatorio: 132,5 M€.</p>
+          <p id="new-career-description" class="muted">Scegli nome, logo e colori: potrai cambiarli in seguito. Conference e Division ti vengono assegnate a sorte all'avvio e restano fisse per tutta la carriera. Il salary cap è obbligatorio: 132,5 M€, +2% ogni anno.</p>
           ${warning ? '<p class="new-career-warning"></p>' : ''}
         </div>
         <section class="new-career-preview" aria-label="Anteprima squadra">
@@ -107,7 +107,7 @@ export function openNewCareerDialog({
       <fieldset class="new-career-field new-career-cap-field" aria-describedby="new-career-cap-help">
         <legend>Salary cap</legend>
         <p class="new-career-cap-mandatory"><strong>Salary cap obbligatorio: 132,5 M€</strong></p>
-        <p id="new-career-cap-help" class="muted new-career-help">Nessuna scelta cap libero: il tetto vale per tutte le squadre, sui 53 contratti più cari, e cresce nel tempo con gli introiti di lega.</p>
+        <p id="new-career-cap-help" class="muted new-career-help">Nessuna scelta cap libero: il tetto vale per tutte le squadre, sui 53 contratti più cari, sale del 2% ogni anno e gli introiti generici del 2,1% ogni anno.</p>
       </fieldset>
 
       <fieldset class="new-career-field new-career-logo-field" aria-describedby="new-career-logo-error">

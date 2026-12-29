@@ -28,7 +28,7 @@ import {
 import { advanceStadiumProjects, ensureStadiums, stadiumEffects } from './stadium.js';
 import {
   applyMatchFinances, applySeasonPrizes, applyWeeklyFinances, capSummary,
-  economyStep, ensureEconomy, ensureFinances, financeSummary, formatMoney,
+  ensureEconomy, ensureFinances, financeSummary, formatMoney,
   resetSeasonFinances, salaryCapForSeason, salaryFor,
 } from './finances.js';
 
@@ -1431,18 +1431,26 @@ export function beginOffseason(state) {
       offseason: timeline,
       closedWeeks: state.calendar?.closedWeeks ?? [],
     };
-    // Gradino economico ogni 3 stagioni: annunciato come news a
-    // inizio offseason, prima di draft e free agency, senza
-    // spoilerare i gradini futuri.
-    const step = economyStep(state);
-    if (step > (state.economy.announcedStep ?? 0)) {
-      state.economy.announcedStep = step;
+    // Combinata cap/stipendi (2026-12-29): cap +2% e introiti
+    // +2,1% ogni anno, annunciati come news a inizio offseason,
+    // prima di draft e free agency. Alla prima stagione della
+    // combinata si spiega anche il -15% sui nuovi contratti;
+    // contratti già firmati invariati.
+    ensureEconomy(state);
+    if (state.season >= state.economy.combinedStartSeason
+      && state.season > (state.economy.announcedCapSeason ?? 0)) {
+      const firstCombined = state.season === state.economy.combinedStartSeason;
+      state.economy.announcedCapSeason = state.season;
       const cap = salaryCapForSeason(state);
       addInbox(state, {
-        id: `economia-gradino-${step}-${state.season}`,
+        id: `economia-cap-${state.season}`,
         kind: 'news',
-        title: 'Nuovo accordo TV: introiti in aumento',
-        body: `La lega annuncia introiti generici in aumento del 4,2% e salary cap obbligatorio aggiornato a ${formatMoney(cap)} da questa stagione. Controlla lo spazio cap in Finanze e Mercato prima di firmare.`,
+        title: 'Salary cap aggiornato',
+        body: `Salary cap obbligatorio ${formatMoney(cap)} da questa stagione (+2% ogni anno, introiti generici +2,1% ogni anno).`
+          + (firstCombined
+            ? ' I prezzi dei nuovi contratti scendono del 15% rispetto alla curva precedente e poi salgono dell’1% ogni anno; i contratti già firmati restano invariati.'
+            : '')
+          + ' Controlla lo spazio cap in Finanze e Mercato prima di firmare.',
       });
     }
     addInbox(state, {

@@ -410,7 +410,7 @@ function contractsPanel(ctx, team, summary, refresh) {
   heading.append(
     el('h4', null, 'Contratti giocatori'),
     el('p', 'muted contracts-cap-note',
-      `Salary cap obbligatorio ${formatMoney(summary.cap)} · spazio ${formatMoney(summary.capSpace)}.`),
+      `Salary cap obbligatorio ${formatMoney(summary.cap)} · spazio ${formatMoney(summary.capSpace)} · cap +2% ogni anno, introiti +2,1% ogni anno.`),
   );
   players.append(heading);
 

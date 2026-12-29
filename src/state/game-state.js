@@ -89,6 +89,9 @@ export function createCareer({
       salaryCapMode: 'cap130',
       baseSeason: 2026,
       announcedStep: 0,
+      // Combinata cap/stipendi dalla prima stagione (2026-12-29).
+      combinedStartSeason: 2026,
+      announcedCapSeason: 2026,
     },
     // Posizioni divisionali dell'anno prima per la formula
     // avversari della prima stagione: dal numero di slot, così

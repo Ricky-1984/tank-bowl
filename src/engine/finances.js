@@ -1,8 +1,13 @@
 // Finanze: salary cap obbligatorio di 132,5 M€ per ogni carriera,
-// senza scelta a inizio carriera. Gli introiti generici crescono
-// del 4,2% ogni 3 stagioni e il tetto sale del 4% ogni 3 stagioni
-// (parametri decisi da Riccardo il 2026-12-22 dopo simulazioni
-// appaiate: prima cap 130 M€, introiti +5% e cap +4%).
+// senza scelta a inizio carriera. Combinata decisa da Riccardo il
+// 2026-12-29 dopo l'analisi dei liberi 90+ impiccati dal cap:
+// tetto +2% ogni anno, introiti generici +2,1% ogni anno e prezzi
+// dei nuovi contratti -15% rispetto alla curva precedente, poi
+// +1% ogni anno. Nelle carriere già avviate niente salti
+// retroattivi: stagione in corso, partite giocate e contratti
+// firmati restano come sono; la combinata parte dalla stagione
+// successiva (o da quella in corso se si è già in offseason) e i
+// nuovi livelli si ancorano a quelli della stagione precedente.
 // Il freno resta anche la cassa: entrate da biglietti,
 // merchandising, sponsor, diritti TV, premi e servizi stadio;
 // uscite stipendi giocatori e staff, manutenzione e interessi se
@@ -63,8 +68,14 @@ export const roundMoney = (value) => Math.round(value * 100) / 100;
 export const SALARY_CAP_MODES = ['cap130'];
 export const SALARY_CAP_BASE = 132.5;
 export const SALARY_CAP_MINIMUM_EXCEPTION = 1.2;
+// Gradini storici (cap +4% e introiti +4,2% ogni 3 stagioni):
+// servono solo ad ancorare la transizione dei salvataggi esistenti.
 export const INCOME_GROWTH_STEP = 1.042;
 export const SALARY_CAP_GROWTH_STEP = 1.04;
+export const SALARY_CAP_ANNUAL_GROWTH = 1.02;
+export const INCOME_ANNUAL_GROWTH = 1.021;
+export const NEW_CONTRACT_PRICE_CUT = 0.85;
+export const NEW_CONTRACT_ANNUAL_GROWTH = 1.01;
 
 // Economia di carriera: salary cap obbligatorio, nessuna scelta
 // e nessuna modalità libera. defaultMode resta in firma per
@@ -85,6 +96,24 @@ export function ensureEconomy(state, { defaultMode = 'cap130', baseSeason = null
   }
   if (!Number.isInteger(economy.announcedStep) || economy.announcedStep < 0) {
     economy.announcedStep = economyStep(state);
+  }
+  // Combinata cap/stipendi (2026-12-29): le carriere nuove la
+  // registrano alla creazione (combinedStartSeason = baseSeason).
+  // Un salvataggio esistente senza registro la adotta senza salti
+  // retroattivi: dalla stagione in corso se è già offseason o
+  // preseason (prima di draft/free agency), altrimenti dalla
+  // prossima, così stagione e partite in corso non cambiano.
+  if (!Number.isInteger(economy.combinedStartSeason)) {
+    const season = Number.isInteger(state.season) ? state.season : economy.baseSeason;
+    const phase = String(state.phase ?? '');
+    economy.combinedStartSeason = phase.startsWith('offseason') || phase === 'preseason'
+      ? season
+      : season + 1;
+  }
+  if (!Number.isInteger(economy.announcedCapSeason)) {
+    economy.announcedCapSeason = Number.isInteger(state.season)
+      ? state.season
+      : economy.baseSeason;
   }
   // Regime prezzi (Fase 3 scarsità/prezzi veri): una carriera nuova
   // parte subito a prezzi pieni; un salvataggio esistente (prima
@@ -129,28 +158,72 @@ export function economyStep(state, season = state?.season) {
     ? state.economy.baseSeason
     : (Number.isInteger(season) ? season : 2026);
   const currentSeason = Number.isInteger(season) ? season : baseSeason;
-  return Math.max(0, Math.floor((currentSeason - baseSeason) / 3));
+  return Math.max(0, currentSeason - baseSeason);
+}
+
+export function combinedStartSeason(state) {
+  if (!state || typeof state !== 'object') return null;
+  ensureEconomy(state);
+  return state.economy.combinedStartSeason;
+}
+
+// Livelli storici a gradini triennali, usati prima della combinata
+// e come ancora di transizione per i salvataggi esistenti.
+function legacyStep(state, season) {
+  const baseSeason = state.economy.baseSeason;
+  return Math.max(0, Math.floor((season - baseSeason) / 3));
+}
+function legacyCap(state, season) {
+  return SALARY_CAP_BASE * Math.pow(SALARY_CAP_GROWTH_STEP, legacyStep(state, season));
+}
+function legacyIncome(state, season) {
+  return Math.pow(INCOME_GROWTH_STEP, legacyStep(state, season));
+}
+function legacyPriceIndex(state, season) {
+  return Math.pow(SALARY_CAP_GROWTH_STEP, legacyStep(state, season));
+}
+
+// Serie annuale ancorata: carriera nuova (combinata dalla base)
+// parte dai valori base; salvataggio esistente parte dai livelli
+// della stagione precedente all'adozione, senza salti retroattivi.
+function annualSeries(state, season, { baseValue, legacyValue, annualGrowth, cut = 1 }) {
+  ensureEconomy(state);
+  const baseSeason = state.economy.baseSeason;
+  const start = state.economy.combinedStartSeason;
+  const currentSeason = Number.isInteger(season) ? season : baseSeason;
+  if (start <= baseSeason) {
+    return baseValue * cut * Math.pow(annualGrowth, Math.max(0, currentSeason - baseSeason));
+  }
+  if (currentSeason < start) return legacyValue(state, currentSeason);
+  return legacyValue(state, start - 1) * cut
+    * Math.pow(annualGrowth, currentSeason - (start - 1) - (cut === 1 ? 0 : 1));
 }
 
 export function incomeMultiplier(state, season = state?.season) {
-  ensureEconomy(state);
-  return Math.pow(INCOME_GROWTH_STEP, economyStep(state, season));
+  if (!state || typeof state !== 'object') return 1;
+  return annualSeries(state, season, {
+    baseValue: 1, legacyValue: legacyIncome, annualGrowth: INCOME_ANNUAL_GROWTH,
+  });
 }
 
 export function salaryCapForSeason(state, season = state?.season) {
-  ensureEconomy(state);
-  return roundMoney(SALARY_CAP_BASE * Math.pow(SALARY_CAP_GROWTH_STEP, economyStep(state, season)));
+  return roundMoney(annualSeries(state, season, {
+    baseValue: SALARY_CAP_BASE, legacyValue: legacyCap,
+    annualGrowth: SALARY_CAP_ANNUAL_GROWTH,
+  }));
 }
 
-// Indicizzazione completa ai gradini del cap (+4% ogni 3 stagioni):
-// stipendi di mercato, rookie scale, minimo ed eccezione minimo
-// seguono lo stesso gradino, così il cap non si allenta in termini
-// reali. Gli introiti (+4,2%) corrono un filo più veloci e danno
-// respiro alla cassa, non ai prezzi.
+// Indice prezzi dei nuovi contratti (mercato, rookie scale, minimo
+// ed eccezione minimo): -15% rispetto alla curva precedente dal
+// via della combinata, poi +1% ogni anno, mentre il cap sale del
+// 2%: il tetto si allenta in termini reali di circa un punto
+// l'anno. I contratti già firmati non vengono mai riscritti.
 export function economyIndexFactor(state, season = state?.season) {
   if (!state || typeof state !== 'object') return 1;
-  ensureEconomy(state);
-  return Math.pow(SALARY_CAP_GROWTH_STEP, economyStep(state, season));
+  return annualSeries(state, season, {
+    baseValue: 1, legacyValue: legacyPriceIndex,
+    annualGrowth: NEW_CONTRACT_ANNUAL_GROWTH, cut: NEW_CONTRACT_PRICE_CUT,
+  });
 }
 
 // Moltiplicatore di fase per i prezzi nuovi (free agency e rinnovi)
@@ -175,13 +248,17 @@ export function rookiePhaseMultiplier(state, season = state?.season) {
   return elapsed <= 0 ? 0.9 : 1;
 }
 
-// Minimo veterano ed eccezione minimo, indicizzati al gradino cap.
+// Minimo veterano indicizzato ai prezzi nuovi; eccezione minimo
+// agganciata al cap (non al taglio prezzi), così completare la
+// rosa resta sempre possibile anche sopra il tetto.
 export function minimumSalary(state = null) {
   return roundMoney(0.75 * economyIndexFactor(state));
 }
 
 export function minimumException(state = null) {
-  return roundMoney(SALARY_CAP_MINIMUM_EXCEPTION * economyIndexFactor(state));
+  if (!state || typeof state !== 'object') return SALARY_CAP_MINIMUM_EXCEPTION;
+  return roundMoney(SALARY_CAP_MINIMUM_EXCEPTION
+    * salaryCapForSeason(state) / SALARY_CAP_BASE);
 }
 
 export function salaryCapModeLabel(state) {
@@ -907,7 +984,7 @@ const GENERIC_REVENUE_KINDS = new Set(['biglietti', 'merch', 'servizi', 'tv', 's
 export function addLedger(state, team, label, amount, kind = 'varie') {
   ensureTeamFinances(state, team);
   ensureEconomy(state);
-  // Aumento generico degli introiti: +4,2% ogni 3 stagioni su tutte
+  // Aumento generico degli introiti: +2,1% ogni anno su tutte
   // le entrate di lega/stadio. I
   // trasferimenti tra squadre (kind mercato) non sono introiti.
   const scaled = amount > 0 && (GENERIC_REVENUE_KINDS.has(kind)

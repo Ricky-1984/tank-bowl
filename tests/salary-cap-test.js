@@ -1,13 +1,15 @@
-// Salary cap obbligatorio 132,5 M€ (niente cap libero): gradini
-// introiti/cap, controlli firme/rinnovi/scambi/promozioni, rientro
+// Salary cap obbligatorio 132,5 M€ (niente cap libero): combinata
+// cap +2%/anno, introiti +2,1%/anno, prezzi nuovi -15% poi +1%/anno,
+// controlli firme/rinnovi/scambi/promozioni, rientro
 // preseason, adattamento prezzi e massa breve.
 // Esegui: node tests/salary-cap-test.js
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { createCareer, userTeam } from '../src/state/game-state.js';
 import {
-  addLedger, capPayroll, capSummary, checkSalaryCap, economyStep,
-  ensureEconomy, financeSummary, incomeMultiplier, salaryCapForSeason,
+  addLedger, capPayroll, capSummary, checkSalaryCap, economyIndexFactor,
+  economyStep, ensureEconomy, financeSummary, incomeMultiplier,
+  salaryCapForSeason,
   salaryFor,
 } from '../src/engine/finances.js';
 import {
@@ -39,13 +41,49 @@ const free = createCareer({ seed: 'salary-free', salaryCapMode: 'free' });
 assert.equal(free.economy.salaryCapMode, 'cap130', 'cap libero non esiste più');
 assert.equal(salaryCapForSeason(free), 132.5);
 
-// Gradini ogni 3 stagioni: introiti +4,2%, cap +4% (decisione 2026-12-22).
-assert.equal(economyStep(capped, 2028), 0);
-assert.equal(economyStep(capped, 2029), 1);
-assert.equal(salaryCapForSeason(capped, 2029), 137.8);
-assert.equal(salaryCapForSeason(capped, 2032), 143.31);
-assert.ok(Math.abs(incomeMultiplier(capped, 2029) - 1.042) < 1e-9);
-assert.ok(Math.abs(incomeMultiplier(free, 2032) - 1.085764) < 1e-9);
+// Combinata 2026-12-29, carriera nuova: cap +2% ogni anno,
+// introiti +2,1% ogni anno, prezzi nuovi -15% poi +1% ogni anno.
+assert.equal(economyStep(capped, 2028), 2);
+assert.equal(economyStep(capped, 2029), 3);
+assert.equal(salaryCapForSeason(capped, 2027), 135.15);
+assert.equal(salaryCapForSeason(capped, 2029), 140.61);
+assert.equal(salaryCapForSeason(capped, 2032), 149.22);
+assert.ok(Math.abs(incomeMultiplier(capped, 2029) - Math.pow(1.021, 3)) < 1e-9);
+assert.ok(Math.abs(incomeMultiplier(free, 2032) - Math.pow(1.021, 6)) < 1e-9);
+assert.ok(Math.abs(economyIndexFactor(capped, 2026) - 0.85) < 1e-9);
+assert.ok(Math.abs(economyIndexFactor(capped, 2029) - 0.85 * Math.pow(1.01, 3)) < 1e-9);
+
+// Carriera già avviata (caso Riccardo 2032, regular season): la
+// stagione in corso resta ai vecchi livelli, contratti invariati;
+// la combinata parte dalla prossima ancorata alla precedente.
+{
+  const avviata = createCareer({ seed: 'combinata-avviata' });
+  avviata.season = 2032;
+  avviata.phase = 'regular';
+  delete avviata.economy.combinedStartSeason;
+  delete avviata.economy.announcedCapSeason;
+  const contractsBefore = JSON.stringify(avviata.teams[0].roster.map((player) => player.contract));
+  ensureEconomy(avviata);
+  assert.equal(avviata.economy.combinedStartSeason, 2033);
+  assert.equal(salaryCapForSeason(avviata, 2032), 143.31, 'cap stagione in corso invariato');
+  assert.equal(salaryCapForSeason(avviata, 2033), 146.18, 'cap +2% dalla prossima');
+  assert.ok(Math.abs(incomeMultiplier(avviata, 2032) - Math.pow(1.042, 2)) < 1e-9);
+  assert.ok(Math.abs(incomeMultiplier(avviata, 2033) - Math.pow(1.042, 2) * 1.021) < 1e-9);
+  assert.ok(Math.abs(economyIndexFactor(avviata, 2032) - Math.pow(1.04, 2)) < 1e-9);
+  assert.ok(Math.abs(economyIndexFactor(avviata, 2033) - Math.pow(1.04, 2) * 0.85) < 1e-9,
+    'prezzi nuovi -15% dalla prossima stagione');
+  assert.ok(Math.abs(economyIndexFactor(avviata, 2034) - Math.pow(1.04, 2) * 0.85 * 1.01) < 1e-9);
+  assert.equal(JSON.stringify(avviata.teams[0].roster.map((player) => player.contract)),
+    contractsBefore, 'contratti firmati invariati');
+  // Già in offseason: la combinata parte dalla stagione in corso.
+  const offseason = createCareer({ seed: 'combinata-offseason' });
+  offseason.season = 2033;
+  offseason.phase = 'offseason-draft';
+  delete offseason.economy.combinedStartSeason;
+  ensureEconomy(offseason);
+  assert.equal(offseason.economy.combinedStartSeason, 2033);
+  assert.equal(salaryCapForSeason(offseason, 2033), 146.18);
+}
 
 // Introiti generici scalati, trasferimenti e spese no.
 const incomeState = createCareer({ seed: 'salary-income', salaryCapMode: 'free' });
@@ -56,7 +94,7 @@ incomeTeam.finance.seasonIncome = 0;
 addLedger(incomeState, incomeTeam, 'Diritti TV', 100, 'tv');
 addLedger(incomeState, incomeTeam, 'Indennizzo practice squad X', 100, 'mercato');
 addLedger(incomeState, incomeTeam, 'Stipendi', -100, 'stipendi');
-assert.equal(incomeTeam.finance.cash, 104.2);
+assert.equal(incomeTeam.finance.cash, 106.43);
 
 // Stato senza economy (o con vecchia modalità libera): forzato a
 // cap130, niente gradini retroattivi.
@@ -189,15 +227,16 @@ for (const team of priceState.teams) team.roster.forEach((player) => { player.co
 const pricedStar = { role: 'QB', overall: 94, potential: 96, age: 27 };
 assert.ok(freeAgentAskingPrice(pricedStar, priceState) < salaryFor(pricedStar));
 
-// News gradino a inizio offseason, prima del draft.
+// News cap annuale a inizio offseason, prima del draft.
 const newsState = createCareer({ seed: 'salary-news', salaryCapMode: 'cap130' });
 newsState.season = 2028;
 newsState.phase = 'season-end';
 assert.equal(beginOffseason(newsState), true);
 assert.equal(newsState.season, 2029);
-assert.equal(salaryCapForSeason(newsState), 137.8);
-assert.ok(newsState.inbox.some((item) => item.id.startsWith('economia-gradino-1-')
-  && /Nuovo accordo TV/.test(item.title) && /4,2%/.test(item.body) && /137,8 M€/.test(item.body)));
+assert.equal(salaryCapForSeason(newsState), 140.61);
+assert.ok(newsState.inbox.some((item) => item.id === 'economia-cap-2029'
+  && /Salary cap aggiornato/.test(item.title) && /\+2% ogni anno/.test(item.body)
+  && /140,6 M€/.test(item.body)));
 
 // UI: spazio cap visibile dove si decide, cap obbligatorio in maschera.
 const [dialog, finances, market, home, renewalDialog] = await Promise.all([

@@ -331,7 +331,12 @@ assert.equal(Math.max(...state.teams.map((team) => estimatedPickPosition(state, 
     `sole scelte circa 65%: ${(picksShare * 100).toFixed(1)}% ${JSON.stringify(kinds)}`);
   assert.ok(kinds.giocatore > 0 && kinds.misto > 0, 'anche scambi giocatore e misti');
   const below78 = targets.filter((p) => p.overall < 78).length / targets.length;
-  assert.ok(below78 >= 0.53, `non solo i migliori: sotto 78 il ${(below78 * 100).toFixed(0)}%`);
+  // Combinata cap/stipendi 2026-12-29: i prezzi nuovi -15% rendono
+  // i contratti già firmati (e quelli iniziali) sopra mercato, il
+  // valore di scambio dei titolari cala e le chiamate si spostano
+  // leggermente verso di loro. Resta la maggioranza sotto 78:
+  // 51,0% su 960 offerte (320 tornate, verifica 2026-12-29).
+  assert.ok(below78 >= 0.5, `non solo i migliori: sotto 78 il ${(below78 * 100).toFixed(0)}%`);
   assert.ok(targets.some((p) => p.overall >= 84), 'anche le stelle ricevono chiamate');
   assert.ok(targets.some((p) => p.overall < 70), 'anche la rotazione riceve chiamate');
   const medianRatio = [...ratios].sort((a, b) => a - b)[Math.floor(ratios.length / 2)];

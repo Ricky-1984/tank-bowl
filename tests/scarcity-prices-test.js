@@ -276,13 +276,16 @@ assert.ok(expectedAnnualDecline({ role: 'RB', overall: 88, potential: 88, age: 3
 // --- Indicizzazione e transizione ---
 {
   const state = createCareer({ seed: 'indicizzazione' });
-  assert.equal(economyIndexFactor(state), 1);
-  state.season = 2029; // primo gradino cap +4%
-  near(economyIndexFactor(state), 1.04, 0.001, 'gradino cap');
-  near(minimumSalary(state), 0.78, 0.01, 'minimo indicizzato');
+  // Combinata 2026-12-29: prezzi nuovi -15% da subito nelle
+  // carriere nuove, poi +1% ogni anno.
+  near(economyIndexFactor(state), 0.85, 0.001, 'prezzi nuovi -15%');
+  state.season = 2029;
+  near(economyIndexFactor(state), 0.85 * Math.pow(1.01, 3), 0.001, 'prezzi +1%/anno');
+  near(minimumSalary(state), 0.66, 0.01, 'minimo indicizzato');
   assert.ok(salaryFor({ role: 'WR', overall: 90, potential: 90, age: 28 }, { state })
-    > salaryFor({ role: 'WR', overall: 90, potential: 90, age: 28 }), 'stipendi indicizzati');
-  assert.ok(rookieSalary(1, 1, { state }) > rookieSalary(1, 1), 'rookie indicizzata');
+    < salaryFor({ role: 'WR', overall: 90, potential: 90, age: 28 }),
+  'stipendi nuovi sotto la curva precedente');
+  assert.ok(rookieSalary(1, 1, { state }) < rookieSalary(1, 1), 'rookie sotto la scala precedente');
 
   // Salvataggio esistente: contratti invariati, prezzi in transizione.
   const old = createCareer({ seed: 'transizione' });
