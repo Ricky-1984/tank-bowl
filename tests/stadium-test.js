@@ -10,7 +10,7 @@ import {
   stadiumCapacity, stadiumEffects, startStadiumProject, validateStadium,
 } from '../src/engine/stadium.js';
 import {
-  deriveStadiumVisualModel, stadiumSectorGeometry,
+  curvedCornerRoofPoints, deriveStadiumVisualModel, stadiumSectorGeometry,
 } from '../src/engine/stadium-visual.js';
 
 assert.equal(SECTORS.length, 8);
@@ -389,6 +389,48 @@ assert.ok(sw.includes("'./assets/vendor/three.core.min.js'"), 'core in precache'
   assert.equal(area(photoGeo.get('nord-est').plaza), 15 * 17);
   console.log('stadium geometry combinations PASS');
 }
+// Copertura curva d'angolo (segnalazione Riccardo 2026-12-29, tutto
+// secondo anello): la lastra curva parte e arriva sugli stessi
+// vertici dei tetti laterali a ogni profondità, con tangenti
+// allineate ai bordi vicini e spigolo esterno pieno — mai il
+// ventaglio corto e staccato di prima.
+{
+  const depth = { covered: 17, double: 21, triple: 25 };
+  const order = ['nord', 'nord-est', 'est', 'sud-est', 'sud', 'sud-ovest', 'ovest', 'nord-ovest'];
+  const close = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.001;
+  for (const type of ['covered', 'double', 'triple']) {
+    const models = SECTORS.map((sector) => ({
+      id: sector.id, kind: sector.kind, type, height: 27, depth: depth[type],
+    }));
+    const geo = stadiumSectorGeometry(models);
+    for (const id of order.filter((item) => item.includes('-'))) {
+      const item = geo.get(id);
+      const points = curvedCornerRoofPoints(item);
+      assert.ok(close(points.inner[0], item.pointAt(0, 0.16)), `${id} ${type} interno A sul vertice laterale`);
+      assert.ok(close(points.inner.at(-1), item.pointAt(1, 0.16)), `${id} ${type} interno B sul vertice laterale`);
+      assert.ok(close(points.outer[0], item.pointAt(0, 1.03)), `${id} ${type} esterno A sul vertice laterale`);
+      assert.ok(close(points.outer.at(-1), item.pointAt(1, 1.03)), `${id} ${type} esterno B sul vertice laterale`);
+      // Tangenti: il primo tratto segue il bordo del lato vicino
+      // (orizzontale o verticale), non taglia in diagonale.
+      const first = [points.outer[1][0] - points.outer[0][0], points.outer[1][1] - points.outer[0][1]];
+      const last = [points.outer.at(-1)[0] - points.outer.at(-2)[0],
+        points.outer.at(-1)[1] - points.outer.at(-2)[1]];
+      assert.ok(Math.min(Math.abs(first[0]), Math.abs(first[1])) < Math.max(Math.abs(first[0]), Math.abs(first[1])) * 0.15,
+        `${id} ${type} tangente iniziale allineata`);
+      assert.ok(Math.min(Math.abs(last[0]), Math.abs(last[1])) < Math.max(Math.abs(last[0]), Math.abs(last[1])) * 0.15,
+        `${id} ${type} tangente finale allineata`);
+      // Spigolo pieno: il centro della curva esterna sporge oltre la
+      // corda tra i vertici, verso l'esterno diagonale.
+      const mid = points.outer[Math.floor(points.outer.length / 2)];
+      const chordMid = item.pointAt(0.5, 1.03);
+      const outwardDot = (mid[0] - chordMid[0]) * item.outward[0]
+        + (mid[1] - chordMid[1]) * item.outward[1];
+      assert.ok(outwardDot > depth[type] * 0.08,
+        `${id} ${type} spigolo esterno arrotondato pieno (${outwardDot.toFixed(2)})`);
+    }
+  }
+  console.log('stadium curved corner roof PASS');
+}
 console.log('stadium-3d appearance/visual PASS');
 
 // Terzo anello, box VIP e forma del tetto (2026-12-21).
@@ -491,7 +533,8 @@ for (const label of ['Forma del tetto', 'Tutto triplo anello', 'Box VIP (4,5 M�
 assert.match(page, /input\.dataset\.service === 'vip'/, 'dialog disabilita VIP fuori fascia');
 assert.match(renderer, /roofShape === 'curved'/);
 assert.match(renderer, /function addRoofs\(\)/);
-assert.match(renderer, /function roofAnnulus\(/, 'angolo curvo = segmento anulare');
+assert.match(renderer, /function roofCurvedCorner\(/, 'angolo curvo = lastra raccordata');
+assert.doesNotMatch(renderer, /roofAnnulus/, 'vecchio ventaglio anulare rimosso');
 assert.match(renderer, /spigolo esterno squadrato/, 'angolo rettangolare squadrato');
 assert.match(renderer, /stadiumSectorGeometry/, 'renderer sul catino ottagonale condiviso');
 assert.match(renderer, /seatMaterialFor/, 'motivo sedili per settore e gradone');

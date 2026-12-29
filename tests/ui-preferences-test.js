@@ -18,7 +18,8 @@ assert.equal(normalizeTheme(undefined), 'dark');
 const root = { dataset: {} };
 assert.equal(applyTheme('dark', root), 'dark');
 assert.equal(root.dataset.theme, 'dark');
-assert.doesNotMatch(settings, /value="auto"|Automatico/);
+// Niente tema Automatico (l'Archetipo mascotte Automatico è un'altra cosa).
+assert.doesNotMatch(settings, /\['auto', '[^']*Automatico|data-theme="auto"|value="auto"/);
 assert.match(settings, /\['light', '☀️ Chiaro'\]/);
 assert.match(settings, /\['dark', '🌙 Scuro'\]/);
 assert.match(style, /\[data-theme="dark"\]/);
@@ -45,7 +46,7 @@ assert.equal(toggledTheme('auto'), 'light');
 assert.equal(toggledTheme('light'), 'dark');
 assert.equal(toggledTheme('dark'), 'light');
 assert.match(settings, /class', 'theme-options'|theme-options/);
-assert.doesNotMatch(settings, /data-theme="auto"|Automatico/);
+assert.doesNotMatch(settings, /\['auto', '[^']*Automatico|data-theme="auto"/);
 assert.match(settings, /\['dark', '🌙 Scuro'\], \['light', '☀️ Chiaro'\]/, 'Scuro proposto per primo');
 assert.match(settings, /dataset\.theme = theme/);
 assert.match(settings, /ctx\.applyTheme\(theme\)/);

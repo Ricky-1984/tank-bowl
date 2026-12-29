@@ -4,7 +4,55 @@
    L'anteprima è un palco da presentazione kit: fondo con linee del
    campo e alone nei colori squadra, maglia fronte dominante. */
 .identity-kit-svg, .identity-helmet-svg, .identity-pants-svg,
-.identity-monogram-svg { display: block; width: 100%; height: auto; max-width: 100%; }
+.identity-monogram-svg, .identity-mascot-svg {
+  display: block; width: 100%; height: auto; max-width: 100%;
+}
+
+/* Mascotte: rimbalzo leggero e braccio che saluta, mai invasivi.
+   In banner/preparazione è decorativa e piccola; in editor grande. */
+.identity-mascot-svg .mascot-body {
+  transform-box: fill-box; transform-origin: 50% 100%;
+  animation: mascot-bob 1.6s ease-in-out infinite;
+}
+.identity-mascot-svg .mascot-arm-wave {
+  transform-box: fill-box; transform-origin: 12% 92%;
+  animation: mascot-wave 1.6s ease-in-out infinite;
+}
+.identity-mascot-svg.mascot-pose-muscoli .mascot-body { animation-duration: 2.2s; }
+@keyframes mascot-bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-5px); }
+}
+@keyframes mascot-wave {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(-9deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .identity-mascot-svg .mascot-body,
+  .identity-mascot-svg .mascot-arm-wave { animation: none; }
+}
+.identity-mascot-grid {
+  display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, .9fr);
+  gap: 1rem; align-items: stretch;
+}
+.identity-mascot-preview {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: .35rem; min-width: 0; border: 1px solid var(--border); border-radius: 16px;
+  padding: 1rem .8rem .8rem;
+  background:
+    radial-gradient(circle at 50% 30%, rgb(255 255 255 / .14), transparent 42%),
+    repeating-linear-gradient(90deg, transparent 0 42px, rgb(255 255 255 / .045) 42px 44px),
+    linear-gradient(180deg, color-mix(in srgb, var(--accent) 18%, var(--bg)), var(--bg) 72%);
+}
+.identity-mascot-preview .identity-mascot-svg {
+  width: min(240px, 72vw); filter: drop-shadow(0 16px 20px rgb(0 0 0 / .38));
+}
+.identity-mascot-name { font-size: 1.25rem; font-weight: 900; text-align: center; overflow-wrap: anywhere; }
+/* Dieci scelte mascotte: due colonne su desktop, nome a tutta
+   larghezza; su telefono una colonna con target grandi. */
+.identity-mascot-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; }
+.identity-mascot-controls > label:first-child { grid-column: 1 / -1; }
+.identity-mascot-sub { text-align: center; }
 
 .identity-kit-preview {
   position: relative;
@@ -152,7 +200,11 @@
   /* Editor impilato e leggibile a 390/360px: niente overflow,
      controlli a tutta larghezza, touch target ≥44px. Il palco
      resta una composizione sola, più alta e con fronte dominante. */
-  .identity-editor-grid, .identity-brand-grid { grid-template-columns: minmax(0, 1fr); }
+  .identity-editor-grid, .identity-brand-grid, .identity-mascot-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .identity-mascot-preview .identity-mascot-svg { width: min(210px, 68vw); }
+  .identity-mascot-controls { grid-template-columns: minmax(0, 1fr); }
   .identity-kit-preview { aspect-ratio: 1 / 1.04; min-height: 330px; border-radius: 14px; }
   .identity-kit-front { width: 48%; top: 24%; left: 52%; }
   .identity-kit-helmet { width: 40%; left: -1%; top: 18%; }

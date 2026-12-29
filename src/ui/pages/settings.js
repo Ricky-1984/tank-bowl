@@ -9,10 +9,14 @@ import { showConfirmDialog } from '../components/message-dialog.js';
 import { setupInstallButton } from '../components/install-app.js';
 import { capSummary, formatMoney } from '../../engine/finances.js';
 import {
-  KIT_MODELS, KIT_TYPES, WORDMARK_STYLES, bestSellingJersey,
-  ensureTeamIdentity, isCaptain, isNumberRetired, retireNumber,
+  KIT_MODELS, KIT_TYPES, MASCOT_ACCESSORIES, MASCOT_ARCHETYPES,
+  MASCOT_ARCHETYPE_LABELS, MASCOT_EXPRESSIONS, MASCOT_FUR_TONES,
+  MASCOT_HEADWEAR, MASCOT_KITS, MASCOT_POSES, MASCOT_SIZES, WORDMARK_STYLES,
+  automaticMascotArchetype, bestSellingJersey, ensureTeamIdentity,
+  isCaptain, isNumberRetired, mascotFor, retireNumber,
 } from '../../engine/team-identity.js';
 import { kitPreviewHtml, monogramSvg, wordmarkHtml } from '../components/team-kit.js';
+import { mascotSvg } from '../components/team-mascot.js';
 
 const KIT_LABELS = { home: 'Casa', away: 'Trasferta', alternate: 'Alternativa' };
 const KIT_MODEL_LABELS = {
@@ -26,6 +30,27 @@ const KIT_MODEL_LABELS = {
 const STYLE_LABELS = {
   classico: 'Classico', moderno: 'Moderno',
   universitario: 'Universitario', aggressivo: 'Aggressivo',
+};
+const MASCOT_ACCESSORY_LABELS = {
+  bandiera: 'Bandiera', pallone: 'Pallone', megafono: 'Megafono', nessuno: 'Nessuno',
+};
+const MASCOT_POSE_LABELS = {
+  saluto: 'Saluto', esultanza: 'Esultanza', muscoli: 'Muscoli',
+};
+const MASCOT_EXPRESSION_LABELS = {
+  sorridente: 'Sorridente', fiera: 'Fiera', grintosa: 'Grintosa',
+};
+const MASCOT_HEADWEAR_LABELS = {
+  nessuno: 'Nessuno', cappellino: 'Cappellino', fascia: 'Fascia', occhiali: 'Occhiali da sole',
+};
+const MASCOT_FUR_TONE_LABELS = {
+  naturale: 'Naturale', squadra: 'Colori squadra', chiaro: 'Chiaro', scuro: 'Scuro',
+};
+const MASCOT_KIT_LABELS = {
+  casa: 'Casa', trasferta: 'Trasferta', alternativa: 'Alternativa',
+};
+const MASCOT_SIZE_LABELS = {
+  compatta: 'Compatta', normale: 'Normale', gigante: 'Gigante',
 };
 const STYLE_HELP = {
   classico: 'Tradizionale e pulito, come le divise storiche.',
@@ -183,6 +208,90 @@ function renderIdentityEditor(team, ctx) {
   brandCard.append(brandGrid);
   renderBrand();
   root.append(brandCard);
+
+  // Mascotte: nome, archetipo, accessorio, posa, espressione,
+  // copricapo, manto, divisa, numero e taglia. Gratis, nessun
+  // bonus; si vede in preparazione partita, banner punti, campioni,
+  // Panoramica stadio e fuori dallo stadio 3D, sul piazzale.
+  const mascotCard = el('section', 'card identity-card identity-mascot-card');
+  mascotCard.append(el('h3', null, 'Mascotte'));
+  mascotCard.append(el('p', 'muted',
+    'Personalizza nome, aspetto, divisa e numero. La vedi in preparazione '
+    + 'partita, nel banner punti, nella modale campioni e fuori dallo '
+    + 'stadio 3D, sul piazzale d’ingresso. Gratis, nessun bonus in partita.'));
+  const mascotGrid = el('div', 'identity-mascot-grid');
+  const mascotPreview = el('div', 'identity-mascot-preview');
+  const mascotControls = el('div', 'identity-controls identity-mascot-controls');
+  function renderMascot() {
+    const mascot = mascotFor(team);
+    mascotPreview.innerHTML = mascotSvg(team);
+    const name = el('div', 'identity-mascot-name', mascot.name);
+    const sub = el('div', 'muted identity-mascot-sub',
+      `${MASCOT_ARCHETYPE_LABELS[mascot.archetype]} · numero ${mascot.number}`
+      + ` · ${MASCOT_EXPRESSION_LABELS[mascot.expression]}`);
+    mascotPreview.append(name, sub);
+    mascotControls.replaceChildren();
+    const nameLabel = el('label', null, 'Nome mascotte');
+    const nameInput = document.createElement('input');
+    nameInput.type = 'text';
+    nameInput.maxLength = 24;
+    nameInput.value = identity.mascot.name;
+    nameInput.setAttribute('aria-label', 'Nome mascotte');
+    nameInput.addEventListener('change', () => {
+      identity.mascot.name = nameInput.value;
+      ensureTeamIdentity(team);
+      renderMascot();
+      save('Mascotte aggiornata e salvata.');
+    });
+    nameLabel.append(nameInput);
+    const numberLabel = el('label', null, 'Numero maglia (0-99)');
+    const numberInput = document.createElement('input');
+    numberInput.type = 'number';
+    numberInput.min = '0'; numberInput.max = '99'; numberInput.step = '1';
+    numberInput.inputMode = 'numeric';
+    numberInput.value = String(Number(identity.mascot.number));
+    numberInput.setAttribute('aria-label', 'Numero maglia mascotte');
+    numberInput.addEventListener('change', () => {
+      identity.mascot.number = numberInput.value;
+      ensureTeamIdentity(team);
+      renderMascot();
+      save('Mascotte aggiornata e salvata.');
+    });
+    numberLabel.append(numberInput);
+    const mascotSelect = (label, items, labels, key) => identitySelect(label,
+      items.map((item) => [item, labels[item]]),
+      identity.mascot[key],
+      (value) => {
+        identity.mascot[key] = value;
+        renderMascot();
+        save('Mascotte aggiornata e salvata.');
+      });
+    const autoLabel = `Automatico (${MASCOT_ARCHETYPE_LABELS[automaticMascotArchetype(team)]})`;
+    mascotControls.append(
+      nameLabel,
+      identitySelect('Archetipo',
+        [['auto', autoLabel],
+          ...MASCOT_ARCHETYPES.map((item) => [item, MASCOT_ARCHETYPE_LABELS[item]])],
+        identity.mascot.archetype,
+        (value) => {
+          identity.mascot.archetype = value;
+          renderMascot();
+          save('Mascotte aggiornata e salvata.');
+        }),
+      mascotSelect('Accessorio', MASCOT_ACCESSORIES, MASCOT_ACCESSORY_LABELS, 'accessory'),
+      mascotSelect('Posa', MASCOT_POSES, MASCOT_POSE_LABELS, 'pose'),
+      mascotSelect('Espressione', MASCOT_EXPRESSIONS, MASCOT_EXPRESSION_LABELS, 'expression'),
+      mascotSelect('Copricapo', MASCOT_HEADWEAR, MASCOT_HEADWEAR_LABELS, 'headwear'),
+      mascotSelect('Manto', MASCOT_FUR_TONES, MASCOT_FUR_TONE_LABELS, 'furTone'),
+      mascotSelect('Divisa', MASCOT_KITS, MASCOT_KIT_LABELS, 'kit'),
+      numberLabel,
+      mascotSelect('Taglia', MASCOT_SIZES, MASCOT_SIZE_LABELS, 'size'),
+    );
+  }
+  mascotGrid.append(mascotPreview, mascotControls);
+  mascotCard.append(mascotGrid);
+  renderMascot();
+  root.append(mascotCard);
 
   // Capitano e numeri ritirati.
   const honoursCard = el('section', 'card identity-card');

@@ -5,9 +5,10 @@ import { el } from './team-badge.js';
 import { playerAppearance, playerNumber } from './player-avatar.js';
 import { HAIR_COLORS, SKIN_TONES } from '../../data/names.js';
 import {
-  ensureTeamIdentity, isCaptain, resolvedKitColors,
+  ensureTeamIdentity, isCaptain, mascotFor, resolvedKitColors,
 } from '../../engine/team-identity.js';
 import { helmetSvg, kitSvg, monogramSvg, wordmarkHtml } from './team-kit.js';
+import { mascotSvg } from './team-mascot.js';
 
 // Colori reali della divisa casa del campione (modello/kit), con
 // fallback ai colori squadra storici per i vecchi salvataggi.
@@ -218,6 +219,21 @@ export function showChampionsModal(team, { animations = true, onClose = null } =
     box.append(caption);
     kitStrip.append(box);
   }
+  // Mascotte campione in esultanza accanto ai protagonisti.
+  try {
+    const mascot = mascotFor(team);
+    const box = el('figure', 'champions-mascot-figure');
+    box.style.cssText = 'display:flex;flex-direction:column;align-items:center;gap:.25rem;margin:0;min-width:0;max-width:100%';
+    const art = identityArt(
+      safeArt(() => mascotSvg(team, { decorative: true, pose: 'esultanza' })),
+      76, 'champions-mascot-art');
+    if (art) {
+      box.append(art, el('figcaption', 'muted', `Mascotte: ${mascot.name}`));
+      box.querySelector('figcaption').style.cssText =
+        'font-size:.8rem;font-weight:700;text-align:center;overflow-wrap:anywhere';
+      kitStrip.append(box);
+    }
+  } catch { /* mascotte decorativa */ }
   const sub = el('p', 'muted champions-sub', 'Vincono il Tank Bowl e alzano il trofeo.');
   const close = el('button', 'button primary champions-close', 'Chiudi');
   close.type = 'button';
