@@ -33,8 +33,11 @@ assert.equal(WEEKS_PER_SEASON, 23);
   const effects = stadiumEffects(state, team);
   assert.ok(Math.abs(effects.namingWeekly * 23 - team.stadium.naming.annual) < 0.12,
     `naming ${effects.namingWeekly}*23 ≈ ${team.stadium.naming.annual}`);
-  assert.equal(team.stadium.naming.contract.endSeason, state.season + 3,
-    'contratto naming 4 anni');
+  const kiteYears = namingOffers(state, team)
+    .find((o) => o.offerId === 'kite' && o.variant === 'standard').years;
+  assert.ok(kiteYears >= 3 && kiteYears <= 5, `durata naming sfasata: ${kiteYears}`);
+  assert.equal(team.stadium.naming.contract.endSeason, state.season + kiteYears - 1,
+    'contratto naming secondo la durata dichiarata in offerta');
   // Uscita anticipata: penale dichiarata addebitata.
   const penalty = namingExitPenalty(state, team);
   assert.ok(penalty > 0);
@@ -73,19 +76,20 @@ assert.equal(WEEKS_PER_SEASON, 23);
     small.stadium.naming.annual, 'ai playoff rata piena');
 }
 
-// --- Sponsor: contratto 3 anni, anticipo-acconto, penale, scadenza ---
+// --- Sponsor: contratto 2-4 anni sfasato, anticipo-acconto, penale, scadenza ---
 {
   const state = createCareer({ seed: 'b-sponsor' });
   ensureFinances(state);
   const team = userOf(state);
   state.phase = 'preseason';
   const offers = sponsorOffers(state, team);
-  assert.ok(offers.every((o) => o.years === 3 && o.advance > 0));
+  assert.ok(offers.every((o) => o.years >= 2 && o.years <= 4 && o.advance > 0),
+    'durate sponsor sfasate 2-4 anni dichiarate in offerta');
   const cashBefore = team.finance.cash;
   const exitPenaltyBefore = sponsorExitPenalty(state, team);
   const offer = offers.find((o) => o.id === 'tecnologico');
   assert.equal(chooseSponsor(state, team, 'tecnologico'), true);
-  assert.equal(team.finance.sponsor.contract.endSeason, state.season + 2);
+  assert.equal(team.finance.sponsor.contract.endSeason, state.season + offer.years - 1);
   // Anticipo incassato subito ma detratto dalle rate: totale annuo.
   assert.ok(Math.abs((team.finance.cash - cashBefore) - (offer.advance - exitPenaltyBefore)) < 0.01,
     'anticipo incassato, penale uscita precedente addebitata');

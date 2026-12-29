@@ -322,6 +322,31 @@ export function dedupePlayers(state) {
   return removed;
 }
 
+// Riparazione una tantum (2026-12-29): nei salvataggi esistenti
+// le stelle 85+ parcheggiate in practice CPU a stipendio scontato
+// (fuori dal mercato e dal campo) tornano free agent firmabili da
+// chiunque. Una tantum: chi cresce fino a 85 in practice dopo
+// questa versione non viene rilasciato, va promosso per merito.
+export function releaseParkedPracticeStars(state) {
+  if (!state || state.market?.practiceStarRepairVersion === 1) return 0;
+  state.market ??= {};
+  state.market.practiceStarRepairVersion = 1;
+  let released = 0;
+  for (const team of state.teams ?? []) {
+    team.practiceSquad = (team.practiceSquad ?? []).filter((player) => {
+      if ((player.overall ?? 0) < PRACTICE_STAR_OVERALL) return true;
+      player.contract = { salary: salaryFor(player), yearsLeft: 0, type: 'veteran' };
+      player.faWeeksUnsigned = 0;
+      player.faDiscount = 0;
+      delete player.practiceSeasons;
+      state.freeAgents.push(player);
+      released++;
+      return false;
+    });
+  }
+  return released;
+}
+
 const ensuredMarketStates = new WeakMap();
 export function ensureMarket(state) {
   if (!state || !Array.isArray(state.teams)) return state;
@@ -340,6 +365,7 @@ export function ensureMarket(state) {
     team.practiceSquad = Array.isArray(team.practiceSquad) ? team.practiceSquad.slice(0, PRACTICE_SQUAD_LIMIT) : [];
   }
   dedupePlayers(state);
+  releaseParkedPracticeStars(state);
   for (const player of state.freeAgents) ensureContract(player);
   for (const team of state.teams) {
     for (const player of team.practiceSquad) ensureContract(player);
@@ -990,7 +1016,12 @@ export function ensurePracticeProspects(state, { count = 3, insurance = false } 
 }
 
 // ---------- Practice squad di sviluppo (Fase 1) ----------
+// Tetto stelle in practice (2026-12-29): da overall 85 in su un
+// giocatore firma solo in rosa, mai in practice a stipendio
+// scontato. Stessa regola utente e CPU: niente parcheggi.
+export const PRACTICE_STAR_OVERALL = 85;
 export function practicePlayerKind(player) {
+  if ((player.overall ?? 0) >= PRACTICE_STAR_OVERALL) return null;
   const gap = (player.potential ?? player.overall) - player.overall;
   const prospectAge = ['QB', 'OL'].includes(player.role) ? 26 : 25;
   if (player.age <= prospectAge && player.overall >= 62
@@ -1030,7 +1061,8 @@ export function rotateCpuPracticeSquad(state, team) {
   if (!isCpuTeam(state, team)) return [];
   const released = [];
   team.practiceSquad = (team.practiceSquad ?? []).filter((player) => {
-    const stale = (player.age >= 30
+    const stale = (player.overall ?? 0) >= PRACTICE_STAR_OVERALL
+      || (player.age >= 30
         && ((player.potential ?? player.overall) - player.overall) < 4
         && !(player.overall >= 72 && SCARCE_ROLES.has(player.role)))
       || ((player.practiceSeasons ?? 0) >= 2 && player.overall < 68)
@@ -2231,6 +2263,9 @@ export function signFreeAgentToPracticeSquad(state, teamId, playerId) {
     return { ok: false, reason: `Practice squad piena (${PRACTICE_SQUAD_LIMIT}/${PRACTICE_SQUAD_LIMIT}): promuovi o taglia qualcuno prima` };
   }
   const player = state.freeAgents[index];
+  if ((player.overall ?? 0) >= PRACTICE_STAR_OVERALL) {
+    return { ok: false, reason: `Overall ${player.overall}: da ${PRACTICE_STAR_OVERALL} in su si firma solo in rosa, non in practice squad` };
+  }
   const salary = practiceContractSalary(player, state);
   const signingBonus = Math.round(salary * 0.1 * 100) / 100;
   // Emergenza cassa: la practice economica (bonus minimo) resta
@@ -2750,6 +2785,9 @@ export function cutPlayer(state, teamId, playerId, { practiceSquad = false } = {
   if (practiceSquad && team.practiceSquad.length >= PRACTICE_SQUAD_LIMIT) {
     return { ok: false, reason: `Practice squad piena (${PRACTICE_SQUAD_LIMIT}/${PRACTICE_SQUAD_LIMIT})` };
   }
+  if (practiceSquad && (candidate.overall ?? 0) >= PRACTICE_STAR_OVERALL) {
+    return { ok: false, reason: `Overall ${candidate.overall}: da ${PRACTICE_STAR_OVERALL} in su niente practice squad, resta in rosa o diventa free agent` };
+  }
   const [player] = team.roster.splice(index, 1);
   const buyout = applyContractExit(state, team, player,
     practiceSquad ? 'buyout-practice' : 'buyout');
@@ -3067,9 +3105,10 @@ export function maintainCpuRosters(state) {
         .map((player) => ({
           player,
           injuryCover: injuredStarterRoles.has(player.role),
-          merit: surplus && player.age <= 26
+          merit: surplus && ((player.age <= 26
             && effectiveOverall(player) >= effectiveOverall(surplus) - 2
-            && (player.potential ?? 0) >= (surplus.potential ?? 0) + 4,
+            && (player.potential ?? 0) >= (surplus.potential ?? 0) + 4)
+            || effectiveOverall(player) >= effectiveOverall(surplus) + 5),
         }))
         .filter(({ injuryCover, merit }) => injuryCover || merit)
         .sort((a, b) => Number(b.injuryCover) - Number(a.injuryCover)

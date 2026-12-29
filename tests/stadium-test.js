@@ -206,7 +206,7 @@ for (const label of ['Panoramica', 'Editor', 'Servizi', 'Aspetto', 'Nome', 'Ante
   assert.ok(page.includes(label), `UI contiene ${label}`);
 }
 for (const label of ['Come funziona lo sponsor dello stadio',
-  'Esempio pratico: stesso marchio, variante Standard da 10,0 M€/anno',
+  'Esempio pratico su 4 stagioni: stesso marchio, variante Standard da 10,0 M€/anno',
   'Sicura · flessibilità', 'Standard · scelta equilibrata',
   'Aggressiva · scommessa playoff', '9,775 M€ senza playoff',
   '10,225 M€ con playoff', 'Penale di uscita',

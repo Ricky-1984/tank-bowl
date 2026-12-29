@@ -2,6 +2,7 @@
 // naming rights e cantieri settimanali. Solo struttura ed effetti:
 // gli addebiti settimanali li applica finances.js leggendo
 // stadiumEffects() (manutenzione, naming, rata cantiere).
+import { createRandom } from '../utils/random.js';
 export const SECTORS = [
   { id: 'nord', label: 'Nord', kind: 'side', adjacent: [] },
   { id: 'sud', label: 'Sud', kind: 'side', adjacent: [] },
@@ -61,10 +62,18 @@ export const NAMING_OFFERS = [
   { id: 'kite', name: 'Kite Airways', annual: 16, brandFactor: 1, minCapacity: 0, description: 'La più generosa: il tuo stadio diventa il suo cartellone.' },
 ];
 
-// Contratto naming: 4 anni per tutte le varianti. Sicura paga meno
-// e costa meno uscire; aggressiva paga di più ma fuori dai playoff
-// la rata vale l'85% (clausola dichiarata) e l'uscita costa di più.
+// Contratto naming: durata sfasata 3-5 anni a seconda di squadra,
+// marchio e stagione (dichiarata nella carta offerta, stessa
+// regola utente e CPU; prima 4 anni per tutti e scadenze di lega
+// sincronizzate, 2026-12-29). Sicura paga meno e costa meno
+// uscire; aggressiva paga di più ma fuori dai playoff la rata
+// vale l'85% (clausola dichiarata) e l'uscita costa di più.
 export const NAMING_CONTRACT_YEARS = 4;
+export function namingContractYears(state, team, brandId) {
+  return createRandom(
+    `${state?.seed ?? 'tank-bowl'}-naming-durata-${team?.id}-${brandId}-${seasonOf(state)}`,
+  ).int(3, 5);
+}
 export const NAMING_VARIANTS = [
   { id: 'safe', label: 'Sicura', factor: 0.85, penaltyRate: 0.25, clause: 'Nessuna clausola: importo garantito.' },
   { id: 'standard', label: 'Standard', factor: 1, penaltyRate: 0.4, clause: 'Nessuna clausola: importo garantito.' },
@@ -237,12 +246,13 @@ export function namingOffers(state, team) {
       || (brand.id === 'kite' && inPlayoffs);
     for (const variant of NAMING_VARIANTS) {
       const annual = round2(base * brand.brandFactor * variant.factor);
+      const years = namingContractYears(state, team, brand.id);
       offers.push({
         id: brand.id, offerId: brand.id, name: brand.name,
         variant: variant.id, variantLabel: variant.label,
-        annual, years: NAMING_CONTRACT_YEARS,
+        annual, years,
         penaltyRate: variant.penaltyRate,
-        exitPenalty: round2(annual * NAMING_CONTRACT_YEARS * variant.penaltyRate),
+        exitPenalty: round2(annual * years * variant.penaltyRate),
         clause: variant.clause, description: brand.description,
         eligible,
         requirement: eligible ? null
@@ -737,7 +747,7 @@ export function setStadiumName(state, team, name) {
   return true;
 }
 
-// Firma/uscita naming a contratto (4 anni). Uscita anticipata o
+// Firma/uscita naming a contratto (3-5 anni sfasati). Uscita anticipata o
 // cambio marchio/variante prima della scadenza: penale dichiarata
 // sul residuo, addebitata in cassa. Ritorna true/false come prima.
 export function chooseNaming(state, team, offerId, options = {}) {
