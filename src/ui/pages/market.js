@@ -14,13 +14,15 @@ import {
   capSummary, financeSummary, formatMoney, formatSignedMoney,
 } from '../../engine/finances.js';
 import {
-  DRAFT_ROUNDS, FREE_AGENT_SIGNING_BONUS_RATE, IN_SEASON_PHASES, PRACTICE_SQUAD_LIMIT,
+  DRAFT_ROUNDS, FREE_AGENT_SIGNING_BONUS_RATE, IN_SEASON_PHASES, PRACTICE_OFFER_MIN_OVERALL,
+  PRACTICE_OFFER_WEEKLY_LIMIT, PRACTICE_SQUAD_LIMIT,
   PRESEASON_LIMIT, ROSTER_LIMIT,
-  acceptPracticeOffer, autoCutRoster, buyoutQuote, closeFreeAgency, currentDraftPick,
-  cutPlayer, dismissPracticeOffer, ensureInSeasonFreeAgents, evaluateTrade,
+  acceptPracticeOffer, autoCutRoster, buyoutQuote, closeFreeAgency, cpuPracticeSquadPlayers,
+  currentDraftPick, cutPlayer, dismissPracticeOffer, ensureInSeasonFreeAgents, evaluateTrade,
   executeTrade, freeAgentAskingPrice, freeAgentWithinCap, generateTradeOffers, makeDraftPick,
-  packageTradeValue, pickLabel, pickValue, playerTradeValue, practiceContractSalary,
-  practiceSquadOffers, promotePracticePlayer, releasePracticePlayer, retainedSalaryPlan,
+  offerForCpuPracticePlayer, packageTradeValue, pickLabel, pickValue, playerTradeValue,
+  practiceContractSalary, practiceSquadOffers, promotePracticePlayer, releasePracticePlayer,
+  retainedSalaryPlan, userPracticeOfferStatus,
   scoutEstimate, signFreeAgent, signFreeAgentToPracticeSquad,
   signRecommendedFreeAgents, simulateDraftUntilUser,
   teamLabel, teamPicks,
@@ -328,6 +330,9 @@ export function sortFreeAgents(players, sort = 'overall', costOf = () => 0) {
 // Scelta ordinamento/filtro rookie ricordata tra un refresh e
 // l'altro (dopo una firma la pagina si ridisegna): niente reset.
 const freeAgentViews = new Map();
+// Filtro ruolo delle practice avversarie ricordato tra un refresh
+// e l'altro, come le altre viste mercato.
+const cpuPracticeView = { role: 'Tutti' };
 function freeAgentView(key) {
   if (!freeAgentViews.has(key)) {
     freeAgentViews.set(key, {
@@ -941,7 +946,7 @@ function freeAgencyPanel(ctx, team, refresh, status) {
     );
     if (IN_SEASON_PHASES.includes(state.phase) || state.phase === 'preseason') {
       card.append(el('p', null,
-        `Durante la stagione puoi comunque firmare free agent in practice squad (max ${PRACTICE_SQUAD_LIMIT}), promuoverli tagliando un giocatore di rosa e decidere sulle offerte CPU con indennizzo: tutto nella tab Rosa e practice.`));
+        `Durante la stagione puoi comunque firmare free agent in practice squad (max ${PRACTICE_SQUAD_LIMIT}), promuoverli tagliando un giocatore di rosa, decidere sulle offerte CPU con indennizzo e offrire tu l'indennizzo per le practice avversarie: tutto nella tab Rosa e practice.`));
       const go = el('button', 'button primary', 'Vai a Rosa e practice');
       go.type = 'button';
       go.addEventListener('click', () => {
@@ -2144,7 +2149,7 @@ function practiceSigningCard(ctx, team, refresh, status) {
   card.append(el('p', 'muted',
     'Contratto practice ridotto rispetto alla richiesta da rosa, piccolo bonus firma. ' +
     'Chi firmi può essere promosso in rosa (tagliando un giocatore se sei a 53) ' +
-    'oppure rubato da una CPU con indennizzo, se accetti l’offerta. ' +
+    'oppure rubato da una CPU con indennizzo, se accetti l’offerta; nella tab Avversarie puoi fare lo stesso con le practice CPU. ' +
     'In practice squad ci si allena a ritmo ridotto: la crescita vale circa metà rispetto alla rosa.'));
   const view = freeAgentView('practice');
   const needs = rosterRoleNeeds(team);
@@ -2203,6 +2208,82 @@ function practiceSigningCard(ctx, team, refresh, status) {
     chips.setRole(role);
     renderList();
   }), filters, resultCount, listWrap);
+  renderList();
+  return card;
+}
+
+// Practice squad avversarie: le sfogli tutte e puoi offrire lo
+// stesso indennizzo che le CPU offrono per i tuoi (overall da 68,
+// max 2 acquisti a settimana, entra in rosa con contratto di
+// 2 anni al 70% del mercato). Nessun taglio automatico: se la
+// rosa è piena fai posto tu prima, come per le promozioni.
+function cpuPracticePanel(ctx, team, refresh, status) {
+  const state = ctx.state;
+  const card = el('section', 'card');
+  const entries = cpuPracticeSquadPlayers(state);
+  const offerStatus = userPracticeOfferStatus(state);
+  const canOffer = ['regular', 'preseason'].includes(state.phase);
+  const rosterLimit = state.phase === 'preseason' ? PRESEASON_LIMIT : ROSTER_LIMIT;
+  const rosterFull = team.roster.length >= rosterLimit;
+  card.append(el('h4', null, 'Practice avversarie'));
+  card.append(el('p', 'muted', canOffer
+    ? `Offri l'indennizzo e il giocatore entra subito nella tua rosa: contratto 2 anni al 70% del mercato, overall da ${PRACTICE_OFFER_MIN_OVERALL}, massimo ${PRACTICE_OFFER_WEEKLY_LIMIT} acquisti a settimana (ne restano ${offerStatus.remaining}). Stessa formula delle offerte CPU per i tuoi.${rosterFull ? ` Rosa a ${rosterLimit}: taglia un giocatore nella tab Rosa per fare spazio, nessun taglio automatico.` : ''}`
+    : 'Le offerte per le practice avversarie si fanno in preseason e stagione regolare.'));
+  const listWrap = el('div', 'market-list market-scroll-list');
+  listWrap.setAttribute('aria-label', 'Giocatori nelle practice squad avversarie');
+  const resultCount = el('p', 'muted market-result-count');
+  function renderList() {
+    const scrollTop = listWrap.scrollTop;
+    listWrap.replaceChildren();
+    const available = entries.filter((entry) =>
+      cpuPracticeView.role === 'Tutti' || entry.player.role === cpuPracticeView.role);
+    resultCount.textContent = `${available.length} giocatori in practice avversarie`
+      + (cpuPracticeView.role !== 'Tutti' ? ` · ruolo ${cpuPracticeView.role}` : '');
+    if (!available.length) {
+      listWrap.append(el('p', 'muted', 'Nessun giocatore con questo filtro nelle practice avversarie.'));
+    }
+    for (const entry of available) {
+      const { player } = entry;
+      const row = el('article', 'card market-row');
+      const text = el('div', 'market-row-text');
+      text.append(
+        el('strong', null, `${player.name} · ${player.role} ${player.overall} · ${player.age} anni`),
+        el('small', null, `${entry.teamName} · potenziale ${player.potential} · indennizzo ${formatMoney(entry.compensation)} · contratto ${formatMoney(entry.salary)}/anno per 2 anni`),
+      );
+      const offer = el('button', 'button primary market-row-action', 'Offri indennizzo');
+      offer.type = 'button';
+      offer.disabled = !canOffer || !entry.eligible || rosterFull
+        || offerStatus.remaining <= 0 || Boolean(state.liveMatch);
+      offer.setAttribute('aria-label',
+        `Offri indennizzo per ${player.name} dei ${entry.teamName}`);
+      if (!entry.eligible) {
+        offer.textContent = `Sotto ${PRACTICE_OFFER_MIN_OVERALL}`;
+      }
+      offer.addEventListener('click', async () => {
+        if (!await showConfirmDialog({
+          title: `Prendere ${player.name} dai ${entry.teamName}?`,
+          message: [
+            `Indennizzo in cassa ai ${entry.teamName}: ${formatMoney(entry.compensation)}.`,
+            `Entra nella tua rosa (${team.roster.length} → ${team.roster.length + 1}) con contratto ${formatMoney(entry.salary)}/anno per 2 anni, contato nel salary cap.`,
+            `Acquisti practice questa settimana: ${offerStatus.used + 1}/${PRACTICE_OFFER_WEEKLY_LIMIT}.`,
+          ].join('\n'),
+          confirmLabel: 'Offri indennizzo',
+          opener: offer,
+        })) return;
+        const result = offerForCpuPracticePlayer(state, entry.teamId, player.id);
+        if (!result.ok) { status.textContent = result.reason; return; }
+        refresh(`${player.name} preso dai ${entry.teamName} per ${formatMoney(result.compensation)}: rosa a ${team.roster.length}, contratto ${formatMoney(result.salary)}/anno per 2 anni.`);
+      });
+      row.append(text, offer);
+      listWrap.append(row);
+    }
+    listWrap.scrollTop = scrollTop;
+  }
+  const filters = el('div', 'market-filters');
+  const chips = roleChips((role) => { cpuPracticeView.role = role; renderList(); },
+    { counts: roleCounts(entries.map((entry) => entry.player)), current: cpuPracticeView.role });
+  filters.append(chips);
+  card.append(filters, resultCount, listWrap);
   renderList();
   return card;
 }
@@ -2358,6 +2439,8 @@ function cutsPanel(ctx, team, refresh, status) {
     { label: `Rosa (${team.roster.length})`, content: rosterCard },
     { label: `Practice (${team.practiceSquad.length}/${PRACTICE_SQUAD_LIMIT})`, content: practiceCard },
     { label: 'Firma', content: signPanel },
+    { label: 'Avversarie', ariaLabel: 'Practice avversarie',
+      content: cpuPracticePanel(ctx, team, refresh, status) },
   ], 'management-subtabs', { preserveKey: 'market-cuts' }));
   return wrap;
 }

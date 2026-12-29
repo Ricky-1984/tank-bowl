@@ -248,4 +248,34 @@ export function renderRoster(root, ctx, teamId = null) {
   }
 
   renderRows();
+
+  // Practice squad visibile anche per le avversarie, una riga per
+  // giocatore: le offerte con indennizzo si fanno da Mercato →
+  // Rosa e practice → Avversarie, con la stessa formula delle
+  // offerte CPU per la practice utente.
+  const practice = [...(team.practiceSquad ?? [])]
+    .sort((a, b) => b.overall - a.overall || a.name.localeCompare(b.name, 'it'));
+  const practiceCard = el('section', 'card roster-practice-card');
+  practiceCard.append(el('h3', null, `Practice squad (${practice.length})`));
+  if (!practice.length) {
+    practiceCard.append(el('p', 'muted', 'Practice squad vuota.'));
+  } else {
+    if (!isUserTeam) {
+      practiceCard.append(el('p', 'muted',
+        'Puoi offrire l’indennizzo per questi giocatori da Mercato → Rosa e practice → Avversarie (overall da 68, entra nella tua rosa).'));
+    }
+    const list = el('div', 'market-list');
+    for (const player of practice) {
+      const row = el('article', 'card market-row');
+      const text = el('div', 'market-row-text');
+      const link = el('a', 'player-link', `${player.name} · ${player.role} ${player.overall} · ${player.age} anni`);
+      link.href = `#/giocatore/${encodeURIComponent(player.id)}`;
+      text.append(link,
+        el('small', null, `Potenziale ${player.potential} · contratto practice ${formatMoney(player.contract?.salary ?? 0)}/anno`));
+      row.append(text);
+      list.append(row);
+    }
+    practiceCard.append(list);
+  }
+  root.append(practiceCard);
 }

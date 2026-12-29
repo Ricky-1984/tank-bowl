@@ -887,11 +887,11 @@ export function renderStadium(root, ctx) {
     const guide = el('section', 'card stadium-naming-guide');
     guide.append(el('h4', null, 'Come funziona lo sponsor dello stadio'));
     guide.append(el('p', null,
-      'Il marchio compra il nome dello stadio per 4 stagioni e paga in 23 rate a stagione. '
+      'Il marchio compra il nome dello stadio per 3-5 stagioni a seconda dell\'offerta e paga in 23 rate a stagione. '
       + 'Per ogni marchio scegli una variante: cambia quanto incassi davvero e quanto costa uscire prima della scadenza. '
       + 'Le offerte reali qui sotto dipendono da marchio, capienza, atmosfera, presenze, playoff e titolo.'));
     guide.append(el('p', 'stadium-naming-example-label',
-      'Esempio pratico: stesso marchio, variante Standard da 10,0 M€/anno'));
+      'Esempio pratico su 4 stagioni: stesso marchio, variante Standard da 10,0 M€/anno'));
     const variants = el('div', 'stadium-naming-variants');
     const variantExamples = [
       {
@@ -915,7 +915,7 @@ export function renderStadium(root, ctx) {
         lines: [
           'Nominale 11,5 M€/anno, ma incasso reale 9,775 M€ senza playoff e 10,225 M€ con playoff.',
           'Penale: 55% del residuo. Uscita subito 25,3 M€; dopo 2 stagioni 12,65 M€.',
-          'Sceglila solo se sei quasi certo dei playoff e di restare con quel marchio per 4 stagioni.',
+          'Sceglila solo se sei quasi certo dei playoff e di restare con quel marchio fino a scadenza.',
         ],
       },
     ];

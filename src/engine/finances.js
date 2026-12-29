@@ -34,10 +34,19 @@ export function merchAnnualCost(level) {
   return MERCH_LEVELS.find((item) => item.level === level)?.annualCost ?? 0.5;
 }
 
-// Contratto sponsor: 3 anni, offerte scalate su vittorie/playoff
+// Contratto sponsor: durata sfasata 2-4 anni a seconda di
+// squadra, offerta e stagione (dichiarata nella carta offerta,
+// stessa regola utente e CPU), offerte scalate su vittorie/playoff
 // attesi, anticipo 15% come acconto detratto dalle rate della
 // prima stagione (non extra), penale uscita 30% del residuo.
+// Prima era 3 anni per tutti: le scadenze di tutta la lega
+// cadevano nella stessa stagione (2026-12-29).
 export const SPONSOR_CONTRACT_YEARS = 3;
+export function sponsorContractYears(state, team, offerId) {
+  return createRandom(
+    `${state?.seed ?? 'tank-bowl'}-sponsor-durata-${team?.id}-${offerId}-${seasonOfFin(state)}`,
+  ).int(2, 4);
+}
 export const SPONSOR_ADVANCE_RATE = 0.15;
 export const SPONSOR_PENALTY_RATE = 0.3;
 
@@ -615,7 +624,7 @@ export function sponsorOffers(state, team) {
     const playoffBonus = roundMoney(offer.playoffBonus * factor);
     return {
       ...offer, annual, winBonus, playoffBonus,
-      years: SPONSOR_CONTRACT_YEARS,
+      years: sponsorContractYears(state, team, offer.id),
       advance: roundMoney(annual * SPONSOR_ADVANCE_RATE),
       penaltyRate: SPONSOR_PENALTY_RATE,
       expectedValue: roundMoney(annual + winBonus * wins + playoffBonus * playoffProb),
@@ -646,12 +655,13 @@ function normalizeSponsorContract(state, team, isNewFinance) {
   const sponsor = finance.sponsor;
   if (!sponsor?.id) { finance.sponsor = emptySponsor(); return finance.sponsor; }
   if (!sponsor.contract || typeof sponsor.contract !== 'object') {
-    // Nuova carriera: contratto iniziale 3 anni senza anticipo.
+    // Nuova carriera: contratto iniziale 2-4 anni sfasato, senza anticipo.
     // Salvataggio esistente: grazia fino a fine stagione corrente,
     // uscita senza penale, poi si rifirma alle nuove regole.
+    const initialYears = sponsorContractYears(state, team, sponsor.id);
     sponsor.contract = isNewFinance
-      ? { startSeason: season, endSeason: season + SPONSOR_CONTRACT_YEARS - 1,
-        years: SPONSOR_CONTRACT_YEARS, advance: 0, advanceSeason: null,
+      ? { startSeason: season, endSeason: season + initialYears - 1,
+        years: initialYears, advance: 0, advanceSeason: null,
         penaltyRate: SPONSOR_PENALTY_RATE, grace: false }
       : { startSeason: season, endSeason: season, years: 1,
         advance: 0, advanceSeason: null, penaltyRate: 0, grace: true };
@@ -1232,7 +1242,7 @@ export function setMerchLevel(state, team, level) {
   return team.finance.merchLevel;
 }
 
-// Firma sponsor a contratto (3 anni) alle offerte scalate per la
+// Firma sponsor a contratto (2-4 anni sfasati) alle offerte scalate per la
 // squadra. Anticipo 15% come acconto: incassato subito e detratto
 // dalle rate della prima stagione. Uscita anticipata: penale 30%
 // del residuo dichiarata. Solo offseason/preseason/season-end.
@@ -1480,11 +1490,28 @@ export function constructionCandidateValue(state, team, candidate) {
   if (candidate.draft.extras.blimp && !stadium.extras.blimp) {
     deltaAnnual += BLIMP.annualSponsor;
   }
-  // Strutture sportive: valore dichiarato prudente (crescita/
-  // recuperi) così non vengono sempre saltate dal planner.
+  // Strutture: valore dichiarato prudente (crescita/recuperi per
+  // allenamento/medico, atmosfera/domanda/vantaggio casa per
+  // comfort/parcheggi/maxischermo) così non vengono sempre
+  // saltate dal planner a favore dei soli posti (2026-12-29:
+  // comfort/parcheggi/maxischermo a livello 1 per tutte le CPU).
   for (const id of ['training', 'medical']) {
     const delta = candidate.draft.facilities[id] - stadium.facilities[id];
     if (delta > 0) deltaAnnual += delta * 0.9;
+  }
+  for (const id of ['comfort', 'parking', 'screen']) {
+    const delta = candidate.draft.facilities[id] - stadium.facilities[id];
+    if (delta > 0) deltaAnnual += delta * 0.7;
+  }
+  // Servizi nuovi per settore: valore dichiarato oltre ai
+  // moltiplicatori, altrimenti il NPV resta negativo a presenze
+  // basse e i servizi non vengono mai costruiti.
+  for (const sector of SECTORS) {
+    const beforeServices = stadium.sectors[sector.id].services.length;
+    const afterServices = candidate.draft.sectors[sector.id].services.length;
+    if (afterServices > beforeServices) {
+      deltaAnnual += (afterServices - beforeServices) * 0.15;
+    }
   }
   deltaAnnual -= (after.weeklyMaintenance - before.weeklyMaintenance) * 23;
   deltaAnnual = roundMoney(deltaAnnual * incomeMultiplier(state));
@@ -1543,14 +1570,23 @@ function planCpuConstruction(state, team, actions) {
   if (investible <= 0) return;
   const capacity = stadiumCapacity(stadium);
   const occupancy = capacity ? expectedAttendance(state, team) / capacity : 0;
-  const occupancyGate = capacity > 98000 ? 0.78 : 0.62;
+  // Strutture e servizi prima dei nuovi anelli (2026-12-29: CPU
+  // con stadi da 88.500 riempiti al 56% e strutture a livello 1).
+  // Sotto il 65% di riempimento niente espansione, nessun bypass
+  // per cassa ricca: i posti che non si riempiono non si comprano.
+  // Finché una struttura è sotto il livello 3, i candidati senza
+  // nuovi posti hanno priorità nell'ordinamento (bonus dichiarato
+  // sul punteggio, non sul NPV riportato).
+  const facilitiesBehind = FACILITIES.some(
+    (facility) => (stadium.facilities[facility.id] ?? 1) < 3);
+  const occupancyGate = capacity > 98000 ? 0.78 : 0.65;
   const creditLimit = constructionCreditLimit(state, team);
   const valued = constructionCandidates(state, team)
     .map((candidate) => constructionCandidateValue(state, team, candidate))
     .filter(Boolean)
     .filter((item) => item.estimate.cost <= Math.min(profile.annualCap + Math.min(75, Math.max(0, cash - profile.reserve - 35) * 0.8), investible + creditLimit))
     .filter((item) => cash - item.estimate.cost >= -creditLimit)
-    .filter((item) => item.estimate.capacityDelta <= 0 || occupancy >= occupancyGate || cash - profile.reserve > 35)
+    .filter((item) => item.estimate.capacityDelta <= 0 || occupancy >= occupancyGate)
     .filter((item) => item.npv > 0
       // Budget prestigio dichiarato: squadre con cassa ben sopra
       // la riserva possono espandere/strutture anche a NPV
@@ -1559,10 +1595,15 @@ function planCpuConstruction(state, team, actions) {
       || (cash - profile.reserve > 30
         && item.npv > -item.estimate.cost * 1.15
         && (item.estimate.capacityDelta > 0
-          || /Centro|Comfort|Parcheggi|Maxischermo/.test(item.label))))
-    .sort((a, b) => (cash - profile.reserve > 45
-      ? (b.estimate.capacityDelta - a.estimate.capacityDelta) || (b.npv - a.npv)
-      : b.npv - a.npv));
+          || /Centro|Comfort|Parcheggi|Maxischermo|Servizi|Box VIP/.test(item.label))))
+    // Ordine per NPV con priorità strutture/servizi finché sono
+    // indietro, mai per capienza: la cassa ricca non compra
+    // posti vuoti prima delle strutture.
+    .sort((a, b) => {
+      const score = (item) => item.npv
+        + (facilitiesBehind && item.estimate.capacityDelta <= 0 ? 12 : 0);
+      return score(b) - score(a);
+    });
   const chosen = valued[0];
   if (!chosen) return;
   const result = startStadiumProject(state, team, chosen.draft);

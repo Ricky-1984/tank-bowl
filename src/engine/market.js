@@ -268,6 +268,85 @@ export const FREE_AGENT_SIGNING_BONUS_RATE = 0.16;
 
 // ---------- Contratti, free agent, practice squad ----------
 
+// Deduplica difensiva (migrazione salvataggi con cloni, 2026-12-28):
+// lo stesso ID non può stare in due posti. Vince la copia in rosa,
+// poi quella in practice, poi il free agent; a parità di posto vince
+// il contratto più lungo e poi più partite stagionali registrate.
+// Le copie perdenti escono senza buyout/dead money: non sono mai
+// esistite davvero.
+export function dedupePlayers(state) {
+  const places = [];
+  for (const team of state.teams) {
+    for (const player of team.roster ?? []) places.push({ player, tier: 0, team, list: 'roster' });
+    for (const player of team.practiceSquad ?? []) places.push({ player, tier: 1, team, list: 'practiceSquad' });
+  }
+  for (const player of state.freeAgents ?? []) places.push({ player, tier: 2, team: null, list: 'freeAgents' });
+  const byId = new Map();
+  for (const place of places) {
+    if (!place.player?.id) continue;
+    const group = byId.get(place.player.id) ?? [];
+    group.push(place);
+    byId.set(place.player.id, group);
+  }
+  let removed = 0;
+  // Rimozioni per occorrenza: lo stesso oggetto può essere stato
+  // inserito due volte in memoria, non solo clonato nel salvataggio.
+  const removals = new Map();
+  for (const group of byId.values()) {
+    if (group.length < 2) continue;
+    const ranked = [...group].sort((a, b) =>
+      a.tier - b.tier
+      || (b.player.contract?.yearsLeft ?? 0) - (a.player.contract?.yearsLeft ?? 0)
+      || (b.player.seasonStats?.games ?? 0) - (a.player.seasonStats?.games ?? 0));
+    for (const loser of ranked.slice(1)) {
+      const key = `${loser.team?.id ?? 'pool'}|${loser.list}`;
+      const byPlayer = removals.get(key) ?? new Map();
+      byPlayer.set(loser.player, (byPlayer.get(loser.player) ?? 0) + 1);
+      removals.set(key, byPlayer);
+      removed++;
+    }
+  }
+  if (!removed) return 0;
+  const prune = (list, teamId, listName) => (list ?? []).filter((player) => {
+    const byPlayer = removals.get(`${teamId}|${listName}`);
+    const count = byPlayer?.get(player) ?? 0;
+    if (!count) return true;
+    byPlayer.set(player, count - 1);
+    return false;
+  });
+  for (const team of state.teams) {
+    team.roster = prune(team.roster, team.id, 'roster');
+    team.practiceSquad = prune(team.practiceSquad, team.id, 'practiceSquad');
+  }
+  state.freeAgents = prune(state.freeAgents, 'pool', 'freeAgents');
+  return removed;
+}
+
+// Riparazione una tantum (2026-12-29): nei salvataggi esistenti
+// le stelle 85+ parcheggiate in practice CPU a stipendio scontato
+// (fuori dal mercato e dal campo) tornano free agent firmabili da
+// chiunque. Una tantum: chi cresce fino a 85 in practice dopo
+// questa versione non viene rilasciato, va promosso per merito.
+export function releaseParkedPracticeStars(state) {
+  if (!state || state.market?.practiceStarRepairVersion === 1) return 0;
+  state.market ??= {};
+  state.market.practiceStarRepairVersion = 1;
+  let released = 0;
+  for (const team of state.teams ?? []) {
+    team.practiceSquad = (team.practiceSquad ?? []).filter((player) => {
+      if ((player.overall ?? 0) < PRACTICE_STAR_OVERALL) return true;
+      player.contract = { salary: salaryFor(player), yearsLeft: 0, type: 'veteran' };
+      player.faWeeksUnsigned = 0;
+      player.faDiscount = 0;
+      delete player.practiceSeasons;
+      state.freeAgents.push(player);
+      released++;
+      return false;
+    });
+  }
+  return released;
+}
+
 const ensuredMarketStates = new WeakMap();
 export function ensureMarket(state) {
   if (!state || !Array.isArray(state.teams)) return state;
@@ -282,9 +361,13 @@ export function ensureMarket(state) {
   state.market ??= {};
   state.market.version = 1;
   state.freeAgents = Array.isArray(state.freeAgents) ? state.freeAgents : [];
-  for (const player of state.freeAgents) ensureContract(player);
   for (const team of state.teams) {
     team.practiceSquad = Array.isArray(team.practiceSquad) ? team.practiceSquad.slice(0, PRACTICE_SQUAD_LIMIT) : [];
+  }
+  dedupePlayers(state);
+  releaseParkedPracticeStars(state);
+  for (const player of state.freeAgents) ensureContract(player);
+  for (const team of state.teams) {
     for (const player of team.practiceSquad) ensureContract(player);
   }
   ensurePicks(state);
@@ -700,8 +783,11 @@ export function playerKeepScore(state, team, player, context = null) {
     + (SCARCE_ROLES.has(player.role) && (counts[player.role] ?? 0) <= (minimums[player.role] ?? 1) + 1 ? 3 : 0)
     - agePenalty
     - contractCapHit(player, state.season) * 1.05
-    - quote.futureDead * 0.35
-    + quote.cash * 0.1
+    // In rosso il buyout cash e il dead money futuro pesano di più:
+    // tagliare chi costa tanto da tagliare alimenta la spirale
+    // (caso Foxes 2029: cassa -101 M€, dead money 50 M€).
+    - quote.futureDead * ((team.finance?.cash ?? 0) < 0 ? 0.6 : 0.35)
+    + quote.cash * ((team.finance?.cash ?? 0) < 0 ? 0.35 : 0.1)
     - Math.max(0, quote.capSpaceDelta) * 0.55
     + cheapControl);
 }
@@ -930,7 +1016,12 @@ export function ensurePracticeProspects(state, { count = 3, insurance = false } 
 }
 
 // ---------- Practice squad di sviluppo (Fase 1) ----------
+// Tetto stelle in practice (2026-12-29): da overall 85 in su un
+// giocatore firma solo in rosa, mai in practice a stipendio
+// scontato. Stessa regola utente e CPU: niente parcheggi.
+export const PRACTICE_STAR_OVERALL = 85;
 export function practicePlayerKind(player) {
+  if ((player.overall ?? 0) >= PRACTICE_STAR_OVERALL) return null;
   const gap = (player.potential ?? player.overall) - player.overall;
   const prospectAge = ['QB', 'OL'].includes(player.role) ? 26 : 25;
   if (player.age <= prospectAge && player.overall >= 62
@@ -970,7 +1061,8 @@ export function rotateCpuPracticeSquad(state, team) {
   if (!isCpuTeam(state, team)) return [];
   const released = [];
   team.practiceSquad = (team.practiceSquad ?? []).filter((player) => {
-    const stale = (player.age >= 30
+    const stale = (player.overall ?? 0) >= PRACTICE_STAR_OVERALL
+      || (player.age >= 30
         && ((player.potential ?? player.overall) - player.overall) < 4
         && !(player.overall >= 72 && SCARCE_ROLES.has(player.role)))
       || ((player.practiceSeasons ?? 0) >= 2 && player.overall < 68)
@@ -1002,7 +1094,7 @@ export function fillCpuPracticeSquad(state, team, { target = 9 } = {}) {
     const candidates = [...state.freeAgents]
       .filter((player) => !failed.has(player.id) && practiceSlotAvailable(team, player))
       .filter((player) => team.finance.cash >= 0
-        || practiceContractSalary(player, state) <= 0.6)
+        || practiceContractSalary(player, state) <= 0.8)
       .map((player) => ({
         player,
         score: (player.potential ?? player.overall) * 0.55
@@ -1192,10 +1284,16 @@ export function cpuCapReentry(state, team, { targetSpace = null } = {}) {
         continue;
       }
     }
-    // Tagli a bassa densità con risparmio cap reale positivo.
+    // Tagli a bassa densità con risparmio cap reale positivo e
+    // senza alimentare la spirale: niente buyout cash oltre il
+    // pavimento cassa e dead money futuro proporzionato al
+    // risparmio immediato. Se nessun taglio è sano, si aspetta:
+    // meglio sopra la riserva che distrutti in cassa.
     const candidates = cutCandidatesByDensity(state, team)
       .map((entry) => ({ ...entry, quote: buyoutQuote(state, team, entry.player) }))
-      .filter(({ quote }) => quote.capSpaceDelta >= 0.4);
+      .filter(({ quote }) => quote.capSpaceDelta >= 0.4
+        && (quote.cash <= 1 || team.finance.cash - quote.cash >= plan.cashFloor)
+        && quote.futureDead <= Math.max(3, quote.capSpaceDelta * 1.5));
     if (!candidates.length) break;
     const candidate = candidates[0].player;
     const result = cutPlayer(state, team.id, candidate.id,
@@ -1473,7 +1571,6 @@ export function beginOffseason(state, { standingsRows, archiveSeason }) {
   // Chi non rientra nel budget viene lasciato scadere consapevolmente.
   renewCpuContracts(state);
   const retired = [];
-  const practiceReleased = [];
   const expired = [];
   for (const team of state.teams) {
     const staying = [];
@@ -1564,7 +1661,9 @@ export function beginOffseason(state, { standingsRows, archiveSeason }) {
     // Rotazione practice CPU: anziani senza potenziale e prospetti
     // fermi escono nel pool; la practice utente resta intatta.
     if (team.id !== state.userTeamId && !team.isUser) {
-      practiceReleased.push(...rotateCpuPracticeSquad(state, team));
+      // rotateCpuPracticeSquad inserisce già i rilasciati nel pool:
+      // riaggiungerli qui creava i cloni (2026-12-28).
+      rotateCpuPracticeSquad(state, team);
     }
     for (const member of Object.values(team.staff ?? {})) member.age = Math.min(75, (member.age ?? 45) + 1);
     autoDepthChart(team, { onlyMissing: true });
@@ -1581,7 +1680,6 @@ export function beginOffseason(state, { standingsRows, archiveSeason }) {
   }
   state.freeAgents = [
     ...expired.map(({ player }) => player),
-    ...practiceReleased,
     ...state.freeAgents,
   ];
   supplementFreeAgents(state);
@@ -2165,9 +2263,15 @@ export function signFreeAgentToPracticeSquad(state, teamId, playerId) {
     return { ok: false, reason: `Practice squad piena (${PRACTICE_SQUAD_LIMIT}/${PRACTICE_SQUAD_LIMIT}): promuovi o taglia qualcuno prima` };
   }
   const player = state.freeAgents[index];
+  if ((player.overall ?? 0) >= PRACTICE_STAR_OVERALL) {
+    return { ok: false, reason: `Overall ${player.overall}: da ${PRACTICE_STAR_OVERALL} in su si firma solo in rosa, non in practice squad` };
+  }
   const salary = practiceContractSalary(player, state);
   const signingBonus = Math.round(salary * 0.1 * 100) / 100;
-  if (team.finance.cash - signingBonus < -25) {
+  // Emergenza cassa: la practice economica (bonus minimo) resta
+  // firmabile anche in rosso profondo, altrimenti la practice
+  // crolla e lo sviluppo si ferma (caso Foxes 2029).
+  if (team.finance.cash - signingBonus < -25 && salary > 0.8) {
     return { ok: false, reason: `Cassa insufficiente: bonus firma ${formatMoney(signingBonus)}` };
   }
   state.freeAgents.splice(index, 1);
@@ -2681,6 +2785,9 @@ export function cutPlayer(state, teamId, playerId, { practiceSquad = false } = {
   if (practiceSquad && team.practiceSquad.length >= PRACTICE_SQUAD_LIMIT) {
     return { ok: false, reason: `Practice squad piena (${PRACTICE_SQUAD_LIMIT}/${PRACTICE_SQUAD_LIMIT})` };
   }
+  if (practiceSquad && (candidate.overall ?? 0) >= PRACTICE_STAR_OVERALL) {
+    return { ok: false, reason: `Overall ${candidate.overall}: da ${PRACTICE_STAR_OVERALL} in su niente practice squad, resta in rosa o diventa free agent` };
+  }
   const [player] = team.roster.splice(index, 1);
   const buyout = applyContractExit(state, team, player,
     practiceSquad ? 'buyout-practice' : 'buyout');
@@ -2782,12 +2889,32 @@ export function enforceSalaryCap(state, teamId) {
       moves.push(result);
       continue;
     }
-    // A 53 (o ruoli al minimo): esce il contratto peggiore per
-    // qualità/prezzo ed entra un minimo dello stesso ruolo.
-    const candidate = [...team.roster]
+    // A 53 (o ruoli al minimo): esce un contratto costoso ed entra
+    // un minimo dello stesso ruolo. Il rientro è obbligatorio, ma
+    // la scelta guarda l'effetto netto reale: risparmio cap dopo
+    // dead money corrente e rimpiazzo, contro dead money futuro e
+    // buyout cash generati. Tagliare il peggiore per densità senza
+    // guardare il buyout creava la spirale Foxes (2026-12-28).
+    const evaluated = [...team.roster]
       .filter((player) => contractCapHit(player, state.season) > 1.2)
-      .sort((a, b) => score(a) - score(b))[0];
-    if (!candidate) break;
+      .sort((a, b) => score(a) - score(b))
+      .slice(0, 14)
+      .map((player) => {
+        const quote = buyoutQuote(state, team, player);
+        const cheapest = [...state.freeAgents]
+          .filter((fa) => fa.role === player.role)
+          .map((fa) => effectiveFreeAgentAskingPrice(fa, state))
+          .sort((a, b) => a - b)[0] ?? 0.7;
+        const net = roundMoney(quote.capHit - quote.currentDead - cheapest);
+        const cost = roundMoney(quote.futureDead + quote.cash * 0.5);
+        return { player, quote, net, cost, keep: score(player) };
+      });
+    if (!evaluated.length) break;
+    const healthy = evaluated.filter((entry) => entry.net >= 0.3);
+    const chosen = healthy.length
+      ? healthy.sort((a, b) => (a.cost / a.net) - (b.cost / b.net) || a.keep - b.keep)[0]
+      : evaluated.sort((a, b) => b.net - a.net || a.cost - b.cost)[0];
+    const candidate = chosen.player;
     // Rimpiazzo a prezzo reale (sconto invenduto incluso): mai
     // firme d'emergenza a 0,55 inventate. Se il pool non ha un
     // candidato economico del ruolo, minimi generati nel pool comune.
@@ -2978,9 +3105,10 @@ export function maintainCpuRosters(state) {
         .map((player) => ({
           player,
           injuryCover: injuredStarterRoles.has(player.role),
-          merit: surplus && player.age <= 26
+          merit: surplus && ((player.age <= 26
             && effectiveOverall(player) >= effectiveOverall(surplus) - 2
-            && (player.potential ?? 0) >= (surplus.potential ?? 0) + 4,
+            && (player.potential ?? 0) >= (surplus.potential ?? 0) + 4)
+            || effectiveOverall(player) >= effectiveOverall(surplus) + 5),
         }))
         .filter(({ injuryCover, merit }) => injuryCover || merit)
         .sort((a, b) => Number(b.injuryCover) - Number(a.injuryCover)
@@ -3005,8 +3133,29 @@ export function maintainCpuRosters(state) {
   }
   return moves;
 }
-// Le CPU possono "rubare" dalla practice squad utente con un'offerta:
-// se accettata, il giocatore va a loro e tu incassi un indennizzo.
+// Offerte practice squad in entrambe le direzioni, con la stessa
+// formula: le CPU possono "rubare" dalla practice utente con un
+// indennizzo (l'utente accetta o rifiuta) e l'utente può offrire
+// lo stesso indennizzo per un giocatore della practice CPU, che
+// entra direttamente nella sua rosa. Massimo due movimenti a
+// settimana per direzione, overall minimo 68, solo preseason e
+// stagione regolare. Chi compra paga l'indennizzo in cassa e un
+// contratto da rosa di 2 anni al 70% dello stipendio di mercato.
+export const PRACTICE_OFFER_MIN_OVERALL = 68;
+export const PRACTICE_OFFER_WEEKLY_LIMIT = 2;
+
+export function practiceOfferCompensation(player) {
+  return Math.round((0.6 + Math.max(0, player.overall - 65) * 0.12) * 100) / 100;
+}
+
+export function practiceOfferSalary(player) {
+  return Math.round(Math.max(0.6, salaryFor(player) * 0.7) * 100) / 100;
+}
+
+function practiceOfferWeekKey(state) {
+  return `${state.season}-${state.phase}-${state.week ?? 0}`;
+}
+
 export function practiceSquadOffers(state) {
   ensureMarket(state);
   const user = state.teams.find((team) => team.id === state.userTeamId);
@@ -3014,15 +3163,16 @@ export function practiceSquadOffers(state) {
   const random = createRandom(`${state.seed}-ps-offerte-${state.season}-${state.week}`);
   const dismissed = new Set(state.market.dismissedPracticeOffers ?? []);
   return user.practiceSquad
-    .filter((player) => player.overall >= 68 && random.chance(0.4))
-    .slice(0, 2)
+    .filter((player) => player.overall >= PRACTICE_OFFER_MIN_OVERALL && random.chance(0.4))
+    .slice(0, PRACTICE_OFFER_WEEKLY_LIMIT)
     .map((player) => {
       const cpu = random.pick(state.teams.filter((team) => !team.isUser));
       return {
         id: `ps-offerta-${state.season}-${state.week}-${player.id}-${cpu.id}`,
         playerId: player.id, playerName: player.name, role: player.role,
         overall: player.overall, fromTeamId: cpu.id,
-        compensation: Math.round((0.6 + Math.max(0, player.overall - 65) * 0.12) * 100) / 100,
+        compensation: practiceOfferCompensation(player),
+        salary: practiceOfferSalary(player),
       };
     })
     .filter((offer) => !dismissed.has(offer.id));
@@ -3037,6 +3187,27 @@ export function dismissPracticeOffer(state, offer) {
   return { ok: true };
 }
 
+// Trasferimento practice -> rosa dell'altra squadra: stessa
+// contabilità in entrambe le direzioni (indennizzo in cassa,
+// contratto 2 anni al 70% del mercato, depth chart aggiornata).
+function transferPracticePlayer(state, fromTeam, toTeam, player, compensation) {
+  const index = fromTeam.practiceSquad.findIndex((candidate) => candidate.id === player.id);
+  if (index < 0) return null;
+  fromTeam.practiceSquad.splice(index, 1);
+  const salary = practiceOfferSalary(player);
+  delete player.practiceSeasons;
+  delete player.faDiscount;
+  delete player.faWeeksUnsigned;
+  player.contract = { salary, yearsLeft: 2, type: 'veteran' };
+  player.morale = clamp((player.morale ?? 65) + 3, 5, 99);
+  player.moraleReason = 'Promosso in rosa dalla practice squad avversaria';
+  toTeam.roster.push(player);
+  addLedger(state, fromTeam, `Indennizzo practice squad ${player.name}`, compensation, 'mercato');
+  addLedger(state, toTeam, `Acquisto practice squad ${player.name}`, -compensation, 'mercato');
+  autoDepthChart(toTeam, { onlyMissing: true });
+  return { player, salary, compensation };
+}
+
 export function acceptPracticeOffer(state, offer) {
   ensureMarket(state);
   if (state.liveMatch) return { ok: false, reason: 'Partita in corso: mercato bloccato fino a fine cronaca' };
@@ -3045,7 +3216,7 @@ export function acceptPracticeOffer(state, offer) {
   const index = user?.practiceSquad.findIndex((player) => player.id === offer.playerId) ?? -1;
   if (!user || !cpu || index < 0) return { ok: false, reason: 'Offerta non più valida' };
   const player = user.practiceSquad[index];
-  const salary = Math.round(Math.max(0.6, salaryFor(player) * 0.7) * 100) / 100;
+  const salary = practiceOfferSalary(player);
   let worst = null;
   if (cpu.roster.length >= ROSTER_LIMIT) {
     const minimums = Object.fromEntries(STARTER_SLOTS);
@@ -3061,14 +3232,84 @@ export function acceptPracticeOffer(state, offer) {
   const capCheck = checkSalaryCap(state, cpu, [...projected, salary], { incomingSalary: salary });
   if (!capCheck.ok) return { ok: false, reason: capCheck.reason, capCheck };
   if (worst) cutPlayer(state, cpu.id, worst.id);
-  user.practiceSquad.splice(index, 1);
-  player.contract = { salary, yearsLeft: 2, type: 'veteran' };
-  cpu.roster.push(player);
-  addLedger(state, user, `Indennizzo practice squad ${player.name}`, offer.compensation, 'mercato');
-  addLedger(state, cpu, `Acquisto practice squad ${player.name}`, -offer.compensation, 'mercato');
+  const moved = transferPracticePlayer(state, user, cpu, player, offer.compensation);
   dismissPracticeOffer(state, offer);
-  autoDepthChart(cpu, { onlyMissing: true });
-  return { ok: true, player };
+  return { ok: true, player, salary: moved.salary };
+}
+
+// Practice squad avversarie sfogliabili dall'utente: stessa
+// visibilità che le CPU hanno sulla sua, ordinate per overall.
+export function cpuPracticeSquadPlayers(state) {
+  ensureMarket(state);
+  return state.teams
+    .filter((team) => team.id !== state.userTeamId)
+    .flatMap((team) => (team.practiceSquad ?? []).map((player) => ({
+      teamId: team.id,
+      teamName: teamLabel(state, team.id),
+      player,
+      compensation: practiceOfferCompensation(player),
+      salary: practiceOfferSalary(player),
+      eligible: player.overall >= PRACTICE_OFFER_MIN_OVERALL,
+    })))
+    .sort((a, b) => b.player.overall - a.player.overall
+      || (b.player.potential ?? 0) - (a.player.potential ?? 0)
+      || a.player.name.localeCompare(b.player.name, 'it'));
+}
+
+export function userPracticeOfferStatus(state) {
+  ensureMarket(state);
+  const key = practiceOfferWeekKey(state);
+  const used = (state.market.userPracticeAcquisitions ?? [])
+    .filter((entry) => entry.key === key).length;
+  return {
+    used,
+    remaining: Math.max(0, PRACTICE_OFFER_WEEKLY_LIMIT - used),
+    limit: PRACTICE_OFFER_WEEKLY_LIMIT,
+  };
+}
+
+// Offerta dell'utente per un giocatore della practice CPU: entra
+// subito nella sua rosa (nessun taglio automatico: se la rosa è
+// piena deve fare posto lui, come per le promozioni).
+export function offerForCpuPracticePlayer(state, fromTeamId, playerId) {
+  ensureMarket(state);
+  if (!['regular', 'preseason'].includes(state.phase)) {
+    return { ok: false, reason: 'Le offerte practice si fanno in preseason e stagione regolare' };
+  }
+  if (state.liveMatch) return { ok: false, reason: 'Partita in corso: mercato bloccato fino a fine cronaca' };
+  const user = state.teams.find((team) => team.id === state.userTeamId);
+  const cpu = state.teams.find((team) => team.id === fromTeamId && team.id !== state.userTeamId);
+  const player = cpu?.practiceSquad.find((candidate) => candidate.id === playerId) ?? null;
+  if (!user || !cpu || !player) return { ok: false, reason: 'Giocatore non più nella practice avversaria' };
+  if (player.overall < PRACTICE_OFFER_MIN_OVERALL) {
+    return { ok: false, reason: `Overall ${player.overall}: le offerte practice partono da ${PRACTICE_OFFER_MIN_OVERALL}` };
+  }
+  if (userPracticeOfferStatus(state).remaining <= 0) {
+    return { ok: false, reason: `Hai già preso ${PRACTICE_OFFER_WEEKLY_LIMIT} giocatori dalle practice avversarie questa settimana` };
+  }
+  const limit = state.phase === 'preseason' ? PRESEASON_LIMIT : ROSTER_LIMIT;
+  if (user.roster.length >= limit) {
+    return { ok: false, reason: `Rosa già a ${limit}: taglia un giocatore per fare spazio` };
+  }
+  const compensation = practiceOfferCompensation(player);
+  if (user.finance.cash - compensation < -25) {
+    return { ok: false, reason: `Cassa insufficiente: indennizzo ${formatMoney(compensation)}` };
+  }
+  const salary = practiceOfferSalary(player);
+  const capCheck = checkSalaryCap(state, user,
+    [...user.roster.map((item) => contractCapHit(item, state.season)), salary],
+    { incomingSalary: salary });
+  if (!capCheck.ok) return { ok: false, reason: capCheck.reason, capCheck };
+  const moved = transferPracticePlayer(state, cpu, user, player, compensation);
+  state.market.userPracticeAcquisitions = [
+    ...(state.market.userPracticeAcquisitions ?? []),
+    { key: practiceOfferWeekKey(state), playerId: player.id, fromTeamId: cpu.id },
+  ].slice(-40);
+  // La CPU rimpiazza il posto practice la settimana successiva,
+  // come dopo una sua promozione per merito/infortunio.
+  state.market.practiceRefillDue ??= {};
+  state.market.practiceRefillDue[cpu.id] = practiceOfferWeekKey(state);
+  return { ok: true, player, salary: moved.salary, compensation };
 }
 
 // ---------- Scambi ----------

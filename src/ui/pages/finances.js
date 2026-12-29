@@ -334,7 +334,7 @@ function sponsorPanel(ctx, team, summary, refresh, status) {
   sponsors.append(el('h4', null, 'Sponsor'));
   const canChange = ['offseason-draft', 'offseason-free-agency', 'preseason', 'season-end'].includes(state.phase);
   sponsors.append(el('p', 'muted', canChange
-    ? 'Contratto 3 anni, offerte scalate su vittorie e playoff attesi. Anticipo 15% come acconto: incassato subito e detratto dalle rate della prima stagione. Uscita anticipata: penale 30% del residuo.'
+    ? 'Contratto da 2 a 4 anni a seconda dell\'offerta, scalate su vittorie e playoff attesi. Anticipo 15% come acconto: incassato subito e detratto dalle rate della prima stagione. Uscita anticipata: penale 30% del residuo.'
     : 'Lo sponsor si cambia in offseason: a stagione in corso restano rate e bonus di quello attuale.'));
   if (summary.sponsor.id) {
     sponsors.append(el('p', null,
