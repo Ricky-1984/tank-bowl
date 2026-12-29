@@ -347,9 +347,142 @@ export function releaseParkedPracticeStars(state) {
   return released;
 }
 
+// Riparazione una tantum contratti offseason (2026-12-29 sera,
+// decisione Riccardo): chi ha giocato draft/free agency della
+// stagione di adozione della combinata con la versione precedente
+// dell'app ha firmato ai vecchi prezzi, mentre cap e richieste
+// nuove sono già ai nuovi livelli. I contratti firmati in questa
+// offseason vengono riprezzati del -15% per tutte le squadre:
+// rookie del draft in corso (verifica sul prezzo rookie atteso),
+// firme free agency e rinnovi firmati in questa offseason
+// (riconosciuti dalla firma del bonus: quota annua = stipendio
+// base × 16% / anni per le firme, × 15% / anni per i rinnovi,
+// una quota per stagione del contratto; le firme delle offseason
+// precedenti hanno quote calcolate su più anni e non combaciano).
+// Contratti più vecchi, practice squad e staff non si toccano.
+// Se la combinata era già registrata da una versione precedente
+// (firme miste vecchi/nuovi prezzi nella stessa offseason), si
+// riprezza solo chi è chiaramente sopra il prezzo nuovo atteso
+// (+8%), così niente doppi sconti. Bonus firma/rinnovo e bonus
+// da ristrutturazione di questa offseason scalano allo stesso
+// modo, con rimborso in cassa della differenza già pagata.
+export function repairOffseasonContracts(state) {
+  if (!state || !Array.isArray(state.teams) || !state.teams.length) return 0;
+  ensureEconomy(state);
+  const economy = state.economy;
+  if (economy.offseasonContractRepairVersion === 1) return 0;
+  const season = state.season;
+  const start = economy.combinedStartSeason;
+  if (!Number.isInteger(season) || !Number.isInteger(start)) return 0;
+  if (season < start) return 0; // adozione futura: niente da riparare ora
+  const phase = String(state.phase ?? '');
+  const inWindow = season === start && season > economy.baseSeason
+    && (phase.startsWith('offseason') || phase === 'preseason');
+  if (!inWindow) {
+    // Carriera nuova o finestra passata: la riparazione non
+    // deve mai partire in ritardo su contratti già in stagione.
+    if (season > start || season <= economy.baseSeason) {
+      economy.offseasonContractRepairVersion = 1;
+    }
+    return 0;
+  }
+  economy.offseasonContractRepairVersion = 1;
+  const adoptedMidOffseason = economy.combinedAdoptedMidOffseason === season;
+  const teamCount = state.teams.length;
+  const counts = { rookie: 0, freeAgent: 0, renewal: 0 };
+  let userCapSaving = 0;
+  for (const team of state.teams) {
+    let cashRefund = 0;
+    for (const player of team.roster ?? []) {
+      const contract = player.contract;
+      if (!contract || !Number.isFinite(contract.salary)) continue;
+      const yearsLeft = Math.trunc(Number(contract.yearsLeft) || 0);
+      const baseSalary = Number.isFinite(contract.baseSalary)
+        ? contract.baseSalary : contract.salary;
+      if (!(baseSalary > 0) || yearsLeft < 1) continue;
+      let kind = null;
+      let factor = 0.85;
+      let bonusEntries = [];
+      if (contract.type === 'rookie' && yearsLeft === 4
+        && player.draftInfo?.year === season) {
+        const pickInRound = player.draftInfo.overallPick
+          - (player.draftInfo.round - 1) * teamCount;
+        const expected = rookieContractSalary(
+          player.draftInfo.round, pickInRound, teamCount, state);
+        if (!(expected > 0) || baseSalary <= expected * 1.02) continue;
+        kind = 'rookie';
+        factor = expected / baseSalary;
+      } else if (contract.type === 'veteran'
+        && (contract.guaranteedPct === 0.4 || contract.guaranteedPct === 0.5)) {
+        const isFreeAgent = contract.guaranteedPct === 0.4;
+        if (!isFreeAgent && yearsLeft < 2) continue;
+        const quota = baseSalary * (isFreeAgent ? 0.16 : 0.15) / yearsLeft;
+        bonusEntries = (contract.bonusProration ?? []).filter((entry) =>
+          entry.season >= season && entry.season < season + yearsLeft
+          && Math.abs(entry.amount - quota) <= 0.02);
+        if (new Set(bonusEntries.map((entry) => entry.season)).size !== yearsLeft) continue;
+        if (!adoptedMidOffseason) {
+          const expected = isFreeAgent
+            ? freeAgentAskingPrice(player, state, { years: yearsLeft })
+            : renewalDemand(player, state, yearsLeft - 1);
+          if (!(expected > 0) || baseSalary <= expected * 1.08) continue;
+        }
+        kind = isFreeAgent ? 'freeAgent' : 'renewal';
+      } else {
+        continue;
+      }
+      const capHitBefore = contractCapHit(player, season);
+      const converted = contract.restructuredSeason === season
+        ? Math.max(0, baseSalary - contract.salary) : 0;
+      const bonusTotal = bonusEntries.reduce((sum, entry) => sum + entry.amount, 0);
+      cashRefund += (bonusTotal + converted) * (1 - factor);
+      contract.salary = roundMoney(contract.salary * factor);
+      contract.baseSalary = roundMoney(baseSalary * factor);
+      for (const entry of contract.bonusProration ?? []) {
+        if (entry.season < season) continue;
+        if (bonusEntries.includes(entry) || kind === 'rookie'
+          || contract.restructuredSeason === season) {
+          entry.amount = roundMoney(entry.amount * factor);
+        }
+      }
+      contract.bonusProration = (contract.bonusProration ?? [])
+        .filter((entry) => entry.amount > 0);
+      counts[kind]++;
+      if (team.id === state.userTeamId) {
+        userCapSaving = roundMoney(userCapSaving + capHitBefore - contractCapHit(player, season));
+      }
+    }
+    if (cashRefund >= 0.01) {
+      addLedger(state, team,
+        'Riparazione contratti offseason: rimborso bonus -15%',
+        roundMoney(cashRefund), 'mercato');
+    }
+  }
+  const total = counts.rookie + counts.freeAgent + counts.renewal;
+  economy.offseasonContractRepair = {
+    season, ...counts, total, userCapSaving,
+  };
+  if (total > 0) {
+    addInbox(state, {
+      id: `riparazione-contratti-offseason-${season}`,
+      kind: 'news',
+      title: 'Contratti offseason riprezzati -15%',
+      body: 'Draft e firme di questa offseason erano ai vecchi prezzi: '
+        + 'riprezzati del 15% per tutte le squadre, come i nuovi contratti.\n'
+        + `Rookie del draft: ${counts.rookie}\n`
+        + `Firme free agency: ${counts.freeAgent}\n`
+        + `Rinnovi di questa offseason: ${counts.renewal}\n`
+        + `Risparmio cap ${season} per la tua squadra: ${formatMoney(userCapSaving)}`,
+      href: '#/finanze',
+    });
+  }
+  return total;
+}
+
 const ensuredMarketStates = new WeakMap();
 export function ensureMarket(state) {
   if (!state || !Array.isArray(state.teams)) return state;
+  repairOffseasonContracts(state);
   const fingerprint = `${state.teams.length}|${state.userTeamId}`;
   if (ensuredMarketStates.get(state) === fingerprint
     && Array.isArray(state.market?.picks) && Array.isArray(state.freeAgents)) {

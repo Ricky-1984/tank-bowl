@@ -106,9 +106,16 @@ export function ensureEconomy(state, { defaultMode = 'cap130', baseSeason = null
   if (!Number.isInteger(economy.combinedStartSeason)) {
     const season = Number.isInteger(state.season) ? state.season : economy.baseSeason;
     const phase = String(state.phase ?? '');
-    economy.combinedStartSeason = phase.startsWith('offseason') || phase === 'preseason'
-      ? season
-      : season + 1;
+    const midOffseason = phase.startsWith('offseason') || phase === 'preseason';
+    economy.combinedStartSeason = midOffseason ? season : season + 1;
+    // Adozione a offseason già in corso in una carriera avviata:
+    // draft e firme di questa offseason possono essere stati
+    // giocati con la versione precedente ai vecchi prezzi. La
+    // riparazione una tantum in market.js li riprezza del -15%
+    // in modo simmetrico (decisione Riccardo 2026-12-29 sera).
+    if (midOffseason && season > economy.baseSeason) {
+      economy.combinedAdoptedMidOffseason = season;
+    }
   }
   if (!Number.isInteger(economy.announcedCapSeason)) {
     economy.announcedCapSeason = Number.isInteger(state.season)

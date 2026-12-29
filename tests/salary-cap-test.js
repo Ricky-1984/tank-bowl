@@ -13,8 +13,10 @@ import {
   salaryFor,
 } from '../src/engine/finances.js';
 import {
-  enforceSalaryCap, evaluateTrade, freeAgentAskingPrice, freeAgentCapCheck,
-  freeAgentWithinCap, promotePracticePlayer, proposeRenewal, signFreeAgent,
+  enforceSalaryCap, ensureMarket, evaluateTrade, freeAgentAskingPrice,
+  freeAgentCapCheck, freeAgentWithinCap, promotePracticePlayer,
+  proposeRenewal, repairOffseasonContracts, rookieContractSalary,
+  signFreeAgent,
 } from '../src/engine/market.js';
 import { beginOffseason, ensureSeason, simulateSeason, startNextSeason } from '../src/engine/season.js';
 import { validateNewCareerChoice } from '../src/ui/components/new-career-dialog.js';
@@ -83,6 +85,115 @@ assert.ok(Math.abs(economyIndexFactor(capped, 2029) - 0.85 * Math.pow(1.01, 3)) 
   ensureEconomy(offseason);
   assert.equal(offseason.economy.combinedStartSeason, 2033);
   assert.equal(salaryCapForSeason(offseason, 2033), 146.18);
+}
+
+// Riparazione contratti offseason 2033 (decisione Riccardo
+// 2026-12-29 sera): draft/firme giocati con la versione precedente
+// ai vecchi prezzi vengono riprezzati -15% per tutte le squadre,
+// una tantum e senza toccare contratti più vecchi.
+{
+  const state = createCareer({ seed: 'riparazione-offseason' });
+  state.season = 2033;
+  state.phase = 'offseason-free-agency';
+  delete state.economy.combinedStartSeason;
+  delete state.economy.announcedCapSeason;
+  delete state.economy.offseasonContractRepairVersion;
+  const team = userTeam(state);
+  const [rookie, freeAgent, renewal, oldRenewal, oldFreeAgent] = team.roster;
+  rookie.contract = {
+    salary: 7.64, baseSalary: 7.64, yearsLeft: 4, type: 'rookie',
+    guaranteedPct: 0.65, bonusProration: [],
+  };
+  rookie.draftInfo = { year: 2033, round: 1, overallPick: 4, college: 'Test' };
+  freeAgent.contract = {
+    salary: 2, baseSalary: 2, yearsLeft: 2, type: 'veteran',
+    guaranteedPct: 0.4,
+    bonusProration: [{ season: 2033, amount: 0.16 }, { season: 2034, amount: 0.16 }],
+  };
+  renewal.contract = {
+    salary: 2, baseSalary: 2, yearsLeft: 3, type: 'veteran',
+    guaranteedPct: 0.5,
+    bonusProration: [2033, 2034, 2035].map((season) => ({ season, amount: 0.1 })),
+  };
+  // Rinnovo firmato la stagione prima: quote su 3 anni, resta
+  // 2 anni, la firma del bonus non combacia e non si tocca.
+  oldRenewal.contract = {
+    salary: 5, baseSalary: 5, yearsLeft: 2, type: 'veteran',
+    guaranteedPct: 0.5,
+    bonusProration: [{ season: 2033, amount: 0.25 }, { season: 2034, amount: 0.25 }],
+  };
+  // Firma free agency della scorsa offseason (2 anni, ne resta 1).
+  oldFreeAgent.contract = {
+    salary: 2, baseSalary: 2, yearsLeft: 1, type: 'veteran',
+    guaranteedPct: 0.4, bonusProration: [{ season: 2033, amount: 0.16 }],
+  };
+  const cashBefore = team.finance.cash;
+  ensureMarket(state);
+  assert.equal(state.economy.combinedStartSeason, 2033);
+  assert.equal(state.economy.combinedAdoptedMidOffseason, 2033);
+  assert.equal(rookie.contract.salary, rookieContractSalary(1, 4, 32, state),
+    'rookie riprezzato al nuovo indice');
+  assert.equal(rookie.contract.salary, 6.49);
+  assert.equal(freeAgent.contract.salary, 1.7, 'firma free agency -15%');
+  assert.deepEqual(freeAgent.contract.bonusProration.map((entry) => entry.amount),
+    [0.14, 0.14], 'quote bonus firma scalate');
+  assert.equal(renewal.contract.salary, 1.7, 'rinnovo offseason -15%');
+  assert.equal(oldRenewal.contract.salary, 5, 'rinnovo vecchio invariato');
+  assert.equal(oldFreeAgent.contract.salary, 2, 'firma vecchia invariata');
+  assert.ok(team.finance.cash > cashBefore, 'rimborso bonus in cassa');
+  assert.ok(state.inbox.some((item) => item.id === 'riparazione-contratti-offseason-2033'),
+    'news riparazione in inbox');
+  // Una tantum: seconda passata senza doppi sconti.
+  assert.equal(repairOffseasonContracts(state), 0);
+  ensureMarket(state);
+  assert.equal(freeAgent.contract.salary, 1.7, 'niente doppio sconto');
+}
+
+// Combinata già registrata da una versione precedente e firme
+// miste: si riprezza solo chi è chiaramente ai vecchi prezzi.
+{
+  const state = createCareer({ seed: 'riparazione-mista' });
+  state.season = 2033;
+  state.phase = 'offseason-free-agency';
+  state.economy.combinedStartSeason = 2033;
+  delete state.economy.combinedAdoptedMidOffseason;
+  delete state.economy.offseasonContractRepairVersion;
+  const team = userTeam(state);
+  const [rookie, freshFreeAgent] = team.roster;
+  rookie.contract = {
+    salary: 7.64, baseSalary: 7.64, yearsLeft: 4, type: 'rookie',
+    guaranteedPct: 0.65, bonusProration: [],
+  };
+  rookie.draftInfo = { year: 2033, round: 1, overallPick: 4, college: 'Test' };
+  const asking = freeAgentAskingPrice(freshFreeAgent, state, { years: 2 });
+  freshFreeAgent.contract = {
+    salary: asking, baseSalary: asking, yearsLeft: 2, type: 'veteran',
+    guaranteedPct: 0.4,
+    bonusProration: [2033, 2034].map((season) => ({
+      season, amount: Math.round(asking * 0.16 / 2 * 100) / 100,
+    })),
+  };
+  ensureMarket(state);
+  assert.equal(rookie.contract.salary, 6.49, 'rookie vecchio prezzo riprezzato');
+  assert.equal(freshFreeAgent.contract.salary, asking,
+    'firma già ai nuovi prezzi: niente doppio sconto');
+}
+
+// Fuori finestra (stagione regolare) nessuna riscrittura.
+{
+  const state = createCareer({ seed: 'riparazione-fuori-finestra' });
+  state.season = 2033;
+  state.phase = 'regular';
+  state.economy.combinedStartSeason = 2033;
+  delete state.economy.offseasonContractRepairVersion;
+  const rookie = userTeam(state).roster[0];
+  rookie.contract = {
+    salary: 7.64, baseSalary: 7.64, yearsLeft: 4, type: 'rookie',
+    guaranteedPct: 0.65, bonusProration: [],
+  };
+  rookie.draftInfo = { year: 2033, round: 1, overallPick: 4, college: 'Test' };
+  assert.equal(repairOffseasonContracts(state), 0);
+  assert.equal(rookie.contract.salary, 7.64, 'in stagione non si riscrive');
 }
 
 // Introiti generici scalati, trasferimenti e spese no.
