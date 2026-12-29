@@ -192,9 +192,9 @@ const identityCss = read('assets/css/identity.css');
 assert.ok(identityCss.includes('.identity-mascot-grid'));
 assert.ok(identityCss.includes('prefers-reduced-motion'));
 
-// PWA: precache componente e cache v136.
+// PWA: precache componente e cache v137.
 const sw = read('service-worker.js');
-assert.ok(sw.includes('tank-bowl-v136'));
+assert.ok(sw.includes('tank-bowl-v137'));
 assert.ok(sw.includes('./src/ui/components/team-mascot.js'));
 
 console.log('mascot-test: OK');

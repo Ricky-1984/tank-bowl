@@ -7,7 +7,7 @@
 // se WebGL non parte.
 import { el } from './team-badge.js';
 import {
-  deriveStadiumVisualModel, stadiumSectorGeometry,
+  curvedCornerRoofPoints, deriveStadiumVisualModel, stadiumSectorGeometry,
 } from '../../engine/stadium-visual.js';
 
 const SCENES = {
@@ -1122,7 +1122,8 @@ export function createStadium3dView({ fallback = null, className = '' } = {}) {
     // i tetti adiacenti condividono il confine, quelli di altezza
     // diversa hanno fascia e scossalina sul gradino, nessun tetto
     // fluttua sopra un angolo scoperto. Rettangolare: l'angolo
-    // chiude squadrato all'esterno; curvo: quarto d'anello vero.
+    // chiude squadrato all'esterno; curvo: lastra curva raccordata
+    // ai tetti laterali sugli stessi vertici e confini condivisi.
     function addRoofs() {
       const curved = appearance.roofShape === 'curved';
       const roofed = (sector) => ['covered', 'double', 'triple'].includes(sector?.type);
@@ -1174,63 +1175,77 @@ export function createStadium3dView({ fallback = null, className = '' } = {}) {
       const groupRoof = new THREE.Group();
       world.add(groupRoof);
 
-      function roofAnnulus(sector, geo, yInner, yOuter) {
-        // Quarto d'anello centrato sul vertice interno del taglio:
-        // bordo interno ed esterno ad arco, raccordo coi lati.
-        const sx = Math.sign(geo.outward[0]); const sz = Math.sign(geo.outward[1]);
-        const center = [sx * 42, sz * 18];
-        const rIn = 11.6;
-        const rOut = rIn + sector.depth * 0.9;
-        const angleA = Math.atan2(geo.innerA[1] - center[1], geo.innerA[0] - center[0]);
-        let angleB = Math.atan2(geo.innerB[1] - center[1], geo.innerB[0] - center[0]);
-        while (angleB - angleA > Math.PI / 2 + 0.01) angleB -= Math.PI * 2;
-        while (angleB - angleA < -Math.PI / 2 - 0.01) angleB += Math.PI * 2;
-        const segments = 22;
-        const positions = []; const uvs = [];
-        const point = (r, angle, y) => [center[0] + r * Math.cos(angle), y, center[1] + r * Math.sin(angle)];
-        const push = (vertex, u, v) => { positions.push(...vertex); uvs.push(u, v); };
-        const quad = (a, b, c, d, ua, ub) => {
-          push(a, ua, 0); push(b, ub, 0); push(c, ub, 1);
-          push(a, ua, 0); push(c, ub, 1); push(d, ua, 1);
+      function roofCurvedCorner(sector, geo, yInner, yOuter) {
+        // Lastra curva tra gli stessi vertici dei tetti laterali:
+        // confini laterali condivisi, tangenti continue, spigolo
+        // esterno arrotondato pieno. Fasce accent su bordo interno,
+        // esterno e lati liberi (vicino scoperto o più basso).
+        const { inner, outer } = curvedCornerRoofPoints(geo);
+        const segments = inner.length - 1;
+        const top = (point, y) => [point[0], y, point[1]];
+        const sheet = []; const sheetUvs = []; const fascia = [];
+        const push = (list, uvs, vertex, u, v) => {
+          list.push(...vertex); if (uvs) uvs.push(u, v);
+        };
+        const quad = (list, uvs, a, b, c, d, ua, ub) => {
+          push(list, uvs, a, ua, 0); push(list, uvs, b, ub, 0); push(list, uvs, c, ub, 1);
+          push(list, uvs, a, ua, 0); push(list, uvs, c, ub, 1); push(list, uvs, d, ua, 1);
         };
         for (let i = 0; i < segments; i++) {
-          const a0 = angleA + (angleB - angleA) * i / segments;
-          const a1 = angleA + (angleB - angleA) * (i + 1) / segments;
           const u0 = i / segments * 2; const u1 = (i + 1) / segments * 2;
-          quad(point(rIn, a0, yInner), point(rIn, a1, yInner),
-            point(rOut, a1, yOuter), point(rOut, a0, yOuter), u0, u1);
-          quad(point(rIn, a1, yInner - 0.55), point(rIn, a0, yInner - 0.55),
-            point(rOut, a0, yOuter - 0.55), point(rOut, a1, yOuter - 0.55), u0, u1);
-          quad(point(rIn, a1, yInner - 0.55), point(rIn, a1, yInner),
-            point(rIn, a0, yInner), point(rIn, a0, yInner - 0.55), u0, u1);
-          quad(point(rOut, a0, yOuter - 0.55), point(rOut, a0, yOuter),
-            point(rOut, a1, yOuter), point(rOut, a1, yOuter - 0.55), u0, u1);
+          quad(sheet, sheetUvs, top(inner[i], yInner), top(inner[i + 1], yInner),
+            top(outer[i + 1], yOuter), top(outer[i], yOuter), u0, u1);
+          quad(sheet, sheetUvs, top(inner[i + 1], yInner - 0.55), top(inner[i], yInner - 0.55),
+            top(outer[i], yOuter - 0.55), top(outer[i + 1], yOuter - 0.55), u0, u1);
+          quad(fascia, null, top(inner[i + 1], yInner - 0.55), top(inner[i + 1], yInner),
+            top(inner[i], yInner), top(inner[i], yInner - 0.55), u0, u1);
+          quad(fascia, null, top(outer[i], yOuter - 0.55), top(outer[i], yOuter),
+            top(outer[i + 1], yOuter), top(outer[i + 1], yOuter - 0.55), u0, u1);
         }
-        const geometry = new THREE.BufferGeometry();
-        geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-        geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-        geometry.computeVertexNormals();
-        const mesh = new THREE.Mesh(geometry, roofMaterial);
+        for (const i of [0, segments]) {
+          const flip = i === 0;
+          const a = top(inner[i], yInner); const b = top(outer[i], yOuter);
+          const c = top(outer[i], yOuter - 0.55); const d = top(inner[i], yInner - 0.55);
+          if (flip) quad(fascia, null, b, a, d, c, 0, 1);
+          else quad(fascia, null, a, b, c, d, 0, 1);
+        }
+        const sheetGeometry = new THREE.BufferGeometry();
+        sheetGeometry.setAttribute('position', new THREE.Float32BufferAttribute(sheet, 3));
+        sheetGeometry.setAttribute('uv', new THREE.Float32BufferAttribute(sheetUvs, 2));
+        sheetGeometry.computeVertexNormals();
+        const mesh = new THREE.Mesh(sheetGeometry, roofMaterial);
         mesh.castShadow = true; mesh.receiveShadow = true;
         groupRoof.add(mesh);
+        const fasciaGeometry = new THREE.BufferGeometry();
+        fasciaGeometry.setAttribute('position', new THREE.Float32BufferAttribute(fascia, 3));
+        fasciaGeometry.computeVertexNormals();
+        const fasciaMesh = new THREE.Mesh(fasciaGeometry, fasciaMaterial);
+        fasciaMesh.castShadow = true; fasciaMesh.receiveShadow = true;
+        groupRoof.add(fasciaMesh);
+        // Nervature radiali sulla curva, bordo interno accent con
+        // LED e lampade come sui lati, scossaline sui confini.
         for (let i = 0; i <= 5; i++) {
-          const angle = angleA + (angleB - angleA) * i / 5;
+          const index = Math.round(i * segments / 5);
           groupRoof.add(cylinderBetween(
-            point(rIn, angle, yInner + 0.32), point(rOut, angle, yOuter + 0.32),
+            top(inner[index], yInner + 0.32), top(outer[index], yOuter + 0.32),
             0.18, trimMaterial,
           ));
         }
-        const arcSteps = 12;
-        for (let i = 0; i < arcSteps; i++) {
-          const a0 = angleA + (angleB - angleA) * i / arcSteps;
-          const a1 = angleA + (angleB - angleA) * (i + 1) / arcSteps;
+        const center = [Math.sign(geo.outward[0]) * 42, Math.sign(geo.outward[1]) * 18];
+        const towardField = (point, amount) => {
+          const dx = center[0] - point[0]; const dz = center[1] - point[1];
+          const length = Math.hypot(dx, dz) || 1;
+          return [point[0] + dx / length * amount, point[1] + dz / length * amount];
+        };
+        for (let i = 0; i < segments; i++) {
           groupRoof.add(cylinderBetween(
-            point(rIn, a0, yInner - 0.55), point(rIn, a1, yInner - 0.55),
+            top(inner[i], yInner - 0.55), top(inner[i + 1], yInner - 0.55),
             0.42, accentMaterial,
           ));
           if (model.roof) {
             const led = cylinderBetween(
-              point(rIn - 0.6, a0, yInner - 1.4), point(rIn - 0.6, a1, yInner - 1.4),
+              top(towardField(inner[i], 0.6), yInner - 1.4),
+              top(towardField(inner[i + 1], 0.6), yInner - 1.4),
               0.2, ledMaterial,
             );
             led.castShadow = false;
@@ -1238,9 +1253,9 @@ export function createStadium3dView({ fallback = null, className = '' } = {}) {
           }
         }
         for (let i = 0; i <= 4; i++) {
-          const angle = angleA + (angleB - angleA) * i / 4;
+          const index = Math.round(i * segments / 4);
           const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.55, 10, 8), lampMaterial);
-          lamp.position.set(...point(rIn, angle, yInner - 1.35));
+          lamp.position.set(...top(inner[index], yInner - 1.35));
           groupRoof.add(lamp);
         }
         for (const u of [0, 1]) {
@@ -1249,6 +1264,7 @@ export function createStadium3dView({ fallback = null, className = '' } = {}) {
             point3(geo, u, 1.03, yOuter + 0.3), 0.34, trimMaterial,
           ));
         }
+        void sector;
       }
 
       for (const sector of model.sectors) {
@@ -1257,7 +1273,7 @@ export function createStadium3dView({ fallback = null, className = '' } = {}) {
         const yInner = sector.height + 2.3;
         const yOuter = sector.height + 3.9;
         if (sector.kind === 'corner' && curved) {
-          roofAnnulus(sector, geo, yInner, yOuter);
+          roofCurvedCorner(sector, geo, yInner, yOuter);
           continue;
         }
         const innerA = geo.pointAt(0, 0.16);

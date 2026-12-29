@@ -150,6 +150,48 @@ export function stadiumSectorGeometry(sectorModels) {
   return geometry;
 }
 
+// Lastra d'angolo per la copertura curva: bordo interno ed esterno
+// sono curve cubiche tra gli stessi vertici dei tetti laterali
+// (frazione 0,16 interna, 1,03 esterna sulla geometria del settore),
+// con tangenti allineate ai bordi dei lati adiacenti. Così l'angolo
+// condivide esattamente i confini laterali coi tetti vicini — niente
+// ventaglio sovrapposto, niente vuoti ai raccordi — e il bordo
+// esterno arrotonda lo spigolo invece di restare corto dentro il
+// catino. Vale per ogni profondità (coperta/doppio/triplo) e anche
+// se il settore vicino è scoperto: il lato libero resta un bordo
+// chiuso dalla fascia del renderer.
+export function curvedCornerRoofPoints(geometry, segments = 22) {
+  const sx = Math.sign(geometry.outward[0]) || 1;
+  const sz = Math.sign(geometry.outward[1]) || 1;
+  // Tangente del bordo laterale a ciascun estremo: l'estremo sul lato
+  // lungo (z = ±32) prosegue in x, quello sul lato corto in z.
+  // Direzione del punto di controllo: a entrambi gli estremi punta
+  // lungo il bordo laterale verso l'angolo, così la curva arriva e
+  // parte tangente ai tetti vicini.
+  const tangentAt = (inner) => (Math.abs(inner[1]) >= STADIUM_FIELD.halfDepth
+    ? [sx, 0] : [0, sz]);
+  const tangentA = tangentAt(geometry.innerA);
+  const tangentB = tangentAt(geometry.innerB);
+  const cubic = (a, b, pull) => {
+    const c1 = [a[0] + tangentA[0] * pull, a[1] + tangentA[1] * pull];
+    const c2 = [b[0] + tangentB[0] * pull, b[1] + tangentB[1] * pull];
+    return Array.from({ length: segments + 1 }, (_, i) => {
+      const t = i / segments; const s = 1 - t;
+      return [
+        s ** 3 * a[0] + 3 * s ** 2 * t * c1[0] + 3 * s * t ** 2 * c2[0] + t ** 3 * b[0],
+        s ** 3 * a[1] + 3 * s ** 2 * t * c1[1] + 3 * s * t ** 2 * c2[1] + t ** 3 * b[1],
+      ];
+    });
+  };
+  const depth = geometry.depth || 15;
+  return {
+    // Interno: curva morbida che non arretra troppo sui sedili
+    // d'angolo; esterno: spinta maggiore, spigolo arrotondato pieno.
+    inner: cubic(geometry.pointAt(0, 0.16), geometry.pointAt(1, 0.16), depth * 0.22),
+    outer: cubic(geometry.pointAt(0, 1.03), geometry.pointAt(1, 1.03), depth * 0.38),
+  };
+}
+
 function sectorChanged(current, next) {
   if (!current || !next) return false;
   if (current.type !== next.type) return true;
