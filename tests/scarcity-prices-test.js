@@ -29,20 +29,20 @@ const near = (value, target, tolerance, label) =>
 // --- Curva stipendi: ancore del piano a cap base ---
 const base = (overall) => salaryFor({ role: 'OL', overall, potential: overall, age: 28 }) / 1.05;
 near(base(75), 1.2, 0.05, 'ancora 75');
-near(base(85), 3.5, 0.05, 'ancora 85');
-near(base(90), 7.4, 0.05, 'ancora 90');
-near(base(95), 15.0, 0.1, 'ancora 95');
-near(base(99), 24.0, 0.1, 'ancora 99');
+near(base(85), 4.48, 0.05, 'ancora 85 con premio scarsità');
+near(base(90), 10.36, 0.05, 'ancora 90 con premio scarsità');
+near(base(95), 21.0, 0.1, 'ancora 95 con premio scarsità');
+near(base(99), 33.6, 0.1, 'ancora 99 con premio scarsità');
 assert.ok(base(95) / base(85) > 4, 'curva ripida in alto');
 // QB premium.
-near(salaryFor({ role: 'QB', overall: 85, potential: 85, age: 28 }), 7.3, 0.1, 'QB85');
-near(salaryFor({ role: 'QB', overall: 88, potential: 88, age: 28 }), 11.6, 0.1, 'QB88');
-near(salaryFor({ role: 'QB', overall: 91, potential: 91, age: 28 }), 17.8, 0.1, 'QB91');
-near(salaryFor({ role: 'QB', overall: 95, potential: 95, age: 28 }), 29.0, 0.1, 'QB95');
+near(salaryFor({ role: 'QB', overall: 85, potential: 85, age: 28 }), 8.32, 0.1, 'QB85');
+near(salaryFor({ role: 'QB', overall: 88, potential: 88, age: 28 }), 13.63, 0.1, 'QB88');
+near(salaryFor({ role: 'QB', overall: 91, potential: 91, age: 28 }), 21.36, 0.1, 'QB91');
+near(salaryFor({ role: 'QB', overall: 95, potential: 95, age: 28 }), 34.8, 0.1, 'QB95');
 // Esempi ruolo del piano (a età di prezzo pieno).
-near(salaryFor({ role: 'RB', overall: 99, potential: 99, age: 26 }), 19.7, 0.6, 'RB99');
-near(salaryFor({ role: 'WR', overall: 98, potential: 98, age: 28 }), 25, 1.5, 'WR98');
-near(salaryFor({ role: 'OL', overall: 96, potential: 96, age: 29 }), 17.8, 0.6, 'OL96');
+near(salaryFor({ role: 'RB', overall: 99, potential: 99, age: 26 }), 27.6, 0.6, 'RB99');
+near(salaryFor({ role: 'WR', overall: 98, potential: 98, age: 28 }), 33.5, 1.5, 'WR98');
+near(salaryFor({ role: 'OL', overall: 96, potential: 96, age: 29 }), 24.9, 0.6, 'OL96');
 // Età continua, potenziale solo giovane, durata prezzata.
 assert.ok(salaryFor({ role: 'WR', overall: 90, potential: 90, age: 29 })
   > salaryFor({ role: 'WR', overall: 90, potential: 90, age: 33 }), 'sconto età');
@@ -58,10 +58,10 @@ assert.ok(salaryFor({ role: 'WR', overall: 85, potential: 85, age: 33 }, { years
   < salaryFor({ role: 'WR', overall: 85, potential: 85, age: 33 }, { years: 2 }), 'veterano sconto sicurezza');
 
 // --- Rookie scale ripida in testa ---
-near(rookieSalary(1, 1), 7.6, 0.01, 'rookie 1.1');
-near(rookieSalary(1, 16), 4.9, 0.01, 'rookie 1.16');
-near(rookieSalary(1, 32), 3.5, 0.01, 'rookie 1.32');
-near(rookieSalary(2, 1), 2.7, 0.01, 'rookie 2.1');
+near(rookieSalary(1, 1), 8.74, 0.01, 'rookie 1.1 riforma +15%');
+near(rookieSalary(1, 16), 5.64, 0.01, 'rookie 1.16 riforma');
+near(rookieSalary(1, 32), 4.02, 0.01, 'rookie 1.32 riforma');
+near(rookieSalary(2, 1), 2.92, 0.01, 'rookie 2.1 riforma +8%');
 near(rookieSalary(7, 32), 0.67, 0.01, 'rookie 7.32');
 assert.ok(rookieContractSalary(1, 1) > rookieContractSalary(1, 32)
   && rookieContractSalary(1, 32) > rookieContractSalary(2, 1), 'scala decrescente');
@@ -82,10 +82,10 @@ assert.ok(rookieContractSalary(1, 1) > rookieContractSalary(1, 32)
       assert.ok(Number.isFinite(prospect.devRate), 'tratto sviluppo nascosto presente');
     }
   }
-  assert.ok(pot90 / 20 >= 14 && pot90 / 20 <= 24, `potenziali 90+ per classe: ${pot90 / 20}`);
-  assert.ok(pot95 / 20 >= 3 && pot95 / 20 <= 8, `potenziali 95+ per classe: ${pot95 / 20}`);
-  assert.ok(pot85 / 20 >= 38 && pot85 / 20 <= 58, `potenziali 85+ per classe: ${pot85 / 20}`);
-  assert.ok(gapSmall / total > 0.18 && gapSmall / total < 0.38, 'miscela gap con bust di ceiling');
+  assert.ok(pot90 / 20 >= 5 && pot90 / 20 <= 12, `potenziali 90+ per classe: ${pot90 / 20}`);
+  assert.ok(pot95 / 20 >= 0.5 && pot95 / 20 <= 3, `potenziali 95+ per classe: ${pot95 / 20}`);
+  assert.ok(pot85 / 20 >= 22 && pot85 / 20 <= 36, `potenziali 85+ per classe: ${pot85 / 20}`);
+  assert.ok(gapSmall / total > 0.24 && gapSmall / total < 0.38, 'miscela gap con bust di ceiling');
 }
 
 // --- Rose iniziali e supplemento ---
@@ -103,20 +103,20 @@ assert.ok(rookieContractSalary(1, 1) > rookieContractSalary(1, 32)
   state.freeAgents = [];
   supplementFreeAgents(state);
   const mean = state.freeAgents.reduce((sum, p) => sum + p.overall, 0) / state.freeAgents.length;
-  assert.ok(mean > 64 && mean < 70, `supplemento FA medio: ${mean}`);
-  assert.ok(state.freeAgents.every((p) => p.overall <= 81), 'supplemento FA tetto 81');
+  assert.ok(mean > 63 && mean < 69, `supplemento FA medio: ${mean}`);
+  assert.ok(state.freeAgents.every((p) => p.overall <= 79), 'supplemento FA tetto 79 riforma');
   state.freeAgents = [];
   supplementFreeAgents(state, { practicePool: true });
   const practiceMean = state.freeAgents.reduce((sum, p) => sum + p.overall, 0) / state.freeAgents.length;
-  assert.ok(practiceMean > 60 && practiceMean < 66, `supplemento practice medio: ${practiceMean}`);
-  assert.ok(state.freeAgents.every((p) => p.overall <= 77), 'supplemento practice tetto 77');
+  assert.ok(practiceMean > 59 && practiceMean < 65, `supplemento practice medio: ${practiceMean}`);
+  assert.ok(state.freeAgents.every((p) => p.overall <= 75), 'supplemento practice tetto 75 riforma');
   // Coda veterani e specialisti una volta per ciclo offseason.
   state.freeAgents = [];
   state.phase = 'offseason-draft';
   supplementFreeAgents(state);
-  const tail = state.freeAgents.filter((p) => p.overall >= 78);
-  assert.ok(tail.length >= 6 && tail.length <= 10, `coda veterani 78-83: ${tail.length}`);
-  assert.ok(tail.every((p) => p.overall <= 83), 'coda veterani tetto 83');
+  const tail = state.freeAgents.filter((p) => p.overall >= 76);
+  assert.ok(tail.length >= 6 && tail.length <= 10, `coda veterani 76-81: ${tail.length}`);
+  assert.ok(tail.every((p) => p.overall <= 81), 'coda veterani tetto 81 riforma');
   for (const role of ['K', 'P', 'LS']) {
     assert.ok(state.freeAgents.filter((p) => p.role === role && p.overall >= 74).length >= 2,
       `almeno 2 ${role} da 74+ nel supplemento offseason`);
@@ -269,8 +269,9 @@ assert.ok(expectedAnnualDecline({ role: 'RB', overall: 88, potential: 88, age: 3
   team.roster = team.roster.slice(0, 52);
   const result = signFreeAgent(state, team.id, 'fa-bonus', 4);
   assert.equal(result.ok, true);
-  assert.ok(contractCapHit(fa, state.season) > result.salary, 'cap hit include quota bonus');
-  near(contractCapHit(fa, state.season), result.salary + result.signingBonus / 4, 0.02, 'quota bonus annua');
+  assert.equal(contractCapHit(fa, state.season), result.salary, 'anticipo dentro stipendio: cap hit dichiarato');
+  assert.equal(fa.contract.bonusProration.length, 0, 'niente quota bonus sopra cap nei nuovi contratti');
+  assert.ok(fa.contract.salarySchedule[1].salary > fa.contract.salarySchedule[0].salary, 'stipendio indicizzato al cap');
 }
 
 // --- Indicizzazione e transizione ---
@@ -285,7 +286,7 @@ assert.ok(expectedAnnualDecline({ role: 'RB', overall: 88, potential: 88, age: 3
   assert.ok(salaryFor({ role: 'WR', overall: 90, potential: 90, age: 28 }, { state })
     < salaryFor({ role: 'WR', overall: 90, potential: 90, age: 28 }),
   'stipendi nuovi sotto la curva precedente');
-  assert.ok(rookieSalary(1, 1, { state }) < rookieSalary(1, 1), 'rookie sotto la scala precedente');
+  assert.ok(rookieSalary(1, 1, { state }) < rookieSalary(1, 1), 'rookie indicizzato combinata sotto scala piena');
 
   // Salvataggio esistente: contratti invariati, prezzi in transizione.
   const old = createCareer({ seed: 'transizione' });
@@ -320,7 +321,7 @@ assert.ok(expectedAnnualDecline({ role: 'RB', overall: 88, potential: 88, age: 3
   const rookieDeal = playerTradeValue(wr(2.5, 3));
   const expiring = playerTradeValue(wr(market, 1));
   near(atMarket, 52, 4, 'WR90 a mercato');
-  near(rookieDeal, 72, 5, 'WR90 rookie economico');
+  near(rookieDeal, 79, 5, 'WR90 rookie economico con premio scarsità');
   near(expiring, 47, 4, 'WR90 in scadenza');
   assert.ok(rookieDeal > atMarket && atMarket > expiring, 'surplus di controllo conta');
   const overpaid = playerTradeValue({

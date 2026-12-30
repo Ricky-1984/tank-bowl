@@ -77,8 +77,8 @@ assert.equal(comparePlayers(state, mine.id, 'inesistente'), null);
 
 // Regressione valore di scambio con state (stesso esempio della
 // ricerca per ruolo): QB 90, 27 anni, 12 M€ x 3 anni, nel 2035
-// (base 2026, tre gradini cap): 79,5 senza state, 84,9 vero. La
-// riga «Valore di scambio» del confronto deve mostrare 84,9.
+// (base 2026, tre gradini cap): 88,2 senza state, 86,9 vero. La
+// riga «Valore di scambio» del confronto deve mostrare 86,9.
 const steppedPlayer = {
   id: 'stepped-qb', name: 'Quarto Gradino', role: 'QB', age: 27,
   overall: 90, potential: 91,
@@ -106,16 +106,16 @@ const steppedState = {
   ],
   freeAgents: [],
 };
-assert.equal(playerTradeValue(steppedPlayer), 79.5,
+assert.equal(playerTradeValue(steppedPlayer), 88.2,
   'esempio: valore senza state (vecchio mostrato)');
-assert.equal(playerTradeValue(steppedPlayer, steppedState), 84.9,
+assert.equal(playerTradeValue(steppedPlayer, steppedState), 86.9,
   'esempio: valore vero del motore con state');
 const steppedComparison = comparePlayers(steppedState, 'stepped-qb', 'partner-qb');
 const tradeValueRow = steppedComparison.rows.find((row) => row.field === 'tradeValue');
 assert.equal(tradeValueRow.label, 'Valore di scambio');
-assert.equal(tradeValueRow.left.value, 84.9,
+assert.equal(tradeValueRow.left.value, 86.9,
   'confronto: valore di scambio con state');
-assert.equal(tradeValueRow.left.label, '84.9',
+assert.equal(tradeValueRow.left.label, '86.9',
   'confronto: etichetta valore di scambio con state');
 
 // UI: selettore CPU + scouting storico in Tattiche, confronto in

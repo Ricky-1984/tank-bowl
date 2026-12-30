@@ -133,7 +133,7 @@ assert.ok(Math.abs(economyIndexFactor(capped, 2029) - 0.85 * Math.pow(1.01, 3)) 
   assert.equal(state.economy.combinedAdoptedMidOffseason, 2033);
   assert.equal(rookie.contract.salary, rookieContractSalary(1, 4, 32, state),
     'rookie riprezzato al nuovo indice');
-  assert.equal(rookie.contract.salary, 6.49);
+  assert.equal(rookie.contract.salary, 7.46, 'rookie riparato con uplift scarsità graduale');
   assert.equal(freeAgent.contract.salary, 1.7, 'firma free agency -15%');
   assert.deepEqual(freeAgent.contract.bonusProration.map((entry) => entry.amount),
     [0.14, 0.14], 'quote bonus firma scalate');
@@ -174,7 +174,7 @@ assert.ok(Math.abs(economyIndexFactor(capped, 2029) - 0.85 * Math.pow(1.01, 3)) 
     })),
   };
   ensureMarket(state);
-  assert.equal(rookie.contract.salary, 6.49, 'rookie vecchio prezzo riprezzato');
+  assert.equal(rookie.contract.salary, 7.46, 'rookie vecchio prezzo riprezzato con uplift graduale');
   assert.equal(freshFreeAgent.contract.salary, asking,
     'firma già ai nuovi prezzi: niente doppio sconto');
 }
@@ -220,7 +220,7 @@ assert.equal(economyStep(legacy), 0);
 // Cap sui 53 più cari, practice fuori.
 const payrollState = createCareer({ seed: 'salary-payroll', salaryCapMode: 'cap130' });
 const payrollTeam = userTeam(payrollState);
-payrollTeam.roster.forEach((player, index) => { player.contract.salary = index < 53 ? 2 : 50; });
+payrollTeam.roster.forEach((player, index) => { player.contract = { salary: index < 53 ? 2 : 50, baseSalary: index < 53 ? 2 : 50, yearsLeft: 2, type: 'veteran', bonusProration: [] }; });
 payrollTeam.practiceSquad = [{ ...payrollTeam.roster[0], id: 'practice-cap', contract: { salary: 99, yearsLeft: 1, type: 'practice' } }];
 assert.equal(capPayroll(payrollTeam), 106);
 assert.equal(capSummary(payrollState, payrollTeam).capSpace, 26.5);
@@ -229,7 +229,7 @@ assert.equal(capSummary(payrollState, payrollTeam).capSpace, 26.5);
 const signState = createCareer({ seed: 'salary-sign', salaryCapMode: 'cap130' });
 signState.phase = 'offseason-free-agency';
 const signTeam = userTeam(signState);
-signTeam.roster.forEach((player) => { player.contract.salary = 2.5; });
+signTeam.roster.forEach((player) => { player.contract.salary = 2.5; delete player.contract.salarySchedule; });
 const star = { ...signTeam.roster[0], id: 'fa-star-cap', name: 'Stella Cap', overall: 94, potential: 96, age: 26, contract: { salary: 20, yearsLeft: 0, type: 'veteran' } };
 const cheap = { ...signTeam.roster[0], id: 'fa-cheap-cap', name: 'Minimo Cap', overall: 55, potential: 56, age: 29, contract: { salary: 0.5, yearsLeft: 0, type: 'veteran' } };
 signState.freeAgents = [star, cheap];
@@ -246,7 +246,7 @@ faCapState.phase = 'offseason-free-agency';
 const faCapTeam = userTeam(faCapState);
 faCapTeam.roster = faCapTeam.roster.slice(0, 53);
 faCapTeam.roster.forEach((player, index) => {
-  player.contract.salary = index === 52 ? 0.62 : 2.49;
+  player.contract.salary = index === 52 ? 0.62 : 2.49; delete player.contract.salarySchedule;
   player.contract.baseSalary = player.contract.salary;
   player.contract.bonusProration = [];
 });
@@ -256,15 +256,15 @@ assert.equal(capSummary(faCapState, faCapTeam).capSpace, 2.4);
 assert.ok(2.7 > capSummary(faCapState, faCapTeam).capSpace, 'asking sopra lo spazio');
 assert.equal(freeAgentWithinCap(faCapState, faCapTeam, 2.7), true,
   'asking 2,70 con spazio 2,4 è entro cap reale (regola dei 53)');
-assert.equal(freeAgentCapCheck(faCapState, faCapTeam, 2.7).projectedCapPayroll, 132.4);
-assert.equal(freeAgentCapCheck(faCapState, faCapTeam, 2.7).projectedCapSpace, 0.1);
+assert.equal(freeAgentCapCheck(faCapState, faCapTeam, 2.7).projectedCapPayroll, 132.18);
+assert.equal(freeAgentCapCheck(faCapState, faCapTeam, 2.7).projectedCapSpace, 0.32);
 // Davvero oltre cap: resta oltre anche col più economico fuori.
 assert.equal(freeAgentWithinCap(faCapState, faCapTeam, 9), false,
   'asking 9,0 resta oltre spazio cap');
 // Minimo <= 1,2 sempre firmabile, anche a spazio negativo;
 // appena sopra il minimo, sopra cap e in peggioramento: no.
 faCapTeam.roster.forEach((player, index) => {
-  player.contract.salary = index === 52 ? 0.62 : 2.56;
+  player.contract.salary = index === 52 ? 0.62 : 2.56; delete player.contract.salarySchedule;
   player.contract.baseSalary = player.contract.salary;
 });
 assert.ok(capSummary(faCapState, faCapTeam).capSpace < 0, 'spazio negativo');
@@ -275,7 +275,7 @@ assert.equal(freeAgentWithinCap(faCapState, faCapTeam, 1.21), false,
   'sopra il minimo e sopra cap in peggioramento: oltre');
 // Transizione già sopra cap: firma che non peggiora il monte ok.
 faCapTeam.roster.forEach((player) => {
-  player.contract.salary = 2.6;
+  player.contract.salary = 2.6; delete player.contract.salarySchedule;
   player.contract.baseSalary = 2.6;
 });
 assert.equal(freeAgentWithinCap(faCapState, faCapTeam, 1.3), true,
@@ -285,13 +285,13 @@ assert.equal(freeAgentCapCheck(faCapState, faCapTeam, 1.3).transition, true);
 // Rinnovo bloccato prima di tentativi/morale.
 const renewalState = createCareer({ seed: 'salary-renewal', salaryCapMode: 'cap130' });
 const renewalTeam = userTeam(renewalState);
-renewalTeam.roster.forEach((player) => { player.contract.salary = 2.5; player.contract.yearsLeft = 3; });
+renewalTeam.roster.forEach((player) => { player.contract.salary = 2.5; delete player.contract.salarySchedule; player.contract.yearsLeft = 3; });
 const expiring = renewalTeam.roster[0];
 expiring.contract.yearsLeft = 1;
 const moraleBefore = expiring.morale;
 const renewal = proposeRenewal(renewalState, 'user', expiring.id, { salary: 20, years: 3 });
 assert.equal(renewal.ok, false);
-assert.match(renewal.reason, /Salary cap superato/);
+assert.match(renewal.reason, /cap|Estensione oltre/);
 assert.equal(expiring.renewalAttempts ?? 0, 0);
 assert.equal(expiring.morale, moraleBefore);
 
@@ -299,12 +299,12 @@ assert.equal(expiring.morale, moraleBefore);
 const tradeState = createCareer({ seed: 'salary-trade', salaryCapMode: 'cap130' });
 const tradeUser = userTeam(tradeState);
 const tradeCpu = tradeState.teams[1];
-tradeUser.roster.forEach((player) => { player.contract.salary = 2.4; });
-tradeCpu.roster.forEach((player) => { player.contract.salary = 2; });
+tradeUser.roster.forEach((player) => { player.contract.salary = 2.4; delete player.contract.salarySchedule; });
+tradeCpu.roster.forEach((player) => { player.contract.salary = 2; delete player.contract.salarySchedule; });
 const give = tradeUser.roster[0];
 const receive = tradeCpu.roster.find((player) => player.role === give.role);
-give.contract.salary = 0.5;
-receive.contract.salary = 12;
+give.contract.salary = 0.5; delete give.contract.salarySchedule; delete give.contract.salarySchedule;
+receive.contract.salary = 12; delete receive.contract.salarySchedule; delete receive.contract.salarySchedule;
 const trade = evaluateTrade(tradeState, {
   fromTeamId: 'user', toTeamId: tradeCpu.id,
   givePlayerIds: [give.id], receivePlayerIds: [receive.id],
@@ -317,7 +317,7 @@ assert.match(trade.reason, /Salary cap superato/);
 const promotionState = createCareer({ seed: 'salary-promotion', salaryCapMode: 'cap130' });
 const promotionTeam = userTeam(promotionState);
 promotionTeam.roster = promotionTeam.roster.slice(0, 52);
-promotionTeam.roster.forEach((player) => { player.contract.salary = 2.5; });
+promotionTeam.roster.forEach((player) => { player.contract.salary = 2.5; delete player.contract.salarySchedule; });
 const practiceStar = { ...promotionTeam.roster[0], id: 'practice-star-cap', overall: 94, potential: 96, contract: { salary: 0.35, yearsLeft: 1, type: 'practice' } };
 const practiceCheap = { ...promotionTeam.roster[0], id: 'practice-cheap-cap', overall: 55, potential: 56, contract: { salary: 0.35, yearsLeft: 1, type: 'practice' } };
 promotionTeam.practiceSquad = [practiceStar, practiceCheap];
@@ -327,14 +327,14 @@ assert.equal(promotePracticePlayer(promotionState, 'user', practiceCheap.id).ok,
 // Rientro forzato a 53 sotto il cap.
 const enforceState = createCareer({ seed: 'salary-enforce', salaryCapMode: 'cap130' });
 const enforceTeam = userTeam(enforceState);
-enforceTeam.roster.forEach((player) => { player.contract.salary = 3; });
+enforceTeam.roster.forEach((player) => { player.contract.salary = 3; delete player.contract.salarySchedule; });
 enforceSalaryCap(enforceState, 'user');
 assert.equal(enforceTeam.roster.length, 53);
 assert.ok(capPayroll(enforceTeam, null, enforceState.season) <= 132.501, `capPayroll ${capPayroll(enforceTeam, null, enforceState.season)}`);
 
 // Prezzi free agent adattati quando lo spazio cap in lega è poco.
 const priceState = createCareer({ seed: 'salary-prices', salaryCapMode: 'cap130' });
-for (const team of priceState.teams) team.roster.forEach((player) => { player.contract.salary = 2.55; });
+for (const team of priceState.teams) team.roster.forEach((player) => { player.contract.salary = 2.55; delete player.contract.salarySchedule; });
 const pricedStar = { role: 'QB', overall: 94, potential: 96, age: 27 };
 assert.ok(freeAgentAskingPrice(pricedStar, priceState) < salaryFor(pricedStar));
 
@@ -371,7 +371,7 @@ const marketEngine = await read('../src/engine/market.js');
 assert.match(marketEngine, /const capCheck = freeAgentCapCheck\(state, team, salary, term\)/,
   'signFreeAgent usa lo stesso helper di badge/filtro');
 assert.match(home, /spazio cap/);
-assert.match(renewalDialog, /Spazio cap dopo/);
+assert.match(renewalDialog, /stipendio corrente invariato/);
 assert.equal(financeSummary(capped, userTeam(capped)).cap, 132.5);
 assert.equal(checkSalaryCap(free, userTeam(free), [999]).ok, false, 'anche la ex-cap-libero è sotto cap');
 

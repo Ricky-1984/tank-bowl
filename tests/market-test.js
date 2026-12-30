@@ -152,8 +152,8 @@ if (pick?.ownerTeamId === 'user') {
   const result = makeDraftPick(state, prospect.id);
   assert.equal(result.ok, true);
   assert.equal(result.player.contract.type, 'rookie');
-  assert.equal(result.player.contract.yearsLeft, 4);
-  assert.ok(result.player.contract.salary <= 7.7, 'rookie scale ripida in testa (max 1ª scelta 7,6)');
+  assert.equal(result.player.contract.yearsLeft, [5,4,4,3,3,2,2][pick.round-1], 'durata rookie per round riforma');
+  assert.ok(result.player.contract.salary <= 8.8, 'rookie scale riforma in testa');
 }
 // Finisci draft in automatico.
 let guard = 0;

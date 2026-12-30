@@ -414,7 +414,7 @@ function openRestructurePlanner(ctx, team, player, refresh, opener, initialVoid 
   const title = el('h2', null, `Pianifica ristrutturazione: ${player.name}`);
   title.id = 'restructure-dialog-title';
   const intro = el('p', 'message-dialog-text',
-    'Converti solo quanto serve: il bonus esce subito dalla cassa e rientra come quota cap negli anni di spalmo. Guardrail: massimo 15% del cap convertito per squadra a stagione e spalmo minimo 3 anni, stessa regola per le CPU. Con anno void la durata vera non cambia e la quota void resta dead money sul cap anche se non rinnova.');
+    'Converti solo quanto serve: il bonus esce subito dalla cassa e rientra come quota cap negli anni di spalmo. Guardrail: massimo 10% del cap convertito per squadra a stagione e spalmo minimo 3 anni, stessa regola per le CPU. Con anno void la durata vera non cambia e la quota void resta dead money sul cap anche se non rinnova.');
   const formula = el('div', 'restructure-formulas');
   formula.setAttribute('role', 'radiogroup');
   formula.setAttribute('aria-label', 'Formula di ristrutturazione');
@@ -607,13 +607,13 @@ function contractsPanel(ctx, team, summary, refresh) {
   );
   players.append(stats);
   players.append(el('p', 'muted contracts-help',
-    'Chi è nell’ultimo anno è evidenziato e si può rinnovare subito con Rinnova. Ristruttura converte stipendio in bonus pagato in cassa e spalmato sul cap, con opzione anno void. ★ = titolare scelto. 📈 = potenziale stimato: tocca l’icona per la forchetta dello scout.'));
+    'Chi è nell’ultimo anno è evidenziato e si può estendere subito con Estendi. Ristruttura converte stipendio in bonus pagato in cassa e spalmato sul cap, con opzione anno void. ★ = titolare scelto. 📈 = potenziale stimato: tocca l’icona per la forchetta dello scout.'));
   const usage = restructureUsage(state, team);
   const planner = el('section', 'restructure-planner');
   planner.append(
     el('h5', null, 'Pianificatore ristrutturazioni'),
     el('p', 'muted restructure-usage',
-      `Guardrail stagionale: convertiti ${formatMoney(usage.converted)} su ${formatMoney(usage.limit)} (15% del cap) · restano ${formatMoney(usage.remaining)} · ${usage.count} contratti. Spalmo minimo 3 anni, stessa regola per le CPU.`),
+      `Guardrail stagionale: convertiti ${formatMoney(usage.converted)} su ${formatMoney(usage.limit)} (10% del cap) · restano ${formatMoney(usage.remaining)} · ${usage.count} contratti. Spalmo minimo 3 anni, stessa regola per le CPU.`),
   );
   const suggestions = restructureSuggestions(state, team, { limit: 3 });
   if (suggestions.length) {

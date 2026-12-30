@@ -51,9 +51,9 @@ export function generatePlayer(random, role, teamStrength = 0, used = {}) {
       : random.int(32, 36);
   const ageAdjustment = age <= 23 ? -2.5 : age <= 25 ? -1
     : age <= 30 ? 0.8 : age <= 33 ? -0.5 : -2;
-  const base = 80 + teamStrength * 1.6 + ageAdjustment + random.normal() * 7.4;
-  const overall = Math.round(clamp(base, 50, 94));
-  const maxGap = age <= 23 ? 11 : age <= 25 ? 7 : age <= 27 ? 4
+  const base = 79.2 + teamStrength * 1.6 + ageAdjustment + random.normal() * 7.0;
+  const overall = Math.round(clamp(base, 50, 93));
+  const maxGap = age <= 23 ? 10 : age <= 25 ? 6 : age <= 27 ? 3
     : age <= 29 ? 2 : age <= 31 ? 1 : 0;
   const gap = maxGap ? Math.round(Math.pow(random.next(), 1.6) * maxGap) : 0;
   const firstName = random.pick(FIRST_NAMES);

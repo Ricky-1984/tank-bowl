@@ -36,18 +36,23 @@ const cpuOf = (state) => state.teams.find((team) => !team.isUser);
   assert.ok(Number.isFinite(plan.capSpaceNext));
   assert.ok(Number.isFinite(plan.capSpaceNext2));
   assert.ok(plan.reserveCap === 0.5 || plan.reserveCap === 2);
-  assert.ok(plan.faTarget >= 54 && plan.faTarget <= 60);
+  assert.ok(plan.faTarget >= 53 && plan.faTarget <= 56, 'target anti-churn riforma');
   assert.ok(plan.renewalBudget >= 0);
   cpu.finance.cash = -40;
   const struggling = cpuOffseasonPlan(state, cpu);
   assert.equal(struggling.struggling, true);
   assert.equal(struggling.reserveCap, 0.5);
-  assert.ok(struggling.faTarget <= 55);
+  assert.ok(struggling.faTarget <= 53);
 }
 
 // --- Rinnovi CPU in stagione con budget, utente mai toccato ---
 {
   const state = createCareer({ seed: 'rinnovi-a' });
+  for (const cpu of state.teams.slice(1)) {
+    const core = [...cpu.roster].sort((a,b)=>b.overall-a.overall)[0];
+    core.overall = Math.max(82, core.overall); core.age = 27;
+    core.contract.yearsLeft = 1; core.morale = 85;
+  }
   const userExpiring = state.teams[0].roster[0];
   userExpiring.contract.yearsLeft = 1;
   const before = userExpiring.contract.salary;
@@ -67,7 +72,7 @@ const cpuOf = (state) => state.teams.find((team) => !team.isUser);
 {
   const state = createCareer({ seed: 'rientro-a' });
   const cpu = cpuOf(state);
-  for (const player of cpu.roster.slice(0, 12)) player.contract.salary = 14;
+  for (const player of cpu.roster.slice(0, 12)) { player.contract.salary = 14; delete player.contract.salarySchedule; }
   assert.ok(capSummary(state, cpu).overCap);
   cpuCapReentry(state, cpu, { targetSpace: 0 });
   const counts = {};
@@ -250,7 +255,7 @@ const cpuOf = (state) => state.teams.find((team) => !team.isUser);
   state.phase = 'season-end';
   assert.equal(beginOffseason(state), true);
   const cpu = cpuOf(state);
-  for (const player of cpu.roster) player.contract.salary = 3;
+  for (const player of cpu.roster) { player.contract.salary = 3; delete player.contract.salarySchedule; }
   const choice = cpuDraftChoice(state, cpu);
   assert.ok(choice?.id, 'scelta draft con budget calcolato');
   let guard = 0;

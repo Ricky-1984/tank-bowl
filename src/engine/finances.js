@@ -122,6 +122,25 @@ export function ensureEconomy(state, { defaultMode = 'cap130', baseSeason = null
       ? state.season
       : economy.baseSeason;
   }
+  // Riforma contratti+talento (2026-12-30): carriere nuove a
+  // regime pieno da subito; salvataggi esistenti adottano alla
+  // prima offseason (o subito se già in offseason/preseason),
+  // con premio di scarsità graduale in 5 stagioni e conversione
+  // legacy simmetrica in market.js. Nessun nerf agli overall.
+  if (!Number.isInteger(economy.reformStartSeason)) {
+    const season = Number.isInteger(state.season) ? state.season : economy.baseSeason;
+    const phase = String(state.phase ?? '');
+    const midOffseason = phase.startsWith('offseason') || phase === 'preseason';
+    const existingCareer = Array.isArray(state.teams) && state.teams.length
+      && (season > economy.baseSeason
+        || state.teams.some((team) => team?.finance));
+    economy.reformStartSeason = existingCareer
+      ? (midOffseason ? season : season + 1)
+      : economy.baseSeason;
+    economy.scarcityPhaseStart = economy.reformStartSeason;
+    economy.reformExistingCareer = Boolean(existingCareer);
+    economy.reformTransitionVersion = existingCareer ? 0 : 1;
+  }
   // Regime prezzi (Fase 3 scarsità/prezzi veri): una carriera nuova
   // parte subito a prezzi pieni; un salvataggio esistente (prima
   // chiamata con stagione oltre la base e nessun regime registrato)
@@ -285,11 +304,16 @@ export function contractCapHit(player, season = null) {
       if (entry.season === season) proration += Number(entry.amount) || 0;
     }
   }
-  const cashSalary = Number.isInteger(season)
-    && Number.isInteger(contract.restructuredSeason)
-    && season > contract.restructuredSeason
-    ? (contract.baseSalary || contract.salary || 0)
-    : (contract.salary || 0);
+  const scheduled = Number.isInteger(season)
+    ? (contract.salarySchedule ?? []).find((entry) => entry.season === season)
+    : null;
+  const cashSalary = scheduled
+    ? scheduled.salary
+    : (Number.isInteger(season)
+      && Number.isInteger(contract.restructuredSeason)
+      && season > contract.restructuredSeason
+      ? (contract.baseSalary || contract.salary || 0)
+      : (contract.salary || 0));
   return roundMoney(cashSalary + proration);
 }
 
@@ -547,7 +571,7 @@ export function salaryPotentialFactor(player) {
 // Durata prezzata: bloccare a lungo un giovane forte costa di più
 // all'anno; un veterano concede sconto in cambio di sicurezza.
 export function contractTermFactor(player, years = 2) {
-  const term = clamp(Math.round(years) || 2, 1, 5);
+  const term = clamp(Math.round(years) || 2, 1, 6);
   if (player.age <= 27 && player.overall >= 80) {
     return 1 + 0.025 * Math.max(0, term - 2);
   }
@@ -560,6 +584,36 @@ export function contractTermFactor(player, years = 2) {
 // indicizzato al gradino cap corrente, con { years } la durata è
 // prezzata. Il moltiplicatore di transizione NON sta qui: lo
 // applicano free agency e rinnovi, non le valutazioni.
+// Premio di scarsità riforma talento: con meno stelle lo stesso
+// cap paga di più chi resta forte. Nei salvataggi esistenti entra
+// in 5 stagioni (20/40/60/80/100%), nelle carriere nuove è pieno.
+export function scarcityPremiumFactor(player, state = null) {
+  const overall = Number(player?.overall) || 0;
+  const anchors = [[75, 1], [80, 1.12], [83, 1.2], [85, 1.28],
+    [88, 1.35], [90, 1.4]];
+  let full = 1;
+  if (overall > 75) {
+    full = 1.4;
+    for (let i = 1; i < anchors.length; i++) {
+      if (overall <= anchors[i][0]) {
+        const [x0, y0] = anchors[i - 1];
+        const [x1, y1] = anchors[i];
+        full = y0 + (y1 - y0) * ((overall - x0) / (x1 - x0));
+        break;
+      }
+    }
+  }
+  if (player?.role === 'QB') full = 1 + (full - 1) / 2;
+  if (!state || typeof state !== 'object') return full;
+  ensureEconomy(state);
+  if (!state.economy.reformExistingCareer) return full;
+  const season = Number.isInteger(state.season)
+    ? state.season : state.economy.scarcityPhaseStart;
+  const elapsed = season - state.economy.scarcityPhaseStart;
+  const phase = clamp((elapsed + 1) / 5, 0.2, 1);
+  return 1 + (full - 1) * phase;
+}
+
 export function salaryFor(player, { state = null, years = null } = {}) {
   const base = player.role === 'QB'
     ? anchorValue(QB_SALARY_ANCHORS, player.overall)
@@ -567,8 +621,43 @@ export function salaryFor(player, { state = null, years = null } = {}) {
       * (ROLE_SALARY_FACTOR[player.role] ?? 1);
   const term = years === null ? 1 : contractTermFactor(player, years);
   const value = base * salaryAgeFactor(player) * salaryPotentialFactor(player)
-    * term * economyIndexFactor(state);
-  return roundMoney(clamp(value, 0.3 * economyIndexFactor(state), 48));
+    * term * economyIndexFactor(state) * scarcityPremiumFactor(player, state);
+  return roundMoney(clamp(value, 0.3 * economyIndexFactor(state), 55));
+}
+
+// Durata massima riforma: giovani/nucleo lunghi, veterani corti.
+export function contractTermLimit(player) {
+  const age = Number(player?.age) || 28;
+  const overall = Number(player?.overall) || 0;
+  if (age >= 33) return 2;
+  if (age >= 30) return 3;
+  if (age >= 27) return overall >= 84 ? 5 : 4;
+  return 6;
+}
+
+export function guaranteedPctFor(player, years, { renewal = false } = {}) {
+  const term = clamp(Math.round(years) || 1, 1, 6);
+  if (renewal) return 0.5;
+  if (term >= 4 && (player?.overall ?? 0) >= 84) return 0.55;
+  if (term >= 4) return 0.45;
+  return 0.35;
+}
+
+// Stipendi annuali indicizzati al cap (+2%/anno): quota cap quasi
+// costante per tutta la durata, prezzo dichiarato = cap hit.
+export function contractSalarySchedule(startSeason, firstSalary, years) {
+  const term = clamp(Math.round(years) || 1, 1, 6);
+  return Array.from({ length: term }, (_, offset) => ({
+    season: startSeason + offset,
+    salary: roundMoney(firstSalary * Math.pow(SALARY_CAP_ANNUAL_GROWTH, offset)),
+  }));
+}
+
+export function contractSalaryForSeason(player, season) {
+  const contract = ensureContract(player);
+  const scheduled = (contract.salarySchedule ?? [])
+    .find((entry) => entry.season === season);
+  return scheduled ? scheduled.salary : contract.salary;
 }
 
 // Rookie scale ripida in testa, quasi invariata dalla terza scelta
@@ -586,7 +675,18 @@ export function rookieSalary(round, pickInRound = 16, { state = null } = {}) {
   const value = position <= 16
     ? first + (middle - first) * ((position - 1) / 15)
     : middle + (last - middle) * ((position - 16) / 16);
-  return roundMoney(value * economyIndexFactor(state) * rookiePhaseMultiplier(state));
+  const scarcityUplift = round <= 1 ? 1.15 : round === 2 ? 1.08 : 1;
+  let phase = 1;
+  if (state && typeof state === 'object') {
+    ensureEconomy(state);
+    if (state.economy.reformExistingCareer) {
+      const season = Number.isInteger(state.season)
+        ? state.season : state.economy.scarcityPhaseStart;
+      phase = clamp((season - state.economy.scarcityPhaseStart + 1) / 5, 0.2, 1);
+    }
+  }
+  return roundMoney(value * economyIndexFactor(state) * rookiePhaseMultiplier(state)
+    * (1 + (scarcityUplift - 1) * phase));
 }
 
 // Bonus firma spalmato sul cap come i bonus da ristrutturazione:
@@ -596,7 +696,7 @@ export function rookieSalary(round, pickInRound = 16, { state = null } = {}) {
 // non è più cassa fuori cap.
 export function signingBonusProration(state, bonus, years) {
   const total = roundMoney(Number(bonus) || 0);
-  const term = clamp(Math.round(years) || 1, 1, 5);
+  const term = clamp(Math.round(years) || 1, 1, 6);
   if (total <= 0 || !Number.isInteger(state?.season)) return [];
   const entries = [];
   let allocated = 0;
@@ -621,8 +721,8 @@ export function ensureContract(player, random = null) {
   // in cassa se tagli, spalmato sul cap sugli anni rimasti. I
   // vecchi salvataggi ricevono la quota standard del tipo.
   if (!Number.isFinite(player.contract.guaranteedPct)) {
-    player.contract.guaranteedPct = player.contract.type === 'rookie' ? 0.65
-      : player.contract.type === 'practice' ? 0 : 0.4;
+    player.contract.guaranteedPct = player.contract.type === 'practice' ? 0
+      : guaranteedPctFor(player, player.contract.yearsLeft);
   }
   player.contract.guaranteedPct = clamp(player.contract.guaranteedPct, 0, 1);
   if (!Array.isArray(player.contract.bonusProration)) player.contract.bonusProration = [];
@@ -636,6 +736,14 @@ export function ensureContract(player, random = null) {
   if (!Number.isFinite(player.contract.baseSalary)) {
     player.contract.baseSalary = player.contract.salary;
   }
+  if (Array.isArray(player.contract.salarySchedule)) {
+    player.contract.salarySchedule = player.contract.salarySchedule
+      .filter((entry) => Number.isInteger(entry?.season)
+        && Number.isFinite(entry?.salary) && entry.salary > 0)
+      .map((entry) => ({ season: entry.season, salary: roundMoney(entry.salary) }))
+      .sort((a, b) => a.season - b.season);
+    if (!player.contract.salarySchedule.length) delete player.contract.salarySchedule;
+  }
   return player.contract;
 }
 
@@ -646,8 +754,13 @@ export function guaranteedRemaining(player) {
   const contract = ensureContract(player);
   const converted = Number.isInteger(contract.restructuredSeason)
     ? Math.max(0, (contract.baseSalary || 0) - (contract.salary || 0)) : 0;
-  const base = Math.max(0,
-    (contract.baseSalary || 0) * Math.max(0, contract.yearsLeft || 0) - converted);
+  const scheduled = [...(contract.salarySchedule ?? [])]
+    .sort((a, b) => a.season - b.season)
+    .slice(-Math.max(0, contract.yearsLeft || 0));
+  const scheduledTotal = scheduled.length
+    ? scheduled.reduce((sum, entry) => sum + entry.salary, 0)
+    : (contract.baseSalary || 0) * Math.max(0, contract.yearsLeft || 0);
+  const base = Math.max(0, scheduledTotal - converted);
   return roundMoney(base * (contract.guaranteedPct || 0));
 }
 
@@ -662,7 +775,15 @@ export function payroll(team, season = null) {
   // Rosa + practice squad + salario trattenuto per giocatori
   // ceduti: tutto cash a rate settimanali.
   const rosterCash = [...(team.roster ?? []), ...(team.practiceSquad ?? [])]
-    .reduce((sum, player) => sum + (ensureContract(player).salary || 0), 0);
+    .reduce((sum, player) => {
+      const contract = ensureContract(player);
+      const scheduled = Number.isInteger(season)
+        ? contractSalaryForSeason(player, season) : contract.salary;
+      const advance = Number.isInteger(season)
+        && contract.advanceSeason === season
+        ? (contract.cashAdvance || 0) : 0;
+      return sum + Math.max(0, (scheduled || 0) - advance);
+    }, 0);
   return roundMoney(rosterCash + (Number.isInteger(season)
     ? retainedCashForSeason(team, season) : 0));
 }
@@ -833,6 +954,34 @@ export function ensureTeamFinances(state, team) {
   for (const player of team.roster ?? []) ensureContract(player, random);
   for (const player of team.practiceSquad ?? []) ensureContract(player, random);
   if (isNewFinance) {
+    // Contratti iniziali riforma: scadenze distribuite 1-6 anni
+    // [7,8,9,10,10,9], più lunghi a giovani/nucleo, stipendi
+    // indicizzati al cap e garantiti a fasce.
+    const buckets = [7, 8, 9, 10, 10, 9];
+    const ranked = [...(team.roster ?? [])].sort((a, b) =>
+      (b.overall + Math.max(0, 29 - b.age) * 0.7)
+      - (a.overall + Math.max(0, 29 - a.age) * 0.7));
+    const yearsById = new Map();
+    const longFirst = [];
+    buckets.forEach((count, index) => {
+      for (let i = 0; i < count; i++) longFirst.push(index + 1);
+    });
+    longFirst.sort((a, b) => b - a);
+    const remaining = [...ranked];
+    for (const years of longFirst) {
+      let index = remaining.findIndex((player) => contractTermLimit(player) >= years);
+      if (index < 0) index = 0;
+      const [player] = remaining.splice(index, 1);
+      if (player) yearsById.set(player.id, years);
+    }
+    for (const player of team.roster ?? []) {
+      const years = Math.min(yearsById.get(player.id) ?? 2, contractTermLimit(player));
+      player.contract.yearsLeft = years;
+      player.contract.salarySchedule = contractSalarySchedule(
+        state.season, player.contract.salary, years);
+      player.contract.guaranteedPct = guaranteedPctFor(player, years);
+      player.contract.reformContract = true;
+    }
     // Lega a 32 con cap obbligatorio: nessuna squadra nasce sopra
     // il tetto. Le rose generate più forti (estremi su 32) vengono
     // riportate appena sotto il cap scalando i contratti iniziali;
@@ -846,6 +995,8 @@ export function ensureTeamFinances(state, team) {
       for (const player of team.roster ?? []) {
         player.contract.salary = roundMoney(Math.max(0.3, player.contract.salary * factor));
         player.contract.baseSalary = player.contract.salary;
+        player.contract.salarySchedule = contractSalarySchedule(
+          state.season, player.contract.salary, player.contract.yearsLeft);
       }
     }
   }

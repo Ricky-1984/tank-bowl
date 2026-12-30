@@ -79,7 +79,7 @@ assert.deepEqual(
 // indicizzato cambia il valore vero del motore; ricerca per ruolo
 // e draft precedente devono mostrare quello, non il valore senza
 // state. Esempio dichiarato: QB 90, 27 anni, 12 M€ x 3 anni, nel
-// 2035 (base 2026, tre gradini cap): 79,5 senza state, 84,9 vero.
+// 2035 (base 2026, tre gradini cap): 88,2 senza state, 86,9 vero con premio scarsità graduale.
 const steppedPlayer = {
   id: 'stepped-qb', name: 'Quarto Gradino', role: 'QB', age: 27,
   overall: 90, potential: 91,
@@ -109,14 +109,14 @@ const steppedState = {
     }],
   },
 };
-assert.equal(playerTradeValue(steppedPlayer), 79.5,
+assert.equal(playerTradeValue(steppedPlayer), 88.2,
   'esempio: valore senza state (vecchio mostrato)');
-assert.equal(playerTradeValue(steppedPlayer, steppedState), 84.9,
+assert.equal(playerTradeValue(steppedPlayer, steppedState), 86.9,
   'esempio: valore vero del motore con state');
 assert.equal(
-  tradeRoleSearchResults(steppedState, { role: 'QB' })[0].value, 84.9,
+  tradeRoleSearchResults(steppedState, { role: 'QB' })[0].value, 86.9,
   'ricerca per ruolo mostra il valore con state');
-assert.equal(previousDraftRows(steppedState)[0].currentValue, 84.9,
+assert.equal(previousDraftRows(steppedState)[0].currentValue, 86.9,
   'draft precedente mostra il valore attuale con state');
 
 // Aggancio UI: sezione prima della scelta squadra, dentro il passo

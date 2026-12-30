@@ -1353,7 +1353,7 @@ export function applyAnnualDevelopment(player, random, { practice = false } = {}
     // tetto e tratto nascosto. Un prospetto 82/94 con devRate medio
     // guadagna circa 1,5-2 punti l'anno da giovane, sempre meno
     // salendo; un bust (devRate 0,5) circa metà.
-    const expected = 1.95 * growthFactor(player) * factor;
+    const expected = 1.65 * growthFactor(player) * factor;
     let growth = Math.floor(expected);
     if (random.chance(expected - growth)) growth++;
     player.overall = clamp(Math.min(player.potential, player.overall + growth), 45, 99);
@@ -1644,7 +1644,7 @@ export function applyWeeklyManagement(state, key) {
         // Fase 3: livello, picco di ruolo, tetto e tratto nascosto
         // frenano la crescita; niente pavimento che fa crescere
         // anche i bust. Stessa formula per utente e CPU.
-        chance *= growthFactor(player) * trainingFactor;
+        chance *= 0.55 * growthFactor(player) * trainingFactor;
         if (random.chance(clamp(chance, 0, 0.12))) {
           player.overall += 1;
           grown++;
@@ -2187,7 +2187,7 @@ export function applyTrainingDay(state, date) {
         chance += (coordinator - 3) * 0.003 + ((team.staff.scout.level ?? 3) - 3) * 0.002;
         chance *= facilityFactors(team.stadium?.facilities).trainingGrowthMultiplier;
         if (player.personality === 'Professionista') chance += 0.005;
-        chance *= growthFactor(player) * trainingFactor;
+        chance *= 0.55 * growthFactor(player) * trainingFactor;
         if (random.chance(clamp(chance, 0, 0.05))) {
           player.overall += 1;
           grown++;

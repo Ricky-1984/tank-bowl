@@ -247,7 +247,7 @@ const read = (path) => readFile(new URL(path, import.meta.url), 'utf8');
   assert.deepEqual(rows.map(({ season, total }) => ({ season, total })), [
     { season: state.season, total: 17.1 },
     { season: state.season + 1, total: 1.5 },
-    { season: state.season + 2, total: 1.62 },
+    { season: state.season + 2, total: 1.41 },
   ], 'quota void futura subito visibile, niente quote standard in rosa');
   assert.equal(rows[0].total, deadMoneyForSeason(team, state.season),
     'totale stagione corrente coincide col dead money in sintesi');
@@ -261,7 +261,7 @@ const read = (path) => readFile(new URL(path, import.meta.url), 'utf8');
   assert.deepEqual(rows[0].entries,
     [{ playerName: 'Ex A', kind: 'buyout', amount: 17.1 }]);
   assert.deepEqual(rows[2].entries,
-    [{ playerName: second.name, kind: 'anno-void', amount: 1.62 }],
+    [{ playerName: second.name, kind: 'anno-void', amount: 1.41 }],
     'quota void futura nel dettaglio con tipo anno void');
   const financesUi = await read('../src/ui/pages/finances.js');
   assert.match(financesUi, /deadMoneyTooltip\(current\)/,
@@ -385,7 +385,7 @@ console.log('contract-tools-test: PASS');
 
 
 // Pianificatore + guardrail: importo parziale, proiezioni aggregate
-// dalla stessa quote, tetto stagionale 15% del cap e spalmo >=3.
+// dalla stessa quote, tetto stagionale 10% del cap e spalmo >=3.
 {
   const state = createCareer({ seed: 'contract-restructure-planner' });
   const team = userTeam(state);
@@ -393,7 +393,7 @@ console.log('contract-tools-test: PASS');
   const player = team.roster[0];
   player.contract = { salary: 12, baseSalary: 12, yearsLeft: 4, type: 'veteran', guaranteedPct: 0.4, bonusProration: [] };
   const usage = restructureUsage(state, team);
-  assert.equal(usage.limit, Math.round(132.5 * 0.15 * 100) / 100);
+  assert.equal(usage.limit, Math.round(132.5 * 0.10 * 100) / 100);
   const partial = restructureQuote(state, team, player, 4);
   assert.equal(partial.ok, true);
   assert.equal(partial.amount, 4);

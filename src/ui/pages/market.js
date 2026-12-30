@@ -743,7 +743,7 @@ function draftPanel(ctx, team, refresh, status) {
     const card = el('section', 'card');
     card.append(
       el('h4', null, 'Draft'),
-      el('p', null, 'Ordine inverso alla classifica, scouting imperfetto secondo il livello del tuo scout, contratti rookie economici di 4 anni. Bust e steal sono possibili: la stima non è il talento vero.'),
+      el('p', null, 'Ordine inverso alla classifica, scouting imperfetto secondo il livello del tuo scout, contratti rookie 5/4/3/2 anni per round, indicizzati al cap. Bust e steal sono possibili: la stima non è il talento vero.'),
       el('p', 'muted', 'Le tue scelte future e le protezioni top-3 sono nella tab Scelte.'),
     );
     wrap.append(card, previousDraftSummary(state));
@@ -834,7 +834,7 @@ function draftPanel(ctx, team, refresh, status) {
       choose.addEventListener('click', () => {
         const complete = (result) => {
           simulateDraftUntilUser(state);
-          const message = `${prospect.name} è tuo: contratto rookie 4 anni a ${formatMoney(result.player.contract.salary)}/anno.`
+          const message = `${prospect.name} è tuo: contratto rookie ${result.player.contract.yearsLeft} anni a ${formatMoney(result.player.contract.salary)}/anno indicizzato al cap.`
             + (result.cutPlayer ? ` Tagliato ${result.cutPlayer.name} (${result.cutPlayer.role}) per fare posto.` : '');
           refresh(message);
           presentSigning(team, result.player, state.season, {
@@ -968,7 +968,7 @@ function freeAgencyPanel(ctx, team, refresh, status) {
   const yearsWrap = el('div', 'chip-group');
   yearsWrap.setAttribute('role', 'group');
   yearsWrap.setAttribute('aria-label', 'Durata contratto');
-  for (const value of [1, 2, 3, 4]) {
+  for (const value of [1, 2, 3, 4, 5, 6]) {
     const button = el('button', 'chip market-chip', `${value} ${value === 1 ? 'anno' : 'anni'}`);
     button.type = 'button';
     button.setAttribute('aria-pressed', String(value === view.years));
@@ -982,7 +982,7 @@ function freeAgencyPanel(ctx, team, refresh, status) {
     yearsWrap.append(button);
   }
   wrap.append(el('p', 'muted',
-    `Durata contratto per le prossime firme (spazio cap ${formatMoney(capSpace)}):`),
+    `Durata contratto per le prossime firme (spazio cap ${formatMoney(capSpace)}; massimo per età/overall, stipendio indicizzato al cap):`),
   yearsWrap);
 
   const listWrap = el('div', 'market-list market-scroll-list');
@@ -1022,7 +1022,7 @@ function freeAgencyPanel(ctx, team, refresh, status) {
       }
       text.append(
         title,
-        el('small', null, `Potenziale ${player.potential} · ${player.personality} · chiede ${formatMoney(asking)}/anno · bonus firma ${formatMoney(Math.round(asking * FREE_AGENT_SIGNING_BONUS_RATE * 100) / 100)}`),
+        el('small', null, `Potenziale ${player.potential} · ${player.personality} · chiede ${formatMoney(asking)}/anno indicizzato · anticipo ${formatMoney(Math.round(asking * FREE_AGENT_SIGNING_BONUS_RATE * 100) / 100)} dentro lo stipendio`),
       );
       const sign = el('button', 'button primary market-row-action', 'Firma');
       sign.type = 'button';
@@ -1031,7 +1031,7 @@ function freeAgencyPanel(ctx, team, refresh, status) {
       sign.addEventListener('click', () => {
         const result = signFreeAgent(state, team.id, player.id, view.years);
         if (!result.ok) { status.textContent = result.reason; return; }
-        const message = `${player.name} firmato: ${view.years} anni a ${formatMoney(result.salary)}/anno. Rosa a ${team.roster.length}.`;
+        const message = `${player.name} firmato: ${result.player.contract.yearsLeft} anni a ${formatMoney(result.salary)}/anno indicizzato al cap. Rosa a ${team.roster.length}.`;
         refresh(message);
         presentSigning(team, player, state.season, {
           title: `Firma free agency: ${player.name}`,

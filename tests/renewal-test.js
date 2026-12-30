@@ -13,7 +13,7 @@ const team = state.teams[0];
 assert.equal(state.phase, 'regular');
 
 // Solo ultimo anno: chi ha più anni non è rinnovabile ora.
-const locked = team.roster.find((p) => p.contract.yearsLeft > 1);
+const locked = team.roster.find((p) => p.contract.yearsLeft > 2 || (p.contract.yearsLeft === 2 && !(p.overall >= 82 && p.age <= 28)));
 assert.ok(locked);
 assert.equal(renewalEligible(state, team, locked), false);
 assert.equal(proposeRenewal(state, team.id, locked.id, { salary: 5, years: 2 }).ok, false);
@@ -55,7 +55,7 @@ let rejected = null;
 for (let week = 1; week <= 6 && !rejected; week++) {
   state.week = week;
   const result = proposeRenewal(state, team.id, unhappy.id,
-    { salary: renewalDemand(unhappy) * 0.7, years: 4 });
+    { salary: renewalDemand(unhappy) * 0.55, years: 4 });
   if (result.ok && !result.accepted) { rejected = result; break; }
   if (result.accepted) break;
 }
@@ -81,7 +81,7 @@ delete state.liveMatch;
 const dialog = readFileSync(new URL('../src/ui/components/renewal-dialog.js', import.meta.url), 'utf8');
 const player = readFileSync(new URL('../src/ui/pages/player.js', import.meta.url), 'utf8');
 const finances = readFileSync(new URL('../src/ui/pages/finances.js', import.meta.url), 'utf8');
-assert.ok(dialog.includes('Proponi rinnovo') && dialog.includes('aria-haspopup'));
+assert.ok(dialog.includes('Proponi estensione') && dialog.includes('aria-haspopup'));
 assert.ok(player.includes('renewalControl'), 'rinnovo da scheda giocatore');
 assert.ok(finances.includes('renewalControl'), 'rinnovo da Finanze Contratti');
 
