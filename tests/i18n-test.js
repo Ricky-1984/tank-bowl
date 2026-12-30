@@ -37,5 +37,5 @@ assert.match(read('src/ui/pages/settings.js'), /languageOptions/, 'selettore lin
 assert.match(read('src/ui/app.js'), /applyLanguage/, 'app applica la lingua');
 assert.match(read('index.html'), /id="language-select"/, 'selettore lingua in landing');
 assert.match(read('service-worker.js'), /i18n\.js/, 'i18n in precache offline');
-assert.match(read('service-worker.js'), /tank-bowl-v141/, 'cache v141');
+assert.match(read('service-worker.js'), /tank-bowl-v142/, 'cache v142');
 console.log('i18n-test: PASS');

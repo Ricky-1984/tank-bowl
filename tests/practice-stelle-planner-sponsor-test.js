@@ -1,5 +1,6 @@
 // Regressioni 2026-12-29 (analisi economia lega, salvataggio 2031):
-// niente stelle 85+ parcheggiate in practice, planner stadio CPU
+// stelle 85+ firmabili in practice ma libere a fine stagione se
+// non promosse (2026-12-30), planner stadio CPU
 // con strutture/servizi prima dei nuovi anelli sotto il 65% di
 // riempimento, durate sponsor/naming sfasate.
 // Esegui: node tests/practice-stelle-planner-sponsor-test.js
@@ -9,14 +10,15 @@ import {
   ensureFinances, expectedAttendance, planCpuInvestments, sponsorOffers,
 } from '../src/engine/finances.js';
 import {
-  PRACTICE_STAR_OVERALL, cutPlayer, ensureMarket, maintainCpuRosters,
-  practicePlayerKind, signFreeAgentToPracticeSquad,
+  PRACTICE_STAR_OVERALL, beginOffseason, cutPlayer, ensureMarket,
+  maintainCpuRosters, practicePlayerKind, promotePracticePlayer,
+  signFreeAgentToPracticeSquad,
 } from '../src/engine/market.js';
 import { namingOffers, stadiumCapacity } from '../src/engine/stadium.js';
 
 const cpuOf = (state) => state.teams.find((team) => !team.isUser);
 
-// --- Tetto stelle in practice: 85+ solo in rosa, utente e CPU ---
+// --- Stelle in practice: firmabili da libere, libere a fine stagione ---
 {
   assert.equal(PRACTICE_STAR_OVERALL, 85);
   assert.equal(practicePlayerKind({ role: 'QB', age: 26, overall: 90, potential: 92 }), null,
@@ -35,18 +37,65 @@ const cpuOf = (state) => state.teams.find((team) => !team.isUser);
   };
   state.freeAgents.push(star);
   const signed = signFreeAgentToPracticeSquad(state, user.id, star.id);
-  assert.equal(signed.ok, false, 'firma practice di una stella rifiutata');
-  assert.match(signed.reason, /solo in rosa/);
-  assert.ok(state.freeAgents.some((p) => p.id === star.id), 'stella resta sul mercato');
+  assert.equal(signed.ok, true, 'firma practice di una stella libera consentita');
+  assert.equal(signed.returnsFreeAgentAtSeasonEnd, true,
+    'dichiarato il ritorno da libero a fine stagione');
+  assert.ok(user.practiceSquad.some((p) => p.id === star.id),
+    'stella in practice squad');
+  assert.equal(star.practiceStarReturnSeason, state.season);
+  // Fine stagione senza promozione: torna free agent, news inclusa.
+  state.phase = 'season-end';
+  assert.equal(beginOffseason(state, {
+    standingsRows: [], archiveSeason: () => {},
+  }), true);
+  assert.ok(!user.practiceSquad.some((p) => p.id === star.id),
+    'stella non promossa fuori dalla practice a fine stagione');
+  assert.ok(state.freeAgents.some((p) => p.id === star.id),
+    'stella non promossa di nuovo free agent');
+  assert.equal(star.practiceStarReturnSeason, undefined);
+  assert.ok(state.inbox.some((item) => item.body?.includes('Stelle practice tornate free agent')
+    && item.body.includes(star.name)), 'news offseason dichiara la stella tornata libera');
 
   // Taglio verso practice di un titolare 85+: rifiutato, resta in rosa.
-  const rosterStar = user.roster.find((p) => p.role === 'WR')
+  const roleCounts = {};
+  for (const p of user.roster) roleCounts[p.role] = (roleCounts[p.role] ?? 0) + 1;
+  const rosterStar = user.roster.find((p) => roleCounts[p.role] > 6)
     ?? user.roster[0];
   rosterStar.overall = 91;
   const cut = cutPlayer(state, user.id, rosterStar.id, { practiceSquad: true });
   assert.equal(cut.ok, false, 'taglio in practice di una stella rifiutato');
   assert.match(cut.reason, /niente practice squad/);
   assert.ok(user.roster.some((p) => p.id === rosterStar.id), 'stella resta in rosa');
+}
+
+// --- Stella promossa prima di fine stagione: resta in rosa ---
+{
+  const state = createCareer({ seed: 'stella-promossa' });
+  ensureMarket(state);
+  const user = state.teams.find((team) => team.isUser);
+  const star = {
+    id: 'stella-promossa-test', name: 'Promossa Test', firstName: 'Promossa',
+    lastName: 'Test', role: 'LB', age: 27, overall: 88, potential: 89, number: 55,
+    morale: 70, form: 70, condition: 95, injuredWeeks: 0, injuryDays: 0,
+    contract: { salary: 4, yearsLeft: 0, type: 'veteran' },
+  };
+  state.freeAgents.push(star);
+  assert.equal(signFreeAgentToPracticeSquad(state, user.id, star.id).ok, true);
+  // Posto in rosa liberato dall'utente, poi promozione.
+  user.roster.splice(user.roster.length - 1, 1);
+  const promoted = promotePracticePlayer(state, user.id, star.id);
+  assert.equal(promoted.ok, true, 'promozione stella practice riuscita');
+  assert.equal(star.practiceStarReturnSeason, undefined);
+  // Contratto pluriennale: isola il marchio practice dalla normale
+  // scadenza del contratto annuale di promozione.
+  star.contract.yearsLeft = 2;
+  state.phase = 'season-end';
+  assert.equal(beginOffseason(state, {
+    standingsRows: [], archiveSeason: () => {},
+  }), true);
+  assert.ok(user.roster.some((p) => p.id === star.id),
+    'stella promossa resta in rosa dopo fine stagione');
+  assert.ok(!state.freeAgents.some((p) => p.id === star.id));
 }
 
 // --- Riparazione salvataggi: stelle parcheggiate tornano free agent ---

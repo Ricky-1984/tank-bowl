@@ -325,8 +325,10 @@ export function dedupePlayers(state) {
 // Riparazione una tantum (2026-12-29): nei salvataggi esistenti
 // le stelle 85+ parcheggiate in practice CPU a stipendio scontato
 // (fuori dal mercato e dal campo) tornano free agent firmabili da
-// chiunque. Una tantum: chi cresce fino a 85 in practice dopo
-// questa versione non viene rilasciato, va promosso per merito.
+// chiunque. Resta solo per i salvataggi precedenti a quella
+// versione: dal 2026-12-30 una stella libera può firmare in
+// practice, ma a fine stagione torna libera se è ancora lì
+// (releasePracticeStarsAtSeasonEnd).
 export function releaseParkedPracticeStars(state) {
   if (!state || state.market?.practiceStarRepairVersion === 1) return 0;
   state.market ??= {};
@@ -1149,9 +1151,13 @@ export function ensurePracticeProspects(state, { count = 3, insurance = false } 
 }
 
 // ---------- Practice squad di sviluppo (Fase 1) ----------
-// Tetto stelle in practice (2026-12-29): da overall 85 in su un
-// giocatore firma solo in rosa, mai in practice a stipendio
-// scontato. Stessa regola utente e CPU: niente parcheggi.
+// Stelle in practice (2026-12-30, decisione Riccardo): un free
+// agent da overall 85 in su può firmare in practice squad, ma se
+// a fine stagione è ancora lì torna free agent: niente parcheggi
+// oltre la stagione. Il taglio dalla propria rosa verso practice
+// resta vietato da 85 in su. Stessa eleggibilità utente e CPU;
+// la CPU continua a riempire la practice con candidati di
+// sviluppo (practicePlayerKind), non con stelle.
 export const PRACTICE_STAR_OVERALL = 85;
 export function practicePlayerKind(player) {
   if ((player.overall ?? 0) >= PRACTICE_STAR_OVERALL) return null;
@@ -1206,6 +1212,7 @@ export function rotateCpuPracticeSquad(state, team) {
     player.faWeeksUnsigned = 0;
     player.faDiscount = 0;
     delete player.practiceSeasons;
+    delete player.practiceStarReturnSeason;
     state.freeAgents.push(player);
     released.push(player);
     return false;
@@ -1804,6 +1811,10 @@ export function beginOffseason(state, { standingsRows, archiveSeason }) {
   // Anche i free agent invecchiano e calano da svincolati, con
   // sconto da invenduto e ritiri dai 33 anni senza squadra.
   ageFreeAgentPoolOffseason(state, random);
+  // Stelle firmate in practice da free agent e mai promosse:
+  // a fine stagione tornano libere (2026-12-30). L'invecchiamento
+  // annuale è già avvenuto nel giro practice qui sopra.
+  const practiceStarsReleased = releasePracticeStarsAtSeasonEnd(state);
   for (const { player } of expired) {
     player.faWeeksUnsigned = 0;
     player.faDiscount = 0;
@@ -1876,6 +1887,8 @@ export function beginOffseason(state, { standingsRows, archiveSeason }) {
     }
   }
   const userExpired = expired.filter((item) => item.teamId === state.userTeamId);
+  const userPracticeStars = practiceStarsReleased
+    .filter((item) => item.teamId === state.userTeamId);
   addInbox(state, {
     id: `offseason-${draftYear}`,
     kind: 'market',
@@ -1885,6 +1898,7 @@ export function beginOffseason(state, { standingsRows, archiveSeason }) {
     body: [
       `Archiviata la ${finishedSeason}. Ordine draft NFL (non-playoff, eliminate ai turni, finalista, campione): scegli in base alle tue scelte registrate.`,
       userExpired.length ? `Contratti scaduti tuoi (ora free agent):\n${userExpired.map((i) => i.player.name).join('\n')}` : '',
+      userPracticeStars.length ? `Stelle practice tornate free agent a fine stagione (85+ non promosse):\n${userPracticeStars.map((i) => i.player.name).join('\n')}` : '',
       userRetired.length ? `Ritiri tuoi:\n${userRetired.map((i) => i.player.name).join('\n')}` : '',
       ...protectionNotes,
       poolPrune.removed > 0
@@ -2380,6 +2394,31 @@ export function practiceContractSalary(player, state = null) {
   return Math.round(clamp(effectiveFreeAgentAskingPrice(player, state) * 0.3, 0.35, 2.5) * 100) / 100;
 }
 
+// Fine stagione: le stelle 85+ firmate in practice da free agent
+// e mai promosse tornano libere, per tutte le squadre. Chi è
+// cresciuto fino a 85 in practice (mai firmato da stella) resta:
+// la regola colpisce il parcheggio, non lo sviluppo.
+export function releasePracticeStarsAtSeasonEnd(state) {
+  const released = [];
+  for (const team of state.teams ?? []) {
+    team.practiceSquad = (team.practiceSquad ?? []).filter((player) => {
+      if (player.practiceStarReturnSeason == null) return true;
+      player.contract = { salary: salaryFor(player), yearsLeft: 0, type: 'veteran' };
+      player.faWeeksUnsigned = 0;
+      player.faDiscount = 0;
+      player.seasonStats = {};
+      player.regularSeasonStats = {};
+      player.playoffStats = {};
+      delete player.practiceSeasons;
+      delete player.practiceStarReturnSeason;
+      state.freeAgents.push(player);
+      released.push({ player, teamId: team.id });
+      return false;
+    });
+  }
+  return released;
+}
+
 // Firma un free agent direttamente in practice squad durante la
 // stagione (e in preseason): max 10, contratto practice ridotto
 // rispetto alla richiesta da rosa, piccolo bonus firma in cassa.
@@ -2396,9 +2435,6 @@ export function signFreeAgentToPracticeSquad(state, teamId, playerId) {
     return { ok: false, reason: `Practice squad piena (${PRACTICE_SQUAD_LIMIT}/${PRACTICE_SQUAD_LIMIT}): promuovi o taglia qualcuno prima` };
   }
   const player = state.freeAgents[index];
-  if ((player.overall ?? 0) >= PRACTICE_STAR_OVERALL) {
-    return { ok: false, reason: `Overall ${player.overall}: da ${PRACTICE_STAR_OVERALL} in su si firma solo in rosa, non in practice squad` };
-  }
   const salary = practiceContractSalary(player, state);
   const signingBonus = Math.round(salary * 0.1 * 100) / 100;
   // Emergenza cassa: la practice economica (bonus minimo) resta
@@ -2411,12 +2447,22 @@ export function signFreeAgentToPracticeSquad(state, teamId, playerId) {
   delete player.faDiscount;
   delete player.faWeeksUnsigned;
   player.practiceSeasons = 0;
+  // Stella 85+ firmata da libera: se a fine stagione è ancora in
+  // practice torna free agent (promuovila prima per tenerla).
+  if ((player.overall ?? 0) >= PRACTICE_STAR_OVERALL) {
+    player.practiceStarReturnSeason = state.season;
+  } else {
+    delete player.practiceStarReturnSeason;
+  }
   player.contract = { salary, yearsLeft: 1, type: 'practice' };
   player.morale = clamp((player.morale ?? 65) + 2, 5, 99);
   player.moraleReason = 'Firmato in practice squad';
   team.practiceSquad.push(player);
   addLedger(state, team, `Bonus firma practice ${player.name}`, -signingBonus, 'mercato');
-  return { ok: true, player, salary, signingBonus };
+  return {
+    ok: true, player, salary, signingBonus,
+    returnsFreeAgentAtSeasonEnd: player.practiceStarReturnSeason != null,
+  };
 }
 
 // Free agency CPU a fasce (Fase 1): 1) minimi/ruoli scarsi,
@@ -2930,6 +2976,7 @@ export function cutPlayer(state, teamId, playerId, { practiceSquad = false } = {
       salary: practiceContractSalary(player, state), yearsLeft: 1, type: 'practice',
     };
     player.practiceSeasons = 0;
+    delete player.practiceStarReturnSeason;
     team.practiceSquad.push(player);
     destination = 'practice-squad';
   } else {
@@ -3104,6 +3151,7 @@ export function releasePracticePlayer(state, teamId, playerId) {
   player.faWeeksUnsigned = 0;
   player.faDiscount = 0;
   delete player.practiceSeasons;
+  delete player.practiceStarReturnSeason;
   player.morale = clamp((player.morale ?? 65) - 4, 5, 99);
   player.moraleReason = 'Tagliato dalla practice squad';
   state.freeAgents.push(player);
@@ -3125,6 +3173,8 @@ export function promotePracticePlayer(state, teamId, playerId) {
     { incomingSalary: salary });
   if (!capCheck.ok) return { ok: false, reason: capCheck.reason, capCheck };
   team.practiceSquad.splice(index, 1);
+  delete player.practiceStarReturnSeason;
+  delete player.practiceSeasons;
   player.contract = { salary, yearsLeft: 1, type: 'veteran' };
   team.roster.push(player);
   autoDepthChart(team, { onlyMissing: true });
@@ -3329,6 +3379,7 @@ function transferPracticePlayer(state, fromTeam, toTeam, player, compensation) {
   fromTeam.practiceSquad.splice(index, 1);
   const salary = practiceOfferSalary(player);
   delete player.practiceSeasons;
+  delete player.practiceStarReturnSeason;
   delete player.faDiscount;
   delete player.faWeeksUnsigned;
   player.contract = { salary, yearsLeft: 2, type: 'veteran' };

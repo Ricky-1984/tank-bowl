@@ -2150,6 +2150,7 @@ function practiceSigningCard(ctx, team, refresh, status) {
     'Contratto practice ridotto rispetto alla richiesta da rosa, piccolo bonus firma. ' +
     'Chi firmi può essere promosso in rosa (tagliando un giocatore se sei a 53) ' +
     'oppure rubato da una CPU con indennizzo, se accetti l’offerta; nella tab Avversarie puoi fare lo stesso con le practice CPU. ' +
+    'Anche gli overall 85+ possono firmare in practice, ma se a fine stagione sono ancora lì tornano free agent: promuovili prima per tenerli. ' +
     'In practice squad ci si allena a ritmo ridotto: la crescita vale circa metà rispetto alla rosa.'));
   const view = freeAgentView('practice');
   const needs = rosterRoleNeeds(team);
@@ -2180,7 +2181,7 @@ function practiceSigningCard(ctx, team, refresh, status) {
       if (badge) title.append(badge);
       text.append(
         title,
-        el('small', null, `Potenziale ${player.potential} · ${player.personality} · practice ${formatMoney(practiceContractSalary(player, state))}/anno (richiesta rosa ${formatMoney(freeAgentAskingPrice(player, state))}/anno) · practice fuori dal cap`),
+        el('small', null, `Potenziale ${player.potential} · ${player.personality} · practice ${formatMoney(practiceContractSalary(player, state))}/anno (richiesta rosa ${formatMoney(freeAgentAskingPrice(player, state))}/anno) · practice fuori dal cap${player.overall >= 85 ? ' · 85+: libero a fine stagione se resta in practice' : ''}`),
       );
       const sign = el('button', 'button primary market-row-action', 'Firma in practice');
       sign.type = 'button';
