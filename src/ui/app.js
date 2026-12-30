@@ -20,6 +20,7 @@ import { renderSettings } from './pages/settings.js';
 import { registerServiceWorker } from './components/install-app.js';
 import { renderStadium } from './pages/stadium.js';
 import { applyColorTheme, applyTheme, normalizeColorTheme, normalizeTheme } from './theme.js';
+import { loadLanguage, normalizeLanguage, saveLanguage, startLanguageObserver, translateDocument, translateText } from './i18n.js';
 import { captureTabSelections, clearPreservedTabSelections } from './components/tabs.js';
 import { openNewCareerDialog } from './components/new-career-dialog.js';
 import { renderCareerHistory } from './pages/career-history.js';
@@ -85,9 +86,10 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') void persistState();
 });
 // Salvataggi vecchi o importati possono non avere tutte le impostazioni.
-state.settings = { theme: 'dark', colorTheme: 'brezza-oceanica', ...(state.settings ?? {}), animations: true };
+state.settings = { theme: 'dark', colorTheme: 'brezza-oceanica', language: loadLanguage(), ...(state.settings ?? {}), animations: true };
 state.settings.theme = normalizeTheme(state.settings.theme);
 state.settings.colorTheme = normalizeColorTheme(state.settings.colorTheme);
+state.settings.language = normalizeLanguage(state.settings.language ?? loadLanguage());
 applyTheme(state.settings.theme);
 applyColorTheme(state.settings.colorTheme);
 
@@ -118,6 +120,13 @@ const ctx = {
   save: () => persistState(),
   applyTheme: (theme) => setTheme(theme),
   applyColorTheme: (palette) => setColorTheme(palette),
+  applyLanguage: (language) => {
+    state.settings.language = saveLanguage(language);
+    persistState();
+    document.title = `${translateText(currentRoute().label, state.settings.language)} · Tank Bowl`;
+    render({ preserveUi: true });
+    startLanguageObserver(state.settings.language);
+  },
   // Ridisegno dopo un'azione sulla stessa pagina: l'utente resta
   // dove stava (tab selezionata, scroll, modale aperta), non viene
   // riportato alla prima tab né in cima alla pagina.
@@ -125,9 +134,11 @@ const ctx = {
   replaceState(next) {
     careerSetupComplete = isCareerSetupComplete(next);
     state = ensureSeason(next);
-    state.settings = { theme: 'dark', colorTheme: 'brezza-oceanica', ...(state.settings ?? {}), animations: true };
+    state.settings = { theme: 'dark', colorTheme: 'brezza-oceanica', language: loadLanguage(), ...(state.settings ?? {}), animations: true };
     state.settings.theme = normalizeTheme(state.settings.theme);
     state.settings.colorTheme = normalizeColorTheme(state.settings.colorTheme);
+    state.settings.language = normalizeLanguage(state.settings.language ?? loadLanguage());
+    saveLanguage(state.settings.language);
     applyTheme(state.settings.theme);
     applyColorTheme(state.settings.colorTheme);
     persistState();
@@ -149,7 +160,8 @@ function syncHeaderContinue() {
   const description = liveMatch
     ? 'Continua non disponibile durante la cronaca'
     : continueDescription(state);
-  headerContinue.title = description;
+  headerContinue.textContent = translateText('Continua', state.settings.language);
+  headerContinue.title = translateText(description, state.settings.language);
   headerContinue.setAttribute('aria-label', description);
 }
 headerContinue?.addEventListener('click', () => {
@@ -432,7 +444,7 @@ function render({ preserveUi = false } = {}) {
     }
     link.setAttribute('aria-label', unread ? `Inbox, ${unread} nuovi messaggi da leggere` : 'Inbox');
   }
-  document.title = `${route.label} · Tank Bowl`;
+  document.title = `${translateText(route.label, state.settings.language)} · Tank Bowl`;
   const headerDate = document.querySelector('#header-date');
   if (headerDate && state.calendar?.date) {
     headerDate.textContent = `📅 ${formatDate(state.calendar.date, { year: true })}${state.week > 0 ? ` · Settimana ${state.week}` : ' · Offseason'}`;
@@ -461,6 +473,7 @@ function render({ preserveUi = false } = {}) {
     button.addEventListener('click', openSetupDialog);
     card.append(heading, text, button);
     main.append(card);
+    translateDocument(document, state.settings.language);
     main.focus({ preventScroll: true });
     return;
   }
@@ -477,6 +490,7 @@ function render({ preserveUi = false } = {}) {
   }
   // Avanzando dall'header il focus resta sul Continua, così si può
   // premere di nuovo senza tornare col mouse o con Tab.
+  translateDocument(document, state.settings.language);
   if (headerContinueFocused && !headerContinue.hidden && !headerContinue.disabled
     && !document.querySelector('dialog[open]')) {
     headerContinue.focus({ preventScroll: true });
@@ -485,6 +499,7 @@ function render({ preserveUi = false } = {}) {
 
 window.addEventListener('hashchange', () => render());
 render();
+startLanguageObserver(state.settings.language);
 if (!careerSetupComplete) openSetupDialog();
 
 // Ricerca globale in header (desktop): giocatore, squadra o notizia

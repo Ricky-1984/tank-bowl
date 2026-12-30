@@ -162,3 +162,16 @@
 - 2026-12-30: su richiesta Riccardo ("Possiamo fare una modifica sui giocatori liberi >85 in practice. Si possono firmare, ma a fine stagione se restano in practice tornano liberi? In caso falla su main"), direttamente su `main`, cache v141: un free agent da overall 85 in su può firmare in practice squad in preseason/stagione (marchio `practiceStarReturnSeason`), ma a inizio offseason, se è ancora in practice, torna free agent per tutte le squadre, con i nomi dei tuoi nella news offseason; promozione in rosa o acquisto con indennizzo prima della fine stagione lo tengono. Il taglio dalla propria rosa verso practice da 85 in su resta vietato, chi cresce fino a 85 in practice senza essere stato firmato da stella non viene rilasciato, la CPU continua a riempire la practice con candidati di sviluppo e la riparazione una tantum dei vecchi salvataggi resta. Testo dichiarato nella card Firma in practice e sulle righe 85+. Regressioni in `tests/practice-stelle-planner-sponsor-test.js`.
 
 - 2026-12-30: pianificatore ristrutturazioni e guardrail su `main` su decisione Riccardo ("Fai pianificatore ristrutturazioni e guardrail su main"), dopo l'analisi del salvataggio 2034 (cassa 66,79 → 0,67 M€ con 17 ristrutturazioni e 64,92 M€ di bonus; 2035 già -14,53 M€ prima del riempimento): bug sistematico di incentivi/interfaccia, non di contabilità. In Finanze → Contratti card Pianificatore con tetto usato/restante e contratti efficienti; modale con importo parziale, obiettivo spazio cap, Solo necessario/Metà/Massimo, formula standard/void, cassa e spazio cap prima/dopo, tetto prima/dopo, impegnato +1/+2 anni con avvisi e quote anno per anno, tutto dalla stessa `restructureQuote` della conferma. Guardrail simmetrico utente/CPU: massimo 15% del salary cap convertito per squadra a stagione (uso persistito, salvataggi esistenti ricostruiti dalle conversioni già fatte in stagione senza riscritture) e spalmo minimo 3 anni (massimo 5; ultimo anno non più ristrutturabile nemmeno col void). CPU a importo minimo necessario e spalmo efficiente prima anche in `restructureTeamForCap`. Cache v142.
+
+## Lingua interfaccia (2026-12-30)
+
+- Italiano sorgente, inglese e spagnolo selezionabili in
+  Impostazioni → Aspetto → Lingua e dalla landing; scelta salvata
+  sul dispositivo e in `state.settings.language`, applicata subito.
+- Traduzione sul DOM renderizzato (dizionario etichette/frasi +
+  pattern numeri/date) in `src/ui/i18n.js`: motore, regole e
+  salvataggi invariati; messaggi/cronache già salvati restano nella
+  lingua in cui sono stati generati, stringhe fuori dizionario
+  restano in italiano come fallback dichiarato.
+- Mergiata su `main` su decisione Riccardo ("Allora mergia su
+  main") sopra il pianificatore ristrutturazioni, cache v143.

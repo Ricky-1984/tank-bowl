@@ -4,6 +4,7 @@ import { LOGO_CATALOG, LOGO_CATEGORIES, logoLabel } from '../../data/names.js';
 import { userTeam, createCareer } from '../../state/game-state.js';
 import { exportSave, importSave, clearSaveAsync, backupCurrentSaveAsync } from '../../state/save-load.js';
 import { COLOR_THEMES, normalizeColorTheme } from '../theme.js';
+import { LANGUAGES, normalizeLanguage } from '../i18n.js';
 import { openNewCareerDialog } from '../components/new-career-dialog.js';
 import { showConfirmDialog } from '../components/message-dialog.js';
 import { setupInstallButton } from '../components/install-app.js';
@@ -523,6 +524,21 @@ export function renderSettings(root, ctx, initialTab = 'aspetto') {
     themeOptions.append(option);
   }
   appearanceCard.append(themeOptions);
+  appearanceCard.append(el('h4', null, 'Lingua'));
+  appearanceCard.append(el('p', 'muted', 'La lingua si applica subito e resta salvata su questo dispositivo.'));
+  const languageOptions = el('div', 'theme-options language-options');
+  languageOptions.setAttribute('role', 'radiogroup');
+  languageOptions.setAttribute('aria-label', 'Lingua');
+  for (const language of LANGUAGES) {
+    const option = el('button', 'theme-option language-option', language.label);
+    option.type = 'button';
+    option.dataset.language = language.id;
+    option.setAttribute('role', 'radio');
+    option.setAttribute('aria-checked', String(normalizeLanguage(ctx.state.settings.language) === language.id));
+    option.addEventListener('click', () => ctx.applyLanguage?.(language.id));
+    languageOptions.append(option);
+  }
+  appearanceCard.append(languageOptions);
   appearanceCard.append(el('h4', null, 'Palette colori'));
   const paletteGrid = el('div', 'palette-grid');
   paletteGrid.setAttribute('role', 'radiogroup');

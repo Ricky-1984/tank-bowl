@@ -18,6 +18,7 @@
     // palette per la barra gesti dell'app installata (theme_color).
     try {
       const settings = JSON.parse(localStorage.getItem('tank-bowl-settings-v2') || 'null');
+      document.documentElement.lang = ['it','en','es'].includes(localStorage.getItem('tank-bowl-language-v1') || settings?.language) ? (localStorage.getItem('tank-bowl-language-v1') || settings.language) : 'it';
       const palettes = ['brezza-oceanica','vino-e-oro','faro-atlantico','fiamma-dorata','cielo-dacciaio','foresta-dorata','acciaio-e-oro','notte-dargento','laguna-di-mezzanotte','baia-scarlatta','ghiaccio-e-brace','aurora-viola','canyon-al-tramonto','velluto-antico','deserto-scarlatto','brace-di-mezzanotte','ametista-notturna','cascata-azzurra','lago-profondo','strisce-di-brace','terra-bruciata','argento-reale','stella-del-sud','ferro-di-cavallo','giungla-dorata','fulmine-pastello','tramonto-reale','grattacielo-blu','verde-metropoli','pioggia-neon','vela-rossa','fiume-dacciaio'];
       const legacy = {waves:'brezza-oceanica',commanders:'vino-e-oro',patriots:'faro-atlantico',chiefs:'fiamma-dorata',cowboys:'cielo-dacciaio',packers:'foresta-dorata',steelers:'acciaio-e-oro',raiders:'notte-dargento',eagles:'laguna-di-mezzanotte',niners:'baia-scarlatta',bills:'ghiaccio-e-brace',vikings:'aurora-viola',broncos:'canyon-al-tramonto',saints:'velluto-antico'};
       const savedPalette = legacy[settings?.colorTheme] ?? settings?.colorTheme;
@@ -43,6 +44,13 @@
       <a href="#immagini">Immagini</a>
       <a href="#come-funziona">Come funziona</a>
       <a href="#salvataggi">Salvataggi</a>
+      <label class="language-picker">Lingua
+        <select id="language-select" aria-label="Lingua">
+          <option value="it">Italiano</option>
+          <option value="en">English</option>
+          <option value="es">Español</option>
+        </select>
+      </label>
     </nav>
   </header>
 
