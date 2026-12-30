@@ -272,3 +272,6 @@ p { margin: 0 0 0.8rem; }
 
 /* Stato offline verificato (landing e Impostazioni -> App) */
 .offline-status.is-ready { font-weight: 700; }
+
+.language-picker { display: inline-flex; align-items: center; gap: 0.4rem; font-weight: 600; }
+.language-picker select { min-height: 44px; border: 1px solid var(--border); border-radius: 0.5rem; background: var(--surface); color: var(--text); padding: 0.4rem 0.6rem; }

@@ -4,6 +4,7 @@
 import { loadGameAsync, importSave, saveGameAsync, backupCurrentSaveAsync, hasCorruptSaveAsync, isCareerSetupComplete } from '../state/save-load.js';
 import { showConfirmDialog } from './components/message-dialog.js';
 import { registerServiceWorker, setupInstallButton } from './components/install-app.js';
+import { loadLanguage, saveLanguage, startLanguageObserver } from './i18n.js';
 
 const saveStatus = document.querySelector('#save-status');
 const playLink = document.querySelector('#play-link');
@@ -11,6 +12,20 @@ const importInput = document.querySelector('#import-input');
 const importStatus = document.querySelector('#import-status');
 
 // Prima visita = precache scaricata: da qui in poi anche offline.
+const languageSelect = document.querySelector('#language-select');
+if (languageSelect) {
+  languageSelect.value = loadLanguage();
+  languageSelect.addEventListener('change', () => {
+    saveLanguage(languageSelect.value);
+    try {
+      const settings = JSON.parse(localStorage.getItem('tank-bowl-settings-v2') || '{}');
+      settings.language = languageSelect.value;
+      localStorage.setItem('tank-bowl-settings-v2', JSON.stringify(settings));
+    } catch { /* mirror non aggiornato: resta la preferenza lingua */ }
+    startLanguageObserver(languageSelect.value);
+  });
+}
+startLanguageObserver(loadLanguage());
 registerServiceWorker();
 setupInstallButton(document.querySelector('#install-button'), document.querySelector('#install-status'), document.querySelector('#offline-status'));
 

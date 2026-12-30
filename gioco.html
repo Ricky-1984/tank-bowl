@@ -16,6 +16,7 @@
     // Applica il tema salvato prima del primo disegno, per evitare lampeggi.
     try {
       const settings = JSON.parse(localStorage.getItem('tank-bowl-settings-v2') || 'null');
+      document.documentElement.lang = ['it','en','es'].includes(localStorage.getItem('tank-bowl-language-v1') || settings?.language) ? (localStorage.getItem('tank-bowl-language-v1') || settings.language) : 'it';
       const theme = settings?.theme;
       document.documentElement.dataset.theme = theme === 'light' ? 'light' : 'dark';
       const palettes = ['brezza-oceanica','vino-e-oro','faro-atlantico','fiamma-dorata','cielo-dacciaio','foresta-dorata','acciaio-e-oro','notte-dargento','laguna-di-mezzanotte','baia-scarlatta','ghiaccio-e-brace','aurora-viola','canyon-al-tramonto','velluto-antico','deserto-scarlatto','brace-di-mezzanotte','ametista-notturna','cascata-azzurra','lago-profondo','strisce-di-brace','terra-bruciata','argento-reale','stella-del-sud','ferro-di-cavallo','giungla-dorata','fulmine-pastello','tramonto-reale','grattacielo-blu','verde-metropoli','pioggia-neon','vela-rossa','fiume-dacciaio'];
