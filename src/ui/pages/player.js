@@ -10,7 +10,8 @@ import {
 import { renewalControl } from '../components/renewal-dialog.js';
 import { compareButton } from '../components/player-compare.js';
 import {
-  IN_SEASON_PHASES, PRACTICE_SQUAD_LIMIT, buyoutQuote, cutPlayer, promotePracticePlayer,
+  IN_SEASON_PHASES, PRACTICE_SQUAD_LIMIT, buyoutQuote, cutPlayer,
+  practicePromotionSalary, promotePracticePlayer,
   releasePracticePlayer,
 } from '../../engine/market.js';
 import { showConfirmDialog } from '../components/message-dialog.js';
@@ -319,7 +320,7 @@ export function renderPlayer(root, ctx, playerId) {
       return button;
     };
     if (found.practice) {
-      addAction('Promuovi in rosa', {
+      addAction(`Promuovi in rosa (${formatMoney(practicePromotionSalary(player, ctx.state))}/anno)`, {
         disabled: Boolean(blockedReason),
         run: () => {
           const result = promotePracticePlayer(ctx.state, team.id, player.id);

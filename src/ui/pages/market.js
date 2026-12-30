@@ -19,9 +19,11 @@ import {
   PRESEASON_LIMIT, ROSTER_LIMIT,
   acceptPracticeOffer, autoCutRoster, buyoutQuote, closeFreeAgency, cpuPracticeSquadPlayers,
   currentDraftPick, cutPlayer, dismissPracticeOffer, ensureInSeasonFreeAgents, evaluateTrade,
-  executeTrade, freeAgentAskingPrice, freeAgentWithinCap, generateTradeOffers, makeDraftPick,
+  effectiveFreeAgentAskingPrice, executeTrade, freeAgentWithinCap,
+  generateTradeOffers, makeDraftPick,
   offerForCpuPracticePlayer, packageTradeValue, pickLabel, pickValue, playerTradeValue,
-  practiceContractSalary, practiceSquadOffers, promotePracticePlayer, releasePracticePlayer,
+  practiceContractSalary, practicePromotionSalary, practiceSquadOffers,
+  promotePracticePlayer, releasePracticePlayer,
   retainedSalaryPlan, userPracticeOfferStatus,
   scoutEstimate, signFreeAgent, signFreeAgentToPracticeSquad,
   signRecommendedFreeAgents, simulateDraftUntilUser,
@@ -975,6 +977,7 @@ function freeAgencyPanel(ctx, team, refresh, status) {
       yearsWrap.querySelectorAll('.market-chip').forEach((chip) => {
         chip.setAttribute('aria-pressed', String(chip === button));
       });
+      renderList();
     });
     yearsWrap.append(button);
   }
@@ -988,7 +991,7 @@ function freeAgencyPanel(ctx, team, refresh, status) {
   function renderList() {
     const scrollTop = listWrap.scrollTop;
     listWrap.replaceChildren();
-    const costOf = (player) => freeAgentAskingPrice(player, state);
+    const costOf = (player) => effectiveFreeAgentAskingPrice(player, state, view.years);
     // Badge e filtro sulla verifica reale di signFreeAgent:
     // asking sopra lo spazio può stare entro cap (regola dei 53).
     const withinCap = (player) => freeAgentWithinCap(state, team, costOf(player));
@@ -2151,6 +2154,7 @@ function practiceSigningCard(ctx, team, refresh, status) {
     'Chi firmi può essere promosso in rosa (tagliando un giocatore se sei a 53) ' +
     'oppure rubato da una CPU con indennizzo, se accetti l’offerta; nella tab Avversarie puoi fare lo stesso con le practice CPU. ' +
     'Anche gli overall 85+ possono firmare in practice, ma se a fine stagione sono ancora lì tornano free agent: promuovili prima per tenerli. ' +
+    'La promozione in rosa costa il 55% della richiesta effettiva (sconto da invenduto incluso) ed è dichiarata in ogni riga. ' +
     'In practice squad ci si allena a ritmo ridotto: la crescita vale circa metà rispetto alla rosa.'));
   const view = freeAgentView('practice');
   const needs = rosterRoleNeeds(team);
@@ -2181,7 +2185,7 @@ function practiceSigningCard(ctx, team, refresh, status) {
       if (badge) title.append(badge);
       text.append(
         title,
-        el('small', null, `Potenziale ${player.potential} · ${player.personality} · practice ${formatMoney(practiceContractSalary(player, state))}/anno (richiesta rosa ${formatMoney(freeAgentAskingPrice(player, state))}/anno) · practice fuori dal cap${player.overall >= 85 ? ' · 85+: libero a fine stagione se resta in practice' : ''}`),
+        el('small', null, `Potenziale ${player.potential} · ${player.personality} · practice ${formatMoney(practiceContractSalary(player, state))}/anno · promozione in rosa ${formatMoney(practicePromotionSalary(player, state))}/anno · practice fuori dal cap${player.overall >= 85 ? ' · 85+: libero a fine stagione se resta in practice' : ''}`),
       );
       const sign = el('button', 'button primary market-row-action', 'Firma in practice');
       sign.type = 'button';
@@ -2380,7 +2384,7 @@ function cutsPanel(ctx, team, refresh, status) {
     const text = el('div', 'market-row-text');
     text.append(
       el('strong', null, `${player.name} · ${player.role} ${player.overall} · ${player.age} anni`),
-      el('small', null, `Potenziale ${player.potential} · contratto practice ${formatMoney(player.contract?.salary ?? 0)}/anno`),
+      el('small', null, `Potenziale ${player.potential} · contratto practice ${formatMoney(player.contract?.salary ?? 0)}/anno · promozione in rosa ${formatMoney(practicePromotionSalary(player, state))}/anno`),
     );
     const actions = el('div', 'action-row market-row-actions');
     const promote = el('button', 'button primary', 'Promuovi');

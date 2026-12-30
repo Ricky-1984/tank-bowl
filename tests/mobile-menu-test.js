@@ -63,6 +63,6 @@ assert.match(app, /Leggili tutti scorrendo/, 'Messaggi per prima con nuovi da le
 assert.match(style, /\.mobile-nav \{ display: none !important; \}/,
   'barra aree nascosta su desktop, ingranaggio visibile');
 assert.match(read('service-worker.js'), /mobile-nav\.js/, 'mobile-nav in precache offline');
-assert.match(read('service-worker.js'), /tank-bowl-v143/, 'cache v141');
+assert.match(read('service-worker.js'), /tank-bowl-v144/, 'cache v141');
 
 console.log('mobile-menu-test: ok');

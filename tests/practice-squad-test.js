@@ -245,7 +245,7 @@ assert.match(marketPage, /ci si allena a ritmo ridotto/);
   const listedStar = listed.find((entry) => entry.player.id === star.id);
   assert.ok(listedStar, 'practice CPU elencata');
   assert.equal(listedStar.compensation, practiceOfferCompensation(star));
-  assert.equal(listedStar.salary, practiceOfferSalary(star));
+  assert.equal(listedStar.salary, practiceOfferSalary(star, buyState));
   assert.equal(listedStar.eligible, true);
   assert.equal(listed.find((entry) => entry.player.id === weak.id).eligible, false);
   assert.ok(!listed.some((entry) => entry.teamId === buyer.id), 'niente propria practice in elenco');
@@ -275,7 +275,7 @@ assert.match(marketPage, /ci si allena a ritmo ridotto/);
   assert.ok(buyer.roster.some((player) => player.id === star.id), 'giocatore nella rosa utente');
   assert.ok(!seller.practiceSquad.some((player) => player.id === star.id), 'fuori dalla practice CPU');
   assert.equal(star.contract.yearsLeft, 2);
-  assert.equal(star.contract.salary, practiceOfferSalary(star));
+  assert.equal(star.contract.salary, practiceOfferSalary(star, buyState));
   assert.ok(Math.abs((buyerCash - buyer.finance.cash) - bought.compensation) < 0.01,
     'indennizzo pagato in cassa');
   assert.ok(Math.abs((seller.finance.cash - sellerCash) - bought.compensation) < 0.01,

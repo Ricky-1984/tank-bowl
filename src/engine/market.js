@@ -955,15 +955,33 @@ export const FREE_AGENT_POOL_CAP = 420;
 
 export function effectiveFreeAgentAskingPrice(player, state = null, years = 2) {
   const base = freeAgentAskingPrice(player, state, { years });
-  const discount = clamp(Number(player.faDiscount) || 0, 0, 0.45);
+  // Lo sconto si ricalcola dalle settimane da svincolato, non solo
+  // dal valore salvato: nei salvataggi precedenti il tetto per i
+  // giovani forti era 20% e una stella invenduta da 40 settimane
+  // restava bloccata a quel prezzo (caso Kellen Gao, 2026-12-30).
+  const discount = clamp(Math.max(Number(player.faDiscount) || 0,
+    faDiscountFor(player)), 0, 0.6);
   if (!discount) return base;
-  const floorFactor = player.age <= 26 && (player.potential ?? 0) >= 82 ? 0.8
-    : player.age >= 33 ? 0.55 : 0.65;
+  const floorFactor = (player.overall ?? 0) >= 88 ? 0.4
+    : (player.overall ?? 0) >= 85 ? 0.45
+      : player.age <= 26 && (player.potential ?? 0) >= 82 ? 0.8
+        : player.age >= 33 ? 0.55 : 0.65;
   return roundMoney(Math.max(base * (1 - discount), base * floorFactor, 0.3));
 }
 
+// Sconto da invenduto: i forti (85+) che restano liberi a lungo
+// devono poter scendere oltre il vecchio tetto del 20% riservato
+// ai giovani con potenziale, altrimenti un QB 94 resta fuori
+// mentre squadre con QB 77-84 non possono prenderlo. 2% a
+// settimana, tetto 55% (85-87) / 60% (88+): serve circa mezza
+// stagione da svincolato per arrivare in fondo, niente svendita
+// immediata. Stessa regola per utente e CPU.
 function faDiscountFor(player) {
   const weeks = player.faWeeksUnsigned ?? 0;
+  if ((player.overall ?? 0) >= 85) {
+    const cap = player.overall >= 88 ? 0.6 : 0.55;
+    return roundMoney(clamp(weeks * 0.02, 0, cap));
+  }
   const cap = player.age <= 26 && (player.potential ?? 0) >= 82 ? 0.2
     : player.age >= 33 ? 0.45 : 0.35;
   return roundMoney(clamp(weeks * 0.015, 0, cap));
@@ -1797,6 +1815,11 @@ export function beginOffseason(state, { standingsRows, archiveSeason }) {
         : -random.int(0, player.age >= 34 ? 2 : 1);
       player.overall = clamp(player.overall + drift, 45, 99);
       player.practiceSeasons = (player.practiceSeasons ?? 0) + 1;
+      // Lo sconto da invenduto vale per la stagione di firma in
+      // practice; chi resta in practice oltre non è più un
+      // free agent invenduto (le stelle 85+ tornano libere sotto).
+      delete player.faDiscount;
+      delete player.faWeeksUnsigned;
       player.contract = {
         salary: practiceContractSalary(player, state), yearsLeft: 1, type: 'practice',
       };
@@ -2447,8 +2470,9 @@ export function signFreeAgentToPracticeSquad(state, teamId, playerId) {
     return { ok: false, reason: `Cassa insufficiente: bonus firma ${formatMoney(signingBonus)}` };
   }
   state.freeAgents.splice(index, 1);
-  delete player.faDiscount;
-  delete player.faWeeksUnsigned;
+  // Sconto da invenduto conservato in practice: la promozione si
+  // prezza sulla richiesta effettiva, sconto incluso, non sulla
+  // curva piena. Viene azzerato a promozione/taglio/rilascio.
   player.practiceSeasons = 0;
   // Stella 85+ firmata da libera: se a fine stagione è ancora in
   // practice torna free agent (promuovila prima per tenerla).
@@ -3312,6 +3336,17 @@ export function releasePracticePlayer(state, teamId, playerId) {
   return { ok: true, player };
 }
 
+// Costo annuo di promozione in rosa: 55% della richiesta
+// effettiva corrente (combinata, domanda e sconto da invenduto
+// inclusi), non 55% della curva base senza stato. Prima un QB 94
+// invenduto da 40 settimane costava 14,94 M€ in promozione pur
+// chiedendo 16,94 da libero; ora il prezzo segue il mercato vero
+// e la UI lo dichiara prima del clic con questa stessa funzione.
+export function practicePromotionSalary(player, state = null) {
+  return Math.round(Math.max(0.55,
+    effectiveFreeAgentAskingPrice(player, state, 1) * 0.55) * 100) / 100;
+}
+
 export function promotePracticePlayer(state, teamId, playerId) {
   ensureMarket(state);
   if (state.liveMatch) return { ok: false, reason: 'Partita in corso: mercato bloccato fino a fine cronaca' };
@@ -3321,7 +3356,7 @@ export function promotePracticePlayer(state, teamId, playerId) {
   const limit = state.phase === 'preseason' ? PRESEASON_LIMIT : ROSTER_LIMIT;
   if (team.roster.length >= limit) return { ok: false, reason: `Rosa già a ${limit}: taglia un giocatore per fare spazio` };
   const player = team.practiceSquad[index];
-  const salary = Math.round(Math.max(0.55, salaryFor(player) * 0.55) * 100) / 100;
+  const salary = practicePromotionSalary(player, state);
   const capCheck = checkSalaryCap(state, team,
     [...team.roster.map((item) => contractCapHit(item, state.season)), salary],
     { incomingSalary: salary });
@@ -3329,7 +3364,9 @@ export function promotePracticePlayer(state, teamId, playerId) {
   team.practiceSquad.splice(index, 1);
   delete player.practiceStarReturnSeason;
   delete player.practiceSeasons;
-  player.contract = { salary, yearsLeft: 1, type: 'veteran' };
+  delete player.faDiscount;
+  delete player.faWeeksUnsigned;
+  player.contract = { salary, baseSalary: salary, yearsLeft: 1, type: 'veteran' };
   team.roster.push(player);
   autoDepthChart(team, { onlyMissing: true });
   return { ok: true, player };
@@ -3485,8 +3522,9 @@ export function practiceOfferCompensation(player) {
   return Math.round((0.6 + Math.max(0, player.overall - 65) * 0.12) * 100) / 100;
 }
 
-export function practiceOfferSalary(player) {
-  return Math.round(Math.max(0.6, salaryFor(player) * 0.7) * 100) / 100;
+export function practiceOfferSalary(player, state = null) {
+  return Math.round(Math.max(0.6,
+    effectiveFreeAgentAskingPrice(player, state, 2) * 0.7) * 100) / 100;
 }
 
 function practiceOfferWeekKey(state) {
@@ -3509,7 +3547,7 @@ export function practiceSquadOffers(state) {
         playerId: player.id, playerName: player.name, role: player.role,
         overall: player.overall, fromTeamId: cpu.id,
         compensation: practiceOfferCompensation(player),
-        salary: practiceOfferSalary(player),
+        salary: practiceOfferSalary(player, state),
       };
     })
     .filter((offer) => !dismissed.has(offer.id));
@@ -3531,7 +3569,7 @@ function transferPracticePlayer(state, fromTeam, toTeam, player, compensation) {
   const index = fromTeam.practiceSquad.findIndex((candidate) => candidate.id === player.id);
   if (index < 0) return null;
   fromTeam.practiceSquad.splice(index, 1);
-  const salary = practiceOfferSalary(player);
+  const salary = practiceOfferSalary(player, state);
   delete player.practiceSeasons;
   delete player.practiceStarReturnSeason;
   delete player.faDiscount;
@@ -3554,7 +3592,7 @@ export function acceptPracticeOffer(state, offer) {
   const index = user?.practiceSquad.findIndex((player) => player.id === offer.playerId) ?? -1;
   if (!user || !cpu || index < 0) return { ok: false, reason: 'Offerta non più valida' };
   const player = user.practiceSquad[index];
-  const salary = practiceOfferSalary(player);
+  const salary = practiceOfferSalary(player, state);
   let worst = null;
   if (cpu.roster.length >= ROSTER_LIMIT) {
     const minimums = Object.fromEntries(STARTER_SLOTS);
@@ -3586,7 +3624,7 @@ export function cpuPracticeSquadPlayers(state) {
       teamName: teamLabel(state, team.id),
       player,
       compensation: practiceOfferCompensation(player),
-      salary: practiceOfferSalary(player),
+      salary: practiceOfferSalary(player, state),
       eligible: player.overall >= PRACTICE_OFFER_MIN_OVERALL,
     })))
     .sort((a, b) => b.player.overall - a.player.overall
@@ -3633,7 +3671,7 @@ export function offerForCpuPracticePlayer(state, fromTeamId, playerId) {
   if (user.finance.cash - compensation < -25) {
     return { ok: false, reason: `Cassa insufficiente: indennizzo ${formatMoney(compensation)}` };
   }
-  const salary = practiceOfferSalary(player);
+  const salary = practiceOfferSalary(player, state);
   const capCheck = checkSalaryCap(state, user,
     [...user.roster.map((item) => contractCapHit(item, state.season)), salary],
     { incomingSalary: salary });
@@ -3865,7 +3903,7 @@ export function evaluateTrade(state, proposal) {
           .sort((a, b) => effectiveOverall(b) - effectiveOverall(a))
           .map((player) => ({
             player, kind: 'practice',
-            salary: Math.round(Math.max(0.55, salaryFor(player, { state }) * 0.55) * 100) / 100,
+            salary: practicePromotionSalary(player, state),
           }))
           .find((candidate) => fits(candidate.salary));
         const freeAgent = practice ?? [...(state.freeAgents ?? [])]
@@ -3876,7 +3914,7 @@ export function evaluateTrade(state, proposal) {
             player, kind: 'free-agent',
             // In stagione si firma in practice e si promuove: il
             // costo in rosa è quello da promozione, come sopra.
-            salary: Math.round(Math.max(0.55, salaryFor(player, { state }) * 0.55) * 100) / 100,
+            salary: practicePromotionSalary(player, state),
           }))
           .find((candidate) => fits(candidate.salary));
         if (!freeAgent) {

@@ -10,9 +10,9 @@ import {
   ensureFinances, expectedAttendance, planCpuInvestments, sponsorOffers,
 } from '../src/engine/finances.js';
 import {
-  PRACTICE_STAR_OVERALL, beginOffseason, cutPlayer, ensureMarket,
-  maintainCpuRosters, practicePlayerKind, promotePracticePlayer,
-  signFreeAgentToPracticeSquad,
+  PRACTICE_STAR_OVERALL, beginOffseason, cutPlayer, effectiveFreeAgentAskingPrice,
+  ensureMarket, freeAgentAskingPrice, maintainCpuRosters, practicePlayerKind,
+  practicePromotionSalary, promotePracticePlayer, signFreeAgentToPracticeSquad,
 } from '../src/engine/market.js';
 import { namingOffers, stadiumCapacity } from '../src/engine/stadium.js';
 
@@ -96,6 +96,43 @@ const cpuOf = (state) => state.teams.find((team) => !team.isUser);
   assert.ok(user.roster.some((p) => p.id === star.id),
     'stella promossa resta in rosa dopo fine stagione');
   assert.ok(!state.freeAgents.some((p) => p.id === star.id));
+}
+
+
+// --- Sconto svincolati forti e prezzo promozione (caso Gao) ---
+{
+  const state = createCareer({ seed: 'gao-sconto' });
+  ensureMarket(state);
+  const user = state.teams.find((team) => team.isUser);
+  const star = {
+    id: 'gao-test', name: 'Gao Test', firstName: 'Gao', lastName: 'Test',
+    role: 'QB', age: 26, overall: 94, potential: 97, number: 8,
+    morale: 67, form: 58, condition: 81, injuredWeeks: 0, injuryDays: 0,
+    faWeeksUnsigned: 40, faDiscount: 0.2,
+    contract: { salary: 27.17, yearsLeft: 0, type: 'veteran' },
+  };
+  const base = freeAgentAskingPrice(star, state);
+  const effective = effectiveFreeAgentAskingPrice(star, state);
+  assert.ok(effective <= base * 0.45,
+    'stella 88+ invenduta 40 settimane sconta oltre il vecchio tetto 20%');
+  assert.equal(practicePromotionSalary(star, state),
+    Math.round(Math.max(0.55, effectiveFreeAgentAskingPrice(star, state, 1) * 0.55) * 100) / 100,
+    'promozione = 55% della richiesta effettiva');
+  // Niente svendita immediata: 5 settimane = 10% di sconto.
+  const fresh = { ...star, id: 'gao-fresco', faWeeksUnsigned: 5, faDiscount: 0 };
+  assert.ok(effectiveFreeAgentAskingPrice(fresh, state)
+    >= freeAgentAskingPrice(fresh, state) * 0.88,
+  'stella appena libera non si svende');
+  // Firma in practice conserva lo sconto, promozione lo applica.
+  state.freeAgents.push(star);
+  assert.equal(signFreeAgentToPracticeSquad(state, user.id, star.id).ok, true);
+  const quoted = practicePromotionSalary(star, state);
+  user.roster.splice(user.roster.length - 3, 3);
+  const promoted = promotePracticePlayer(state, user.id, star.id);
+  assert.equal(promoted.ok, true, promoted.reason);
+  assert.equal(star.contract.salary, quoted,
+    'stipendio promozione uguale al prezzo dichiarato prima del clic');
+  assert.equal(star.faDiscount, undefined, 'sconto azzerato dopo promozione');
 }
 
 // --- Riparazione salvataggi: stelle parcheggiate tornano free agent ---
