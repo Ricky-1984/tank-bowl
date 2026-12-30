@@ -1397,12 +1397,12 @@ export function cpuCapReentry(state, team, { targetSpace = null } = {}) {
         const amount = probe.capSavings <= needed
           ? probe.amount
           : roundMoney(Math.min(probe.maxAmount,
-            probe.amount * (needed / probe.capSavings) * 1.05));
+            Math.max(0.5, probe.amount * (needed / probe.capSavings) * 1.05)));
         const quote = restructureQuote(state, team, player, amount, { voidYear });
         return { player, voidYear, quote };
       }))
       .filter(Boolean)
-      .filter(({ player, voidYear, quote }) => quote.ok && quote.capSavings >= 0.4
+      .filter(({ player, voidYear, quote }) => quote.ok && quote.capSavings >= 0.1
         // Cassa sufficiente sopra il pavimento interno.
         && team.finance.cash - quote.amount >= plan.cashFloor
         // Anno void solo nucleo, contratto lungo, dead futuro contenuto.
@@ -1413,6 +1413,9 @@ export function cpuCapReentry(state, team, { targetSpace = null } = {}) {
         const bEnough = b.quote.capSavings >= needed;
         if (aEnough !== bEnough) return aEnough ? -1 : 1;
         if (a.voidYear !== b.voidYear) return a.voidYear ? 1 : -1;
+        if (a.quote.spreadYears !== b.quote.spreadYears) {
+          return b.quote.spreadYears - a.quote.spreadYears;
+        }
         return b.quote.capSavings - a.quote.capSavings;
       });
     if (restructures.length) {
@@ -2806,14 +2809,97 @@ export function applyContractExit(state, team, player, kind = 'buyout') {
   return quote;
 }
 
+export const RESTRUCTURE_SEASON_LIMIT_PCT = 0.15;
+export const RESTRUCTURE_MIN_SPREAD_YEARS = 3;
+
+// Guardrail anti-ipoteca, identico per utente e CPU: in una
+// stagione una squadra può convertire in bonus al massimo il 15%
+// del salary cap. L'uso è persistito in finance, così resta
+// conteggiato anche se il giocatore viene poi tagliato o scambiato.
+// Nei salvataggi precedenti alla regola viene ricostruito dai
+// contratti già ristrutturati in questa stagione ancora in rosa:
+// nessuna riscrittura retroattiva, ma niente nuove conversioni
+// oltre il tetto nella stessa stagione.
+export function restructureUsage(state, team) {
+  ensureMarket(state);
+  team.finance ??= {};
+  const limit = roundMoney(salaryCapForSeason(state) * RESTRUCTURE_SEASON_LIMIT_PCT);
+  let usage = team.finance.restructureUsage;
+  if (!usage || usage.season !== state.season) {
+    const seeded = !usage
+      ? (team.roster ?? []).filter((player) => player.contract?.restructuredSeason === state.season)
+      : [];
+    usage = {
+      season: state.season,
+      converted: roundMoney(seeded.reduce((sum, player) => sum
+        + Math.max(0, (player.contract.baseSalary || 0) - (player.contract.salary || 0)), 0)),
+      count: seeded.length,
+    };
+    team.finance.restructureUsage = usage;
+  }
+  usage.converted = roundMoney(Math.max(0, Number(usage.converted) || 0));
+  usage.count = Math.max(0, Math.trunc(Number(usage.count) || 0));
+  return {
+    season: state.season,
+    converted: usage.converted,
+    count: usage.count,
+    limit,
+    remaining: roundMoney(Math.max(0, limit - usage.converted)),
+  };
+}
+
+function restructureCommitted(state, team, offset) {
+  const season = state.season + offset;
+  let total = deadMoneyForSeason(team, season);
+  for (const player of team.roster ?? []) {
+    const contract = ensureContract(player);
+    if ((contract.yearsLeft ?? 0) > offset) {
+      total += contract.baseSalary || contract.salary || 0;
+    }
+    // Le quote bonus contano anche oltre la scadenza (anno void):
+    // sono già dead money dichiarato, non un costo da scoprire dopo.
+    total += (contract.bonusProration ?? [])
+      .filter((entry) => entry.season === season)
+      .reduce((sum, entry) => sum + (Number(entry.amount) || 0), 0);
+  }
+  return roundMoney(total);
+}
+
+// Contratti più efficienti da ristrutturare: spalmo lungo = più
+// cap liberato per euro di bonus e quota futura più bassa. È lo
+// stesso criterio suggerito all'utente e usato dal rientro CPU.
+export function restructureSuggestions(state, team, { limit = 3 } = {}) {
+  ensureMarket(state);
+  return [...(team?.roster ?? [])]
+    .flatMap((player) => [false, true].map((voidYear) => ({
+      player, voidYear,
+      quote: restructureQuote(state, team, player, null, { voidYear }),
+    })))
+    .filter(({ quote }) => quote.ok && quote.capSavings >= 0.5)
+    .sort((a, b) => (a.voidYear === b.voidYear ? 0 : a.voidYear ? 1 : -1)
+      || b.quote.spreadYears - a.quote.spreadYears
+      || b.quote.capSavings - a.quote.capSavings
+      || a.player.name.localeCompare(b.player.name, 'it-IT'))
+    .filter((entry, index, entries) => entries.findIndex((other) => other.player.id === entry.player.id) === index)
+    .sort((a, b) => b.quote.spreadYears - a.quote.spreadYears
+      || b.quote.capSavings - a.quote.capSavings
+      || a.player.name.localeCompare(b.player.name, 'it-IT'))
+    .slice(0, limit);
+}
+
 export function restructureQuote(state, team, player, amount = null, { voidYear = false } = {}) {
   ensureMarket(state);
   const contract = ensureContract(player);
-  const maxAmount = roundMoney(Math.max(0,
+  const usage = team ? restructureUsage(state, team) : null;
+  const contractMaxAmount = roundMoney(Math.max(0,
     Math.min(contract.salary - 0.55, contract.salary * 0.75)));
-  const converted = amount === null || amount === undefined
+  const maxAmount = roundMoney(Math.min(contractMaxAmount, usage?.remaining ?? contractMaxAmount));
+  const requestedAmount = amount === null || amount === undefined
+    ? null
+    : roundMoney(Math.max(0, Number(amount) || 0));
+  const converted = requestedAmount === null
     ? maxAmount
-    : roundMoney(clamp(Number(amount) || 0, 0, maxAmount));
+    : roundMoney(clamp(requestedAmount, 0, maxAmount));
   const contractYears = Math.max(1, contract.yearsLeft || 1);
   // Anno void: un anno fittizio oltre la scadenza, usato solo per
   // spalmare il bonus. Durata vera invariata; l'ultima quota resta
@@ -2853,14 +2939,64 @@ export function restructureQuote(state, team, player, amount = null, { voidYear 
   else if (contract.type === 'practice') reason = 'Contratto practice: niente da ristrutturare';
   else if (useVoidYear && contract.voidYearUsed) reason = 'Anno void già usato su questo contratto';
   else if (useVoidYear && contractYears >= 5) reason = 'Spalmo già al massimo di 5 anni: anno void non disponibile';
-  else if (!useVoidYear && contractYears < 2) reason = 'Serve almeno un altro anno di contratto per spalmare il bonus, oppure aggiungi un anno void';
+  else if (spreadYears < RESTRUCTURE_MIN_SPREAD_YEARS) {
+    reason = contractYears < 2
+      ? `Spalmo minimo ${RESTRUCTURE_MIN_SPREAD_YEARS} anni: un contratto all'ultimo anno non si può più ristrutturare, nemmeno con anno void`
+      : `Spalmo minimo ${RESTRUCTURE_MIN_SPREAD_YEARS} anni: aggiungi un anno void per ristrutturare questo contratto`;
+  }
   else if (contract.restructuredSeason === state.season) reason = 'Contratto già ristrutturato in questa stagione';
+  else if (usage && usage.remaining < 0.5) {
+    reason = `Tetto ristrutturazioni stagionale raggiunto: convertiti ${formatMoney(usage.converted)} su ${formatMoney(usage.limit)} (15% del cap)`;
+  }
+  else if (requestedAmount !== null && requestedAmount > maxAmount + 0.001) {
+    reason = contractMaxAmount > maxAmount
+      ? `Importo oltre il tetto stagionale: restano ${formatMoney(usage.remaining)} convertibili su ${formatMoney(usage.limit)}`
+      : `Importo oltre il massimo convertibile di questo contratto (${formatMoney(contractMaxAmount)})`;
+  }
   else if (maxAmount < 0.5) reason = 'Stipendio troppo basso da ristrutturare';
   else if (team.finance.cash < converted) {
     reason = `Cassa insufficiente: bonus ${formatMoney(converted)}, cassa ${formatMoney(team.finance.cash)}`;
   }
+  const cap = salaryCapForSeason(state);
+  const projectedSalaries = (team?.roster ?? []).map((candidate) => (
+    candidate.id === player.id ? capHitAfter : contractCapHit(candidate, state.season)));
+  const capPayrollBefore = team ? capPayroll(team, null, state.season) : 0;
+  const capPayrollAfter = team ? capPayroll(team, projectedSalaries, state.season) : 0;
+  const future = [1, 2].map((offset) => {
+    const committedBefore = team ? restructureCommitted(state, team, offset) : 0;
+    const quota = schedule[offset]?.quota ?? 0;
+    const committedAfter = roundMoney(committedBefore + quota);
+    const futureCap = salaryCapForSeason(state, state.season + offset);
+    return {
+      season: state.season + offset, offset, quota,
+      committedBefore, committedAfter, cap: futureCap,
+      capSpaceBefore: roundMoney(futureCap - committedBefore),
+      capSpaceAfter: roundMoney(futureCap - committedAfter),
+    };
+  });
+  const warnings = [];
+  if (team && team.finance.cash - converted < 5) {
+    warnings.push(`Cassa dopo il bonus sotto 5,0 M€: ${formatMoney(team.finance.cash - converted)}`);
+  }
+  for (const row of future) {
+    if (row.committedAfter > row.cap + 0.001) {
+      warnings.push(`${row.season} già sopra il cap prima del riempimento rosa: impegnati ${formatMoney(row.committedAfter)} su cap ${formatMoney(row.cap)}`);
+    }
+  }
   return {
-    ok: !reason, reason, amount: converted, maxAmount,
+    ok: !reason, reason, amount: converted, maxAmount, contractMaxAmount,
+    usage, seasonLimit: usage?.limit ?? null,
+    seasonConvertedBefore: usage?.converted ?? 0,
+    seasonConvertedAfter: roundMoney((usage?.converted ?? 0) + converted),
+    seasonRemainingBefore: usage?.remaining ?? null,
+    seasonRemainingAfter: usage ? roundMoney(Math.max(0, usage.remaining - converted)) : null,
+    cashBefore: team?.finance.cash ?? null,
+    cashAfter: team ? roundMoney(team.finance.cash - converted) : null,
+    cap, capPayrollBefore, capPayrollAfter,
+    capSpaceBefore: roundMoney(cap - capPayrollBefore),
+    capSpaceAfter: roundMoney(cap - capPayrollAfter),
+    capSpaceDelta: roundMoney(capPayrollBefore - capPayrollAfter),
+    future, warnings,
     years: spreadYears, contractYears, spreadYears,
     voidYear: useVoidYear, voidSeason,
     voidDeadMoney: useVoidYear ? (schedule.at(-1)?.quota ?? 0) : 0,
@@ -2892,6 +3028,12 @@ export function restructureContract(state, teamId, playerId, { amount = null, vo
       contract.bonusProration.push({ season: entry.season, amount: entry.quota });
     }
   }
+  const usage = restructureUsage(state, team);
+  team.finance.restructureUsage = {
+    season: state.season,
+    converted: roundMoney(usage.converted + quote.amount),
+    count: usage.count + 1,
+  };
   addLedger(state, team, `Bonus ristrutturazione ${player.name}`,
     -quote.amount, 'mercato');
   player.morale = clamp((player.morale ?? 65) + 2, 5, 99);
@@ -2922,23 +3064,35 @@ export function restructureTeamForCap(state, team, { targetSpace = 0 } = {}) {
   while (capSummary(state, team).capSpace < targetSpace && guard++ < 8) {
     const needed = targetSpace - capSummary(state, team).capSpace;
     const candidates = [...team.roster]
-      .flatMap((player) => [false, true].map((voidYear) => ({
-        player, voidYear,
-        quote: restructureQuote(state, team, player, null, { voidYear }),
-      })))
-      .filter(({ quote }) => quote.ok && quote.capSavings >= 0.5)
-      // Prima la formula normale se basta a rientrare; l'anno void
-      // solo quando serve più spazio (o è l'unica via, ultimo anno).
+      .flatMap((player) => [false, true].map((voidYear) => {
+        const probe = restructureQuote(state, team, player, null, { voidYear });
+        if (!probe.ok || probe.capSavings < 0.5) return null;
+        const amount = probe.capSavings <= needed
+          ? probe.amount
+          : roundMoney(Math.min(probe.maxAmount,
+            Math.max(0.5, probe.amount * (needed / probe.capSavings) * 1.05)));
+        return {
+          player, voidYear,
+          quote: restructureQuote(state, team, player, amount, { voidYear }),
+        };
+      }))
+      .filter(Boolean)
+      .filter(({ quote }) => quote.ok && quote.capSavings >= 0.1)
+      // Importo minimo necessario e spalmo più efficiente prima;
+      // formula normale preferita a parità di spalmo.
       .sort((a, b) => {
         const aEnough = a.quote.capSavings >= needed;
         const bEnough = b.quote.capSavings >= needed;
         if (aEnough !== bEnough) return aEnough ? -1 : 1;
-        if (aEnough && a.voidYear !== b.voidYear) return a.voidYear ? 1 : -1;
+        if (a.voidYear !== b.voidYear) return a.voidYear ? 1 : -1;
+        if (a.quote.spreadYears !== b.quote.spreadYears) {
+          return b.quote.spreadYears - a.quote.spreadYears;
+        }
         return b.quote.capSavings - a.quote.capSavings;
       });
     if (!candidates.length) break;
     const result = restructureContract(state, team.id, candidates[0].player.id,
-      { voidYear: candidates[0].voidYear });
+      { amount: candidates[0].quote.amount, voidYear: candidates[0].voidYear });
     if (!result.ok) break;
     moves.push(result);
   }

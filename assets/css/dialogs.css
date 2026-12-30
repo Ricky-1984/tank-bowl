@@ -123,3 +123,29 @@
   box-shadow: 0 12px 32px rgb(0 0 0 / .35);
 }
 .install-update-toast .button { min-height: 44px; }
+
+/* Pianificatore ristrutturazioni: controlli e proiezioni aggregate
+   una voce per riga, azioni sempre raggiungibili su telefono. */
+.restructure-dialog { width: min(640px, calc(100vw - 2rem)); }
+.restructure-card { max-height: calc(100dvh - 2rem); overflow-y: auto; }
+.restructure-formulas { display: grid; gap: .65rem; margin-top: 1rem; }
+.restructure-field {
+  display: grid; gap: .3rem; margin-top: .85rem;
+  font-size: .92rem; font-weight: 750;
+}
+.restructure-field input {
+  box-sizing: border-box; width: 100%; min-height: 44px;
+  padding: .45rem .65rem; border: 1px solid var(--border);
+  border-radius: 10px; background: var(--surface); color: var(--text);
+  font: inherit; font-weight: 600;
+}
+.restructure-card input[type="range"] { width: 100%; min-height: 44px; accent-color: var(--accent); }
+.restructure-presets { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .35rem; }
+.restructure-preset { min-height: 44px; flex: 1 1 8rem; justify-content: center; }
+.restructure-summary {
+  display: grid; gap: .35rem; margin-top: 1rem; padding: .85rem;
+  border: 1px solid var(--border); border-radius: 12px; background: var(--bg);
+}
+.restructure-summary-line, .restructure-warning { margin: 0; line-height: 1.45; overflow-wrap: anywhere; }
+.restructure-warning { font-weight: 750; }
+.restructure-actions { position: sticky; bottom: 0; background: var(--surface); padding-top: .75rem; }

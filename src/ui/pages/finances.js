@@ -5,7 +5,7 @@ import { el } from '../components/team-badge.js';
 import { renderTabs } from '../components/tabs.js';
 import { renewalControl } from '../components/renewal-dialog.js';
 import { infoTooltip, labelWithInfo, potentialTooltip } from '../components/info-tooltip.js';
-import { showChoiceDialog, showConfirmDialog } from '../components/message-dialog.js';
+import { showConfirmDialog } from '../components/message-dialog.js';
 import { kitSvg } from '../components/team-kit.js';
 import { isCaptain } from '../../engine/team-identity.js';
 import { userTeam } from '../../state/game-state.js';
@@ -16,7 +16,9 @@ import {
   guaranteedRemaining, launchAlternateKit, setMerchLevel, setTicketPrice,
   sponsorOffers, staffSalary,
 } from '../../engine/finances.js';
-import { restructureContract, restructureQuote } from '../../engine/market.js';
+import {
+  restructureContract, restructureQuote, restructureSuggestions, restructureUsage,
+} from '../../engine/market.js';
 
 function metric(label, value) {
   const row = el('div', 'management-metric');
@@ -393,6 +395,176 @@ function expiryLabel(years) {
   return `Tra ${years} anni`;
 }
 
+
+// Pianificatore ristrutturazioni: importo parziale, obiettivo di
+// spazio cap e conseguenze aggregate prima di confermare. La
+// stessa restructureQuote del motore alimenta anteprima e
+// conferma, così cassa/cap/impegnato futuro non possono divergere.
+function openRestructurePlanner(ctx, team, player, refresh, opener, initialVoid = false) {
+  const state = ctx.state;
+  const probes = {
+    standard: restructureQuote(state, team, player, null, { voidYear: false }),
+    void: restructureQuote(state, team, player, null, { voidYear: true }),
+  };
+  let voidYear = initialVoid && probes.void.ok ? true : probes.standard.ok ? false : true;
+  const dialog = document.createElement('dialog');
+  dialog.className = 'message-dialog restructure-dialog';
+  dialog.setAttribute('aria-labelledby', 'restructure-dialog-title');
+  const card = el('div', 'message-dialog-card restructure-card');
+  const title = el('h2', null, `Pianifica ristrutturazione: ${player.name}`);
+  title.id = 'restructure-dialog-title';
+  const intro = el('p', 'message-dialog-text',
+    'Converti solo quanto serve: il bonus esce subito dalla cassa e rientra come quota cap negli anni di spalmo. Guardrail: massimo 15% del cap convertito per squadra a stagione e spalmo minimo 3 anni, stessa regola per le CPU. Con anno void la durata vera non cambia e la quota void resta dead money sul cap anche se non rinnova.');
+  const formula = el('div', 'restructure-formulas');
+  formula.setAttribute('role', 'radiogroup');
+  formula.setAttribute('aria-label', 'Formula di ristrutturazione');
+  const formulaInputs = {};
+  for (const [value, label] of [
+    ['standard', 'Spalma sugli anni rimasti'],
+    ['void', 'Aggiungi anno void'],
+  ]) {
+    const probe = probes[value];
+    const row = el('label', 'message-dialog-choice restructure-formula');
+    const input = document.createElement('input');
+    input.type = 'radio';
+    input.name = 'restructure-formula';
+    input.value = value;
+    input.checked = voidYear === (value === 'void');
+    input.disabled = !probe.ok;
+    const text = el('span');
+    text.append(
+      el('strong', null, probe.ok ? `${label} (${probe.spreadYears} anni)` : label),
+      el('small', null, probe.ok
+        ? `Massimo ${formatMoney(probe.maxAmount)} · libera fino a ${formatMoney(probe.capSpaceDelta)} di spazio squadra`
+        : probe.reason),
+    );
+    row.append(input, text);
+    formula.append(row);
+    formulaInputs[value] = input;
+    input.addEventListener('change', () => {
+      voidYear = value === 'void';
+      syncAmount(amountForTarget());
+    });
+  }
+  const targetLabel = el('label', 'restructure-field');
+  targetLabel.append(el('span', null, 'Obiettivo spazio cap (M€)'));
+  const target = document.createElement('input');
+  target.type = 'number';
+  target.step = '0.1';
+  target.min = '0';
+  target.inputMode = 'decimal';
+  const currentSpace = probes[voidYear ? 'void' : 'standard'].capSpaceBefore;
+  target.value = String(Math.max(0, Math.round(-currentSpace * 10) / 10));
+  target.setAttribute('aria-label', 'Obiettivo spazio cap in milioni di euro');
+  targetLabel.append(target);
+  const amountLabel = el('label', 'restructure-field');
+  amountLabel.append(el('span', null, 'Bonus da convertire (M€)'));
+  const amountNumber = document.createElement('input');
+  amountNumber.type = 'number';
+  amountNumber.step = '0.1';
+  amountNumber.min = '0.5';
+  amountNumber.inputMode = 'decimal';
+  amountNumber.setAttribute('aria-label', 'Bonus da convertire in milioni di euro');
+  amountLabel.append(amountNumber);
+  const amountRange = document.createElement('input');
+  amountRange.type = 'range';
+  amountRange.step = '0.1';
+  amountRange.min = '0.5';
+  amountRange.setAttribute('aria-label', 'Bonus da convertire');
+  const presets = el('div', 'restructure-presets');
+  const presetButtons = {};
+  for (const [value, label] of [
+    ['needed', 'Solo necessario'], ['half', 'Metà'], ['max', 'Massimo'],
+  ]) {
+    const button = el('button', 'button restructure-preset', label);
+    button.type = 'button';
+    button.addEventListener('click', () => {
+      const probe = probes[voidYear ? 'void' : 'standard'];
+      syncAmount(value === 'needed' ? amountForTarget()
+        : value === 'half' ? probe.maxAmount / 2 : probe.maxAmount);
+    });
+    presets.append(button);
+    presetButtons[value] = button;
+  }
+  const summary = el('div', 'restructure-summary');
+  summary.setAttribute('aria-live', 'polite');
+  const actions = el('div', 'message-dialog-actions restructure-actions');
+  const cancel = el('button', 'button message-dialog-cancel', 'Annulla');
+  cancel.type = 'button';
+  const confirm = el('button', 'button primary', 'Ristruttura');
+  confirm.type = 'button';
+  actions.append(cancel, confirm);
+  card.append(title, intro, formula, targetLabel, amountLabel, amountRange, presets, summary, actions);
+  dialog.append(card);
+  document.body.append(dialog);
+
+  function amountForTarget() {
+    const probe = probes[voidYear ? 'void' : 'standard'];
+    const desired = (Number(target.value) || 0) - probe.capSpaceBefore;
+    if (desired <= 0) return Math.min(probe.maxAmount, Math.max(0.5, probe.maxAmount / 2));
+    const ratio = probe.amount > 0 ? probe.capSpaceDelta / probe.amount : 0;
+    if (ratio <= 0) return probe.maxAmount;
+    return Math.min(probe.maxAmount, Math.ceil((desired / ratio) * 102) / 100);
+  }
+  function syncAmount(value) {
+    const probe = probes[voidYear ? 'void' : 'standard'];
+    const amount = Math.max(0.5, Math.min(probe.maxAmount, Math.round((Number(value) || 0.5) * 100) / 100));
+    amountNumber.max = String(probe.maxAmount);
+    amountRange.max = String(probe.maxAmount);
+    amountNumber.value = String(amount);
+    amountRange.value = String(amount);
+    renderSummary(amount);
+  }
+  function renderSummary(amount) {
+    const quote = restructureQuote(state, team, player, amount, { voidYear });
+    const lines = [
+      `Bonus/cassa: ${formatMoney(quote.cashBefore)} → ${formatMoney(quote.cashAfter)}`,
+      `Spazio cap squadra: ${formatMoney(quote.capSpaceBefore)} → ${formatMoney(quote.capSpaceAfter)}`,
+      `Cap hit giocatore: ${formatMoney(quote.capHitBefore)} → ${formatMoney(quote.capHitAfter)}`,
+      `Tetto stagionale: convertiti ${formatMoney(quote.seasonConvertedBefore)} → ${formatMoney(quote.seasonConvertedAfter)} su ${formatMoney(quote.seasonLimit)} · restano ${formatMoney(quote.seasonRemainingAfter)}`,
+      ...quote.future.map((row) => `Impegnato ${row.season}: ${formatMoney(row.committedBefore)} → ${formatMoney(row.committedAfter)} su cap ${formatMoney(row.cap)} · spazio ${formatMoney(row.capSpaceAfter)}`),
+      `Quote bonus: ${quote.schedule.map((entry) => `${entry.season}${entry.voidYear ? ' void' : ''} ${formatMoney(entry.quota)}`).join(' · ')}`,
+    ];
+    if (quote.capSpaceDelta < 0.05) {
+      lines.push('Attenzione: questo contratto è fuori dai 53 cap hit conteggiati, quindi lo spazio squadra immediato quasi non cambia.');
+    }
+    summary.replaceChildren(...lines.map((line) => el('p', 'restructure-summary-line', line)));
+    for (const warning of quote.warnings) {
+      summary.append(el('p', 'restructure-warning', `⚠️ ${warning}`));
+    }
+    if (!quote.ok) summary.append(el('p', 'restructure-warning', quote.reason));
+    confirm.disabled = !quote.ok || quote.amount < 0.5;
+    confirm.textContent = quote.ok
+      ? `Ristruttura ${formatMoney(quote.amount)}`
+      : 'Ristruttura';
+    dialog.dataset.restructureAmount = String(quote.amount);
+    dialog.dataset.restructureVoid = String(voidYear);
+  }
+  target.addEventListener('input', () => syncAmount(amountForTarget()));
+  amountNumber.addEventListener('input', () => syncAmount(amountNumber.value));
+  amountRange.addEventListener('input', () => syncAmount(amountRange.value));
+  const close = () => {
+    if (dialog.open) dialog.close();
+    dialog.remove();
+    opener?.focus?.();
+  };
+  cancel.addEventListener('click', close);
+  dialog.addEventListener('cancel', (event) => { event.preventDefault(); close(); });
+  dialog.addEventListener('click', (event) => { if (event.target === dialog) close(); });
+  confirm.addEventListener('click', () => {
+    const amount = Number(amountNumber.value) || 0;
+    const result = restructureContract(state, team.id, player.id, { amount, voidYear });
+    close();
+    refresh(result.ok
+      ? `${player.name} ristrutturato${result.quote.voidYear ? ` con anno void ${result.quote.voidSeason}` : ''}: bonus ${formatMoney(result.quote.amount)}, spazio cap ${formatMoney(result.quote.capSpaceBefore)} → ${formatMoney(result.quote.capSpaceAfter)}, cassa ${formatMoney(result.quote.cashAfter)}.`
+      : result.reason);
+  });
+  syncAmount(amountForTarget());
+  if (typeof dialog.showModal === 'function') dialog.showModal();
+  else dialog.setAttribute('open', '');
+  cancel.focus();
+}
+
 function contractsPanel(ctx, team, summary, refresh) {
   const state = ctx.state;
   const wrap = el('div', 'management-panel');
@@ -436,6 +608,31 @@ function contractsPanel(ctx, team, summary, refresh) {
   players.append(stats);
   players.append(el('p', 'muted contracts-help',
     'Chi è nell’ultimo anno è evidenziato e si può rinnovare subito con Rinnova. Ristruttura converte stipendio in bonus pagato in cassa e spalmato sul cap, con opzione anno void. ★ = titolare scelto. 📈 = potenziale stimato: tocca l’icona per la forchetta dello scout.'));
+  const usage = restructureUsage(state, team);
+  const planner = el('section', 'restructure-planner');
+  planner.append(
+    el('h5', null, 'Pianificatore ristrutturazioni'),
+    el('p', 'muted restructure-usage',
+      `Guardrail stagionale: convertiti ${formatMoney(usage.converted)} su ${formatMoney(usage.limit)} (15% del cap) · restano ${formatMoney(usage.remaining)} · ${usage.count} contratti. Spalmo minimo 3 anni, stessa regola per le CPU.`),
+  );
+  const suggestions = restructureSuggestions(state, team, { limit: 3 });
+  if (suggestions.length) {
+    planner.append(el('p', 'muted', 'Contratti più efficienti (spalmo lungo, quota futura bassa):'));
+    const list = el('div', 'restructure-suggestions');
+    for (const { player, voidYear, quote } of suggestions) {
+      const button = el('button', 'button restructure-suggestion',
+        `${player.name} · ${quote.spreadYears} anni${voidYear ? ' void' : ''} · libera fino a ${formatMoney(quote.capSpaceDelta)}`);
+      button.type = 'button';
+      button.addEventListener('click', () => openRestructurePlanner(ctx, team, player, refresh, button, voidYear));
+      list.append(button);
+    }
+    planner.append(list);
+  } else {
+    planner.append(el('p', 'muted', usage.remaining < 0.5
+      ? 'Tetto stagionale raggiunto: nuove ristrutturazioni dalla prossima stagione.'
+      : 'Nessun contratto ristrutturabile ora con spalmo di almeno 3 anni e cassa sufficiente.'));
+  }
+  players.append(planner);
 
   const deadMoneyRows = deadMoneyBySeason(team, state.season);
   if (deadMoneyRows.length) {
@@ -624,52 +821,13 @@ function contractsPanel(ctx, team, summary, refresh) {
       const quote = restructureQuote(state, team, player);
       const voidQuote = restructureQuote(state, team, player, null, { voidYear: true });
       const bestQuote = [quote, voidQuote]
-        .filter((candidate) => candidate.ok && candidate.capSavings >= 0.5)
-        .sort((a, b) => b.capSavings - a.capSavings)[0];
+        .find((candidate) => candidate.ok && candidate.capSavings >= 0.5);
       if (bestQuote) {
         const button = el('button', 'button contracts-restructure', 'Ristruttura');
         button.type = 'button';
         button.setAttribute('aria-label',
           `Ristruttura contratto di ${player.name}: liberi fino a ${formatMoney(bestQuote.capSavings)} di cap`);
-        button.addEventListener('click', async () => {
-          const scheduleText = (candidate) => candidate.schedule
-            .map((entry) => entry.voidYear
-              ? `${entry.season} void: ${formatMoney(entry.quota)} dead money`
-              : `${entry.season}: cap hit ${formatMoney(entry.capHit)}`)
-            .join('\n');
-          const choices = [];
-          if (quote.ok && quote.capSavings >= 0.5) {
-            choices.push({
-              value: 'standard',
-              label: `Spalma sugli anni rimasti (${quote.contractYears})`,
-              detail: `Cap hit quest'anno ${formatMoney(quote.capHitBefore)} → ${formatMoney(quote.capHitAfter)} (liberi ${formatMoney(quote.capSavings)}).\n${scheduleText(quote)}`,
-            });
-          }
-          if (voidQuote.ok && voidQuote.capSavings >= 0.5) {
-            choices.push({
-              value: 'void',
-              label: `Aggiungi anno void (${voidQuote.spreadYears} anni di spalmo)`,
-              detail: `Cap hit quest'anno ${formatMoney(voidQuote.capHitBefore)} → ${formatMoney(voidQuote.capHitAfter)} (liberi ${formatMoney(voidQuote.capSavings)}). Durata vera invariata: nel ${voidQuote.voidSeason} restano ${formatMoney(voidQuote.voidDeadMoney)} di dead money sul cap anche se non rinnova.\n${scheduleText(voidQuote)}`,
-            });
-          }
-          const selected = await showChoiceDialog({
-            title: `Ristrutturare ${player.name}?`,
-            message: `Converti ${formatMoney(bestQuote.amount)} di stipendio in bonus pagato subito dalla cassa. `
-              + 'Il giocatore non perde soldi e la durata non cambia: cambia solo la distribuzione del peso cap. '
-              + 'Se lo tagli o lo scambi, le quote restanti diventano dead money.',
-            choices,
-            choicesLabel: 'Formula di ristrutturazione',
-            selectedChoice: choices[0]?.value,
-            confirmLabel: 'Ristruttura',
-            opener: button,
-          });
-          if (!selected) return;
-          const result = restructureContract(state, team.id, player.id,
-            { voidYear: selected === 'void' });
-          refresh(result.ok
-            ? `${player.name} ristrutturato${result.quote.voidYear ? ` con anno void ${result.quote.voidSeason}` : ''}: liberati ${formatMoney(result.quote.capSavings)} di cap.`
-            : result.reason);
-        });
+        button.addEventListener('click', () => openRestructurePlanner(ctx, team, player, refresh, button, bestQuote.voidYear));
         actions.append(button);
       }
       if (actions.childElementCount) actionCell.append(actions);

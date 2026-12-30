@@ -9,7 +9,8 @@ import {
 } from '../src/engine/finances.js';
 import {
   beginOffseason as beginOffseasonMarket, buyoutQuote, cutPlayer, evaluateTrade, executeTrade,
-  restructureContract, restructureQuote, restructureTeamForCap,
+  restructureContract, restructureQuote, restructureSuggestions, restructureTeamForCap,
+  restructureUsage,
 } from '../src/engine/market.js';
 
 const read = (path) => readFile(new URL(path, import.meta.url), 'utf8');
@@ -140,13 +141,14 @@ const read = (path) => readFile(new URL(path, import.meta.url), 'utf8');
   player.contract = { salary: 6.5, baseSalary: 6.5, yearsLeft: 2, type: 'veteran', guaranteedPct: 0.4, bonusProration: [] };
   const standard = restructureQuote(state, team, player);
   const voidQuote = restructureQuote(state, team, player, null, { voidYear: true });
-  assert.equal(standard.ok, true);
+  assert.equal(standard.ok, false, 'spalmo minimo 3 anni: 2 anni standard bloccato');
+  assert.match(standard.reason, /Spalmo minimo 3 anni/);
   assert.equal(voidQuote.ok, true);
   assert.equal(voidQuote.contractYears, 2);
   assert.equal(voidQuote.spreadYears, 3);
   assert.equal(voidQuote.voidSeason, state.season + 2);
   assert.ok(voidQuote.capSavings > standard.capSavings, 'void libera di più ora');
-  assert.ok(voidQuote.schedule[1].capHit < standard.schedule[1].capHit, 'void abbassa il picco');
+  assert.equal(voidQuote.schedule[1].quota, voidQuote.annualProration, 'quota futura dichiarata');
   assert.equal(voidQuote.schedule.at(-1).voidYear, true);
   assert.equal(voidQuote.voidDeadMoney, voidQuote.schedule.at(-1).quota);
   const totalQuota = voidQuote.schedule.reduce((sum, entry) => sum + entry.quota, 0);
@@ -175,8 +177,8 @@ const read = (path) => readFile(new URL(path, import.meta.url), 'utf8');
   player.contract = { salary: 8, baseSalary: 8, yearsLeft: 1, type: 'veteran', guaranteedPct: 0.4, bonusProration: [] };
   assert.equal(restructureQuote(state, team, player).ok, false, 'ultimo anno senza void: no');
   const voidQuote = restructureQuote(state, team, player, null, { voidYear: true });
-  assert.equal(voidQuote.ok, true, 'ultimo anno con void: sì');
-  assert.equal(voidQuote.spreadYears, 2);
+  assert.equal(voidQuote.ok, false, 'ultimo anno con void: spalmo 2 sotto il minimo 3');
+  assert.match(voidQuote.reason, /Spalmo minimo 3 anni/);
   // Spalmo massimo 5 anni: niente void su contratto da 5.
   player.contract = { salary: 8, baseSalary: 8, yearsLeft: 5, type: 'veteran', guaranteedPct: 0.4, bonusProration: [] };
   assert.equal(restructureQuote(state, team, player, null, { voidYear: true }).ok, false);
@@ -189,10 +191,12 @@ const read = (path) => readFile(new URL(path, import.meta.url), 'utf8');
   team.finance.cash = 80;
   const player = team.roster.find((item) => item.role === 'WR') ?? team.roster[0];
   player.age = 27;
-  player.contract = { salary: 8, baseSalary: 8, yearsLeft: 1, type: 'veteran', guaranteedPct: 0.4, bonusProration: [] };
+  player.contract = { salary: 8, baseSalary: 8, yearsLeft: 2, type: 'veteran', guaranteedPct: 0.4, bonusProration: [] };
   const result = restructureContract(state, team.id, player.id, { voidYear: true });
   assert.equal(result.ok, true);
   const voidAmount = result.quote.voidDeadMoney;
+  // Simula il passaggio all'ultimo anno prima dell'offseason.
+  player.contract.yearsLeft = 1;
   state.phase = 'season-end';
   const started = beginOffseasonMarket(state, {
     standingsRows: [], archiveSeason: () => {},
@@ -210,7 +214,7 @@ const read = (path) => readFile(new URL(path, import.meta.url), 'utf8');
   const cpu = state.teams[1];
   cpu.finance.cash = 200;
   cpu.roster.forEach((player) => {
-    player.contract = { salary: 2.55, baseSalary: 2.55, yearsLeft: 1, type: 'veteran', guaranteedPct: 0.4, bonusProration: [] };
+    player.contract = { salary: 2.55, baseSalary: 2.55, yearsLeft: 2, type: 'veteran', guaranteedPct: 0.4, bonusProration: [] };
   });
   assert.ok(capSummary(state, cpu).capSpace < 0);
   const moves = restructureTeamForCap(state, cpu, { targetSpace: 0 });
@@ -361,7 +365,7 @@ const [finances, market, playerPage] = await Promise.all([
 assert.match(finances, /Ristruttura/);
 assert.match(finances, /Aggiungi anno void/);
 assert.match(finances, /dead money sul cap anche se non rinnova/);
-assert.match(finances, /showChoiceDialog/);
+assert.match(finances, /openRestructurePlanner/);
 assert.match(finances, /contracts-dead-money-season/);
 assert.match(finances, /Dettaglio dead money/);
 assert.doesNotMatch(finances, /Peso cap già impegnato/);
@@ -378,3 +382,90 @@ assert.match(playerPage, /Variazione reale spazio cap/);
 assert.doesNotMatch(playerPage, /cap liberato netto/);
 
 console.log('contract-tools-test: PASS');
+
+
+// Pianificatore + guardrail: importo parziale, proiezioni aggregate
+// dalla stessa quote, tetto stagionale 15% del cap e spalmo >=3.
+{
+  const state = createCareer({ seed: 'contract-restructure-planner' });
+  const team = userTeam(state);
+  team.finance.cash = 80;
+  const player = team.roster[0];
+  player.contract = { salary: 12, baseSalary: 12, yearsLeft: 4, type: 'veteran', guaranteedPct: 0.4, bonusProration: [] };
+  const usage = restructureUsage(state, team);
+  assert.equal(usage.limit, Math.round(132.5 * 0.15 * 100) / 100);
+  const partial = restructureQuote(state, team, player, 4);
+  assert.equal(partial.ok, true);
+  assert.equal(partial.amount, 4);
+  assert.equal(partial.cashBefore, 80);
+  assert.equal(partial.cashAfter, 76);
+  assert.equal(partial.seasonConvertedAfter, 4);
+  assert.equal(partial.seasonRemainingAfter, Math.round((usage.limit - 4) * 100) / 100);
+  assert.ok(partial.capSpaceAfter > partial.capSpaceBefore);
+  assert.equal(partial.future.length, 2);
+  assert.equal(partial.future[0].committedAfter - partial.future[0].committedBefore, 1);
+  assert.equal(partial.future[1].quota, 1);
+  const result = restructureContract(state, team.id, player.id, { amount: 4 });
+  assert.equal(result.ok, true);
+  assert.equal(restructureUsage(state, team).converted, 4);
+  assert.equal(restructureUsage(state, team).count, 1);
+  // Tetto quasi raggiunto: il massimo si riduce al residuo e un
+  // importo esplicito oltre viene rifiutato con motivo dichiarato.
+  const other = team.roster[1];
+  other.contract = { salary: 12, baseSalary: 12, yearsLeft: 5, type: 'veteran', guaranteedPct: 0.4, bonusProration: [] };
+  team.finance.restructureUsage.converted = usage.limit - 1;
+  const capped = restructureQuote(state, team, other);
+  assert.equal(capped.ok, true);
+  assert.equal(capped.maxAmount, 1);
+  assert.equal(restructureQuote(state, team, other, 2).ok, false);
+  assert.match(restructureQuote(state, team, other, 2).reason, /tetto stagionale/);
+  assert.equal(restructureContract(state, team.id, other.id, { amount: 1 }).ok, true);
+  const third = team.roster[2];
+  third.contract = { salary: 12, baseSalary: 12, yearsLeft: 5, type: 'veteran', guaranteedPct: 0.4, bonusProration: [] };
+  assert.equal(restructureQuote(state, team, third).ok, false);
+  assert.match(restructureQuote(state, team, third).reason, /Tetto ristrutturazioni stagionale raggiunto/);
+}
+// Salvataggio precedente alla regola: le conversioni già fatte in
+// stagione contano nel tetto, senza riscrivere i contratti.
+{
+  const state = createCareer({ seed: 'contract-restructure-legacy-usage' });
+  const team = userTeam(state);
+  team.finance.cash = 100;
+  delete team.finance.restructureUsage;
+  team.roster.slice(0, 3).forEach((player) => {
+    player.contract = {
+      salary: 2, baseSalary: 10, yearsLeft: 4, type: 'veteran', guaranteedPct: 0.4,
+      restructuredSeason: state.season, bonusProration: [],
+    };
+  });
+  const usage = restructureUsage(state, team);
+  assert.equal(usage.converted, 24);
+  assert.equal(usage.count, 3);
+  assert.equal(usage.remaining, 0, 'già oltre il tetto: niente nuove conversioni');
+  const candidate = team.roster[3];
+  candidate.contract = { salary: 12, baseSalary: 12, yearsLeft: 5, type: 'veteran', guaranteedPct: 0.4, bonusProration: [] };
+  assert.equal(restructureQuote(state, team, candidate).ok, false);
+}
+// Suggerimenti efficienti: spalmo lungo prima, una voce per giocatore.
+{
+  const state = createCareer({ seed: 'contract-restructure-suggestions' });
+  const team = userTeam(state);
+  team.finance.cash = 100;
+  team.roster.forEach((player, index) => {
+    player.contract = {
+      salary: index < 3 ? 10 : 1, baseSalary: index < 3 ? 10 : 1,
+      yearsLeft: index === 0 ? 5 : index === 1 ? 4 : 3,
+      type: 'veteran', guaranteedPct: 0.4, bonusProration: [],
+    };
+  });
+  const suggestions = restructureSuggestions(state, team, { limit: 3 });
+  assert.equal(suggestions[0].player.id, team.roster[0].id);
+  assert.equal(suggestions[0].quote.spreadYears, 5);
+  assert.equal(new Set(suggestions.map((entry) => entry.player.id)).size, suggestions.length);
+  const financesUi = await read('../src/ui/pages/finances.js');
+  assert.match(financesUi, /Pianificatore ristrutturazioni/);
+  assert.match(financesUi, /Solo necessario/);
+  assert.match(financesUi, /Obiettivo spazio cap/);
+  assert.match(financesUi, /Impegnato \$\{row\.season\}/);
+  assert.match(financesUi, /Tetto stagionale/);
+}

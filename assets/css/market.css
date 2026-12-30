@@ -729,3 +729,16 @@
 .page .market-draft-actions > .market-star-button {
   flex: 0 0 52px; width: 52px; min-width: 52px;
 }
+
+/* Pianificatore ristrutturazioni in Contratti. */
+.restructure-planner {
+  margin: .7rem 0; padding: .85rem;
+  border: 1px solid var(--border); border-radius: 12px; background: var(--bg);
+}
+.restructure-planner h5 { margin: 0 0 .35rem; font-size: 1rem; }
+.restructure-planner p { margin: .25rem 0; }
+.restructure-suggestions { display: grid; gap: .5rem; margin-top: .55rem; }
+.restructure-suggestion {
+  min-height: 44px; justify-content: flex-start; text-align: left;
+  white-space: normal; overflow-wrap: anywhere;
+}

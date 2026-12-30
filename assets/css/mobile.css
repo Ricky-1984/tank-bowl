@@ -432,3 +432,12 @@
     left: 0; right: auto; max-width: calc(100vw - 3rem);
   }
 }
+
+
+/* Pianificatore ristrutturazioni: modale piena e target touch. */
+@media (max-width: 859px) {
+  .restructure-dialog { width: calc(100vw - 1rem); max-width: calc(100vw - 1rem); }
+  .restructure-card { max-height: calc(100dvh - 1rem); padding: 1rem; }
+  .restructure-preset, .restructure-suggestion { min-height: 48px; }
+  .restructure-actions { position: static; padding-bottom: env(safe-area-inset-bottom); }
+}
