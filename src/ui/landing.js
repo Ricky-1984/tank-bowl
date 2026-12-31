@@ -11,12 +11,45 @@ const playLink = document.querySelector('#play-link');
 const importInput = document.querySelector('#import-input');
 const importStatus = document.querySelector('#import-status');
 
+// Screenshot della vetrina nella lingua scelta: italiano di
+// default (screenshot-home.svg), inglese/spagnolo con suffisso
+// -en/-es. Cambia subito al cambio lingua, senza ricaricare.
+const SCREENSHOT_ALTS = {
+  home: {
+    it: 'Home del gioco: Division West Mountain, agenda della settimana e prossima partita',
+    en: 'Game home: West Mountain Division, weekly schedule and next match',
+    es: 'Inicio del juego: División West Mountain, agenda de la semana y próximo partido',
+  },
+  lega: {
+    it: 'Lega a 32 squadre: Conference East e West con le Division Atlantic, Central, Pacific e Mountain',
+    en: '32-team league: East and West Conferences with the Atlantic, Central, Pacific and Mountain Divisions',
+    es: 'Liga de 32 equipos: Conferencias East y West con las Divisiones Atlantic, Central, Pacific y Mountain',
+  },
+  stadio: {
+    it: 'Stadio 3D della squadra da 124.000 posti con dirigibile sponsor, capienza, atmosfera ed effetti sul vantaggio casa',
+    en: '3D stadium of the 124,000-seat team with sponsor blimp, capacity, atmosphere and effects on home advantage',
+    es: 'Estadio 3D del equipo de 124.000 asientos con dirigible patrocinador, aforo, ambiente y efectos sobre la ventaja de casa',
+  },
+};
+function applyLandingScreenshots(language) {
+  const lang = language === 'en' || language === 'es' ? language : 'it';
+  const suffix = lang === 'it' ? '' : `-${lang}`;
+  for (const img of document.querySelectorAll('img[data-shot]')) {
+    img.src = `assets/img/screenshot-${img.dataset.shot}${suffix}.svg`;
+    // Alt esplicito per lingua: l'observer i18n, passando da una
+    // lingua all'altra senza ricaricare, terrebbe la precedente.
+    img.alt = SCREENSHOT_ALTS[img.dataset.shot]?.[lang] ?? img.alt;
+  }
+}
+applyLandingScreenshots(loadLanguage());
+
 // Prima visita = precache scaricata: da qui in poi anche offline.
 const languageSelect = document.querySelector('#language-select');
 if (languageSelect) {
   languageSelect.value = loadLanguage();
   languageSelect.addEventListener('change', () => {
     saveLanguage(languageSelect.value);
+    applyLandingScreenshots(languageSelect.value);
     try {
       const settings = JSON.parse(localStorage.getItem('tank-bowl-settings-v2') || '{}');
       settings.language = languageSelect.value;

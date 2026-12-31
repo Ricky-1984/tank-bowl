@@ -437,6 +437,25 @@ const GENERATED_ENTRIES = [
   ["Español", "Español", "Español"],
   ["Gioca la domenica", "Play on Sunday", "Juega el domingo"],
   ["Home del gioco: Division West Mountain, agenda della settimana e prossima partita", "Game home: West Mountain Division, weekly schedule and next match", "Inicio del juego: División West Mountain, agenda de la semana y próximo partido"],
+  ["Lega a 32 squadre: Conference East e West con le Division Atlantic, Central, Pacific e Mountain", "32-team league: East and West Conferences with the Atlantic, Central, Pacific and Mountain Divisions", "Liga de 32 equipos: Conferencias East y West con las Divisiones Atlantic, Central, Pacific y Mountain"],
+  // Frammenti rimasti in italiano nelle schermate home/lega/stadio
+  // (visti renderizzando gli screenshot landing EN/ES, 2026-12-31).
+  ["seed provvisorio", "provisional seed", "seed provisional"],
+  ["testa di serie", "seed", "cabeza de serie"],
+  ["Allenamento —", "Training —", "Entrenamiento —"],
+  ["piano allenamenti da rivedere in Allenamento", "training plan to review in Training", "plan de entrenamiento por revisar en Entrenamiento"],
+  ["offerte in scadenza", "offers expiring", "ofertas que vencen"],
+  ["Prima TV", "prime time", "prime time"],
+  ["32 squadre: East e West, quattro Division ciascuna. 18 settimane con bye; ai playoff vanno 14 squadre, sette per Conference, con bye alla n. 1 e reseeding ai Divisional. Tank Bowl in campo neutro. Tocca una squadra per rosa e schede.",
+   "32 teams: East and West, four Divisions each. 18 weeks with a bye; 14 teams reach the playoffs, seven per Conference, with a bye for no. 1 and reseeding in the Divisional round. Tank Bowl at a neutral venue. Tap a team for roster and cards.",
+   "32 equipos: East y West, cuatro Divisiones cada una. 18 semanas con descanso; a los playoffs van 14 equipos, siete por Conferencia, con bye para el n.º 1 y reseeding en la ronda Divisional. Tank Bowl en campo neutral. Toca un equipo para ver plantilla y fichas."],
+  ["Manutenzione/sett.", "Maintenance/week", "Mantenimiento/sem."],
+  ["Naming/sett.", "Naming/week", "Naming/sem."],
+  ["Wild Card in casa contro la n.", "Wild Card at home against no.", "Wild Card en casa contra el n.º"],
+  ["Wild Card in trasferta contro la n.", "Wild Card away against no.", "Wild Card fuera contra el n.º"],
+  ["rettangolare", "rectangular", "rectangular"],
+  ["curvo", "curved", "curvo"],
+  ["🏆 Stagioni e storia", "🏆 Seasons and history", "🏆 Temporadas e historia"],
   ["Installa Tank Bowl come app sul telefono o sul computer: la prima installazione e gli aggiornamenti richiedono la connessione, poi giochi anche senza connessione, con la stessa carriera salvata su questo dispositivo.", "Install Tank Bowl as an app on your phone or computer: the first installation and updates require a connection, then you can play offline too, with the same career saved on this device.", "Instala Tank Bowl como app en el teléfono o el ordenador: la primera instalación y las actualizaciones requieren conexión, después juegas también sin conexión, con la misma carrera guardada en este dispositivo."],
   ["Italiano", "Italiano", "Italiano"],
   ["La carriera si salva automaticamente nel browser. Nessun account, nessun server: i tuoi dati non lasciano il computer.", "Your career is saved automatically in the browser. No account, no server: your data never leaves your computer.", "La carrera se guarda automáticamente en el navegador. Sin cuenta, sin servidor: tus datos no salen de tu ordenador."],
@@ -2455,6 +2474,21 @@ const PATTERNS = [
   [/^seed provvisorio n\. (\d+): (.+)$/, 'provisional seed no. $1: $2', 'seed provisional n.º $1: $2'],
   [/^Continua: (.+)$/, 'Continue: $1', 'Continuar: $1'],
   [/^Bye Wild Card: (.+)$/, 'Wild Card bye: $1', 'Bye Wild Card: $1'],
+  [/^Division n\. (\d+)$/, 'Division no. $1', 'División n.º $1'],
+  [/^Bye n\. (\d+)$/, 'Bye no. $1', 'Bye n.º $1'],
+  [/^(\d+) settori$/, '$1 sectors', '$1 sectores'],
+  [/^seed provvisorio n\. (\d+) (\w+): Wild Card in casa contro la n\. (\d+) \((.+)\)\.$/,
+    'provisional seed no. $1 $2: Wild Card at home against no. $3 ($4).',
+    'seed provisional n.º $1 $2: Wild Card en casa contra el n.º $3 ($4).'],
+  [/^seed provvisorio n\. (\d+) (\w+): Wild Card in trasferta contro la n\. (\d+) \((.+)\)\.$/,
+    'provisional seed no. $1 $2: Wild Card away against no. $3 ($4).',
+    'seed provisional n.º $1 $2: Wild Card fuera contra el n.º $3 ($4).'],
+  [/^testa di serie n\. (\d+) (\w+): Wild Card in casa contro la n\. (\d+) \((.+)\)\.$/,
+    'seed no. $1 $2: Wild Card at home against no. $3 ($4).',
+    'cabeza de serie n.º $1 $2: Wild Card en casa contra el n.º $3 ($4).'],
+  [/^testa di serie n\. (\d+) (\w+): Wild Card in trasferta contro la n\. (\d+) \((.+)\)\.$/,
+    'seed no. $1 $2: Wild Card away against no. $3 ($4).',
+    'cabeza de serie n.º $1 $2: Wild Card fuera contra el n.º $3 ($4).'],
 ];
 
 // Giorni/mesi in ogni forma: interi, minuscoli, abbreviati.
@@ -2571,7 +2605,7 @@ export function translateText(text, language) {
   const trail = raw.match(/\s*$/)[0];
   if (dict.has(key)) return `${lead}${dict.get(key)}${trail}`;
   for (const [regex, en, es] of PATTERNS) {
-    if (regex.test(key)) return `${lead}${translateDates(key.replace(regex, lang === 'en' ? en : es), lang)}${trail}`;
+    if (regex.test(key)) return `${lead}${translatePhrases(translateDates(key.replace(regex, lang === 'en' ? en : es), lang), lang)}${trail}`;
   }
   const firstWord = (key.match(/[\p{L}]+/u)?.[0] ?? '').toLowerCase();
   const templateCandidates = [
