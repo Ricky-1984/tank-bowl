@@ -6,6 +6,7 @@ import { managementSummary, potentialEstimate, starterIds } from '../../engine/m
 import { potentialTooltip } from '../components/info-tooltip.js';
 import { compareButton } from '../components/player-compare.js';
 import { formatMoney } from '../../engine/finances.js';
+import { opponentStadiumCard } from './stadium.js';
 
 export const ROLE_LABELS = {
   QB: 'Quarterback', RB: 'Running back', WR: 'Wide receiver', TE: 'Tight end',
@@ -86,6 +87,9 @@ export function renderRoster(root, ctx, teamId = null) {
   if (best) row.append(compareButton(ctx, best.id, null, 'Confronta giocatori'));
   summaryCard.append(row);
   root.append(summaryCard);
+  // Stadio avversaria in sola lettura (3D/Pianta) sulla sua pagina:
+  // un tocco per aprirlo, senza lasciare la rosa.
+  if (!isUserTeam) root.append(opponentStadiumCard(ctx.state, team));
 
   const roles = Object.keys(ROLE_LABELS).filter((role) => team.roster.some((player) => player.role === role));
   let selectedRole = 'all';

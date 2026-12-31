@@ -203,3 +203,21 @@
   (squadre, giocatori, mascotte, sponsor) invariati; screenshot
   landing restano raster italiani con alt/didascalie tradotte.
   Cache v146.
+
+- 2026-12-31: nuova feature su branch `frizz/stadio-avversaria-scambi`
+  su richiesta Riccardo ("Quando sto sulla pagina di una squadra
+  avversaria voglio poter vedere il loro stadio in 3d. Inoltre negli
+  scambi ricevuti aumenta la possibilità di avere scambi pari ruolo
+  con eventuali scelte"). (1) Pagina squadra avversaria: card stadio
+  in sola lettura con nome, capienza/atmosfera/vantaggio casa/forma
+  (+ box VIP/dirigibile/cantiere se presenti) e pulsante "Vedi
+  stadio 3D" che apre in posto la stessa vista 3D/Pianta della
+  Panoramica dai dati reali CPU (mascotte inclusa), 3D creato al
+  primo tocco; nessun editor/servizi/naming. (2) Offerte ricevute:
+  bonus di punteggio pari ruolo (0,5) e candidati pari ruolo
+  inclusi nei pacchetti misti oltre gli esuberi principali, così il
+  sostituto stesso ruolo con scelte di conguaglio è un'opzione vera.
+  Taratura su 480 offerte simulate (160 tornate): pari ruolo
+  6,7% → 34,2% (130/164 con scelte), sole scelte 62,3% → 47,5%,
+  rapporto valori mediano 1,02 invariato, fascia 0,95-1,08 e
+  guardrail invariati. Cache v148.

@@ -4537,7 +4537,14 @@ function buildOfferPackage(state, cpu, user, target, random) {
   const mixedOptions = [];
   const affordablePicks = cpuPicks.filter((pick) => pickValues.get(pick.id) <= desired * 1.1);
   const affordableSubsets = pickSubsets(affordablePicks, 2);
-  for (const player of cpuPlayers.slice(0, 10)) {
+  // Nei misti entrano gli esuberi principali più tutti i pari ruolo
+  // cedibili: lo scambio pari ruolo con scelte di conguaglio deve
+  // esistere come opzione anche se quel giocatore non è un esubero.
+  const mixedPlayers = [...new Map([
+    ...cpuPlayers.slice(0, 10),
+    ...cpuPlayers.filter((player) => player.role === target.role),
+  ].map((player) => [player.id, player])).values()];
+  for (const player of mixedPlayers) {
     if (playerValues.get(player.id) >= desired * 1.1) continue;
     for (const picks of affordableSubsets) {
       mixedOptions.push({
@@ -4549,10 +4556,10 @@ function buildOfferPackage(state, cpu, user, target, random) {
     }
   }
   // Peso dei tipi secondo profilo: rotazione/veterano → scelte;
-  // stella → misto; specialisti → scambio alla pari. Il bonus sulle
-  // sole scelte le porta a circa il 65% delle offerte CPU (taratura
-  // su simulazioni in massa, ritarata il 2026-12-20 dopo il rialzo
-  // dei valori scelta 2ª-7ª, che da solo le faceva scendere al 54%).
+  // stella → misto; specialisti → scambio alla pari. Con il bonus
+  // pari ruolo sotto (2026-12-31) le sole scelte scendono a circa
+  // il 47% delle offerte CPU e il pari ruolo sale a circa un
+  // terzo (480 offerte simulate: prima 62% scelte, 7% pari ruolo).
   const specialist = ['K', 'P', 'LS'].includes(target.role);
   const kindBonus = specialist
     ? { scelte: 3.3, giocatore: 0, misto: 2.5 }
@@ -4571,6 +4578,14 @@ function buildOfferPackage(state, cpu, user, target, random) {
       let score = Math.abs(option.value - desired) + kindBonus[option.kind]
         + option.picks.length * 0.35;
       if (option.player) score -= surplusScoreOf(option.player) * 0.5;
+      // Pari ruolo preferito (richiesta Riccardo 2026-12-31): chi ti
+      // chiede un giocatore tende a mandarti un sostituto dello
+      // stesso ruolo, con scelte di conguaglio se serve, invece di
+      // sole scelte o di un ruolo a caso. Bonus di punteggio, non
+      // obbligo: fascia valori e guardrail restano gli stessi.
+      // Taratura 0,5 su 480 offerte: pari ruolo 7% → 34%, sole
+      // scelte 62% → 47%, rapporto valori mediano invariato.
+      if (option.player?.role === target.role) score -= 0.5;
       return { ...option, score };
     })
     .filter(Boolean)

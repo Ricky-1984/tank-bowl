@@ -10,6 +10,8 @@ const roster = read('src/ui/pages/roster.js');
 const player = read('src/ui/pages/player.js');
 const app = read('src/ui/app.js');
 const css = read('assets/css/season.css');
+const stadium = read('src/ui/pages/stadium.js');
+const stadiumCss = read('assets/css/stadium.css');
 
 assert.equal(teamRosterHref('team 1'), '#/squadra/team%201');
 assert.match(league, /teamRosterLink\(row\.team, row\)/, 'classifica linka la rosa');
@@ -23,5 +25,19 @@ assert.match(roster, /aria-sort/, 'ordinamento colonne riusato');
 assert.match(roster, /#\/giocatore\//, 'giocatori linkati alla scheda');
 assert.match(player, /teamRosterHref\(team\.id\)/, 'scheda avversaria torna alla sua rosa');
 assert.match(css, /\.team-roster-link \{[^}]*min-height: 44px/, 'link squadra target 44px');
+
+// Stadio avversaria in 3D dalla sua pagina (2026-12-31): card in
+// sola lettura con vista 3D/Pianta, solo per le CPU, 3D creato al
+// primo tocco.
+assert.match(roster, /if \(!isUserTeam\) root\.append\(opponentStadiumCard\(ctx\.state, team\)\)/,
+  'card stadio solo sulla pagina avversaria');
+assert.match(stadium, /export function opponentStadiumCard/, 'card stadio avversaria esportata');
+assert.match(stadium, /Vedi stadio 3D/, 'pulsante apertura stadio 3D');
+assert.match(stadium, /sola lettura/, 'sola lettura dichiarata');
+assert.match(stadium, /\[\['3d', '3D'\], \['plan', 'Pianta'\]\]/, 'commutatore 3D/Pianta');
+assert.doesNotMatch(stadium.slice(stadium.indexOf('export function opponentStadiumCard'),
+  stadium.indexOf('// Incasso stimato')), /startStadiumProject|setStadiumAppearance|chooseNaming/,
+  'nessuna modifica possibile allo stadio avversario');
+assert.match(stadiumCss, /\.opponent-stadium-card/, 'stili card stadio avversaria');
 
 console.log('team-roster-test: PASS');

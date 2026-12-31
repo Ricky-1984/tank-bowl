@@ -213,3 +213,10 @@
 }
 
 .stadium-3d-hint, .stadium-3d-reset { white-space: nowrap; }
+
+/* Card stadio avversaria sulla pagina squadra CPU (sola lettura). */
+.opponent-stadium-card { margin-bottom: 1rem; }
+.opponent-stadium-card .stadium-view-header h3 { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.opponent-stadium-card .action-row { margin-top: .7rem; }
+.opponent-stadium-card .action-row .button { min-height: 48px; }
+.opponent-stadium-host { margin-top: .8rem; }
