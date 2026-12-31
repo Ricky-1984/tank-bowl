@@ -13,6 +13,7 @@
 // uscite stipendi giocatori e staff, manutenzione e interessi se
 // si va in rosso.
 import { createRandom } from '../utils/random.js';
+import { currentLocale } from '../utils/language.js';
 import {
   BLIMP, FACILITIES, SECTORS, chooseNaming, constructionCreditLimit,
   ensureStadium, estimateProject, namingOffers, stadiumCapacity, startStadiumProject,
@@ -395,7 +396,7 @@ export function deadMoneyBySeason(team, currentSeason) {
     .sort(([a], [b]) => a - b)
     .map(([season, entries]) => {
       const sorted = entries.sort((a, b) => b.amount - a.amount
-        || a.playerName.localeCompare(b.playerName, 'it-IT'));
+        || a.playerName.localeCompare(b.playerName, currentLocale()));
       return {
         season,
         total: roundMoney(sorted.reduce((sum, entry) => sum + entry.amount, 0)),
@@ -495,7 +496,7 @@ export function checkSalaryCap(state, team, projectedSalaries, { incomingSalary 
 export function formatMoney(value) {
   const amount = Number(value) || 0;
   const sign = amount < 0 ? '−' : '';
-  return `${sign}${Math.abs(amount).toLocaleString('it-IT', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} M€`;
+  return `${sign}${Math.abs(amount).toLocaleString(currentLocale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 })} M€`;
 }
 
 // Variazioni con segno esplicito (+/−): per le previsioni cap un
@@ -1235,7 +1236,7 @@ export function applyMatchFinances(state, fixture) {
   const prefix = neutralVenue ? 'Quota finale campo neutro · ' : '';
   const ticketShares = recordMatchAmount(
     state, venueTeams,
-    `${prefix}Biglietti (${attendance.toLocaleString('it-IT')} spettatori)`,
+    `${prefix}Biglietti (${attendance.toLocaleString(currentLocale())} spettatori)`,
     tickets, 'biglietti',
   );
   const merchShares = recordMatchAmount(

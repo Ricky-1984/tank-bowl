@@ -4,13 +4,14 @@
 // Grafica come Statistiche: card e tabelle leader (#/Giocatore/
 // Squadra con badge/Val.), niente liste di testo.
 import { el, teamBadge } from '../components/team-badge.js';
+import { currentLocale } from '../../utils/language.js';
 import { addMobileIndex } from '../components/mobile-index.js';
 import { captureTabSelections, clearPreservedTabSelections, renderTabs } from '../components/tabs.js';
 import { STAT_CATEGORIES, STAT_SCOPES } from '../../data/statistics.js';
 import { championCounts, hallOfFameSeasons } from '../../engine/hall-of-fame.js';
 import { computeRecords, standings } from '../../engine/season.js';
 
-const numberFormat = new Intl.NumberFormat('it-IT');
+const numberFormat = new Intl.NumberFormat(currentLocale());
 
 function recordText(record) {
   return record ? `${record.wins}-${record.losses}-${record.ties ?? 0}` : '—';

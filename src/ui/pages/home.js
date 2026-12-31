@@ -1,4 +1,5 @@
 import { el, teamBadge } from '../components/team-badge.js';
+import { currentLocale } from '../../utils/language.js';
 import { fixtureLabel } from '../components/continue-button.js';
 import { renderTabs } from '../components/tabs.js';
 import { userTeam } from '../../state/game-state.js';
@@ -273,7 +274,7 @@ export function renderHome(root, ctx) {
   const effects = stadiumEffects(state, team);
   stadiumCard.append(el('h3', null, 'Stadio'));
   stadiumCard.append(el('p', null,
-    `${team.stadium?.name ?? 'Stadio'} · capienza ${effects.capacity.toLocaleString('it-IT')} · atmosfera ${Math.round(effects.atmosphere)}/100` +
+    `${team.stadium?.name ?? 'Stadio'} · capienza ${effects.capacity.toLocaleString(currentLocale())} · atmosfera ${Math.round(effects.atmosphere)}/100` +
     `${team.stadium?.project ? ` · lavori in corso (${team.stadium.project.weeksLeft} settimane)` : ''}.`));
   const stadiumActions = el('div', 'action-row');
   const stadiumLink = el('a', 'button', 'Stadio');

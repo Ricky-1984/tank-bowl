@@ -160,6 +160,6 @@ assert.match(boxScore, /title: 'Special team'/);
 assert.match(boxScore, /kickoffReturnYards/);
 assert.match(boxScore, /puntFairCatches/);
 const sw = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
-assert.match(sw, /tank-bowl-v145/);
+assert.match(sw, /tank-bowl-v146/);
 
 console.log(`OK returner KR/PR: automatico RB+WR non titolari, effetto kickoff ${weakStart.toFixed(2)} -> ${strongStart.toFixed(2)} yard medie`);

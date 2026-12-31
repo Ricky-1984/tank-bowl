@@ -519,7 +519,7 @@ function closeSearch() {
 }
 function renderSearch() {
   if (!searchInput || !searchResults) return;
-  searchItems = searchGlobal(state, searchInput.value);
+  searchItems = searchGlobal(state, searchInput.value, { translate: (text) => translateText(text, state.settings.language) });
   searchActive = searchItems.length ? 0 : -1;
   searchResults.replaceChildren();
   if (searchInput.value.trim().length < 2) { closeSearch(); return; }

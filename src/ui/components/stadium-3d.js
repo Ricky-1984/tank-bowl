@@ -6,6 +6,8 @@
 // prefers-reduced-motion), DPR limitato, fallback alla pianta SVG
 // se WebGL non parte.
 import { el } from './team-badge.js';
+import { translateText } from '../i18n.js';
+import { getCurrentLanguage } from '../../utils/language.js';
 import {
   curvedCornerRoofPoints, deriveStadiumVisualModel, stadiumSectorGeometry,
 } from '../../engine/stadium-visual.js';
@@ -1330,7 +1332,7 @@ export function createStadium3dView({ fallback = null, className = '' } = {}) {
             g.fillStyle = numberColor; g.textAlign = 'center'; g.textBaseline = 'middle';
             g.font = '900 34px system-ui'; g.fillText(model.monogram ?? '', w / 2, 46);
             g.font = '64px system-ui'; g.fillText('🏆', w / 2, 112);
-            g.font = '900 40px system-ui'; g.fillText('CAMPIONI', w / 2, 176, w - 36);
+            g.font = '900 40px system-ui'; g.fillText(translateText('CAMPIONI', getCurrentLanguage()), w / 2, 176, w - 36);
             g.font = '900 58px system-ui'; g.fillText(String(title.season), w / 2, 236);
             if (title.opponentName) {
               g.font = '700 21px system-ui';
@@ -1359,7 +1361,7 @@ export function createStadium3dView({ fallback = null, className = '' } = {}) {
             }
             g.font = '900 92px system-ui'; g.fillText(String(entry.number), w / 2, 182);
             g.font = '800 22px system-ui';
-            g.fillText(entry.season ? `RITIRATO ${entry.season}` : 'RITIRATO', w / 2, 262, 108);
+            g.fillText(entry.season ? `${translateText('RITIRATO', getCurrentLanguage())} ${entry.season}` : translateText('RITIRATO', getCurrentLanguage()), w / 2, 262, 108);
           }),
           transparent: true, emissive: 0xffffff, roughness: 0.6,
           side: THREE.DoubleSide,

@@ -100,6 +100,6 @@ assert.match(management, /Recupero 8%/);
 const boxScore = readFileSync(new URL('../src/ui/components/box-score.js', import.meta.url), 'utf8');
 assert.match(boxScore, /Onside kick \(recuperati\/tentati\)/);
 const sw = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
-assert.match(sw, /tank-bowl-v145/);
+assert.match(sw, /tank-bowl-v146/);
 
 console.log(`OK onside in svantaggio: auto ${auto.attempts} tentativi, aggressivo ${aggressive.attempts}, recupero ${(recoveryRate * 100).toFixed(1)}%, ritorni fantasma 0`);

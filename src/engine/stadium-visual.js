@@ -2,6 +2,7 @@
 // servizi, strutture, cantiere/bozza, aspetto, identità e bacheca
 // dalla history) in una descrizione normalizzata per il renderer
 // 3D e per la card Bacheca. Nessun effetto di gioco.
+import { currentLocale } from '../utils/language.js';
 import {
   FACILITIES, SECTORS, normalizeAppearance, sectorCapacity, stadiumCapacity,
 } from './stadium.js';
@@ -340,7 +341,7 @@ export function deriveStadiumVisualModel({
   crowdKitMix.launchActive = Boolean(launchActive);
 
   const description = [
-    `Stadio ${stadium?.name ?? 'Tank Bowl'} da ${capacity.toLocaleString('it-IT')} posti`,
+    `Stadio ${stadium?.name ?? 'Tank Bowl'} da ${capacity.toLocaleString(currentLocale())} posti`,
     built.length
       ? sectorModels.map((sector) => `${sector.label} ${TYPE_LABEL[sector.type]}`).join(', ')
       : 'nessuna tribuna costruita',

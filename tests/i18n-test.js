@@ -37,5 +37,24 @@ assert.match(read('src/ui/pages/settings.js'), /languageOptions/, 'selettore lin
 assert.match(read('src/ui/app.js'), /applyLanguage/, 'app applica la lingua');
 assert.match(read('index.html'), /id="language-select"/, 'selettore lingua in landing');
 assert.match(read('service-worker.js'), /i18n\.js/, 'i18n in precache offline');
-assert.match(read('service-worker.js'), /tank-bowl-v145/, 'cache v142');
+assert.match(read('service-worker.js'), /tank-bowl-v146/, 'cache v142');
+// Copertura totale 2026-12-31: giorni accentati/minuscoli/abbreviati,
+// palette/sfondi, template dinamici, canvas, manifest per lingua.
+assert.equal(translateText('Martedì 20 settembre 2033 · Settimana 3', 'en'),
+  'Tuesday 20 September 2033 · Week 3');
+assert.equal(translateText('Martedì 20 settembre 2033 · Settimana 3', 'es'),
+  'Martes 20 septiembre 2033 · Semana 3');
+assert.match(translateText('offerte il martedì', 'en'), /Tuesday/);
+assert.equal(translateText('mar 20 set – sab 24 set', 'en'), 'Tue 20 Sep – Sat 24 Sep');
+assert.equal(translateText('dom 11 feb–sab 17 feb', 'es'), 'dom 11 feb–sáb 17 feb');
+assert.equal(translateText('Brezza oceanica', 'en'), 'Ocean breeze');
+assert.notEqual(translateText('Vino e oro', 'es'), 'Vino e oro');
+assert.notEqual(translateText('Tramonto', 'en'), 'Tramonto');
+assert.equal(translateText('CAMPIONI', 'en'), 'CHAMPIONS');
+assert.equal(translateText('RITIRATO', 'es'), 'RETIRADO');
+assert.match(translateText('Promuovi in rosa (4,7 M€/anno)', 'en'), /Promote to roster/);
+assert.ok(dictionarySize('en') > 1500, 'copertura totale dizionario');
+assert.match(read('src/ui/components/stadium-3d.js'), /translateText\('CAMPIONI'/, 'canvas tradotto');
+assert.match(read('service-worker.js'), /-en\.webmanifest/, 'manifest EN in precache');
+assert.match(read('service-worker.js'), /language\.js/, 'language.js in precache');
 console.log('i18n-test: PASS');

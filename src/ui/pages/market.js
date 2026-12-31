@@ -2,6 +2,7 @@
 // e registro scelte in tab. Azioni in alto, liste lunghe con scroll
 // interno o modale: niente pagine infinite, scelte facili da toccare.
 import { el, teamBadge } from '../components/team-badge.js';
+import { currentLocale } from '../../utils/language.js';
 import { renderTabs } from '../components/tabs.js';
 import { infoTooltip } from '../components/info-tooltip.js';
 import { compareButton } from '../components/player-compare.js';
@@ -676,7 +677,7 @@ function previousDraftSummary(state) {
   scroll.append(table);
 
   const formatValue = (value) => value === null ? '—'
-    : value.toLocaleString('it-IT', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+    : value.toLocaleString(currentLocale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   function renderRows(round = 0) {
     tbody.replaceChildren();
     const visible = round ? rows.filter((row) => row.round === round) : rows;

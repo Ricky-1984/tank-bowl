@@ -3,6 +3,7 @@
 // gli addebiti settimanali li applica finances.js leggendo
 // stadiumEffects() (manutenzione, naming, rata cantiere).
 import { createRandom } from '../utils/random.js';
+import { currentLocale } from '../utils/language.js';
 export const SECTORS = [
   { id: 'nord', label: 'Nord', kind: 'side', adjacent: [] },
   { id: 'sud', label: 'Sud', kind: 'side', adjacent: [] },
@@ -256,7 +257,7 @@ export function namingOffers(state, team) {
         clause: variant.clause, description: brand.description,
         eligible,
         requirement: eligible ? null
-          : `Richiede almeno ${brand.minCapacity.toLocaleString('it-IT')} posti${brand.id === 'kite' ? ' o i playoff' : ''}.`,
+          : `Richiede almeno ${brand.minCapacity.toLocaleString(currentLocale())} posti${brand.id === 'kite' ? ' o i playoff' : ''}.`,
       });
     }
   }
@@ -701,7 +702,7 @@ export function startStadiumProject(state, team, draft) {
     if (team.finance.cash - estimate.cost < -creditLimit) {
       return {
         ok: false, creditLimit,
-        error: `Credito cantieri insufficiente: costo ${estimate.cost.toLocaleString('it-IT')} M€, cassa ${team.finance.cash.toLocaleString('it-IT')} M€, limite di credito dichiarato ${creditLimit.toLocaleString('it-IT')} M€ (cassa − costo non può scendere sotto −limite).`,
+        error: `Credito cantieri insufficiente: costo ${estimate.cost.toLocaleString(currentLocale())} M€, cassa ${team.finance.cash.toLocaleString(currentLocale())} M€, limite di credito dichiarato ${creditLimit.toLocaleString(currentLocale())} M€ (cassa − costo non può scendere sotto −limite).`,
       };
     }
   }

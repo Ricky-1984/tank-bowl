@@ -3,6 +3,7 @@
 // nella stessa bozza, nome e naming rights. Azioni in alto, tab e
 // card affiancate: poco scrolling, target >= 44px.
 import { el } from '../components/team-badge.js';
+import { currentLocale } from '../../utils/language.js';
 import { renderTabs } from '../components/tabs.js';
 import { showConfirmDialog } from '../components/message-dialog.js';
 import { createStadium3dView } from '../components/stadium-3d.js';
@@ -40,7 +41,7 @@ const SECTOR_SHAPES = {
 const TYPE_FILL_OPACITY = { none: 0.06, open: 0.38, covered: 0.68, double: 1, triple: 1 };
 
 const clone = (value) => JSON.parse(JSON.stringify(value));
-const fmt = (value) => Math.round(value).toLocaleString('it-IT');
+const fmt = (value) => Math.round(value).toLocaleString(currentLocale());
 const typeLabel = (type) => SECTOR_TYPES.find((item) => item.id === type)?.label ?? type;
 const serviceLabel = (id) => SERVICES.find((item) => item.id === id)?.label ?? id;
 
@@ -181,7 +182,7 @@ export function renderStadium(root, ctx) {
   status.setAttribute('aria-live', 'polite');
   status.textContent = stadium.project
     ? `${stadium.name}: cantiere in corso (${stadium.project.label}), ${stadium.project.weeksLeft} settimane rimaste, capienza ridotta a ${fmt(effects.capacity)}.`
-    : `${stadium.name}: ${fmt(effects.capacity)} posti, atmosfera ${effects.atmosphere}/100, vantaggio casa +${effects.homeAdvantage.toLocaleString('it-IT')}.`;
+    : `${stadium.name}: ${fmt(effects.capacity)} posti, atmosfera ${effects.atmosphere}/100, vantaggio casa +${effects.homeAdvantage.toLocaleString(currentLocale())}.`;
   root.append(status);
 
   const refresh = (message) => {
@@ -270,7 +271,7 @@ export function renderStadium(root, ctx) {
       host.append(el('p', 'muted',
         `Dirigibile sponsor nella bozza: ${formatMoney(BLIMP.cost)} di acquisto nel cantiere, ` +
         `poi sponsor dedicato da ${formatMoney(BLIMP.annualSponsor)}/anno e manutenzione ` +
-        `${BLIMP.weeklyMaintenance.toLocaleString('it-IT', { minimumFractionDigits: 3 })} M€/settimana.`));
+        `${BLIMP.weeklyMaintenance.toLocaleString(currentLocale(), { minimumFractionDigits: 3 })} M€/settimana.`));
     }
     if (estimate.errors.length) {
       const errors = el('ul', 'stadium-errors');
@@ -541,10 +542,10 @@ export function renderStadium(root, ctx) {
     metrics.append(
       metric('Capienza', fmt(effects.capacity)),
       metric('Atmosfera', `${effects.atmosphere}/100`),
-      metric('Vantaggio casa', `+${effects.homeAdvantage.toLocaleString('it-IT')}`),
-      metric('Domanda biglietti', `×${effects.demandFactor.toLocaleString('it-IT')}`),
-      metric('Bar e ristoranti', `×${effects.foodMultiplier.toLocaleString('it-IT')}`),
-      metric('Merchandising', `×${effects.merchMultiplier.toLocaleString('it-IT')}`),
+      metric('Vantaggio casa', `+${effects.homeAdvantage.toLocaleString(currentLocale())}`),
+      metric('Domanda biglietti', `×${effects.demandFactor.toLocaleString(currentLocale())}`),
+      metric('Bar e ristoranti', `×${effects.foodMultiplier.toLocaleString(currentLocale())}`),
+      metric('Merchandising', `×${effects.merchMultiplier.toLocaleString(currentLocale())}`),
       metric('Servizi totali', effects.servicesCount),
       metric('Manutenzione/sett.', formatMoney(effects.weeklyMaintenance)),
       metric('Naming/sett.', effects.namingWeekly ? formatMoney(effects.namingWeekly) : '—'),
@@ -769,7 +770,7 @@ export function renderStadium(root, ctx) {
     blimpCard.append(blimpToggle);
     blimpCard.append(el('p', 'muted',
       'Compare in volo nella vista 3D col marchio dello sponsor. ' +
-      `Manutenzione ${BLIMP.weeklyMaintenance.toLocaleString('it-IT', { minimumFractionDigits: 3 })} M€/settimana, atmosfera e domanda in lieve aumento.`));
+      `Manutenzione ${BLIMP.weeklyMaintenance.toLocaleString(currentLocale(), { minimumFractionDigits: 3 })} M€/settimana, atmosfera e domanda in lieve aumento.`));
     facilitiesHost.append(blimpCard);
     const services = SECTORS.flatMap((sector) =>
       draft.sectors[sector.id].services.map((id) => `${serviceLabel(id)} (${sector.label})`));

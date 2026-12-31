@@ -101,8 +101,9 @@ export function browserChromeColor(palette, theme) {
 // suo manifest in manifests/ (stesso id/start_url/scope risolti) e il
 // link viene scambiato a ogni cambio: Chrome aggiorna la WebAPK e la
 // barra in basso segue i colori scelti alla riapertura dell'app.
-export function paletteManifestHref(palette, theme) {
-  return `manifests/${normalizeColorTheme(palette)}-${normalizeTheme(theme)}.webmanifest`;
+export function paletteManifestHref(palette, theme, language = globalThis.document?.documentElement?.lang) {
+  const suffix = language === 'en' || language === 'es' ? `-${language}` : '';
+  return `manifests/${normalizeColorTheme(palette)}-${normalizeTheme(theme)}${suffix}.webmanifest`;
 }
 
 export function syncBrowserChrome(root = globalThis.document?.documentElement) {

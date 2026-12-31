@@ -25,14 +25,16 @@ function teamLabel(team) {
   return `${team.city ?? ''} ${team.name ?? ''}`.trim();
 }
 
-export function searchGlobal(state, rawQuery, { limit = 8 } = {}) {
+export function searchGlobal(state, rawQuery, { limit = 8, translate = (text) => text } = {}) {
+  const scoreTranslated = (haystack, query) => Math.max(
+    scoreMatch(haystack, query), scoreMatch(translate(haystack), query));
   const query = normalizeSearchText(rawQuery);
   if (!state || query.length < 2) return [];
   const results = [];
   const push = (score, item) => { if (score >= 0) results.push({ score, ...item }); };
 
   for (const team of state.teams ?? []) {
-    push(scoreMatch(teamLabel(team), query), {
+    push(scoreTranslated(teamLabel(team), query), {
       kind: 'squadra', icon: team.logo ?? '🏈',
       title: teamLabel(team),
       detail: team.isUser ? 'La tua squadra' : 'Squadra',
@@ -80,7 +82,7 @@ export function searchGlobal(state, rawQuery, { limit = 8 } = {}) {
     const key = normalizeSearchText(item.title);
     if (!key || seenNews.has(key)) continue;
     seenNews.add(key);
-    push(Math.max(scoreMatch(item.title, query), scoreMatch(item.body, query) - 10), {
+    push(Math.max(scoreTranslated(item.title, query), scoreTranslated(item.body, query) - 10), {
       kind: 'notizia', icon: '📰',
       title: item.title,
       detail: 'Notizia',

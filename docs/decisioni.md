@@ -179,3 +179,27 @@
 - 2026-12-30 sera: correzione promozione practice e sconto svincolati forti direttamente su `main` su decisione Riccardo ("Correggi promozione e sconto svincolati forti su main"), dopo il caso Kellen Gao QB 94 nel salvataggio 2034 (promozione 14,94 M€ contro spazio Roma 1,73, richiesta libera 16,94 dopo 40 settimane da svincolato col vecchio tetto sconto 20%): (1) `practicePromotionSalary` = 55% della richiesta effettiva corrente (combinata, domanda, sconto invenduto) invece del 55% della curva base senza stato, stessa funzione in motore, stime scambi e UI (riga Firma in practice, riga practice squad, pulsante scheda giocatore); lo sconto da invenduto si conserva firmando in practice e si azzera a promozione/taglio/fine stagione; offerte practice con indennizzo al 70% della richiesta effettiva. (2) Sconto da invenduto per overall 85+: 2% a settimana, tetto 55% (85-87) / 60% (88+), pavimento 45%/40% della richiesta base, ricalcolato dalle settimane anche nei salvataggi esistenti; niente svendita immediata (5 settimane = 10%). Sul salvataggio 2034: Gao richiesta 16,94 → 8,47 M€, promozione 14,94 → 4,66 M€ (Roma deve comunque liberare circa 2,3 M€ di cap tagliando/scambiando, decisione sua); Bose 16,70 → 8,35, Cook 9,22 → 4,61. Lista free agency allineata al prezzo effettivo con durata scelta (prima mostrava la richiesta senza sconto). Cache v144.
 
 - 2026-12-30 notte: Riccardo ha deciso "Fai riforma contratti e talento su main" dopo analisi del salvataggio Roma 2035 e analisi separata soft cap/luxury tax (rimandati). Riforma su `main`, cache v145: durate 1-6 con tetti età, rookie 5/4/4/3/3/2/2, stipendi indicizzati al cap +2%/anno, anticipo dentro lo stipendio senza quota cap aggiuntiva, garantiti 55/45/35/50, estensioni dalla scadenza con anticipata nucleo 82+ fino a 28 anni, accettazione alla domanda circa 78%, scadenze iniziali [7,8,9,10,10,9], anti-churn CPU 53-56 e firme consigliate fino a 53, guardrail ristrutturazioni 10% cap. Talento: draft/roster/supplementi ridotti, sviluppo annuale collegato in offseason, crescita allenamento x0,55, coefficiente sviluppo 1,65, premio scarsità stipendi e rookie uplift graduali nei salvataggi esistenti. Transizione simmetrica: legacy congelati, dead money in 3 rate, potenziale compresso, finestra max 6 estensioni nucleo; sul salvataggio Roma 2035 spazio cap -8,28 -> -2,23 M€ con 41 giocatori, quindi resta da completare rosa e liberare un contratto vero. Niente amnistia, riprezzamento legacy, soft cap o nerf overall.
+
+- 2026-12-31: fix lingue copertura totale su `main` su decisione
+  Riccardo ("Fix lingue copertura totale su main"), dopo audit
+  completo 2026-12-30 (giorni accentati/minuscoli/abbreviati e
+  palette/sfondi sempre in italiano; base interfaccia, non
+  traduzione completa). Inventario di tutte le stringhe utente
+  (2.006 voci) tradotte EN/ES in `GENERATED_ENTRIES`
+  (`src/ui/i18n.js`), inclusi template dinamici con valori
+  (`…` → pattern), cataloghi (palette, coppie colore, aspetto
+  stadio, loghi/categorie, divise/mascotte, tattiche/staff),
+  landing, nuova carriera, pagine/modali/tooltip/errori e
+  contenuti generati nuovi (inbox/news/cronaca/rapporti via
+  template). Date in ogni forma con confini Unicode; attributi
+  dinamici ritradotti (observer su attributes, originali
+  aggiornati a ridisegno); meta description e titoli tradotti;
+  canvas 3D CAMPIONI/RITIRATO tradotti; numeri/date/ordinamenti
+  nel locale della lingua (`src/utils/language.js`, motore
+  incluso); ricerca globale e loghi indicizzano anche i termini
+  tradotti; manifest PWA per lingua (192 file, suffisso -en/-es)
+  scambiati con palette/tema/lingua. Messaggi/cronache già
+  salvati restano nella lingua di generazione; nomi propri
+  (squadre, giocatori, mascotte, sponsor) invariati; screenshot
+  landing restano raster italiani con alt/didascalie tradotte.
+  Cache v146.

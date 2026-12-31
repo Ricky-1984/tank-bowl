@@ -2,6 +2,7 @@
 // manuale. Nessuna grafica: la UI mostra stato, inbox e pulsante
 // Continua; qui restano solo regole e simulazioni.
 import { simulateMatch, applyPlayerMatchStats, PLAYER_STAT_FIELDS } from './match-engine.js';
+import { currentLocale } from '../utils/language.js';
 import {
   CONFERENCES, createLeagueSchedule, leagueStandings, conferenceStandings,
   rankDivision, playoffSeeds, conferenceLabel, divisionLabel,
@@ -285,7 +286,7 @@ function playerPerformanceSummary(row) {
     parts.push(kicking.join(', '));
   }
   if (value('punts')) {
-    parts.push(`${value('punts')} punt, media ${(value('puntYards') / value('punts')).toLocaleString('it-IT', { maximumFractionDigits: 1 })} yard`);
+    parts.push(`${value('punts')} punt, media ${(value('puntYards') / value('punts')).toLocaleString(currentLocale(), { maximumFractionDigits: 1 })} yard`);
   }
   const returnYards = value('kickoffReturnYards') + value('puntReturnYards');
   if (returnYards) parts.push(`${returnYards} yard su ritorno`);
@@ -295,7 +296,7 @@ function playerPerformanceSummary(row) {
 
 function formatMatchMoney(value) {
   const amount = Number(value) || 0;
-  return `${amount < 0 ? '−' : ''}${Math.abs(amount).toLocaleString('it-IT', {
+  return `${amount < 0 ? '−' : ''}${Math.abs(amount).toLocaleString(currentLocale(), {
     minimumFractionDigits: 2, maximumFractionDigits: 2,
   })} M€`;
 }
@@ -346,9 +347,9 @@ function matchMessageBody(state, fixture, result, matchFinances) {
     if (userShare.winBonus) incomeLines.push(`Bonus vittoria sponsor: ${formatMatchMoney(userShare.winBonus)}`);
     paragraphs.push(
       `${matchFinances.neutralVenue ? 'Finale in campo neutro' : 'Partita in casa'}: `
-        + `${matchFinances.attendance.toLocaleString('it-IT')} spettatori`
-        + `${matchFinances.capacity ? ` su ${matchFinances.capacity.toLocaleString('it-IT')} posti${occupancy === null ? '' : ` (${occupancy}% di capienza)`}` : ''}, `
-        + `biglietto ${matchFinances.neutralVenue ? 'medio ' : ''}a ${matchFinances.ticketPrice.toLocaleString('it-IT')} €.\n`
+        + `${matchFinances.attendance.toLocaleString(currentLocale())} spettatori`
+        + `${matchFinances.capacity ? ` su ${matchFinances.capacity.toLocaleString(currentLocale())} posti${occupancy === null ? '' : ` (${occupancy}% di capienza)`}` : ''}, `
+        + `biglietto ${matchFinances.neutralVenue ? 'medio ' : ''}a ${matchFinances.ticketPrice.toLocaleString(currentLocale())} €.\n`
         + `${matchFinances.neutralVenue
           ? 'Incassi e costi organizzazione divisi a metà tra le finaliste; tua quota:\n'
           : 'Incassi partita:\n'}${incomeLines.map((line) => `• ${line}`).join('\n')}\n`

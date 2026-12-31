@@ -29,7 +29,7 @@
       document.querySelector('meta[name="theme-color"]').content =
         theme === 'dark' ? chrome[1] : chrome[0];
       document.querySelector('link[rel="manifest"]').href =
-        'manifests/' + palette + '-' + theme + '.webmanifest';
+        'manifests/' + palette + '-' + theme + (['en','es'].includes(document.documentElement.lang) ? '-' + document.documentElement.lang : '') + '.webmanifest';
     } catch { /* partenza: manifest e meta di default */ }
   </script>
   <link rel="stylesheet" href="assets/css/landing.css">

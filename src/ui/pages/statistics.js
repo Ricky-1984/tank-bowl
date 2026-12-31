@@ -1,4 +1,5 @@
 import { el, teamBadge } from '../components/team-badge.js';
+import { currentLocale } from '../../utils/language.js';
 import { renderTabs } from '../components/tabs.js';
 import { addMobileIndex } from '../components/mobile-index.js';
 import { STAT_CATEGORIES, STAT_SCOPES } from '../../data/statistics.js';
@@ -80,7 +81,7 @@ function leaderTable(rows, categoryLabel) {
   }
   head.append(headRow);
   const body = el('tbody');
-  const numberFormat = new Intl.NumberFormat('it-IT');
+  const numberFormat = new Intl.NumberFormat(currentLocale());
   rows.forEach((row, index) => {
     const tr = el('tr');
     tr.append(el('td', 'numeric leader-rank', String(index + 1)));
@@ -247,7 +248,7 @@ function teamsPanel(ctx) {
   // solo sulla colonna attiva, ordinamento iniziale per punti fatti.
   let sortKey = 'pointsFor';
   let sortDirection = 'desc';
-  const numberFormat = new Intl.NumberFormat('it-IT');
+  const numberFormat = new Intl.NumberFormat(currentLocale());
   const caption = el('caption');
   const table = el('table', 'data-table season-table team-statistics-table');
   const head = el('thead');

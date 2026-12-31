@@ -34,7 +34,8 @@
       // palette/tema scelti, così Chrome aggiorna la WebAPK.
       document.querySelector('link[rel="manifest"]').href =
         'manifests/' + document.documentElement.dataset.palette + '-' +
-        document.documentElement.dataset.theme + '.webmanifest';
+        document.documentElement.dataset.theme +
+        (['en','es'].includes(document.documentElement.lang) ? '-' + document.documentElement.lang : '') + '.webmanifest';
     } catch {
       document.documentElement.dataset.theme = 'dark';
       document.documentElement.dataset.palette = 'brezza-oceanica';

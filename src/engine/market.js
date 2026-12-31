@@ -3,6 +3,7 @@
 // protezione top-3, tagli preseason 60 -> 53 e practice squad.
 // Nessuna grafica: la UI mostra tab/modali, qui restano le regole.
 import { createRandom } from '../utils/random.js';
+import { currentLocale } from '../utils/language.js';
 import { recordCareerEvent } from './career-history.js';
 import { FIRST_NAMES, HAIR_COLORS, HAIR_STYLES, LAST_NAMES, PERSONALITIES, SKIN_TONES } from '../data/names.js';
 import {
@@ -3114,11 +3115,11 @@ export function restructureSuggestions(state, team, { limit = 3 } = {}) {
     .sort((a, b) => (a.voidYear === b.voidYear ? 0 : a.voidYear ? 1 : -1)
       || b.quote.spreadYears - a.quote.spreadYears
       || b.quote.capSavings - a.quote.capSavings
-      || a.player.name.localeCompare(b.player.name, 'it-IT'))
+      || a.player.name.localeCompare(b.player.name, currentLocale()))
     .filter((entry, index, entries) => entries.findIndex((other) => other.player.id === entry.player.id) === index)
     .sort((a, b) => b.quote.spreadYears - a.quote.spreadYears
       || b.quote.capSavings - a.quote.capSavings
-      || a.player.name.localeCompare(b.player.name, 'it-IT'))
+      || a.player.name.localeCompare(b.player.name, currentLocale()))
     .slice(0, limit);
 }
 

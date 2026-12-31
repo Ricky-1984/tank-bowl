@@ -2,6 +2,7 @@
 // Tab Panoramica / Bilancio / Prezzi e sponsor / Contratti, card
 // affiancate e liste con scroll interno: poco scrolling di pagina.
 import { el } from '../components/team-badge.js';
+import { currentLocale } from '../../utils/language.js';
 import { renderTabs } from '../components/tabs.js';
 import { renewalControl } from '../components/renewal-dialog.js';
 import { infoTooltip, labelWithInfo, potentialTooltip } from '../components/info-tooltip.js';
@@ -141,7 +142,7 @@ function overviewPanel(state, team, summary) {
     metric('Entrate stagione', formatMoney(summary.seasonIncome)),
     metric('Uscite stagione', formatMoney(summary.seasonExpenses)),
     metric('Saldo stagione', `${summary.seasonBalance >= 0 ? '+' : ''}${formatMoney(summary.seasonBalance)}`),
-    metric('Spettatori medi', summary.averageAttendance ? summary.averageAttendance.toLocaleString('it-IT') : '—'),
+    metric('Spettatori medi', summary.averageAttendance ? summary.averageAttendance.toLocaleString(currentLocale()) : '—'),
     metric('Prezzo biglietto', `${summary.ticketPrice} €`),
     metric('Contratti in scadenza', summary.expiring),
   );
@@ -187,7 +188,7 @@ function bestJerseyCard(state, team, summary) {
   text.append(
     el('strong', null, `#${best.number ?? '—'} ${best.playerName}`),
     el('small', null, `${best.role}${best.overall ? ` · overall ${best.overall}` : ''}`),
-    el('small', null, `Indice vendite maglia: ${Number(best.score).toLocaleString('it-IT')}`),
+    el('small', null, `Indice vendite maglia: ${Number(best.score).toLocaleString(currentLocale())}`),
     el('small', null, 'Stima da overall, ruolo, età e risultati: guida solo il merchandising.'),
   );
   row.append(text);
@@ -289,7 +290,7 @@ function sponsorPanel(ctx, team, summary, refresh, status) {
   prices.append(el('h4', null, 'Prezzi'));
   const attendance = expectedAttendance(state, team);
   const estimate = el('p', null,
-    `A ${summary.ticketPrice} €: circa ${attendance.toLocaleString('it-IT')} spettatori, ` +
+    `A ${summary.ticketPrice} €: circa ${attendance.toLocaleString(currentLocale())} spettatori, ` +
     `${formatMoney(attendance * summary.ticketPrice / 1e6 * summary.incomeMultiplier)} di biglietti a partita in casa. ` +
     'Prezzo alto = più incasso per spettatore, meno pubblico e meno merch/servizi.');
   const sliderLabel = el('label', 'market-slider');
@@ -748,15 +749,15 @@ function contractsPanel(ctx, team, summary, refresh) {
   players.append(scroll);
 
   function visiblePlayers() {
-    const query = contractsView.query.trim().toLocaleLowerCase('it-IT');
+    const query = contractsView.query.trim().toLocaleLowerCase(currentLocale());
     const filtered = roster.filter((player) => {
       if (contractsView.filter === 'scadenza' && contractYears(player) > 1) return false;
       if (contractsView.filter === 'due-anni' && contractYears(player) > 2) return false;
       if (contractsView.filter === 'rookie' && player.contract?.type !== 'rookie') return false;
       if (!query) return true;
-      return `${player.name} ${player.role}`.toLocaleLowerCase('it-IT').includes(query);
+      return `${player.name} ${player.role}`.toLocaleLowerCase(currentLocale()).includes(query);
     });
-    const byName = (a, b) => a.name.localeCompare(b.name, 'it-IT');
+    const byName = (a, b) => a.name.localeCompare(b.name, currentLocale());
     const sorters = {
       scadenza: (a, b) => contractYears(a) - contractYears(b)
         || contractSalary(b) - contractSalary(a) || byName(a, b),
@@ -801,7 +802,7 @@ function contractsPanel(ctx, team, summary, refresh) {
       const link = el('a', null, `${isStarter ? '★ ' : ''}${player.name}`);
       link.href = `#/giocatore/${encodeURIComponent(player.id)}`;
       link.setAttribute('aria-label',
-        `Scheda di ${player.name}, ${player.role} ${player.overall}${isStarter ? ', titolare scelto' : ''}, contratto ${expiryLabel(years).toLocaleLowerCase('it-IT')}`);
+        `Scheda di ${player.name}, ${player.role} ${player.overall}${isStarter ? ', titolare scelto' : ''}, contratto ${expiryLabel(years).toLocaleLowerCase(currentLocale())}`);
       nameCell.append(link, el('small', null,
         player.contract?.type === 'rookie' ? '· Rookie' : '· Veterano'));
       const expiryCell = el('td', 'contracts-center');

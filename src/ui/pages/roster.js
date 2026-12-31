@@ -1,4 +1,5 @@
 import { el } from '../components/team-badge.js';
+import { currentLocale } from '../../utils/language.js';
 import { playerNumber } from '../components/player-avatar.js';
 import { userTeam } from '../../state/game-state.js';
 import { managementSummary, potentialEstimate, starterIds } from '../../engine/management.js';
@@ -207,10 +208,10 @@ export function renderRoster(root, ctx, teamId = null) {
 
   function renderRows() {
     const role = selectedRole;
-    const query = rosterQuery.trim().toLocaleLowerCase('it-IT');
+    const query = rosterQuery.trim().toLocaleLowerCase(currentLocale());
     const players = sortPlayers(
       team.roster.filter((player) => (role === 'all' || player.role === role)
-        && (!query || `${player.name} ${player.role}`.toLocaleLowerCase('it-IT').includes(query))),
+        && (!query || `${player.name} ${player.role}`.toLocaleLowerCase(currentLocale()).includes(query))),
       sortKey, sortDirection);
     body.replaceChildren();
     for (const player of players) {

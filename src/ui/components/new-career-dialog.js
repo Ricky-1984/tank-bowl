@@ -3,6 +3,8 @@
 // Impostazioni → Nuova carriera (annullabile, il salvataggio resta).
 import { LOGO_CATALOG, LOGO_CATEGORIES, logoLabel } from '../../data/names.js';
 import { kitSvg, monogramSvg, wordmarkHtml } from './team-kit.js';
+import { translateText } from '../i18n.js';
+import { getCurrentLanguage } from '../../utils/language.js';
 
 export const TEAM_COLOR_PAIRS = [
   { label: 'Onda e sole', color: '#008e97', accent: '#f26a21' },
@@ -223,7 +225,7 @@ export function openNewCareerDialog({
     const query = normalize(searchInput.value.trim());
     const visible = LOGO_CATALOG.filter((logo) => (
       (activeCategory === 'Tutte' || logo.category === activeCategory)
-      && (!query || normalize(`${logo.label} ${logo.category}`).includes(query))
+      && (!query || normalize(`${logo.label} ${logo.category} ${translateText(logo.label, getCurrentLanguage())} ${translateText(logo.category, getCurrentLanguage())}`).includes(query))
     ));
     logoGrid.replaceChildren();
     visible.forEach((logo, index) => {
