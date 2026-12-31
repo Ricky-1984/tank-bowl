@@ -288,6 +288,8 @@ assert.equal(Math.max(...state.teams.map((team) => estimatedPickPosition(state, 
   const targets = [];
   const ratios = [];
   let offerCount = 0;
+  let sameRoleOffers = 0;
+  let sameRoleWithPicks = 0;
   for (let i = 0; i < 80; i++) {
     const s = createCareer({ seed: `scambi-massa-${i}` });
     if (i % 2 === 0) {
@@ -308,6 +310,13 @@ assert.equal(Math.max(...state.teams.map((team) => estimatedPickPosition(state, 
       ratios.push(offer.offerValue / offer.targetValue);
       const target = s.teams[0].roster.find((p) => p.id === offer.givePlayerIds[0]);
       targets.push(target);
+      const cpu = s.teams.find((team) => team.id === offer.fromTeamId);
+      const received = offer.receivePlayerIds
+        .map((id) => cpu.roster.find((p) => p.id === id)).filter(Boolean);
+      if (received.some((p) => p.role === target.role)) {
+        sameRoleOffers += 1;
+        if (offer.receivePickIds.length) sameRoleWithPicks += 1;
+      }
       assert.ok(offer.offerValue / offer.targetValue <= 1.08,
         `offerta-regalo: ${offer.summary}`);
       assert.ok(offer.offerValue / offer.targetValue >= 0.95,
@@ -327,8 +336,16 @@ assert.equal(Math.max(...state.teams.map((team) => estimatedPickPosition(state, 
   }
   assert.ok(offerCount / 80 > 2, `offerte per tornata: ${offerCount / 80}`);
   const picksShare = kinds.scelte / offerCount;
-  assert.ok(picksShare > 0.52 && picksShare < 0.74,
-    `sole scelte circa 65%: ${(picksShare * 100).toFixed(1)}% ${JSON.stringify(kinds)}`);
+  // Pari ruolo preferito dal 2026-12-31 (bonus punteggio + candidati
+  // pari ruolo nei misti): sole scelte circa 47%, pari ruolo circa
+  // un terzo delle offerte, spesso con scelte di conguaglio.
+  assert.ok(picksShare > 0.36 && picksShare < 0.58,
+    `sole scelte circa 47%: ${(picksShare * 100).toFixed(1)}% ${JSON.stringify(kinds)}`);
+  const sameRoleShare = sameRoleOffers / offerCount;
+  assert.ok(sameRoleShare > 0.22 && sameRoleShare < 0.48,
+    `pari ruolo circa un terzo: ${(sameRoleShare * 100).toFixed(1)}%`);
+  assert.ok(sameRoleWithPicks > sameRoleOffers * 0.4,
+    `pari ruolo spesso con scelte: ${sameRoleWithPicks}/${sameRoleOffers}`);
   assert.ok(kinds.giocatore > 0 && kinds.misto > 0, 'anche scambi giocatore e misti');
   const below78 = targets.filter((p) => p.overall < 78).length / targets.length;
   // Combinata cap/stipendi 2026-12-29: i prezzi nuovi -15% rendono

@@ -142,6 +142,117 @@ function legend() {
   return wrap;
 }
 
+
+// Commutatore 3D/Pianta condiviso da Panoramica, Editor e card
+// stadio avversaria: stessa presentazione ovunque.
+function stadiumViewToggle(label, modes, current, onChange) {
+  const group = el('div', 'chip-group stadium-view-toggle');
+  group.setAttribute('role', 'group');
+  group.setAttribute('aria-label', label);
+  const buttons = modes.map(([mode, text]) => {
+    const button = el('button', 'chip market-chip', text);
+    button.type = 'button';
+    button.dataset.viewMode = mode;
+    button.setAttribute('aria-pressed', String(mode === current));
+    button.addEventListener('click', () => {
+      for (const item of buttons) {
+        item.setAttribute('aria-pressed', String(item.dataset.viewMode === mode));
+      }
+      onChange(mode);
+    });
+    group.append(button);
+    return button;
+  });
+  return group;
+}
+
+// Card stadio avversaria in sola lettura, per la pagina di una
+// squadra CPU: stessi dati reali e stessa vista 3D/Pianta della
+// Panoramica, niente editor, servizi o naming. La vista 3D si
+// crea al primo tocco, così aprire una rosa avversaria non carica
+// Three.js finché non serve.
+export function opponentStadiumCard(state, team) {
+  const stadium = ensureStadium(state, team);
+  const effects = stadiumEffects(state, team);
+  const card = el('section', 'card stadium-view-card opponent-stadium-card');
+  card.dataset.opponentStadium = team.id;
+  const header = el('div', 'stadium-view-header');
+  header.append(el('h3', null, stadium.name));
+  const toggleHost = el('div');
+  header.append(toggleHost);
+  card.append(header);
+  card.append(el('p', 'muted',
+    'Stadio avversario in sola lettura: vista 3D e pianta dai dati reali della squadra, senza modifiche.'));
+  const metrics = el('div', 'management-metrics opponent-metrics');
+  metrics.append(
+    metric('Capienza', fmt(effects.capacity)),
+    metric('Atmosfera', `${effects.atmosphere}/100`),
+    metric('Vantaggio casa', `+${effects.homeAdvantage.toLocaleString(currentLocale())}`),
+    metric('Forma', effects.roof
+      ? `Catino con tetto ${stadium.appearance.roofShape === 'curved' ? 'curvo' : 'rettangolare'}`
+      : effects.closedBowl ? 'Catino chiuso' : 'Aperto'),
+  );
+  if (effects.vipCount) {
+    metrics.append(metric('Box VIP', `${effects.vipCount} settori`));
+  }
+  if (effects.blimp) {
+    metrics.append(metric('Dirigibile sponsor', 'Attivo'));
+  }
+  card.append(metrics);
+  if (stadium.project) {
+    card.append(el('p', 'stadium-project-note',
+      `Cantiere in corso: ${stadium.project.label}, ${stadium.project.weeksLeft} settimane rimaste, capienza ridotta del 15%.`));
+  }
+  const viewHost = el('div', 'stadium-view-host opponent-stadium-host');
+  viewHost.hidden = true;
+  const description = el('p', 'visually-hidden stadium-3d-description');
+  description.hidden = true;
+  const actions = el('div', 'action-row');
+  const openButton = el('button', 'button primary', 'Vedi stadio 3D');
+  openButton.type = 'button';
+  openButton.setAttribute('aria-expanded', 'false');
+  actions.append(openButton);
+  card.append(actions, viewHost, description);
+  let view3d = null;
+  let legendEl = null;
+  let mode = '3d';
+  const showMode = (next) => {
+    mode = next;
+    if (!view3d) {
+      view3d = createStadium3dView({
+        fallback: () => stadiumPlan(team, stadium.sectors),
+      });
+      description.textContent = view3d.update({
+        team, stadium, project: stadium.project, state,
+      }).description;
+    }
+    viewHost.replaceChildren(mode === '3d'
+      ? view3d.element
+      : stadiumPlan(team, stadium.sectors));
+    description.hidden = mode !== '3d';
+  };
+  openButton.addEventListener('click', () => {
+    const opening = viewHost.hidden;
+    viewHost.hidden = !opening;
+    openButton.textContent = opening ? 'Nascondi stadio' : 'Vedi stadio 3D';
+    openButton.setAttribute('aria-expanded', String(opening));
+    if (legendEl) legendEl.hidden = !opening;
+    if (opening) {
+      if (!toggleHost.childElementCount) {
+        toggleHost.append(stadiumViewToggle('Vista stadio',
+          [['3d', '3D'], ['plan', 'Pianta']], mode, showMode));
+        legendEl = legend();
+        legendEl.hidden = false;
+        card.append(legendEl);
+      }
+      showMode(mode);
+    } else {
+      description.hidden = true;
+    }
+  });
+  return card;
+}
+
 // Incasso stimato a partita in casa per una configurazione data:
 // biglietti + bar/ristoranti + merch, pubblico ~82% della capienza
 // corretta per la domanda. Solo stima per confrontare le bozze.
@@ -218,26 +329,6 @@ export function renderStadium(root, ctx) {
       team, stadium, sectors: draft.sectors, facilities: draft.facilities,
       extras: draft.extras, draft: true, state,
     }).description;
-  }
-  function viewToggle(label, modes, current, onChange) {
-    const group = el('div', 'chip-group stadium-view-toggle');
-    group.setAttribute('role', 'group');
-    group.setAttribute('aria-label', label);
-    const buttons = modes.map(([mode, text]) => {
-      const button = el('button', 'chip market-chip', text);
-      button.type = 'button';
-      button.dataset.viewMode = mode;
-      button.setAttribute('aria-pressed', String(mode === current));
-      button.addEventListener('click', () => {
-        for (const item of buttons) {
-          item.setAttribute('aria-pressed', String(item.dataset.viewMode === mode));
-        }
-        onChange(mode);
-      });
-      group.append(button);
-      return button;
-    });
-    return group;
   }
   updateCurrent3dViews();
 
@@ -530,7 +621,7 @@ export function renderStadium(root, ctx) {
         : stadiumPlan(team, stadium.sectors));
       overviewDescription.hidden = mode !== '3d';
     };
-    planHeader.append(viewToggle('Vista stadio', [['3d', '3D'], ['plan', 'Pianta']],
+    planHeader.append(stadiumViewToggle('Vista stadio', [['3d', '3D'], ['plan', 'Pianta']],
       overviewViewMode, showOverviewMode));
     planCard.append(planHeader, viewHost, overviewDescription, legend());
     showOverviewMode(overviewViewMode);
@@ -614,7 +705,7 @@ export function renderStadium(root, ctx) {
       editorDescription.hidden = mode !== '3d';
       if (mode === '3d') updateEditor3dView();
     };
-    planHeader.append(viewToggle('Vista editor stadio',
+    planHeader.append(stadiumViewToggle('Vista editor stadio',
       [['plan', 'Pianta'], ['3d', 'Anteprima 3D']], editorViewMode, showEditorMode));
     planCard.append(planHeader);
     planCard.append(el('p', 'muted',
