@@ -146,7 +146,7 @@ function metric(label, value) {
 
 function phaseText(state) {
   return {
-    regular: 'Stagione regolare: offerte martedì con scadenza venerdì, trade deadline martedì dopo la settimana 9',
+    regular: 'Stagione regolare: offerte martedì con scadenza venerdì, trade deadline venerdì della settimana 10',
     wildcard: 'Playoff: trade deadline passata, practice squad gestibile fino a fine stagione',
     divisional: 'Playoff: trade deadline passata, practice squad gestibile fino a fine stagione',
     conference: 'Conference Finals: trade deadline passata, practice squad gestibile fino a fine stagione',

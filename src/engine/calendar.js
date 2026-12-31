@@ -154,9 +154,10 @@ export function assignPlayoffSlot(fixture, season, index = 0) {
   return fixture;
 }
 
-// Scadenza scambi NFL: martedì dopo la settimana 9.
+// Trade deadline: venerdì della settimana 10, così l'ultima tornata
+// di offerte (martedì-venerdì) resta decidibile fino alla scadenza.
 export function tradeDeadlineDate(season) {
-  return addDays(roundSunday(season, 9), 2);
+  return addDays(roundSunday(season, 9), 5);
 }
 
 // Timeline offseason datata, ancorata alla finale: chiusura il

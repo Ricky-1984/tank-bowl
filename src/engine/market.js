@@ -4806,7 +4806,7 @@ export function generateCpuCpuTrades(state, { random = null, force = false, maxT
   ensureMarket(state);
   if (!['regular', 'preseason'].includes(state.phase) || state.liveMatch) return [];
   const today = state.calendar?.date ?? null;
-  // Trade deadline (martedì dopo la settimana 9): dopo, niente scambi
+  // Trade deadline (venerdì settimana 10): dopo, niente scambi
   // nemmeno tra CPU fino all'offseason.
   if (state.phase === 'regular' && today
     && diffDays(tradeDeadlineDate(state.season), today) > 0) return [];

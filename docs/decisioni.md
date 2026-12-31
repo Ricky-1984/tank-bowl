@@ -221,3 +221,5 @@
   6,7% → 34,2% (130/164 con scelte), sole scelte 62,3% → 47,5%,
   rapporto valori mediano 1,02 invariato, fascia 0,95-1,08 e
   guardrail invariati. Cache v148.
+
+- 2026-12-31: correzione anomalia scambi su richiesta Riccardo: la trade deadline passa dal martedì dopo la settimana 9 al venerdì della settimana 10. Le offerte dell'ultima tornata arrivano martedì e restano accettabili fino alla loro scadenza del venerdì, come nelle settimane precedenti; dal sabato scambi chiusi fino all'offseason. Cache v149.

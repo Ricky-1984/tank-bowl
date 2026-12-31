@@ -14,7 +14,7 @@ import {
   applyTrainingTemplate, approveTrainingPlan, injuryDaysLeft,
   updateTrainingSession,
 } from '../src/engine/management.js';
-import { evaluateTrade, generateTradeOffers } from '../src/engine/market.js';
+import { evaluateTrade, executeTrade, generateTradeOffers } from '../src/engine/market.js';
 
 const state = createCareer({ seed: 'calendario-bozza-c' });
 assert.equal(weekday(state.calendar.date), 2, 'si parte martedì di preparazione');
@@ -88,6 +88,28 @@ for (const offer of offers) {
   assert.equal(weekday(offer.createdDate), 2, 'offerte il martedì');
   assert.equal(weekday(offer.expiresDate), 5, 'scadenza venerdì');
 }
+// Ultima tornata: offerte martedì settimana 10 accettabili fino a
+// venerdì, giorno della deadline, come nelle settimane precedenti.
+const lastOfferState = createCareer({ seed: 'deadline-0' });
+lastOfferState.week = 10;
+lastOfferState.calendar.date = addDays(roundSunday(lastOfferState.season, 9), 2);
+const lastOffers = generateTradeOffers(lastOfferState);
+assert.ok(lastOffers.length > 0, 'offerte ultima tornata generate il martedì');
+assert.equal(lastOffers[0].expiresDate, tradeDeadlineDate(lastOfferState.season),
+  'ultime offerte scadono il venerdì della deadline');
+lastOfferState.calendar.date = lastOffers[0].expiresDate;
+const acceptedLastOffer = executeTrade(lastOfferState, {
+  fromTeamId: lastOfferState.userTeamId,
+  toTeamId: lastOffers[0].fromTeamId,
+  givePlayerIds: lastOffers[0].givePlayerIds,
+  receivePlayerIds: lastOffers[0].receivePlayerIds,
+  givePickIds: lastOffers[0].givePickIds,
+  receivePickIds: lastOffers[0].receivePickIds,
+  retainedReceivePct: lastOffers[0].retainedReceivePct ?? 0,
+}, { force: true });
+assert.equal(acceptedLastOffer.ok, true,
+  `offerta ultima tornata accettabile venerdì: ${acceptedLastOffer.reason ?? ''}`);
+
 offerState.calendar.date = addDays(tradeDeadlineDate(offerState.season), 1);
 const cpu = offerState.teams[1];
 const blocked = evaluateTrade(offerState, {
@@ -107,8 +129,8 @@ assert.equal(weekday(playoffDate(2026, 'divisional', 2)), 0);
 assert.equal(weekday(playoffDate(2026, 'conference', 0)), 0);
 assert.equal(weekday(finalDate(2026)), 0);
 assert.equal(diffDays(playoffDate(2026, 'conference', 0), finalDate(2026)), 14, 'settimana di riposo prima finale');
-assert.equal(weekday(tradeDeadlineDate(2026)), 2, 'deadline martedì');
-assert.equal(tradeDeadlineDate(2026), addDays(roundSunday(2026, 9), 2), 'deadline martedì dopo settimana 9');
+assert.equal(weekday(tradeDeadlineDate(2026)), 5, 'deadline venerdì');
+assert.equal(tradeDeadlineDate(2026), addDays(roundSunday(2026, 9), 5), 'deadline venerdì settimana 10');
 
 // Stagione intera giorno per giorno + offseason datata con scadenze.
 const career = createCareer({ seed: 'calendario-stagione' });

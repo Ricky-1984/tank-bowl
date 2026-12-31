@@ -1746,6 +1746,7 @@ const GENERATED_ENTRIES = [
   ["Cerca giocatore: …", "Search player: …", "Buscar jugador: …"],
   ["Cerca giocatore…", "Search player…", "Buscar jugador…"],
   ["Chi firmi può essere promosso in rosa (tagliando un giocatore se sei a 53)", "Anyone you sign can be promoted to the roster (by cutting a player if you are at 53)", "Quien firmes puede ascender a la plantilla (cortando a un jugador si estás en 53)"],
+  ["Stagione regolare: offerte martedì con scadenza venerdì, trade deadline venerdì della settimana 10", "Regular season: Tuesday offers expiring Friday, trade deadline on Friday of week 10", "Temporada regular: ofertas el martes con vencimiento el viernes, trade deadline el viernes de la semana 10"],
   ["Conference Finals: trade deadline passata, practice squad gestibile fino a fine stagione", "Conference Finals: trade deadline passed, practice squad manageable until season's end", "Conference Finals: trade deadline pasada, practice squad gestionable hasta fin de temporada"],
   ["Confronta i due giocatori affiancati", "Compare the two players side by side", "Comparar a los dos jugadores lado a lado"],
   ["Confronto con la rosa tipo da 53:", "Comparison with the standard 53-man roster:", "Comparación con la plantilla tipo de 53:"],

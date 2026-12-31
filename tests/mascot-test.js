@@ -194,7 +194,7 @@ assert.ok(identityCss.includes('prefers-reduced-motion'));
 
 // PWA: precache componente e cache v141.
 const sw = read('service-worker.js');
-assert.ok(sw.includes('tank-bowl-v148'));
+assert.ok(sw.includes('tank-bowl-v149'));
 assert.ok(sw.includes('./src/ui/components/team-mascot.js'));
 
 console.log('mascot-test: OK');
