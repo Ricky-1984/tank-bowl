@@ -77,7 +77,7 @@ assert.match(js, /display-mode: standalone/, 'riconosce app installata');
 assert.ok(sw.includes("'./index.html'"), 'precache pagina iniziale (root)');
 assert.ok(sw.includes("'./gioco.html'"), 'precache gioco');
 assert.ok(sw.includes("'./assets/css/landing.css'"), 'precache css landing');
-assert.match(sw, /tank-bowl-v146/);
+assert.match(sw, /tank-bowl-v147/);
 assert.ok(sw.includes("'./assets/vendor/three.module.min.js'"), 'Three.js in precache per stadio offline');
 assert.ok(sw.includes("'./assets/vendor/three.core.min.js'"), 'Three core in precache');
 assert.ok(sw.includes("'./src/ui/components/install-app.js'"), 'modulo installa in precache');
@@ -90,6 +90,27 @@ for (const shot of ['screenshot-home', 'screenshot-lega', 'screenshot-stadio']) 
   assert.match(img, /data:image\/webp;base64,/, `screenshot reale incorporato: ${shot}`);
   assert.ok(img.length < 120000, `screenshot leggero: ${shot}`);
 }
+// Screenshot anche in inglese e spagnolo: file reali 828x644,
+// precache offline e swap al cambio lingua senza ricaricare;
+// l'italiano resta il default in pagina.
+for (const shot of ['screenshot-home', 'screenshot-lega', 'screenshot-stadio']) {
+  assert.ok(page.includes(`data-shot="${shot.replace('screenshot-', '')}"`),
+    `data-shot per swap lingua: ${shot}`);
+  for (const lang of ['en', 'es']) {
+    assert.ok(sw.includes(`'./assets/img/${shot}-${lang}.svg'`),
+      `precache screenshot ${lang}: ${shot}`);
+    const img = read(`assets/img/${shot}-${lang}.svg`);
+    assert.match(img, /width="828" height="644"/, `dimensioni 828x644: ${shot}-${lang}`);
+    assert.match(img, /data:image\/webp;base64,/, `screenshot reale incorporato: ${shot}-${lang}`);
+    assert.ok(img.length < 120000, `screenshot leggero: ${shot}-${lang}`);
+  }
+}
+assert.match(js, /applyLandingScreenshots\(loadLanguage\(\)\)/,
+  'screenshot nella lingua salvata all’apertura');
+assert.match(js, /applyLandingScreenshots\(languageSelect\.value\)/,
+  'screenshot aggiornati al cambio lingua senza ricaricare');
+assert.match(js, /screenshot-\$\{img\.dataset\.shot\}\$\{suffix\}\.svg/,
+  'src screenshot per lingua it/en/es');
 assert.match(page, /Uno sguardo al gioco/);
 assert.match(page, /Lo stadio 3D/, 'screenshot stadio aggiornato al 3D');
 assert.match(page, /124\.000 posti con box VIP e dirigibile sponsor/);
