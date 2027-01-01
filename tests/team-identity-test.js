@@ -4,7 +4,9 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  ALTERNATE_LAUNCH_COST, KIT_MODELS, KIT_TYPES, WORDMARK_STYLES,
+  ALTERNATE_LAUNCH_COST, FACEMASK_STYLES, HELMET_FINISHES, KIT_COLLARS,
+  KIT_MODELS, KIT_PANTS_STRIPES, KIT_SLEEVES, KIT_SOCKS, KIT_TYPES,
+  NUMBER_FONTS, WORDMARK_STYLES,
   alternateLaunchMultiplier, bestSellingJersey, ensureTeamIdentity,
   identityFor, isCaptain, isNumberRetired, kitFor, matchKits,
   monogramFor, resolvedKitColors, retireNumber, wordmarkFor,
@@ -33,7 +35,16 @@ assert.deepEqual(KIT_TYPES, ['home', 'away', 'alternate']);
 assert.deepEqual(KIT_MODELS, [
   'classica', 'maniche-strisce', 'spalle-contrasto',
   'banda-diagonale', 'pannelli-laterali', 'retro',
+  'numeri-spalle', 'colletto-contrasto', 'monocolore',
+  'strisce-petto', 'maniche-colorate', 'gradiente',
 ]);
+assert.deepEqual(KIT_COLLARS, ['v', 'girocollo', 'polo']);
+assert.deepEqual(KIT_SLEEVES, ['corta', 'lunga', 'senza-maniche']);
+assert.deepEqual(KIT_PANTS_STRIPES, ['singola', 'doppia', 'nessuna']);
+assert.deepEqual(KIT_SOCKS, ['squadra', 'bianche', 'strisce']);
+assert.deepEqual(HELMET_FINISHES, ['lucido', 'opaco', 'metallico']);
+assert.deepEqual(FACEMASK_STYLES, ['standard', 'griglia-fitta', 'aperta']);
+assert.deepEqual(NUMBER_FONTS, ['classico', 'universitario', 'moderno']);
 assert.deepEqual(WORDMARK_STYLES, ['classico', 'moderno', 'universitario', 'aggressivo']);
 assert.equal(ALTERNATE_LAUNCH_COST, 6);
 
@@ -124,7 +135,7 @@ assert.equal(isNumberRetired(launch, 88), true);
 assert.equal(retireNumber(launch, legend, 2027), null, 'mai duplicati');
 assert.equal(launch.identity.retiredNumbers.length, 1);
 
-// SVG: tutti i modelli, patch, casco, escape testo.
+// SVG: tutti i modelli, niente patch squadra, casco, escape testo.
 const svgTeam = team();
 ensureTeamIdentity(svgTeam);
 svgTeam.identity.championPatchSeason = 2025;
@@ -132,9 +143,8 @@ for (const model of KIT_MODELS) {
   svgTeam.identity.kits.home.model = model;
   const svg = kitSvg(svgTeam, 'home', { number: 10, name: 'Rossi', view: 'back', captain: true });
   assert.match(svg, new RegExp(`data-kit-model="${model}"`));
-  assert.match(svg, /kit-patch-captain/);
-  assert.match(svg, /kit-patch-champion/);
-  assert.match(svg, />C</);
+  assert.ok(!/kit-team-patch|kit-patch|kit-jock-tag|kit-sleeve-monogram/.test(svg),
+    'niente patch squadra su maglia, come NFL');
   assert.match(svg, /ROSSI/);
 }
 const escaped = kitSvg(svgTeam, 'home', {
@@ -148,6 +158,39 @@ assert.match(helmetSvg(svgTeam, 'home'), /data-helmet-stripe="double"/);
 assert.match(helmetSvg(svgTeam, 'home'), />PW</);
 svgTeam.identity.kits.home.helmetLogo = false;
 assert.ok(!helmetSvg(svgTeam, 'home').includes('>PW<'), 'logo casco off');
+for (const collar of KIT_COLLARS) {
+  svgTeam.identity.kits.home.collar = collar;
+  assert.ok(kitSvg(svgTeam, 'home').includes(`kit-collar-${collar}`), `colletto ${collar}`);
+}
+for (const sleeves of KIT_SLEEVES) {
+  svgTeam.identity.kits.home.sleeves = sleeves;
+  assert.ok(kitSvg(svgTeam, 'home').includes(`data-kit-sleeves="${sleeves}"`), `maniche ${sleeves}`);
+}
+for (const font of NUMBER_FONTS) {
+  svgTeam.identity.kits.home.numberFont = font;
+  assert.ok(kitSvg(svgTeam, 'home').includes(`data-kit-number-font="${font}"`), `font ${font}`);
+}
+for (const stripe of KIT_PANTS_STRIPES) {
+  svgTeam.identity.kits.home.pantsStripe = stripe;
+  const pants = pantsSvg(svgTeam, 'home');
+  assert.ok(pants.includes(`data-pants-stripe="${stripe}"`), `striscia pantaloni ${stripe}`);
+  if (stripe !== 'nessuna') assert.ok(pants.includes(`pants-side-stripe-${stripe}`));
+}
+for (const socks of KIT_SOCKS) {
+  svgTeam.identity.kits.home.socks = socks;
+  assert.ok(pantsSvg(svgTeam, 'home').includes(`data-kit-socks="${socks}"`), `calze ${socks}`);
+}
+for (const finish of HELMET_FINISHES) {
+  svgTeam.identity.kits.home.helmetFinish = finish;
+  assert.ok(helmetSvg(svgTeam, 'home').includes(`data-helmet-finish="${finish}"`), `finitura ${finish}`);
+}
+for (const style of FACEMASK_STYLES) {
+  svgTeam.identity.kits.home.facemaskStyle = style;
+  assert.ok(helmetSvg(svgTeam, 'home').includes(`data-facemask-style="${style}"`), `griglia ${style}`);
+}
+svgTeam.identity.kits.home.visor = true;
+assert.ok(helmetSvg(svgTeam, 'home').includes('helmet-visor'), 'visiera casco');
+assert.ok(playerAvatarSvg(svgTeam.roster[0], svgTeam).includes('avatar-visor'), 'visiera avatar');
 const preview = kitPreviewHtml(svgTeam, 'alternate', { number: 10, name: 'Rossi' });
 for (const caption of ['Casco', 'Fronte', 'Retro', 'Pantaloni']) {
   assert.match(preview, new RegExp(caption));
@@ -158,18 +201,19 @@ for (const style of WORDMARK_STYLES) {
 }
 // Grafica kit ufficiale: tessuto/mesh, cuciture, nome ad arco,
 // nameplate retro, decal casco e palco anteprima.
+svgTeam.identity.kits.home.sleeves = 'corta';
 const richKit = kitSvg(svgTeam, 'home', { number: 20, captain: true });
 for (const marker of [
   '-fabric', '-mesh', 'textPath', 'stroke-dasharray',
-  'kit-integrated-crest', 'kit-chest-panel', 'kit-patch-champion',
+  'kit-shoulder-pads', 'kit-sleeve-cuffs', 'kit-fabric-folds', 'kit-wordmark', 'kit-captain-c',
 ]) {
   assert.ok(richKit.includes(marker), `kit ricco: ${marker}`);
 }
 const backKit = kitSvg(svgTeam, 'home', { number: 20, name: 'Santana', view: 'back' });
-assert.ok(backKit.includes('kit-chest-panel') && backKit.includes('SANTANA'),
-  'nameplate retro su pannello cucito');
-assert.ok(kitSvg(svgTeam, 'home', { number: 20 }).includes('kit-sleeve-monogram'),
-  'monogramma ricamato sulle maniche senza patch capitano');
+assert.ok(backKit.includes('kit-nameplate') && backKit.includes('SANTANA'),
+  'nameplate retro come divise NFL');
+assert.ok(!pantsSvg(svgTeam, 'home').includes('pants-thigh-crest'),
+  'niente patch squadra sui pantaloni, come NFL');
 // Sul petto solo l'ultima parola del nome, come le CPU: la squadra
 // utente ha città vuota e nome intero in un campo solo, e la scritta
 // completa usciva tagliata dal pannello.
@@ -202,20 +246,21 @@ assert.ok(helmetSvg(svgTeam, 'home').includes('helmet-brow-bar-single'),
   'barra sopracciglia singola alta come nella foto, occhi liberi sotto');
 assert.ok(!helmetSvg(svgTeam, 'home').includes('Q40 128 40 141 Q40 154 56 154'),
   'niente anello/maniglia grigia in alto a sinistra della griglia');
-for (const marker of ['pants-thigh-pad', 'pants-side-stripe', 'pants-sock', 'pants-thigh-crest']) {
+svgTeam.identity.kits.home.pantsStripe = 'singola';
+for (const marker of ['pants-thigh-pad', 'pants-pad-stitch', 'pants-side-stripe-singola', 'pants-sock', 'pants-cleats']) {
   assert.ok(pantsSvg(svgTeam, 'home').includes(marker), `pantaloni: ${marker}`);
 }
 assert.ok(preview.includes('identity-preview-wordmark'), 'palco anteprima con wordmark');
 assert.ok(preview.includes('identity-kit-front'), 'fronte dominante anteprima');
 assert.match(wordmarkHtml({ ...svgTeam, name: '<b>Waves</b>' }), /&lt;b&gt;Waves&lt;\/b&gt;/);
 
-// Avatar: kit, patch C e campione dal team.
+// Avatar: kit e C da capitano dal team, niente patch campione.
 const avatarTeam = team();
 ensureTeamIdentity(avatarTeam);
 avatarTeam.identity.championPatchSeason = 2025;
 const avatar = playerAvatarSvg(avatarTeam.roster[0], avatarTeam);
 assert.match(avatar, /avatar-patch-captain/, 'capitano in avatar');
-assert.match(avatar, /avatar-patch-champion/, 'patch campione in avatar');
+assert.ok(!avatar.includes('avatar-patch-champion'), 'niente patch campione in avatar');
 assert.ok(!playerAvatarSvg(avatarTeam.roster[1], avatarTeam).includes('avatar-patch-captain'));
 
 // Vecchio salvataggio senza identity: load/import la completa.
@@ -253,8 +298,9 @@ assert.match(css, /\.identity-editor-grid, \.identity-brand-grid, \.identity-mas
   'controlli impilati su mobile');
 assert.ok(!/(^|\n)\.card \{|(^|\n)body \{/.test(css), 'nessuna regola globale fuori identity');
 const sw = read('service-worker.js');
-assert.match(sw, /tank-bowl-v149/, 'cache v141');
-assert.match(read('src/ui/components/team-kit.js'), /readableOn\(field, \['#ffffff', colors\.trim, '#111111'\]\)/, 'stemma colletto: quasi-nero tra i colori candidati delle lettere');
+assert.match(sw, /tank-bowl-v150/, 'cache v141');
+assert.ok(!/kit-team-patch|pants-thigh-crest/.test(read('src/ui/components/team-kit.js')),
+  'niente patch squadra nel rendering kit');
 for (const asset of ['identity.css', 'team-identity.js', 'team-kit.js']) {
   assert.ok(sw.includes(asset), `precache ${asset}`);
 }
@@ -270,4 +316,4 @@ assert.equal(retiredTeam.roster[0].number, 12);
 assert.notEqual(retiredTeam.roster[1].number, 12);
 assert.ok(retiredTeam.roster[1].number >= 1 && retiredTeam.roster[1].number <= 19);
 
-console.log('OK identità squadra: divise/caschi, monogramma, capitano, patch, numeri ritirati, layout mobile');
+console.log('OK identità squadra: divise/caschi senza patch, monogramma, capitano, numeri ritirati, layout mobile');

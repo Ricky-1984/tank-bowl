@@ -42,11 +42,11 @@ function safeColor(value, fallback) {
 
 // Restituisce markup SVG. decorative=true per le liste, dove il nome del
 // giocatore è già il testo del link: niente doppia lettura screen reader.
-export function playerAvatarSvg(player, team, { decorative = true, kitType = 'home', captain, championPatch } = {}) {
+export function playerAvatarSvg(player, team, { decorative = true, kitType = 'home', captain } = {}) {
   const look = playerAppearance(player);
   const skin = SKIN_TONES[look.skin];
   const hair = HAIR_COLORS[look.hairColor];
-  const identity = team ? ensureTeamIdentity(team) : null;
+  if (team) ensureTeamIdentity(team);
   const kit = team ? kitFor(team, kitType) : null;
   const colors = team ? resolvedKitColors(team, kitType) : null;
   const helmet = colors?.helmet ?? safeColor(team?.color, '#006d77');
@@ -55,7 +55,6 @@ export function playerAvatarSvg(player, team, { decorative = true, kitType = 'ho
   const numberColor = colors?.number ?? '#ffffff';
   const facemask = colors?.facemask ?? '#d7dee6';
   const showCaptain = captain ?? (team ? isCaptain(team, player) : false);
-  const showChampion = championPatch ?? identity?.championPatchSeason ?? false;
   const number = playerNumber(player);
   const hairSides = look.hairStyle === 'rasati' ? '' : `
     <path d="M27 43 q-3 17 3 27 l7 -3 q-4 -12 -2 -24z" fill="${hair}"/>
@@ -74,9 +73,11 @@ export function playerAvatarSvg(player, team, { decorative = true, kitType = 'ho
     <circle cx="50" cy="50" r="48" fill="${accent}" opacity=".22"/>
     <path d="M14 100 q4 -24 36 -24 q32 0 36 24z" fill="${jersey}"/>
     <path d="M38 78 h24 l-4 22 h-16z" fill="${accent}"/>
+    ${kit?.model === 'strisce-petto' ? `<path d="M18 88 h64" stroke="${accent}" stroke-width="5"/>` : ''}
+    ${kit?.model === 'maniche-colorate' ? `<path d="M14 100 q2 -18 14 -22 l5 22z M86 100 q-2 -18 -14 -22 l-5 22z" fill="${accent}"/>` : ''}
+    ${kit?.collar === 'polo' ? `<path d="M38 76 L50 88 L62 76 L58 72 L50 80 L42 72z" fill="${accent}"/>` : kit?.collar === 'girocollo' ? `<path d="M36 76 q14 10 28 0" fill="none" stroke="${accent}" stroke-width="5"/>` : `<path d="M38 76 L50 90 L62 76" fill="none" stroke="${accent}" stroke-width="4"/>`}
     <text x="50" y="96" text-anchor="middle" font-size="13" font-weight="800" fill="${numberColor}">${number}</text>
-    ${showCaptain ? `<g class="avatar-patch-captain"><circle cx="79" cy="89" r="8" fill="#ffffff" stroke="${accent}" stroke-width="2"/><text x="79" y="93" text-anchor="middle" font-size="10" font-weight="900" fill="#111111">C</text></g>` : ''}
-    ${showChampion ? `<g class="avatar-patch-champion"><path d="M14 82 h14 v8 q0 7 -7 9 q-7 -2 -7 -9z" fill="#f2c14e" stroke="#8a5a00" stroke-width="1.5"/><text x="21" y="92" text-anchor="middle" font-size="8" fill="#5c3a00">★</text></g>` : ''}
+    ${showCaptain ? `<g class="avatar-patch-captain"><circle cx="79.8" cy="90" r="8" fill="#000000" opacity=".3"/><circle cx="79" cy="89" r="8" fill="#f4f1e8" stroke="${accent}" stroke-width="2.6"/><circle cx="79" cy="89" r="8" fill="none" stroke="#000000" stroke-opacity=".35" stroke-width="2.6" stroke-dasharray="1.6 1.6"/><text x="79" y="93" text-anchor="middle" font-size="10" font-weight="900" fill="#111111">C</text></g>` : ''}
     ${longHair}
     <ellipse cx="50" cy="55" rx="21" ry="25" fill="${skin}"/>
     ${hairSides}${curls}
@@ -90,8 +91,10 @@ export function playerAvatarSvg(player, team, { decorative = true, kitType = 'ho
       : kit?.helmetStripe === 'none' ? ''
       : `<path d="M46 14 h8 l2 18 h-12z" fill="${colors?.helmetStripe ?? accent}"/>`}
     ${kit?.helmetLogo && team ? `<text x="30" y="38" text-anchor="middle" font-size="9" font-weight="900" fill="${colors.helmetStripe}">${monogramFor(team)}</text><text x="70" y="38" text-anchor="middle" font-size="9" font-weight="900" fill="${colors.helmetStripe}">${monogramFor(team)}</text>` : ''}
+    ${kit?.helmetFinish !== 'opaco' ? `<ellipse cx="39" cy="27" rx="13" ry="6" fill="#ffffff" opacity="${kit?.helmetFinish === 'metallico' ? .42 : .25}" transform="rotate(-18 39 27)"/>` : ''}
     <circle cx="27" cy="50" r="6" fill="${helmet}"/><circle cx="73" cy="50" r="6" fill="${helmet}"/>
-    <path d="M27 58 h46 M32 58 v12 h36 v-12 M42 58 v12 M58 58 v12" fill="none" stroke="${facemask}" stroke-width="3.5" stroke-linecap="round"/>
+    ${kit?.visor ? '<path class="avatar-visor" d="M29 46 h42 l-4 17 q-17 7 -34 0z" fill="#101c2e" opacity=".58" stroke="#bfe9ff" stroke-width="2"/>' : ''}
+    <path d="M27 58 h46 M32 58 v12 h36 v-12 ${kit?.facemaskStyle === 'aperta' ? 'M50 58 v12' : 'M42 58 v12 M58 58 v12'} ${kit?.facemaskStyle === 'griglia-fitta' ? 'M27 64 h46 M37 58 v12 M63 58 v12' : ''}" fill="none" stroke="${facemask}" stroke-width="3.5" stroke-linecap="round"/>
   </svg>`;
 }
 

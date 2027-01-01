@@ -1,5 +1,5 @@
 // Identità visiva squadra: divise, caschi, monogramma, wordmark,
-// capitano, patch campione, numeri ritirati, lancio alternativa
+// capitano, titolo campione, numeri ritirati, lancio alternativa
 // e mascotte (nome, archetipo, accessorio, posa, espressione,
 // copricapo, manto, divisa, numero e taglia).
 // Solo identità/economia merchandising dichiarata: nessun effetto
@@ -14,7 +14,20 @@ export const KIT_MODELS = [
   'banda-diagonale',
   'pannelli-laterali',
   'retro',
+  'numeri-spalle',
+  'colletto-contrasto',
+  'monocolore',
+  'strisce-petto',
+  'maniche-colorate',
+  'gradiente',
 ];
+export const KIT_COLLARS = ['v', 'girocollo', 'polo'];
+export const KIT_SLEEVES = ['corta', 'lunga', 'senza-maniche'];
+export const KIT_PANTS_STRIPES = ['singola', 'doppia', 'nessuna'];
+export const KIT_SOCKS = ['squadra', 'bianche', 'strisce'];
+export const HELMET_FINISHES = ['lucido', 'opaco', 'metallico'];
+export const FACEMASK_STYLES = ['standard', 'griglia-fitta', 'aperta'];
+export const NUMBER_FONTS = ['classico', 'universitario', 'moderno'];
 export const WORDMARK_STYLES = ['classico', 'moderno', 'universitario', 'aggressivo'];
 export const ALTERNATE_LAUNCH_COST = 6; // M€, addebitato dalle finanze.
 // Mascotte: corpo comune + testa per archetipo, divisa a scelta
@@ -23,18 +36,36 @@ export const ALTERNATE_LAUNCH_COST = 6; // M€, addebitato dalle finanze.
 export const MASCOT_ARCHETYPES = [
   'feroce', 'agile', 'uccello', 'mitologica',
   'guerriero', 'robot', 'oggetto', 'natura',
+  'marino', 'insetto', 'dinosauro', 'alieno',
 ];
-export const MASCOT_ACCESSORIES = ['bandiera', 'pallone', 'megafono', 'nessuno'];
-export const MASCOT_POSES = ['saluto', 'esultanza', 'muscoli'];
-export const MASCOT_EXPRESSIONS = ['sorridente', 'fiera', 'grintosa'];
-export const MASCOT_HEADWEAR = ['nessuno', 'cappellino', 'fascia', 'occhiali'];
-export const MASCOT_FUR_TONES = ['naturale', 'squadra', 'chiaro', 'scuro'];
+export const MASCOT_ACCESSORIES = [
+  'bandiera', 'pallone', 'megafono', 'tamburo', 'cartello',
+  'sciarpa', 'guantoni', 'trofeo', 'nessuno',
+];
+export const MASCOT_POSES = [
+  'saluto', 'esultanza', 'muscoli', 'corsa', 'ballo', 'carica', 'inchino',
+];
+export const MASCOT_EXPRESSIONS = [
+  'sorridente', 'fiera', 'grintosa', 'determinata', 'stupita', 'ruggente',
+];
+export const MASCOT_HEADWEAR = [
+  'nessuno', 'cappellino', 'fascia', 'occhiali',
+  'casco', 'corona', 'cowboy', 'cuffia',
+];
+export const MASCOT_FUR_TONES = [
+  'naturale', 'squadra', 'chiaro', 'scuro', 'bicolore', 'maculato', 'metallico',
+];
 export const MASCOT_KITS = ['casa', 'trasferta', 'alternativa'];
+export const MASCOT_OUTFITS = ['divisa', 'allenamento', 'elegante', 'supereroe'];
+export const MASCOT_BUILDS = ['atletica', 'massiccia', 'snella'];
+export const MASCOT_FOOTWEAR = ['scarpe', 'stivali', 'pattini'];
 export const MASCOT_SIZES = ['compatta', 'normale', 'gigante'];
 export const MASCOT_ARCHETYPE_LABELS = {
   feroce: 'Animale feroce', agile: 'Animale agile', uccello: 'Uccello',
   mitologica: 'Creatura mitologica', guerriero: 'Guerriero',
   robot: 'Robot', oggetto: 'Oggetto', natura: 'Natura',
+  marino: 'Animale marino', insetto: 'Insetto',
+  dinosauro: 'Dinosauro', alieno: 'Alieno',
 };
 
 const HELMET_SHELLS = ['primary', 'accent', 'white', 'black'];
@@ -69,8 +100,16 @@ function defaultKit(team, type, seed) {
       helmetStripe: 'single',
       helmetLogo: true,
       facemask: 'grey',
+      facemaskStyle: 'standard',
+      helmetFinish: 'lucido',
+      visor: false,
+      collar: 'v',
+      sleeves: 'corta',
       numberStyle: 'solid',
+      numberFont: 'classico',
       pants: type === 'alternate' ? 'primary' : 'white',
+      pantsStripe: 'singola',
+      socks: 'squadra',
       ...(type === 'alternate' ? { colorSwap: false } : {}),
     };
   }
@@ -95,8 +134,16 @@ function defaultKit(team, type, seed) {
     helmetStripe: pick(HELMET_STRIPES, Math.floor(seed / 17), offset),
     helmetLogo: (seed + offset) % 5 !== 0,
     facemask: pick(FACEMASKS, Math.floor(seed / 23), offset),
+    facemaskStyle: pick(FACEMASK_STYLES, Math.floor(seed / 71), offset),
+    helmetFinish: pick(HELMET_FINISHES, Math.floor(seed / 73), offset),
+    visor: Math.abs(Math.floor(seed / 79) + offset) % 5 === 0,
+    collar: pick(KIT_COLLARS, Math.floor(seed / 83), offset),
+    sleeves: pick(KIT_SLEEVES, Math.floor(seed / 89), offset),
     numberStyle: pick(NUMBER_STYLES, Math.floor(seed / 29), offset),
+    numberFont: pick(NUMBER_FONTS, Math.floor(seed / 97), offset),
     pants: pick(PANTS, Math.floor(seed / 31), offset),
+    pantsStripe: pick(KIT_PANTS_STRIPES, Math.floor(seed / 101), offset),
+    socks: pick(KIT_SOCKS, Math.floor(seed / 103), offset),
     ...(type === 'alternate' ? { colorSwap: false } : {}),
   };
 }
@@ -109,8 +156,16 @@ function sanitizeKit(raw, fallback) {
     helmetStripe: valid(kit.helmetStripe, HELMET_STRIPES, fallback.helmetStripe),
     helmetLogo: typeof kit.helmetLogo === 'boolean' ? kit.helmetLogo : fallback.helmetLogo,
     facemask: valid(kit.facemask, FACEMASKS, fallback.facemask),
+    facemaskStyle: valid(kit.facemaskStyle, FACEMASK_STYLES, fallback.facemaskStyle),
+    helmetFinish: valid(kit.helmetFinish, HELMET_FINISHES, fallback.helmetFinish),
+    visor: typeof kit.visor === 'boolean' ? kit.visor : fallback.visor,
+    collar: valid(kit.collar, KIT_COLLARS, fallback.collar),
+    sleeves: valid(kit.sleeves, KIT_SLEEVES, fallback.sleeves),
     numberStyle: valid(kit.numberStyle, NUMBER_STYLES, fallback.numberStyle),
+    numberFont: valid(kit.numberFont, NUMBER_FONTS, fallback.numberFont),
     pants: valid(kit.pants, PANTS, fallback.pants),
+    pantsStripe: valid(kit.pantsStripe, KIT_PANTS_STRIPES, fallback.pantsStripe),
+    socks: valid(kit.socks, KIT_SOCKS, fallback.socks),
     ...(fallback.colorSwap !== undefined || kit.colorSwap !== undefined
       ? { colorSwap: kit.colorSwap === true }
       : {}),
@@ -131,7 +186,7 @@ const MASCOT_BY_TEAM_NAME = {
   Waves: 'natura', Rockets: 'oggetto', Flames: 'natura', Suns: 'natura',
   Legions: 'guerriero', Eagles: 'uccello', Frost: 'natura', Stags: 'agile',
   Bulls: 'feroce', Coyotes: 'agile', Stallions: 'agile', Oaks: 'natura',
-  Sharks: 'feroce', Anchors: 'oggetto', Navigators: 'guerriero',
+  Sharks: 'marino', Anchors: 'oggetto', Navigators: 'guerriero',
   Corsairs: 'guerriero', Kraken: 'mitologica', Palms: 'natura',
   Dragons: 'mitologica', Comets: 'oggetto', Gorillas: 'feroce',
   Owls: 'uccello', Bison: 'feroce', Miners: 'guerriero', Rhinos: 'feroce',
@@ -140,7 +195,11 @@ const MASCOT_BY_TEAM_NAME = {
 };
 const MASCOT_BY_NAME = [
   [/gorilla|bison|shark|squal|bull|toro|rhino|rinoceronte|hippo|ippopotamo|bear|orso|lions?|leone|tiger|tigre|wolf|lupo|coyote|panther|pantera|jaguar|giaguaro|boar|cinghiale|alligator|alligatore|viking|vichingh/i, 'feroce'],
-  [/fox|volpe|stag|cervo|stallion|cavallo|horse|mustang|rabbit|coniglio|cat|gatto|lynx|lince|deer|antelope|gazzella|ram|ariete|goat|capra|dolphin|delfino/i, 'agile'],
+  [/bee|ape|hornet|calabrone|wasp|vespa|ant|formica|beetle|scarabeo|spider|ragno|mantis|mantide/i, 'insetto'],
+  [/dinosaur|dinosauro|raptor|velociraptor|triceratops|triceratopo|reptile|rettile|lizard|lucertola|gecko/i, 'dinosauro'],
+  [/alien|alieno|martian|marziano|ufo|extraterrestrial|extraterrestre/i, 'alieno'],
+  [/shark|squalo|dolphin|delfino|whale|balena|orca|octopus|polpo|squid|calamaro|seal|foca|turtle|tartaruga/i, 'marino'],
+  [/fox|volpe|stag|cervo|stallion|cavallo|horse|mustang|rabbit|coniglio|cat|gatto|lynx|lince|deer|antelope|gazzella|ram|ariete|goat|capra/i, 'agile'],
   [/eagle|aquila|owl|gufo|hawk|falco|falcon|raven|corvo|cardinal|hawk|bird|uccello|pelican|pellicano|penguin|pinguino/i, 'uccello'],
   [/kraken|dragon|drago|phoenix|fenice|griffin|grifone|unicorn|unicorno|hydra|idra|titan|titano|monster|mostro|serpent|serpente|wyvern|pegasus|pegaso/i, 'mitologica'],
   [/legion|legionari|gladiator|gladiatori|corsair|corsari|pirate|pirati|knight|cavalieri|miners|minatori|royal|reali|navigator|navigatori|warrior|guerrieri|spartan|spartani|centurion|centurioni|vikings|raider|soldier|soldati|samurai|ninja|outlaw|banditi|cowboy|vaquero/i, 'guerriero'],
@@ -149,11 +208,12 @@ const MASCOT_BY_NAME = [
   [/wave|onda|flame|fiamma|sun|sole|frost|ghiaccio|oak|quercia|palm|palma|storm|tempesta|magma|maple|acero|thunder|tuono|lightning|fulmine|river|fiume|mountain|montagna|forest|foresta|volcano|vulcano|tornado|hurricane|uragano|snow|neve|fire|fuoco/i, 'natura'],
 ];
 const MASCOT_BY_LOGO = {
-  '🦍': 'feroce', '🦬': 'feroce', '🦈': 'feroce', '🐂': 'feroce', '🦏': 'feroce',
+  '🦍': 'feroce', '🦬': 'feroce', '🐂': 'feroce', '🦏': 'feroce',
   '🦛': 'feroce', '🐻': 'feroce', '🦁': 'feroce', '🐯': 'feroce', '🐺': 'feroce',
   '🐊': 'feroce', '🐗': 'feroce',
   '🦊': 'agile', '🦌': 'agile', '🐴': 'agile', '🐰': 'agile', '🐱': 'agile',
-  '🐬': 'agile', '🐐': 'agile',
+  '🐐': 'agile', '🦈': 'marino', '🐬': 'marino', '🐳': 'marino', '🐙': 'marino',
+  '🐝': 'insetto', '🐜': 'insetto', '🦖': 'dinosauro', '👽': 'alieno',
   '🦅': 'uccello', '🦉': 'uccello', '🦉‍': 'uccello', '🐦': 'uccello',
   '🦆': 'uccello', '🐧': 'uccello',
   '🐙': 'mitologica', '🐉': 'mitologica', '🦄': 'mitologica', '🐲': 'mitologica',
@@ -201,6 +261,7 @@ const MASCOT_DEFAULT_NAMES = [
 const MASCOT_ARCHETYPE_NAMES = {
   feroce: 'Bruto', agile: 'Scatto', uccello: 'Ala', mitologica: 'Mito',
   guerriero: 'Gladio', robot: 'Robo', oggetto: 'Tankino', natura: 'Natura',
+  marino: 'Pinna', insetto: 'Ronzo', dinosauro: 'Rex', alieno: 'Zorg',
 };
 
 export function automaticMascotArchetype(team) {
@@ -264,6 +325,15 @@ function sanitizeMascot(team, raw, seed, isUser) {
     kit: valid(mascot.kit, MASCOT_KITS,
       isUser || Math.abs(Math.floor(seed / 61)) % 10 < 7 ? 'casa'
         : Math.abs(Math.floor(seed / 61)) % 10 < 9 ? 'alternativa' : 'trasferta'),
+    outfit: valid(mascot.outfit, MASCOT_OUTFITS,
+      isUser || Math.abs(Math.floor(seed / 107)) % 10 < 6
+        ? 'divisa' : pick(MASCOT_OUTFITS.slice(1), Math.floor(seed / 107))),
+    build: valid(mascot.build, MASCOT_BUILDS,
+      isUser || Math.abs(Math.floor(seed / 109)) % 10 < 6
+        ? 'atletica' : pick(MASCOT_BUILDS.slice(1), Math.floor(seed / 109))),
+    footwear: valid(mascot.footwear, MASCOT_FOOTWEAR,
+      isUser || Math.abs(Math.floor(seed / 113)) % 10 < 7
+        ? 'scarpe' : pick(MASCOT_FOOTWEAR.slice(1), Math.floor(seed / 113))),
     size: valid(mascot.size, MASCOT_SIZES,
       isUser || Math.abs(Math.floor(seed / 67)) % 10 < 7
         ? 'normale' : pick(['compatta', 'gigante'], Math.floor(seed / 67))),
@@ -288,6 +358,9 @@ export function mascotFor(team) {
     headwear: mascot.headwear,
     furTone: mascot.furTone,
     kit: mascot.kit,
+    outfit: mascot.outfit,
+    build: mascot.build,
+    footwear: mascot.footwear,
     size: mascot.size,
     number: mascot.number,
   };
@@ -421,7 +494,9 @@ export function resolvedKitColors(team, type = 'home') {
     primary, accent, white: '#ffffff', black: '#16181d',
   }[kit.helmetShell];
   const facemask = { accent, grey: '#9aa7b4', black: '#16181d' }[kit.facemask];
-  const pants = { primary, accent, white: '#ffffff' }[kit.pants];
+  const pants = kit.model === 'monocolore' ? jersey
+    : { primary, accent, white: '#ffffff' }[kit.pants];
+  const socks = kit.socks === 'bianche' ? '#ffffff' : trim;
   const number = readableOn(jersey, ['#ffffff', '#111111', trim]);
   return {
     type: kitType,
@@ -435,6 +510,7 @@ export function resolvedKitColors(team, type = 'home') {
     helmetStripe: readableOn(shell, [accent, primary, '#ffffff', '#111111']),
     facemask,
     pants,
+    socks,
     number,
     numberOutline: readableOn(number, [jersey, trim, '#111111', '#ffffff']),
   };

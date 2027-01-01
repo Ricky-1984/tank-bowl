@@ -4,9 +4,10 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  MASCOT_ACCESSORIES, MASCOT_ARCHETYPES, MASCOT_EXPRESSIONS,
-  MASCOT_FUR_TONES, MASCOT_HEADWEAR, MASCOT_KITS, MASCOT_POSES,
-  MASCOT_SIZES, automaticMascotArchetype, ensureTeamIdentity, mascotFor,
+  MASCOT_ACCESSORIES, MASCOT_ARCHETYPES, MASCOT_BUILDS, MASCOT_EXPRESSIONS,
+  MASCOT_FOOTWEAR, MASCOT_FUR_TONES, MASCOT_HEADWEAR, MASCOT_KITS,
+  MASCOT_OUTFITS, MASCOT_POSES, MASCOT_SIZES,
+  automaticMascotArchetype, ensureTeamIdentity, mascotFor,
 } from '../src/engine/team-identity.js';
 import { mascotSvg } from '../src/ui/components/team-mascot.js';
 import { deriveStadiumVisualModel } from '../src/engine/stadium-visual.js';
@@ -20,14 +21,31 @@ const team = (extra = {}) => ({
 });
 
 // Costanti complete.
-assert.deepEqual(MASCOT_ARCHETYPES,
-  ['feroce', 'agile', 'uccello', 'mitologica', 'guerriero', 'robot', 'oggetto', 'natura']);
-assert.deepEqual(MASCOT_ACCESSORIES, ['bandiera', 'pallone', 'megafono', 'nessuno']);
-assert.deepEqual(MASCOT_POSES, ['saluto', 'esultanza', 'muscoli']);
-assert.deepEqual(MASCOT_EXPRESSIONS, ['sorridente', 'fiera', 'grintosa']);
-assert.deepEqual(MASCOT_HEADWEAR, ['nessuno', 'cappellino', 'fascia', 'occhiali']);
-assert.deepEqual(MASCOT_FUR_TONES, ['naturale', 'squadra', 'chiaro', 'scuro']);
+assert.deepEqual(MASCOT_ARCHETYPES, [
+  'feroce', 'agile', 'uccello', 'mitologica', 'guerriero', 'robot',
+  'oggetto', 'natura', 'marino', 'insetto', 'dinosauro', 'alieno',
+]);
+assert.deepEqual(MASCOT_ACCESSORIES, [
+  'bandiera', 'pallone', 'megafono', 'tamburo', 'cartello',
+  'sciarpa', 'guantoni', 'trofeo', 'nessuno',
+]);
+assert.deepEqual(MASCOT_POSES, [
+  'saluto', 'esultanza', 'muscoli', 'corsa', 'ballo', 'carica', 'inchino',
+]);
+assert.deepEqual(MASCOT_EXPRESSIONS, [
+  'sorridente', 'fiera', 'grintosa', 'determinata', 'stupita', 'ruggente',
+]);
+assert.deepEqual(MASCOT_HEADWEAR, [
+  'nessuno', 'cappellino', 'fascia', 'occhiali',
+  'casco', 'corona', 'cowboy', 'cuffia',
+]);
+assert.deepEqual(MASCOT_FUR_TONES, [
+  'naturale', 'squadra', 'chiaro', 'scuro', 'bicolore', 'maculato', 'metallico',
+]);
 assert.deepEqual(MASCOT_KITS, ['casa', 'trasferta', 'alternativa']);
+assert.deepEqual(MASCOT_OUTFITS, ['divisa', 'allenamento', 'elegante', 'supereroe']);
+assert.deepEqual(MASCOT_BUILDS, ['atletica', 'massiccia', 'snella']);
+assert.deepEqual(MASCOT_FOOTWEAR, ['scarpe', 'stivali', 'pattini']);
 assert.deepEqual(MASCOT_SIZES, ['compatta', 'normale', 'gigante']);
 
 // Le 32 squadre di una carriera nuova hanno tutte mascotte valida.
@@ -43,6 +61,9 @@ for (const t of career.teams) {
   assert.ok(MASCOT_HEADWEAR.includes(m.headwear));
   assert.ok(MASCOT_FUR_TONES.includes(m.furTone));
   assert.ok(MASCOT_KITS.includes(m.kit));
+  assert.ok(MASCOT_OUTFITS.includes(m.outfit));
+  assert.ok(MASCOT_BUILDS.includes(m.build));
+  assert.ok(MASCOT_FOOTWEAR.includes(m.footwear));
   assert.ok(MASCOT_SIZES.includes(m.size));
   assert.match(m.number, /^\d{2}$/);
 }
@@ -58,6 +79,7 @@ assert.deepEqual(mascotFor(roma), {
   name: 'Gladio', archetype: 'guerriero', archetypeChoice: 'auto',
   accessory: 'bandiera', pose: 'saluto', expression: 'sorridente',
   headwear: 'nessuno', furTone: 'naturale', kit: 'casa',
+  outfit: 'divisa', build: 'atletica', footwear: 'scarpe',
   size: 'normale', number: '00',
 });
 // Trappole substring: Stallions non è feroce per "lion", Navigators non per "gator".
@@ -66,6 +88,10 @@ assert.equal(automaticMascotArchetype(team({ city: 'Porto', name: 'Navigators' }
 assert.equal(automaticMascotArchetype(team({ city: 'Monte', name: 'Eagles' })), 'uccello');
 assert.equal(automaticMascotArchetype(team({ city: 'Duna', name: 'Dragons' })), 'mitologica');
 assert.equal(automaticMascotArchetype(team({ city: '', name: 'Robo City Bots', logo: '🤖' })), 'robot');
+assert.equal(automaticMascotArchetype(team({ city: 'Lago', name: 'Sharks' })), 'marino');
+assert.equal(automaticMascotArchetype(team({ city: 'Campo', name: 'Bees' })), 'insetto');
+assert.equal(automaticMascotArchetype(team({ city: 'Valle', name: 'Raptors' })), 'dinosauro');
+assert.equal(automaticMascotArchetype(team({ city: 'Orbita', name: 'Aliens' })), 'alieno');
 
 // Vecchio salvataggio senza mascotte: completato in place, riferimento stabile.
 const old = team();
@@ -80,7 +106,8 @@ const custom = team({ identity: { mascot: {
   name: '  <b>Capitan</b>   "Tank" 12345678901234567890 ',
   archetype: 'robot', accessory: 'megafono', pose: 'muscoli',
   expression: 'grintosa', headwear: 'occhiali', furTone: 'scuro',
-  kit: 'alternativa', size: 'gigante', number: 7,
+  kit: 'alternativa', outfit: 'supereroe', build: 'massiccia',
+  footwear: 'stivali', size: 'gigante', number: 7,
 } } });
 const cm = mascotFor(custom);
 assert.equal(cm.archetype, 'robot');
@@ -90,13 +117,17 @@ assert.equal(cm.expression, 'grintosa');
 assert.equal(cm.headwear, 'occhiali');
 assert.equal(cm.furTone, 'scuro');
 assert.equal(cm.kit, 'alternativa');
+assert.equal(cm.outfit, 'supereroe');
+assert.equal(cm.build, 'massiccia');
+assert.equal(cm.footwear, 'stivali');
 assert.equal(cm.size, 'gigante');
 assert.equal(cm.number, '07');
 assert.ok(!/[<>&"']/.test(cm.name) && cm.name.length <= 24);
 const broken = team({ identity: { mascot: {
   name: '', archetype: 'drago', accessory: 'spada', pose: 'volo',
   expression: 'triste', headwear: 'corona', furTone: 'viola',
-  kit: 'allenamento', size: 'enorme', number: 'abc',
+  kit: 'allenamento', outfit: 'smoking', build: 'enorme',
+  footwear: 'sandali', size: 'enorme', number: 'abc',
 } } });
 const bm = mascotFor(broken);
 assert.equal(bm.archetypeChoice, 'auto');
@@ -106,6 +137,9 @@ assert.ok(MASCOT_EXPRESSIONS.includes(bm.expression));
 assert.ok(MASCOT_HEADWEAR.includes(bm.headwear));
 assert.ok(MASCOT_FUR_TONES.includes(bm.furTone));
 assert.ok(MASCOT_KITS.includes(bm.kit));
+assert.ok(MASCOT_OUTFITS.includes(bm.outfit));
+assert.ok(MASCOT_BUILDS.includes(bm.build));
+assert.ok(MASCOT_FOOTWEAR.includes(bm.footwear));
 assert.ok(MASCOT_SIZES.includes(bm.size));
 assert.match(bm.number, /^\d{2}$/);
 assert.equal(mascotFor(team({ identity: { mascot: { number: 250 } } })).number, '99');
@@ -148,6 +182,19 @@ for (const furTone of MASCOT_FUR_TONES) {
 for (const kit of MASCOT_KITS) {
   assert.ok(mascotSvg(roma, { kit }).includes(`data-mascot-kit="${kit}"`), kit);
 }
+for (const outfit of MASCOT_OUTFITS) {
+  const svg = mascotSvg(roma, { outfit });
+  assert.ok(svg.includes(`data-mascot-outfit="${outfit}"`), outfit);
+  assert.ok(svg.includes(`mascot-outfit-${outfit}`), outfit);
+}
+for (const build of MASCOT_BUILDS) {
+  assert.ok(mascotSvg(roma, { build }).includes(`data-mascot-build="${build}"`), build);
+}
+for (const footwear of MASCOT_FOOTWEAR) {
+  const svg = mascotSvg(roma, { footwear });
+  assert.ok(svg.includes(`data-mascot-footwear="${footwear}"`), footwear);
+  if (footwear !== 'scarpe') assert.ok(svg.includes(`mascot-footwear-${footwear}`), footwear);
+}
 for (const size of MASCOT_SIZES) {
   assert.ok(mascotSvg(roma, { size }).includes(`data-mascot-size="${size}"`), size);
 }
@@ -155,6 +202,12 @@ const customSvg = mascotSvg(roma, { number: '84', expression: 'grintosa' });
 assert.ok(customSvg.includes('>84<') && customSvg.includes('data-mascot-number="84"'));
 assert.ok(mascotSvg(roma).includes('mascot-cape'), 'mantello guerriero');
 assert.ok(mascotSvg(team({ identity: { mascot: { archetype: 'mitologica' } } })).includes('mascot-wings'));
+for (const marker of ['mascot-wordmark', 'mascot-neck-shadow', 'mascot-jersey-folds', 'mascot-number-stitch', 'mascot-head-costume', 'mascot-fur-collar', 'mascot-costume-seam']) {
+  assert.ok(mascotSvg(team()).includes(marker), `dettaglio costume mascotte: ${marker}`);
+}
+assert.ok(mascotSvg(team({ identity: { mascot: { archetype: 'feroce' } } })).includes('mascot-fur-tufts'));
+assert.ok(mascotSvg(team({ identity: { mascot: { archetype: 'robot' } } })).includes('mascot-metal-panels'));
+assert.ok(mascotSvg(team({ identity: { mascot: { archetype: 'marino' } } })).includes('mascot-scales'));
 assert.ok(mascotSvg(team({ identity: { mascot: { archetype: 'agile' } } })).includes('mascot-tail'));
 assert.ok(mascotSvg(roma).includes('>RG<'), 'monogramma Roma');
 assert.ok(mascotSvg(roma, { decorative: true }).includes('aria-hidden="true"'));
@@ -170,6 +223,8 @@ const settings = read('src/ui/pages/settings.js');
 assert.ok(settings.includes('identity-mascot-card') && settings.includes('Nome mascotte'));
 assert.ok(settings.includes('Numero maglia') && settings.includes('Espressione'));
 assert.ok(settings.includes('Copricapo') && settings.includes('Manto'));
+assert.ok(settings.includes('Outfit') && settings.includes('Corporatura'));
+assert.ok(settings.includes('Calzature'));
 assert.ok(settings.includes('fuori dallo') && settings.includes('piazzale'));
 assert.ok(settings.includes('Automatico (') && settings.includes('nessun bonus'));
 const match = read('src/ui/pages/match.js');
@@ -188,13 +243,15 @@ assert.ok(stadium3d.includes('group.position.set(plazaX, 1.32, plazaZ)'));
 assert.ok(stadium3d.includes('startMascotAnimation'));
 assert.ok(stadium3d.includes('prefers-reduced-motion'));
 assert.ok(stadium3d.includes('dataset.mascotAnimated'));
+assert.ok(stadium3d.includes('mascotOutfit') && stadium3d.includes('mascotBuild'));
+assert.ok(stadium3d.includes("mascot.pose === 'ballo'"));
 const identityCss = read('assets/css/identity.css');
 assert.ok(identityCss.includes('.identity-mascot-grid'));
 assert.ok(identityCss.includes('prefers-reduced-motion'));
 
 // PWA: precache componente e cache v141.
 const sw = read('service-worker.js');
-assert.ok(sw.includes('tank-bowl-v149'));
+assert.ok(sw.includes('tank-bowl-v150'));
 assert.ok(sw.includes('./src/ui/components/team-mascot.js'));
 
 console.log('mascot-test: OK');

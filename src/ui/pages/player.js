@@ -75,7 +75,7 @@ function playerKitStrip(player, team, season) {
     brand.append(mark);
   }
   if (captain) brand.append(el('span', 'player-status-badge', 'C · Capitano'));
-  if (championPatch) brand.append(el('span', 'player-status-badge', '🏆 Patch campione'));
+  if (championPatch) brand.append(el('span', 'player-status-badge', '🏆 Campione in carica'));
   if (brand.children.length) strip.append(brand);
   return strip.children.length ? strip : null;
 }

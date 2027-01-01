@@ -1102,7 +1102,7 @@ export function ensureCpuAlternateLaunches(state) {
   return launched;
 }
 
-// Patch campione: la squadra che ha vinto il titolo nella stagione
+// Titolo campione: la squadra che ha vinto il titolo nella stagione
 // precedente archiviata in history la indossa per tutta la stagione
 // successiva (CPU incluse). Idempotente a ogni ensure: deriva solo
 // da history, nessuna stagione.js da toccare.

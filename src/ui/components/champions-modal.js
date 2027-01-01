@@ -190,7 +190,7 @@ export function showChampionsModal(team, { animations = true, onClose = null } =
     name.append(el('span', null, teamName));
   }
   // I due protagonisti con kit e casco reali del campione: numero,
-  // cognome, patch campione e C se capitano. In flusso con wrap,
+  // cognome e C se capitano. In flusso con wrap,
   // niente overlay sull'illustrazione.
   const kitStrip = el('div', 'champions-kit-strip');
   kitStrip.style.cssText = 'display:flex;flex-wrap:wrap;justify-content:center;gap:.6rem 1.2rem;margin:.4rem 0;max-width:100%';

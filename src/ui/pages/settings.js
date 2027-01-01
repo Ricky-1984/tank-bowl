@@ -10,9 +10,11 @@ import { showConfirmDialog } from '../components/message-dialog.js';
 import { setupInstallButton } from '../components/install-app.js';
 import { capSummary, formatMoney } from '../../engine/finances.js';
 import {
-  KIT_MODELS, KIT_TYPES, MASCOT_ACCESSORIES, MASCOT_ARCHETYPES,
-  MASCOT_ARCHETYPE_LABELS, MASCOT_EXPRESSIONS, MASCOT_FUR_TONES,
-  MASCOT_HEADWEAR, MASCOT_KITS, MASCOT_POSES, MASCOT_SIZES, WORDMARK_STYLES,
+  FACEMASK_STYLES, HELMET_FINISHES, KIT_COLLARS, KIT_MODELS, KIT_PANTS_STRIPES,
+  KIT_SLEEVES, KIT_SOCKS, KIT_TYPES, MASCOT_ACCESSORIES, MASCOT_ARCHETYPES,
+  MASCOT_ARCHETYPE_LABELS, MASCOT_BUILDS, MASCOT_EXPRESSIONS, MASCOT_FOOTWEAR,
+  MASCOT_FUR_TONES, MASCOT_HEADWEAR, MASCOT_KITS, MASCOT_OUTFITS,
+  MASCOT_POSES, MASCOT_SIZES, NUMBER_FONTS, WORDMARK_STYLES,
   automaticMascotArchetype, bestSellingJersey, ensureTeamIdentity,
   isCaptain, isNumberRetired, mascotFor, retireNumber,
 } from '../../engine/team-identity.js';
@@ -27,25 +29,67 @@ const KIT_MODEL_LABELS = {
   'banda-diagonale': 'Banda diagonale',
   'pannelli-laterali': 'Pannelli laterali',
   retro: 'Retro',
+  'numeri-spalle': 'Numeri sulle spalle',
+  'colletto-contrasto': 'Colletto a contrasto',
+  monocolore: 'Monocolore',
+  'strisce-petto': 'Strisce sul petto',
+  'maniche-colorate': 'Maniche colorate',
+  gradiente: 'Gradiente',
+};
+const KIT_COLLAR_LABELS = { v: 'Colletto a V', girocollo: 'Girocollo', polo: 'Polo' };
+const KIT_SLEEVE_LABELS = {
+  corta: 'Maniche corte', lunga: 'Maniche lunghe', 'senza-maniche': 'Senza maniche',
+};
+const KIT_PANTS_STRIPE_LABELS = {
+  singola: 'Striscia singola', doppia: 'Striscia doppia', nessuna: 'Nessuna striscia',
+};
+const KIT_SOCK_LABELS = {
+  squadra: 'Colori squadra', bianche: 'Bianche', strisce: 'A strisce',
+};
+const HELMET_FINISH_LABELS = {
+  lucido: 'Lucido', opaco: 'Opaco', metallico: 'Metallico',
+};
+const FACEMASK_STYLE_LABELS = {
+  standard: 'Standard', 'griglia-fitta': 'Griglia fitta', aperta: 'Aperta',
+};
+const NUMBER_FONT_LABELS = {
+  classico: 'Classico', universitario: 'Universitario', moderno: 'Moderno',
 };
 const STYLE_LABELS = {
   classico: 'Classico', moderno: 'Moderno',
   universitario: 'Universitario', aggressivo: 'Aggressivo',
 };
 const MASCOT_ACCESSORY_LABELS = {
-  bandiera: 'Bandiera', pallone: 'Pallone', megafono: 'Megafono', nessuno: 'Nessuno',
+  bandiera: 'Bandiera', pallone: 'Pallone', megafono: 'Megafono',
+  tamburo: 'Tamburo', cartello: 'Cartello', sciarpa: 'Sciarpa',
+  guantoni: 'Guantoni', trofeo: 'Trofeo', nessuno: 'Nessuno',
 };
 const MASCOT_POSE_LABELS = {
   saluto: 'Saluto', esultanza: 'Esultanza', muscoli: 'Muscoli',
+  corsa: 'Corsa', ballo: 'Ballo', carica: 'Carica', inchino: 'Inchino',
 };
 const MASCOT_EXPRESSION_LABELS = {
   sorridente: 'Sorridente', fiera: 'Fiera', grintosa: 'Grintosa',
+  determinata: 'Determinata', stupita: 'Stupita', ruggente: 'Ruggente',
 };
 const MASCOT_HEADWEAR_LABELS = {
-  nessuno: 'Nessuno', cappellino: 'Cappellino', fascia: 'Fascia', occhiali: 'Occhiali da sole',
+  nessuno: 'Nessuno', cappellino: 'Cappellino', fascia: 'Fascia',
+  occhiali: 'Occhiali da sole', casco: 'Casco', corona: 'Corona',
+  cowboy: 'Cappello cowboy', cuffia: 'Cuffia',
 };
 const MASCOT_FUR_TONE_LABELS = {
   naturale: 'Naturale', squadra: 'Colori squadra', chiaro: 'Chiaro', scuro: 'Scuro',
+  bicolore: 'Bicolore', maculato: 'Maculato', metallico: 'Metallico',
+};
+const MASCOT_OUTFIT_LABELS = {
+  divisa: 'Divisa', allenamento: 'Allenamento',
+  elegante: 'Elegante', supereroe: 'Supereroe',
+};
+const MASCOT_BUILD_LABELS = {
+  atletica: 'Atletica', massiccia: 'Massiccia', snella: 'Snella',
+};
+const MASCOT_FOOTWEAR_LABELS = {
+  scarpe: 'Scarpe', stivali: 'Stivali', pattini: 'Pattini',
 };
 const MASCOT_KIT_LABELS = {
   casa: 'Casa', trasferta: 'Trasferta', alternativa: 'Alternativa',
@@ -94,7 +138,7 @@ function renderIdentityEditor(team, ctx) {
     'Personalizzazione gratis: cambia solo l’aspetto della squadra, nessun bonus in partita o al morale. Ogni modifica si salva subito.'));
   if (identity.championPatchSeason) {
     intro.append(el('p', null,
-      `Patch campione ${identity.championPatchSeason} sulla maglia.`));
+      `Campioni ${identity.championPatchSeason}: titolo da difendere.`));
   }
   const selector = el('div', 'identity-kit-selector');
   selector.setAttribute('role', 'group');
@@ -134,6 +178,12 @@ function renderIdentityEditor(team, ctx) {
       identitySelect('Modello maglia',
         KIT_MODELS.map((model) => [model, KIT_MODEL_LABELS[model]]),
         kit.model, update('model')),
+      identitySelect('Colletto',
+        KIT_COLLARS.map((item) => [item, KIT_COLLAR_LABELS[item]]),
+        kit.collar, update('collar')),
+      identitySelect('Maniche',
+        KIT_SLEEVES.map((item) => [item, KIT_SLEEVE_LABELS[item]]),
+        kit.sleeves, update('sleeves')),
       identitySelect('Casco', [
         ['primary', 'Colore principale'], ['accent', 'Colore secondario'],
         ['white', 'Bianco'], ['black', 'Nero'],
@@ -144,13 +194,28 @@ function renderIdentityEditor(team, ctx) {
       identitySelect('Griglia casco', [
         ['accent', 'Colore secondario'], ['grey', 'Grigia'], ['black', 'Nera'],
       ], kit.facemask, update('facemask')),
+      identitySelect('Tipo griglia',
+        FACEMASK_STYLES.map((item) => [item, FACEMASK_STYLE_LABELS[item]]),
+        kit.facemaskStyle, update('facemaskStyle')),
+      identitySelect('Finitura casco',
+        HELMET_FINISHES.map((item) => [item, HELMET_FINISH_LABELS[item]]),
+        kit.helmetFinish, update('helmetFinish')),
       identitySelect('Numeri', [
         ['solid', 'Pieni'], ['outline', 'Contorno'], ['shadow', 'Con ombra'],
       ], kit.numberStyle, update('numberStyle')),
+      identitySelect('Carattere numeri',
+        NUMBER_FONTS.map((item) => [item, NUMBER_FONT_LABELS[item]]),
+        kit.numberFont, update('numberFont')),
       identitySelect('Pantaloni', [
         ['primary', 'Colore principale'], ['accent', 'Colore secondario'],
         ['white', 'Bianchi'],
       ], kit.pants, update('pants')),
+      identitySelect('Striscia pantaloni',
+        KIT_PANTS_STRIPES.map((item) => [item, KIT_PANTS_STRIPE_LABELS[item]]),
+        kit.pantsStripe, update('pantsStripe')),
+      identitySelect('Calze',
+        KIT_SOCKS.map((item) => [item, KIT_SOCK_LABELS[item]]),
+        kit.socks, update('socks')),
     );
     const logoCheck = el('label', 'identity-check');
     const logoInput = document.createElement('input');
@@ -159,6 +224,13 @@ function renderIdentityEditor(team, ctx) {
     logoInput.addEventListener('change', () => update('helmetLogo')(logoInput.checked));
     logoCheck.append(logoInput, el('span', null, 'Monogramma sul casco'));
     controls.append(logoCheck);
+    const visorCheck = el('label', 'identity-check');
+    const visorInput = document.createElement('input');
+    visorInput.type = 'checkbox';
+    visorInput.checked = kit.visor;
+    visorInput.addEventListener('change', () => update('visor')(visorInput.checked));
+    visorCheck.append(visorInput, el('span', null, 'Visiera casco'));
+    controls.append(visorCheck);
     if (selectedKit === 'alternate') {
       const invert = el('button', 'button', 'Inverti colori alternativa');
       invert.type = 'button';
@@ -285,6 +357,9 @@ function renderIdentityEditor(team, ctx) {
       mascotSelect('Copricapo', MASCOT_HEADWEAR, MASCOT_HEADWEAR_LABELS, 'headwear'),
       mascotSelect('Manto', MASCOT_FUR_TONES, MASCOT_FUR_TONE_LABELS, 'furTone'),
       mascotSelect('Divisa', MASCOT_KITS, MASCOT_KIT_LABELS, 'kit'),
+      mascotSelect('Outfit', MASCOT_OUTFITS, MASCOT_OUTFIT_LABELS, 'outfit'),
+      mascotSelect('Corporatura', MASCOT_BUILDS, MASCOT_BUILD_LABELS, 'build'),
+      mascotSelect('Calzature', MASCOT_FOOTWEAR, MASCOT_FOOTWEAR_LABELS, 'footwear'),
       numberLabel,
       mascotSelect('Taglia', MASCOT_SIZES, MASCOT_SIZE_LABELS, 'size'),
     );

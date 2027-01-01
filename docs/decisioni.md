@@ -223,3 +223,42 @@
   guardrail invariati. Cache v148.
 
 - 2026-12-31: correzione anomalia scambi su richiesta Riccardo: la trade deadline passa dal martedì dopo la settimana 9 al venerdì della settimana 10. Le offerte dell'ultima tornata arrivano martedì e restano accettabili fino alla loro scadenza del venerdì, come nelle settimane precedenti; dal sabato scambi chiusi fino all'offseason. Cache v149.
+
+- 2027-01-01: ampliamento divise e mascotte su branch
+  `frizz/divise-mascotte-realistiche` su richiesta Riccardo
+  ("Aumenta le soluzioni riguardanti le divise e la mascotte
+  rendendole più realistiche possibili"). Divise: 12 modelli maglia
+  (aggiunti numeri sulle spalle, colletto a contrasto, monocolore,
+  strisce sul petto, maniche colorate, gradiente), colletto
+  V/girocollo/polo, maniche corte/lunghe/senza maniche, carattere
+  numeri classico/universitario/moderno, striscia pantaloni
+  singola/doppia/nessuna, calze squadra/bianche/a strisce, casco
+  lucido/opaco/metallico con visiera opzionale e griglia
+  standard/fitta/aperta; avatar giocatore allineato a colletto,
+  modello, finitura, visiera e griglia. Mascotte: 12 archetipi
+  (aggiunti animale marino, insetto, dinosauro, alieno), accessori
+  tamburo/cartello/sciarpa/guantoni/trofeo, pose
+  corsa/ballo/carica/inchino, espressioni
+  determinata/stupita/ruggente, copricapi casco/corona/cowboy/cuffia,
+  manti bicolore/maculato/metallico, outfit
+  divisa/allenamento/elegante/supereroe, corporatura
+  atletica/massiccia/snella e calzature scarpe/stivali/pattini;
+  rendering SVG e mascotte 3D fuori stadio aggiornati, animazioni
+  per le nuove pose. CPU deterministiche con le stesse opzioni,
+  utente classico di partenza, vecchi salvataggi completati al
+  caricamento, etichette tradotte EN/ES, nessun bonus di gioco.
+  Cache v150.
+- 2027-01-01 sera: Riccardo ha osservato che sulle maglie NFL vere
+  le patch squadra non ci sono mai, su maglia e pantaloni, e ha
+  chiesto di toglierle migliorando la maglia; mascotte ancora poco
+  reali. Tolte patch petto/maniche/jock tag/stemma coscia/patch
+  campione e patch petto mascotte; resta solo la C da capitano sul
+  petto, come NFL vera. Maglia stile NFL: wordmark piccolo sopra
+  numero grande, spalle da paraspalle con cuciture, polsini
+  elastici, torso mesh, pieghe tessuto, nameplate retro, pantaloni
+  con protezioni cucite e tacchetti. Mascotte proporzioni da
+  costume indossato (testa ridotta, corpo/braccia/gambe più
+  massicci, occhi più piccoli, collo in pelo, cucitura e texture
+  pelo), anche in 3D. Solo presentazione, cache v150, branch
+  `frizz/divise-mascotte-realistiche` da pushare dopo approvazione,
+  main intatto.
