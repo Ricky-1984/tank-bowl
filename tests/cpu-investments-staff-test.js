@@ -245,6 +245,14 @@ assert.equal(WEEKS_PER_SEASON, 23);
   const construction = planCpuInvestments(state)
     .filter((a) => a.type === 'construction');
   assert.ok(construction.length >= 15, `cantieri CPU: ${construction.length}`);
+  // Progetto composto (2027-01-02): più lavori in un unico
+  // cantiere entro il tetto annuo, sequenze non identiche.
+  assert.ok(construction.filter((a) => (a.items?.length ?? 0) >= 2).length
+    >= construction.length / 2, 'cantieri composti con più lavori');
+  assert.ok(construction.every((a) => a.cost <= 70.01),
+    'costo entro il tetto annuo massimo 70 M€');
+  assert.ok(new Set(construction.map((a) => (a.items ?? []).join('|'))).size >= 5,
+    'sequenze lavori diverse tra CPU');
   assert.ok(state.teams.filter((t) => !t.isUser && t.stadium.project).length >= 15);
   assert.equal(user.stadium.project, null, 'nessun cantiere automatico utente');
   const userAfter = JSON.stringify({

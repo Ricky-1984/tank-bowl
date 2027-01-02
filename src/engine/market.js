@@ -14,11 +14,11 @@ import { ROSTER_TEMPLATE } from './team-generator.js';
 import {
   addDeadMoney, addLedger, capPayroll, capSummary, checkSalaryCap,
   contractCapHit, contractSalaryForSeason, contractSalarySchedule,
-  contractTermLimit, deadMoneyForSeason, economyIndexFactor, ensureContract,
+  contractTermLimit, deadMoneyForSeason, economyIndexFactor, ensureContract, extensionTermLimit,
   ensureEconomy, ensureFinances, formatMoney, guaranteedPctFor,
   guaranteedRemaining,
   incomeMultiplier, minimumException, minimumSalary, payroll,
-  pricePhaseMultiplier, rookieSalary, roundMoney, salaryCapForSeason,
+  pricePhaseMultiplier, rookieSalary, roundMoney, salaryCapForSeason, tvBaseAnnual,
   salaryFor, signingBonusProration, staffPayroll,
 } from './finances.js';
 import { addDays, diffDays, formatDateShort, tradeDeadlineDate, weekday } from './calendar.js';
@@ -270,7 +270,7 @@ export function packageTradeValue(values) {
 export const FREE_AGENT_SIGNING_BONUS_RATE = 0.16;
 
 // Contratto riforma: stipendio dichiarato = cap hit, indicizzato
-// +2%/anno come il cap; bonus solo anticipo dentro lo stipendio
+// +1,25%/anno come il cap; bonus solo anticipo dentro lo stipendio
 // (cashAdvance detratto dal cash della stagione di anticipo in
 // payroll), niente quota bonus sopra il cap per i nuovi contratti.
 export function reformContract(state, player, salary, years, {
@@ -981,7 +981,7 @@ export function cpuOffseasonPlan(state, team) {
   // Introiti attesi approssimati (TV+sponsor indicizzati + stadio):
   // serve solo a non impegnare un monte cash insostenibile.
   const expectedRevenue = roundMoney(
-    (84 + (team.finance?.sponsor?.annual ?? 29)) * incomeMultiplier(state) + 55);
+    (tvBaseAnnual(state) + (team.finance?.sponsor?.annual ?? 29)) * incomeMultiplier(state) + 55);
   const cashPayrollBudget = roundMoney(expectedRevenue - staffCash - 16);
   const struggling = cash < 0 || (summary.capSpace ?? 0) < 2
     || payrollCash > cashPayrollBudget + 15;
@@ -1529,10 +1529,11 @@ export function renewCpuContracts(state, { maxPerTeam = 4 } = {}) {
         : player.age <= 29 ? (player.overall >= 84 ? 5 : 4)
           : player.age <= 31 ? 3 : 2;
       const allowedYears = Array.from(
-        { length: contractTermLimit(player) }, (_, index) => index + 1)
+        { length: extensionTermLimit(player) }, (_, index) => index + 1)
         .filter((value) => value >= Math.max(1, preferredYears - 2));
-      const years = inReformWindow ? 2 : expiryBucketYears(state, team, player,
-        Math.min(preferredYears, contractTermLimit(player)), allowedYears);
+      const years = inReformWindow ? Math.min(2, extensionTermLimit(player))
+        : expiryBucketYears(state, team, player,
+          Math.min(preferredYears, extensionTermLimit(player)), allowedYears);
       // Offerta vicina alla domanda: sconto solo se budget/cassa
       // stringono, premio se il nucleo è giovane e forte.
       const factor = inReformWindow ? 1.02
@@ -2448,7 +2449,7 @@ export function renewalEligible(state, team, player) {
 // basso per i veterani in declino: chi cala può anche scendere di
 // prezzo rispetto al contratto attuale.
 export function renewalDemand(player, state = null, years = 2) {
-  const term = clamp(Math.round(years) || 2, 1, contractTermLimit(player));
+  const term = clamp(Math.round(years) || 2, 1, extensionTermLimit(player));
   const market = state
     ? salaryFor(player, { state, years: term })
       * (1 + (freeAgentDemandFactor(state, player) - 1) * 0.5)
@@ -2468,7 +2469,7 @@ export function renewalDemand(player, state = null, years = 2) {
 export function renewalAcceptanceChance(player, { salary, years, state = null } = {}) {
   const demand = renewalDemand(player, state, years);
   const ratio = demand > 0 ? (Number(salary) || 0) / demand : 1;
-  const term = clamp(Math.round(years) || 2, 1, contractTermLimit(player));
+  const term = clamp(Math.round(years) || 2, 1, extensionTermLimit(player));
   const morale = Number.isFinite(player.morale) ? player.morale : 65;
   let chance = 0.78 + (ratio - 1) * 1.8 + (morale - 65) / 220;
   // Età e durata: il veterano vuole sicurezza, il giovane forte
@@ -2499,7 +2500,7 @@ export function proposeRenewal(state, teamId, playerId, { salary, years } = {}) 
   if (!today && player.renewalRejectedWeek === weekKey) {
     return { ok: false, reason: 'Ha appena rifiutato: riprova dalla prossima settimana' };
   }
-  const term = clamp(Math.round(years) || 2, 1, contractTermLimit(player));
+  const term = clamp(Math.round(years) || 2, 1, extensionTermLimit(player));
   const offer = Math.round(clamp(Number(salary) || renewalDemand(player, state, term), 0.3, 48) * 100) / 100;
   const signingBonus = Math.round(offer * 0.15 * 100) / 100;
   if (offer > minimumException(state) && team.finance.cash - signingBonus < -25) {

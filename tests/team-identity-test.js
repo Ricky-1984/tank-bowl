@@ -298,7 +298,7 @@ assert.match(css, /\.identity-editor-grid, \.identity-brand-grid, \.identity-mas
   'controlli impilati su mobile');
 assert.ok(!/(^|\n)\.card \{|(^|\n)body \{/.test(css), 'nessuna regola globale fuori identity');
 const sw = read('service-worker.js');
-assert.match(sw, /tank-bowl-v150/, 'cache v141');
+assert.match(sw, /tank-bowl-v151/, 'cache v141');
 assert.ok(!/kit-team-patch|pants-thigh-crest/.test(read('src/ui/components/team-kit.js')),
   'niente patch squadra nel rendering kit');
 for (const asset of ['identity.css', 'team-identity.js', 'team-kit.js']) {

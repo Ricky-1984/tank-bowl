@@ -26,7 +26,7 @@ assert.equal(guaranteedPctFor({ overall: 85 }, 2), 0.35);
 assert.ok(scarcityPremiumFactor({ role: 'WR', overall: 90 }) > 1.39);
 assert.ok(scarcityPremiumFactor({ role: 'QB', overall: 90 }) < 1.21);
 
-// Free agency lunga: schedule +2%, niente bonus sopra cap.
+// Free agency lunga: schedule +1,25%, niente bonus sopra cap.
 fresh.phase = 'offseason-free-agency';
 const fa = { ...fresh.teams[0].roster[0], id: 'fa-riforma', name: 'Stella Riforma',
   role: 'WR', age: 25, overall: 88, potential: 90, morale: 70,
@@ -47,17 +47,20 @@ core.overall = 86; core.age = 26; core.morale = 90;
 core.contract = { salary: 3, baseSalary: 3, yearsLeft: 2, type: 'veteran',
   guaranteedPct: 0.4, bonusProration: [],
   salarySchedule: [{season:fresh.season,salary:3},{season:fresh.season+1,salary:3.06}] };
-const demand = renewalDemand(core, fresh, 5);
-assert.ok(renewalAcceptanceChance(core, { salary: demand, years: 5, state: fresh }) >= 0.65);
+const demand = renewalDemand(core, fresh, 4);
+assert.ok(renewalAcceptanceChance(core, { salary: demand, years: 4, state: fresh }) >= 0.65);
 let ext = null;
 for (let i=0;i<8 && !ext?.accepted;i++) {
   delete core.renewalRetryDate; delete core.renewalRejectedWeek;
+  // Estensione max 6 anni totali inclusi i 2 rimasti: chiedere 5
+  // anni viene limitato a 4 (riequilibrio 2027-01-02).
   ext = proposeRenewal(fresh, team.id, core.id, { salary: demand * 1.25, years: 5 });
 }
 assert.equal(ext.accepted, true);
 assert.equal(core.contract.salary, 3, 'stipendio corrente invariato');
 assert.equal(ext.extensionStartSeason, fresh.season + 2);
-assert.equal(core.contract.yearsLeft, 7);
+assert.equal(ext.years, 4, 'estensione limitata a 6 anni totali');
+assert.equal(core.contract.yearsLeft, 6);
 
 // Transizione salvataggio esistente idempotente.
 const old = createCareer({ seed: 'riforma-transizione' });

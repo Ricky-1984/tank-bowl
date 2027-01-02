@@ -1,7 +1,7 @@
 // Finanze: salary cap obbligatorio di 132,5 M€ per ogni carriera,
 // senza scelta a inizio carriera. Combinata decisa da Riccardo il
 // 2026-12-29 dopo l'analisi dei liberi 90+ impiccati dal cap:
-// tetto +2% ogni anno, introiti generici +2,1% ogni anno e prezzi
+// tetto +1,25% ogni anno, introiti generici +1,6% ogni anno e prezzi
 // dei nuovi contratti -15% rispetto alla curva precedente, poi
 // +1% ogni anno. Nelle carriere già avviate niente salti
 // retroattivi: stagione in corso, partite giocate e contratti
@@ -73,8 +73,20 @@ export const SALARY_CAP_MINIMUM_EXCEPTION = 1.2;
 // servono solo ad ancorare la transizione dei salvataggi esistenti.
 export const INCOME_GROWTH_STEP = 1.042;
 export const SALARY_CAP_GROWTH_STEP = 1.04;
-export const SALARY_CAP_ANNUAL_GROWTH = 1.02;
-export const INCOME_ANNUAL_GROWTH = 1.021;
+// Combinata 2026-12-29 (cap +2%, introiti +2,1%): resta solo
+// come serie precedente all'adozione del riequilibrio 2027-01-02.
+export const COMBINED_CAP_ANNUAL_GROWTH = 1.02;
+export const COMBINED_INCOME_ANNUAL_GROWTH = 1.021;
+// Riequilibrio economico 2027-01-02 (consigliata simulata):
+// cap +1,25%/anno, introiti generici +1,6%/anno, diritti TV
+// base 62 M€ nelle nuove carriere e discesa graduale
+// 78 -> 72 -> 66 -> 62 in quelle esistenti. Prezzi dei nuovi
+// contratti invariati (-15% poi +1%/anno).
+export const SALARY_CAP_ANNUAL_GROWTH = 1.0125;
+export const INCOME_ANNUAL_GROWTH = 1.016;
+export const TV_BASE_NEW_CAREER = 62;
+export const TV_BASE_LEGACY = 84;
+export const TV_BASE_TRANSITION = [78, 72, 66, 62];
 export const NEW_CONTRACT_PRICE_CUT = 0.85;
 export const NEW_CONTRACT_ANNUAL_GROWTH = 1.01;
 
@@ -141,6 +153,24 @@ export function ensureEconomy(state, { defaultMode = 'cap130', baseSeason = null
     economy.scarcityPhaseStart = economy.reformStartSeason;
     economy.reformExistingCareer = Boolean(existingCareer);
     economy.reformTransitionVersion = existingCareer ? 0 : 1;
+  }
+  // Riequilibrio economico (2027-01-02): carriere nuove a regime
+  // pieno dalla base (TV 62 da subito). Un salvataggio esistente
+  // adotta senza salti retroattivi: stagione in corso se già in
+  // offseason (prima che la stagione parta), altrimenti dalla
+  // prossima; in preseason la free agency è già chiusa, quindi
+  // l'adozione slitta alla stagione successiva per non cambiare
+  // cap e TV dopo le firme. Contratti firmati mai riscritti.
+  if (!Number.isInteger(economy.balanceStartSeason)) {
+    const season = Number.isInteger(state.season) ? state.season : economy.baseSeason;
+    const phase = String(state.phase ?? '');
+    const existingCareer = Array.isArray(state.teams) && state.teams.length
+      && (season > economy.baseSeason
+        || state.teams.some((team) => team?.finance));
+    economy.balanceExistingCareer = Boolean(existingCareer);
+    economy.balanceStartSeason = existingCareer
+      ? (phase.startsWith('offseason') ? season : season + 1)
+      : economy.baseSeason;
   }
   // Regime prezzi (Fase 3 scarsità/prezzi veri): una carriera nuova
   // parte subito a prezzi pieni; un salvataggio esistente (prima
@@ -226,25 +256,89 @@ function annualSeries(state, season, { baseValue, legacyValue, annualGrowth, cut
     * Math.pow(annualGrowth, currentSeason - (start - 1) - (cut === 1 ? 0 : 1));
 }
 
+export function balanceStartSeason(state) {
+  if (!state || typeof state !== 'object') return null;
+  ensureEconomy(state);
+  return state.economy.balanceStartSeason;
+}
+
+// Serie cap/introiti con riequilibrio: prima dell'adozione vale
+// la combinata (+2% / +2,1%); dall'adozione il cap cresce
+// dell'1,25% dal livello della stagione precedente (nessun salto
+// retroattivo) e gli introiti restano al livello precedente nella
+// stagione di adozione, poi +1,6%/anno. Nelle carriere nuove
+// (adozione alla base) le serie partono dai valori base.
+function balancedSeries(state, season, { baseValue, legacyValue, combinedGrowth, balanceGrowth, freezeAdoptionYear }) {
+  ensureEconomy(state);
+  const baseSeason = state.economy.baseSeason;
+  const balanceStart = state.economy.balanceStartSeason;
+  const currentSeason = Number.isInteger(season) ? season : baseSeason;
+  const combined = (value) => annualSeries(state, value, {
+    baseValue, legacyValue, annualGrowth: combinedGrowth,
+  });
+  if (balanceStart <= baseSeason) {
+    return baseValue * Math.pow(balanceGrowth, Math.max(0, currentSeason - baseSeason));
+  }
+  if (currentSeason < balanceStart) return combined(currentSeason);
+  const anchorSeason = freezeAdoptionYear ? balanceStart : balanceStart - 1;
+  return combined(balanceStart - 1)
+    * Math.pow(balanceGrowth, Math.max(0, currentSeason - anchorSeason));
+}
+
 export function incomeMultiplier(state, season = state?.season) {
   if (!state || typeof state !== 'object') return 1;
-  return annualSeries(state, season, {
-    baseValue: 1, legacyValue: legacyIncome, annualGrowth: INCOME_ANNUAL_GROWTH,
+  return balancedSeries(state, season, {
+    baseValue: 1, legacyValue: legacyIncome,
+    combinedGrowth: COMBINED_INCOME_ANNUAL_GROWTH,
+    balanceGrowth: INCOME_ANNUAL_GROWTH,
+    freezeAdoptionYear: true,
   });
 }
 
 export function salaryCapForSeason(state, season = state?.season) {
-  return roundMoney(annualSeries(state, season, {
+  return roundMoney(balancedSeries(state, season, {
     baseValue: SALARY_CAP_BASE, legacyValue: legacyCap,
-    annualGrowth: SALARY_CAP_ANNUAL_GROWTH,
+    combinedGrowth: COMBINED_CAP_ANNUAL_GROWTH,
+    balanceGrowth: SALARY_CAP_ANNUAL_GROWTH,
+    freezeAdoptionYear: false,
   }));
+}
+
+// Diritti TV base annui (prima del moltiplicatore introiti):
+// 62 M€ nelle nuove carriere; nei salvataggi esistenti 84 fino
+// all'adozione, poi discesa graduale 78 -> 72 -> 66 -> 62.
+export function tvBaseAnnual(state, season = state?.season) {
+  if (!state || typeof state !== 'object') return TV_BASE_LEGACY;
+  ensureEconomy(state);
+  const baseSeason = state.economy.baseSeason;
+  const balanceStart = state.economy.balanceStartSeason;
+  const currentSeason = Number.isInteger(season) ? season : baseSeason;
+  if (balanceStart <= baseSeason) return TV_BASE_NEW_CAREER;
+  if (currentSeason < balanceStart) return TV_BASE_LEGACY;
+  return TV_BASE_TRANSITION[Math.min(
+    TV_BASE_TRANSITION.length - 1, currentSeason - balanceStart,
+  )];
+}
+
+// Tassi dichiarati della stagione: combinata prima dell'adozione,
+// riequilibrio dall'adozione in poi (testi Finanze/news).
+export function economyGrowthRates(state, season = state?.season) {
+  if (!state || typeof state !== 'object') {
+    return { cap: '+1,25%', income: '+1,6%', balanced: true };
+  }
+  ensureEconomy(state);
+  const currentSeason = Number.isInteger(season) ? season : state.economy.baseSeason;
+  const balanced = currentSeason >= state.economy.balanceStartSeason;
+  return balanced
+    ? { cap: '+1,25%', income: '+1,6%', balanced: true }
+    : { cap: '+2%', income: '+2,1%', balanced: false };
 }
 
 // Indice prezzi dei nuovi contratti (mercato, rookie scale, minimo
 // ed eccezione minimo): -15% rispetto alla curva precedente dal
-// via della combinata, poi +1% ogni anno, mentre il cap sale del
-// 2%: il tetto si allenta in termini reali di circa un punto
-// l'anno. I contratti già firmati non vengono mai riscritti.
+// via della combinata, poi +1% ogni anno, mentre il cap sale
+// dell'1,25% dal riequilibrio 2027-01-02. I contratti già firmati
+// non vengono mai riscritti.
 export function economyIndexFactor(state, season = state?.season) {
   if (!state || typeof state !== 'object') return 1;
   return annualSeries(state, season, {
@@ -636,6 +730,15 @@ export function contractTermLimit(player) {
   return 6;
 }
 
+// Estensioni (riequilibrio 2027-01-02): massimo 6 anni totali
+// inclusi quelli rimasti sul contratto corrente (restano 1 anno
+// -> estensione max 5; restano 2 -> max 4), sempre entro il tetto
+// per età. I contratti esistenti da 7-8 anni restano invariati.
+export function extensionTermLimit(player) {
+  const yearsLeft = Math.max(0, Math.round(Number(player?.contract?.yearsLeft) || 0));
+  return Math.max(1, Math.min(contractTermLimit(player), 6 - yearsLeft));
+}
+
 export function guaranteedPctFor(player, years, { renewal = false } = {}) {
   const term = clamp(Math.round(years) || 1, 1, 6);
   if (renewal) return 0.5;
@@ -644,7 +747,7 @@ export function guaranteedPctFor(player, years, { renewal = false } = {}) {
   return 0.35;
 }
 
-// Stipendi annuali indicizzati al cap (+2%/anno): quota cap quasi
+// Stipendi annuali indicizzati al cap (+1,25%/anno): quota cap quasi
 // costante per tutta la durata, prezzo dichiarato = cap hit.
 export function contractSalarySchedule(startSeason, firstSalary, years) {
   const term = clamp(Math.round(years) || 1, 1, 6);
@@ -1143,8 +1246,9 @@ const GENERIC_REVENUE_KINDS = new Set(['biglietti', 'merch', 'servizi', 'tv', 's
 export function addLedger(state, team, label, amount, kind = 'varie') {
   ensureTeamFinances(state, team);
   ensureEconomy(state);
-  // Aumento generico degli introiti: +2,1% ogni anno su tutte
-  // le entrate di lega/stadio. I
+  // Aumento generico degli introiti: +1,6% ogni anno dal
+  // riequilibrio (+2,1% prima dell'adozione) su tutte le entrate
+  // di lega/stadio. I
   // trasferimenti tra squadre (kind mercato) non sono introiti.
   const scaled = amount > 0 && (GENERIC_REVENUE_KINDS.has(kind)
     || (kind === 'stadio' && /naming/i.test(label)))
@@ -1331,11 +1435,10 @@ export function applyWeeklyFinances(state, key) {
   const weeks = 23; // 18 regular + Wild Card, Divisional, finali conf., riposo, finale
   const report = {};
   for (const team of state.teams) {
-    // Diritti TV ritoccati dopo le masse lunghe: a 68 metà lega
-    // in rosso entro la 6ª stagione, a 76 cassa mediana quasi a
-    // zero dopo 8 (40 carriere x 8). 84 tiene il freno cassa
-    // senza strangolare le carriere lunghe.
-    const tv = 84 / weeks;
+    // Diritti TV base dal riequilibrio 2027-01-02: 62 M€ nelle
+    // nuove carriere, discesa 78 -> 72 -> 66 -> 62 in quelle
+    // esistenti; il ledger applica il moltiplicatore introiti.
+    const tv = tvBaseAnnual(state) / weeks;
     const sponsor = sponsorWeeklyAmount(state, team);
     const salaries = payroll(team, state.season) / weeks;
     const staff = staffPayroll(team, state) / weeks;
@@ -1425,7 +1528,7 @@ export function financeSummary(state, team) {
   const staff = staffPayroll(team, state);
   const effects = stadiumEffects(state, team);
   const revenueFactor = incomeMultiplier(state);
-  const weeklyIncome = roundMoney((84 / 23 + sponsorWeeklyAmount(state, team) + effects.namingWeekly + effects.blimpWeekly) * revenueFactor);
+  const weeklyIncome = roundMoney((tvBaseAnnual(state) / 23 + sponsorWeeklyAmount(state, team) + effects.namingWeekly + effects.blimpWeekly) * revenueFactor);
   const weeklyExpenses = roundMoney((salaries + staff + merchAnnualCost(team.finance.merchLevel)) / 23 + effects.weeklyMaintenance + effects.constructionWeekly);
   const bestJersey = bestSellingJersey(team);
   return {
@@ -1444,6 +1547,8 @@ export function financeSummary(state, team) {
     sponsor: team.finance.sponsor,
     sponsorExitPenalty: sponsorExitPenalty(state, team),
     incomeMultiplier: revenueFactor,
+    tvBaseAnnual: tvBaseAnnual(state),
+    growthRates: economyGrowthRates(state),
     attendance: team.finance.attendance,
     homeGames: team.finance.homeGames,
     averageAttendance: team.finance.homeGames
@@ -1549,7 +1654,7 @@ export function projectedOperatingBalance(state, team) {
   const homeIncome = attendance * perSpectator / 1e6 * 8.5;
   const sponsorBonuses = (team.finance.sponsor.winBonus || 0) * expectedWins(state, team)
     + (team.finance.sponsor.playoffBonus || 0) * 0.4;
-  const contractual = 84 + 9 /* premio piazzamento atteso */
+  const contractual = tvBaseAnnual(state) + 9 /* premio piazzamento atteso */
     + (team.finance.sponsor.annual || 0) + sponsorBonuses
     + effects.namingEffectiveAnnual + effects.blimpAnnual;
   const costs = payroll(team, state.season) + staffPayroll(team, state)
@@ -1604,17 +1709,20 @@ function cloneSectors(sectors) {
 }
 // Candidati cantiere: angoli, upgrade lati/angoli, box VIP,
 // servizi, strutture, dirigibile. Competono per NPV, non a scala.
-function constructionCandidates(state, team) {
+function constructionCandidates(state, team, base = null) {
   const stadium = ensureStadium(state, team);
+  const baseSectors = base?.sectors ?? stadium.sectors;
+  const baseFacilities = base?.facilities ?? stadium.facilities;
+  const baseExtras = base?.extras ?? stadium.extras;
   const candidates = [];
-  const add = (label, mutate) => {
-    const sectors = cloneSectors(stadium.sectors);
-    const facilities = { ...stadium.facilities };
-    const extras = { ...stadium.extras };
+  const add = (label, kind, mutate) => {
+    const sectors = cloneSectors(baseSectors);
+    const facilities = { ...baseFacilities };
+    const extras = { ...baseExtras };
     if (mutate(sectors, facilities, extras) === false) return;
-    candidates.push({ label, draft: { sectors, facilities, extras, label } });
+    candidates.push({ label, kind, draft: { sectors, facilities, extras, label } });
   };
-  add('Angoli scoperti', (sectors) => {
+  add('Angoli scoperti', 'sector-corners-open', (sectors) => {
     let changed = false;
     for (const sector of SECTORS) {
       if (sector.kind === 'corner' && sectors[sector.id].type === 'none') {
@@ -1624,32 +1732,38 @@ function constructionCandidates(state, team) {
     return changed;
   });
   for (const kind of ['side', 'corner']) {
-    add(kind === 'side' ? 'Upgrade tribune laterali' : 'Upgrade angoli', (sectors) => {
-      let changed = false;
-      for (const sector of SECTORS) {
-        if (sector.kind !== kind) continue;
-        const index = TYPE_ORDER.indexOf(sectors[sector.id].type);
-        if (index > 0 && index < TYPE_ORDER.length - 1) {
-          sectors[sector.id].type = TYPE_ORDER[index + 1]; changed = true;
+    add(kind === 'side' ? 'Upgrade tribune laterali' : 'Upgrade angoli',
+      kind === 'side' ? 'sector-sides-all' : 'sector-corners-all', (sectors) => {
+        let changed = false;
+        for (const sector of SECTORS) {
+          if (sector.kind !== kind) continue;
+          const index = TYPE_ORDER.indexOf(sectors[sector.id].type);
+          if (index > 0 && index < TYPE_ORDER.length - 1) {
+            sectors[sector.id].type = TYPE_ORDER[index + 1]; changed = true;
+          }
         }
-      }
-      return changed;
-    });
+        return changed;
+      });
   }
   for (const kind of ['side', 'corner']) {
-    add(kind === 'side' ? 'Upgrade una tribuna laterale' : 'Upgrade un angolo', (sectors) => {
-      for (const sector of SECTORS) {
-        if (sector.kind !== kind) continue;
-        const index = TYPE_ORDER.indexOf(sectors[sector.id].type);
-        if (index > 0 && index < TYPE_ORDER.length - 1) {
-          sectors[sector.id].type = TYPE_ORDER[index + 1];
-          return true;
+    add(kind === 'side' ? 'Upgrade una tribuna laterale' : 'Upgrade un angolo',
+      kind === 'side' ? 'sector-side-one' : 'sector-corner-one', (sectors) => {
+        // La tribuna meno sviluppata per prima: il catino cresce
+        // equilibrato invece di alzare sempre lo stesso settore.
+        const targets = SECTORS.filter((sector) => sector.kind === kind)
+          .sort((a, b) => TYPE_ORDER.indexOf(sectors[a.id].type)
+            - TYPE_ORDER.indexOf(sectors[b.id].type));
+        for (const sector of targets) {
+          const index = TYPE_ORDER.indexOf(sectors[sector.id].type);
+          if (index > 0 && index < TYPE_ORDER.length - 1) {
+            sectors[sector.id].type = TYPE_ORDER[index + 1];
+            return true;
+          }
         }
-      }
-      return false;
-    });
+        return false;
+      });
   }
-  add('Box VIP', (sectors) => {
+  add('Box VIP', 'vip', (sectors) => {
     let changed = false;
     for (const sector of SECTORS) {
       if (['double', 'triple'].includes(sectors[sector.id].type)
@@ -1660,7 +1774,7 @@ function constructionCandidates(state, team) {
     return changed;
   });
   for (const service of ['bar', 'shop', 'restaurant']) {
-    add(`Servizi: ${service}`, (sectors) => {
+    add(`Servizi: ${service}`, `service-${service}`, (sectors) => {
       let changed = false;
       for (const sector of SECTORS) {
         if (sectors[sector.id].type !== 'none'
@@ -1672,13 +1786,13 @@ function constructionCandidates(state, team) {
     });
   }
   for (const facility of FACILITIES) {
-    add(`${facility.label} +1`, (sectors, facilities) => {
+    add(`${facility.label} +1`, `facility-${facility.id}`, (sectors, facilities) => {
       if (facilities[facility.id] >= 5) return false;
       facilities[facility.id] += 1;
       return true;
     });
   }
-  add('Dirigibile sponsor', (sectors, facilities, extras) => {
+  add('Dirigibile sponsor', 'blimp', (sectors, facilities, extras) => {
     if (extras.blimp) return false;
     extras.blimp = true;
     return true;
@@ -1689,12 +1803,15 @@ function constructionCandidates(state, team) {
 // NPV a 10 anni di un candidato: delta incassi casa (presenze
 // marginali riempite al 72%), naming indotto, dirigibile,
 // servizi/strutture via moltiplicatori, manutenzione extra.
-export function constructionCandidateValue(state, team, candidate) {
+export function constructionCandidateValue(state, team, candidate, base = null) {
   const stadium = ensureStadium(state, team);
-  const estimate = estimateProject(stadium, candidate.draft.sectors,
+  const baseStadium = base
+    ? { ...stadium, sectors: base.sectors, facilities: base.facilities, extras: base.extras, project: null }
+    : stadium;
+  const estimate = estimateProject(baseStadium, candidate.draft.sectors,
     candidate.draft.facilities, candidate.draft.extras);
   if (!estimate.valid || !estimate.changed || estimate.cost <= 0) return null;
-  const before = stadiumEffects(state, team);
+  const before = stadiumEffects(state, { ...team, stadium: baseStadium });
   const fakeTeam = {
     ...team,
     stadium: {
@@ -1723,8 +1840,16 @@ export function constructionCandidateValue(state, team, candidate) {
     + 7.5 * (after.foodMultiplier - before.foodMultiplier));
   // Naming indotto dalla capienza maggiore + dirigibile dedicato.
   deltaAnnual += Math.max(0, estimate.capacityDelta) / 10000 * 0.55;
-  if (candidate.draft.extras.blimp && !stadium.extras.blimp) {
+  if (candidate.draft.extras.blimp && !baseStadium.extras.blimp) {
     deltaAnnual += BLIMP.annualSponsor;
+  }
+  // Settori: valore dichiarato di atmosfera, vantaggio casa e
+  // prestigio oltre ai biglietti marginali (2027-01-02: senza,
+  // il NPV dei settori restava sempre negativo e le CPU non
+  // coprivano mai una tribuna in dieci anni).
+  if (estimate.capacityDelta > 0) {
+    deltaAnnual += Math.max(0, after.atmosphere - before.atmosphere) * 0.12
+      + Math.max(0, after.homeAdvantage - before.homeAdvantage) * 1.5;
   }
   // Strutture: valore dichiarato prudente (crescita/recuperi per
   // allenamento/medico, atmosfera/domanda/vantaggio casa per
@@ -1732,18 +1857,18 @@ export function constructionCandidateValue(state, team, candidate) {
   // saltate dal planner a favore dei soli posti (2026-12-29:
   // comfort/parcheggi/maxischermo a livello 1 per tutte le CPU).
   for (const id of ['training', 'medical']) {
-    const delta = candidate.draft.facilities[id] - stadium.facilities[id];
+    const delta = candidate.draft.facilities[id] - baseStadium.facilities[id];
     if (delta > 0) deltaAnnual += delta * 0.9;
   }
   for (const id of ['comfort', 'parking', 'screen']) {
-    const delta = candidate.draft.facilities[id] - stadium.facilities[id];
+    const delta = candidate.draft.facilities[id] - baseStadium.facilities[id];
     if (delta > 0) deltaAnnual += delta * 0.7;
   }
   // Servizi nuovi per settore: valore dichiarato oltre ai
   // moltiplicatori, altrimenti il NPV resta negativo a presenze
   // basse e i servizi non vengono mai costruiti.
   for (const sector of SECTORS) {
-    const beforeServices = stadium.sectors[sector.id].services.length;
+    const beforeServices = baseStadium.sectors[sector.id].services.length;
     const afterServices = candidate.draft.sectors[sector.id].services.length;
     if (afterServices > beforeServices) {
       deltaAnnual += (afterServices - beforeServices) * 0.15;
@@ -1795,6 +1920,41 @@ function planCpuCommercial(state, team, actions) {
   }
 }
 
+// Preferenze stadio per personalità (2027-01-02): prima la
+// personalità cambiava solo riserva/tetto e tutte le CPU
+// costruivano la stessa sequenza. Pesi dichiarati sul punteggio,
+// più una variazione deterministica per squadra/stagione/tipo di
+// lavoro: gli stadi divergono, le regole restano uguali per tutti.
+const STADIUM_PERSONALITY_WEIGHTS = {
+  spendacciona: { sector: 8, 'sector-sides-all': 18, 'sector-corners-all': 12, service: 8, vip: 7, blimp: 6, facility: 1 },
+  aggressiva: { sector: 7, 'sector-sides-all': 15, 'sector-corners-all': 10, service: 7, vip: 5, blimp: 4, facility: 2 },
+  verticale: { sector: 3, 'sector-sides-all': 8, service: 6, vip: 4, blimp: 3, facility: 3, 'facility-screen': 7, 'facility-comfort': 4 },
+  passaggio: { sector: 3, 'sector-sides-all': 8, service: 6, vip: 4, blimp: 3, facility: 3, 'facility-screen': 7, 'facility-comfort': 4 },
+  fisica: { sector: 2, service: 2, vip: 2, blimp: 2, facility: 5, 'facility-training': 8, 'facility-medical': 6 },
+  corsa: { sector: 2, service: 2, vip: 2, blimp: 2, facility: 5, 'facility-training': 8, 'facility-parking': 4 },
+  difensiva: { sector: 3, service: 2, vip: 3, blimp: 2, facility: 5, 'facility-medical': 6, 'facility-comfort': 4 },
+  ricostruzione: { sector: 1, service: 3, vip: 1, blimp: 3, facility: 6 },
+  equilibrata: { sector: 4, 'sector-sides-all': 10, service: 5, vip: 4, blimp: 3, facility: 3 },
+};
+// Quota del budget annuo che le personalità orientate ai settori
+// riservano all'espansione quando il riempimento la consente.
+const STADIUM_SECTOR_SHARE = {
+  spendacciona: 0.55, aggressiva: 0.5, verticale: 0.35, passaggio: 0.35,
+  fisica: 0.25, corsa: 0.25, difensiva: 0.3, ricostruzione: 0.15, equilibrata: 0.4,
+};
+function stadiumKindCategory(kind) {
+  if (kind.startsWith('sector-')) return 'sector';
+  if (kind.startsWith('service-')) return 'service';
+  if (kind.startsWith('facility-')) return 'facility';
+  return kind;
+}
+function stadiumPreferenceJitter(state, team, kind) {
+  const text = `${state.seed}-${team.id}-${state.season}-${kind}`;
+  let hash = 0;
+  for (const char of text) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
+  return (hash % 41) / 10 - 2; // -2..+2 deterministico
+}
+
 function planCpuConstruction(state, team, actions) {
   const profile = cpuPlannerProfile(team);
   const cash = team.finance.cash;
@@ -1808,45 +1968,102 @@ function planCpuConstruction(state, team, actions) {
   const occupancy = capacity ? expectedAttendance(state, team) / capacity : 0;
   // Strutture e servizi prima dei nuovi anelli (2026-12-29: CPU
   // con stadi da 88.500 riempiti al 56% e strutture a livello 1).
-  // Sotto il 65% di riempimento niente espansione, nessun bypass
-  // per cassa ricca: i posti che non si riempiono non si comprano.
-  // Finché una struttura è sotto il livello 3, i candidati senza
-  // nuovi posti hanno priorità nell'ordinamento (bonus dichiarato
-  // sul punteggio, non sul NPV riportato).
+  // Sotto il 65% di riempimento niente espansione (78% sopra
+  // 98.000 posti), nessun bypass per cassa ricca: i posti che
+  // non si riempiono non si comprano.
   const facilitiesBehind = FACILITIES.some(
     (facility) => (stadium.facilities[facility.id] ?? 1) < 3);
   const occupancyGate = capacity > 98000 ? 0.78 : 0.65;
   const creditLimit = constructionCreditLimit(state, team);
-  const valued = constructionCandidates(state, team)
-    .map((candidate) => constructionCandidateValue(state, team, candidate))
-    .filter(Boolean)
-    .filter((item) => item.estimate.cost <= Math.min(profile.annualCap + Math.min(75, Math.max(0, cash - profile.reserve - 35) * 0.8), investible + creditLimit))
-    .filter((item) => cash - item.estimate.cost >= -creditLimit)
-    .filter((item) => item.estimate.capacityDelta <= 0 || occupancy >= occupancyGate)
-    .filter((item) => item.npv > 0
-      // Budget prestigio dichiarato: squadre con cassa ben sopra
-      // la riserva possono espandere/strutture anche a NPV
-      // negativo contenuto (atmosfera e prestigio, come l'utente
-      // che costruisce col surplus), sempre un cantiere/anno.
-      || (cash - profile.reserve > 30
-        && item.npv > -item.estimate.cost * 1.15
-        && (item.estimate.capacityDelta > 0
-          || /Centro|Comfort|Parcheggi|Maxischermo|Servizi|Box VIP/.test(item.label))))
-    // Ordine per NPV con priorità strutture/servizi finché sono
-    // indietro, mai per capienza: la cassa ricca non compra
-    // posti vuoti prima delle strutture.
-    .sort((a, b) => {
-      const score = (item) => item.npv
-        + (facilitiesBehind && item.estimate.capacityDelta <= 0 ? 12 : 0);
-      return score(b) - score(a);
-    });
-  const chosen = valued[0];
-  if (!chosen) return;
-  const result = startStadiumProject(state, team, chosen.draft);
+  // Progetto composto annuale (2027-01-02): più lavori in un unico
+  // cantiere fino al tetto annuo per personalità (35-70 M€),
+  // ricalcolando candidati e valori sulla bozza aggiornata. Prima
+  // un solo micro-cantiere/anno (anche da 3 M€) con bonus +12 alle
+  // strutture: in 4 stagioni ogni CPU aveva solo angoli scoperti,
+  // dirigibile e parcheggi +1, zero settori coperti/servizi.
+  // Il tetto annuo non ha più il bypass da cassa ricca (+75): con
+  // casse sopra 160 M€ un composto non calibrato costruiva troppo
+  // in un anno. Restano riserva, investibile e credito cantieri.
+  const budget = Math.min(profile.annualCap, investible + creditLimit);
+  if (budget <= 0) return;
+  const weights = STADIUM_PERSONALITY_WEIGHTS[team.personality]
+    ?? { sector: 3, service: 3, vip: 3, blimp: 3, facility: 3 };
+  const sectorShare = STADIUM_SECTOR_SHARE[team.personality] ?? 0.3;
+  const prestigeSurplus = cash - profile.reserve > 40;
+  let draft = {
+    sectors: cloneSectors(stadium.sectors),
+    facilities: { ...stadium.facilities },
+    extras: { ...stadium.extras },
+  };
+  const chosenItems = [];
+  const kindCounts = new Map();
+  let spent = 0;
+  let sectorSpent = 0;
+  let totalNpv = 0;
+  for (let step = 0; step < 7; step++) {
+    const remaining = budget - spent;
+    if (remaining <= 0.5) break;
+    const valued = constructionCandidates(state, team, draft)
+      .map((candidate) => constructionCandidateValue(state, team, candidate, draft))
+      .filter(Boolean)
+      .filter((item) => item.estimate.cost <= remaining)
+      .filter((item) => cash - (spent + item.estimate.cost) >= -creditLimit)
+      .filter((item) => item.estimate.capacityDelta <= 0 || occupancy >= occupancyGate)
+      // Al massimo +2 livelli per struttura e 2 upgrade singoli
+      // di settore nello stesso cantiere composto.
+      .filter((item) => (kindCounts.get(item.kind) ?? 0)
+        < (item.kind.startsWith('facility-') ? 2
+          : item.kind.endsWith('-one') ? 2 : 1))
+      .filter((item) => item.npv > 0
+        // Budget prestigio dichiarato: squadre con cassa ben sopra
+        // la riserva possono costruire anche a NPV negativo
+        // contenuto (atmosfera/prestigio, come l'utente che
+        // costruisce col surplus), entro il tetto annuo.
+        || (prestigeSurplus
+          && item.npv > -item.estimate.cost * 0.85))
+      .map((item) => {
+        const category = stadiumKindCategory(item.kind);
+        let score = item.npv
+          + (weights[item.kind] ?? weights[category] ?? 0)
+          + stadiumPreferenceJitter(state, team, item.kind)
+          // Bonus strutture ridotto (era +12 e bloccava i settori
+          // per un decennio): con il composto le strutture entrano
+          // comunque nello stesso cantiere dei settori.
+          + (facilitiesBehind && item.estimate.capacityDelta <= 0 ? 3 : 0);
+        // Quota settori riservata: finché la spesa in espansione è
+        // sotto la quota di personalità, i settori hanno la
+        // precedenza sul riempimento con micro-lavori.
+        if (category === 'sector' && occupancy >= occupancyGate
+          && sectorSpent < budget * sectorShare) score += 18;
+        return { ...item, score };
+      })
+      .sort((a, b) => b.score - a.score);
+    const chosen = valued[0];
+    if (!chosen) break;
+    chosenItems.push(chosen);
+    kindCounts.set(chosen.kind, (kindCounts.get(chosen.kind) ?? 0) + 1);
+    spent = roundMoney(spent + chosen.estimate.cost);
+    if (stadiumKindCategory(chosen.kind) === 'sector') {
+      sectorSpent = roundMoney(sectorSpent + chosen.estimate.cost);
+    }
+    totalNpv = roundMoney(totalNpv + chosen.npv);
+    draft = {
+      sectors: chosen.draft.sectors,
+      facilities: chosen.draft.facilities,
+      extras: chosen.draft.extras,
+    };
+  }
+  if (!chosenItems.length) return;
+  const labels = chosenItems.map((item) => item.label);
+  const label = labels.length <= 3
+    ? labels.join(' + ')
+    : `${labels.slice(0, 2).join(' + ')} + altri ${labels.length - 2} lavori`;
+  const result = startStadiumProject(state, team, { ...draft, label });
   if (result.ok) {
     actions.push({
-      teamId: team.id, type: 'construction', label: chosen.label,
-      cost: chosen.estimate.cost, npv: chosen.npv, occupancy: roundMoney(occupancy),
+      teamId: team.id, type: 'construction', label,
+      items: labels,
+      cost: result.cost, npv: totalNpv, occupancy: roundMoney(occupancy),
     });
   }
 }

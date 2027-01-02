@@ -438,8 +438,8 @@ function staffName(random, used) {
 
 // ---------- Staff vivo (Fase 4) ----------
 // Contratti con scadenza e stipendio bloccato alla firma (prezzo
-// di mercato indicizzato agli introiti: +2,1% ogni anno,
-// stessa regola dichiarata delle entrate), esperienza e
+// di mercato indicizzato agli introiti: +1,6% ogni anno dal
+// riequilibrio, stessa regola dichiarata delle entrate), esperienza e
 // progressione/declino, ritiri annunciati un anno prima, pool
 // candidati persistente e finito (~50, 10 per ruolo) condiviso:
 // se una CPU prende il miglior coordinatore, per l'utente non
@@ -483,11 +483,12 @@ export function staffRetirementBand(age) {
 
 const roundMoney2 = (value) => Math.round(value * 100) / 100;
 const seasonOfState = (state) => (Number.isInteger(state?.season) ? state.season : null);
-// Indicizzazione stipendi staff: stessa scala introiti (+2,1%
-// ogni anno dalla combinata 2026-12-29, ancorata ai livelli
-// storici nei salvataggi esistenti), dichiarata in UI. Formula
-// speculare a incomeMultiplier in finances.js (niente import:
-// finances importa management).
+// Indicizzazione stipendi staff: stessa scala introiti
+// (combinata +2,1% prima del riequilibrio 2027-01-02, poi +1,6%
+// con livello congelato nella stagione di adozione; ancorata ai
+// livelli storici nei salvataggi esistenti), dichiarata in UI.
+// Formula speculare a incomeMultiplier in finances.js (niente
+// import: finances importa management).
 export function staffIncomeFactor(state) {
   const season = seasonOfState(state);
   const base = Number.isInteger(state?.economy?.baseSeason)
@@ -495,10 +496,24 @@ export function staffIncomeFactor(state) {
   if (season === null || base === null) return 1;
   const start = Number.isInteger(state?.economy?.combinedStartSeason)
     ? state.economy.combinedStartSeason : season + 1;
+  // Se il riequilibrio non è ancora registrato (chiamata prima di
+  // ensureEconomy su un salvataggio esistente), stessa inferenza:
+  // adozione in offseason corrente, altrimenti prossima stagione.
+  const balanceStart = Number.isInteger(state?.economy?.balanceStartSeason)
+    ? state.economy.balanceStartSeason
+    : (season > base
+      ? (String(state?.phase ?? '').startsWith('offseason') ? season : season + 1)
+      : null);
   const legacy = (value) => Math.pow(1.042, Math.max(0, Math.floor((value - base) / 3)));
-  if (start <= base) return Math.pow(1.021, Math.max(0, season - base));
-  if (season < start) return legacy(season);
-  return legacy(start - 1) * Math.pow(1.021, season - (start - 1));
+  const combined = (value) => {
+    if (start <= base) return Math.pow(1.021, Math.max(0, value - base));
+    if (value < start) return legacy(value);
+    return legacy(start - 1) * Math.pow(1.021, value - (start - 1));
+  };
+  if (balanceStart === null) return combined(season);
+  if (balanceStart <= base) return Math.pow(1.016, Math.max(0, season - base));
+  if (season < balanceStart) return combined(season);
+  return combined(balanceStart - 1) * Math.pow(1.016, season - balanceStart);
 }
 // Prezzo di mercato base (non indicizzato) per ruolo/livello.
 export function staffBaseSalary(member, roleId) {

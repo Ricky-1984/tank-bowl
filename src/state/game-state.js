@@ -92,6 +92,10 @@ export function createCareer({
       // Combinata cap/stipendi dalla prima stagione (2026-12-29).
       combinedStartSeason: 2026,
       announcedCapSeason: 2026,
+      // Riequilibrio economico a regime pieno da subito
+      // (2027-01-02): cap +1,25%, introiti +1,6%, TV base 62.
+      balanceStartSeason: 2026,
+      balanceExistingCareer: false,
     },
     // Posizioni divisionali dell'anno prima per la formula
     // avversari della prima stagione: dal numero di slot, così

@@ -29,8 +29,8 @@ import {
 import { advanceStadiumProjects, ensureStadiums, stadiumEffects } from './stadium.js';
 import {
   applyMatchFinances, applySeasonPrizes, applyWeeklyFinances, capSummary,
-  ensureEconomy, ensureFinances, financeSummary, formatMoney,
-  resetSeasonFinances, salaryCapForSeason, salaryFor,
+  economyGrowthRates, ensureEconomy, ensureFinances, financeSummary, formatMoney,
+  resetSeasonFinances, salaryCapForSeason, salaryFor, tvBaseAnnual,
 } from './finances.js';
 
 export const REGULAR_ROUNDS = 18;
@@ -1432,24 +1432,32 @@ export function beginOffseason(state) {
       offseason: timeline,
       closedWeeks: state.calendar?.closedWeeks ?? [],
     };
-    // Combinata cap/stipendi (2026-12-29): cap +2% e introiti
-    // +2,1% ogni anno, annunciati come news a inizio offseason,
-    // prima di draft e free agency. Alla prima stagione della
-    // combinata si spiega anche il -15% sui nuovi contratti;
-    // contratti già firmati invariati.
+    // Economia annunciata come news a inizio offseason, prima di
+    // draft e free agency: combinata (cap +2%, introiti +2,1%)
+    // prima del riequilibrio 2027-01-02, poi cap +1,25% e
+    // introiti +1,6% con diritti TV base in discesa graduale.
+    // Alla prima adozione in una carriera esistente si spiega il
+    // cambio; contratti già firmati sempre invariati.
     ensureEconomy(state);
     if (state.season >= state.economy.combinedStartSeason
       && state.season > (state.economy.announcedCapSeason ?? 0)) {
       const firstCombined = state.season === state.economy.combinedStartSeason;
+      const rates = economyGrowthRates(state);
+      const firstBalance = rates.balanced && state.economy.balanceExistingCareer
+        && !Number.isInteger(state.economy.announcedBalanceSeason);
+      if (firstBalance) state.economy.announcedBalanceSeason = state.season;
       state.economy.announcedCapSeason = state.season;
       const cap = salaryCapForSeason(state);
       addInbox(state, {
         id: `economia-cap-${state.season}`,
         kind: 'news',
         title: 'Salary cap aggiornato',
-        body: `Salary cap obbligatorio ${formatMoney(cap)} da questa stagione (+2% ogni anno, introiti generici +2,1% ogni anno).`
+        body: `Salary cap obbligatorio ${formatMoney(cap)} da questa stagione (cap ${rates.cap} ogni anno, introiti generici ${rates.income} ogni anno, diritti TV base ${formatMoney(tvBaseAnnual(state))} all'anno prima del moltiplicatore introiti).`
           + (firstCombined
             ? ' I prezzi dei nuovi contratti scendono del 15% rispetto alla curva precedente e poi salgono dell’1% ogni anno; i contratti già firmati restano invariati.'
+            : '')
+          + (firstBalance
+            ? ' Riequilibrio economico: i diritti TV base scendono gradualmente 78 → 72 → 66 → 62 M€ in quattro stagioni e le estensioni valgono al massimo 6 anni totali inclusi quelli rimasti. Nessun salto retroattivo: contratti già firmati invariati.'
             : '')
           + ' Controlla lo spazio cap in Finanze e Mercato prima di firmare.',
       });

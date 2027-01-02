@@ -3,7 +3,7 @@
 // chip, richiesta e probabilità in chiaro prima di proporre.
 import { el } from './team-badge.js';
 import { infoTooltip } from './info-tooltip.js';
-import { contractTermLimit, formatMoney, salaryCapForSeason } from '../../engine/finances.js';
+import { extensionTermLimit, formatMoney, salaryCapForSeason } from '../../engine/finances.js';
 import { compareButton } from './player-compare.js';
 import {
   proposeRenewal, renewalAcceptanceChance, renewalDemand, renewalEligible,
@@ -37,10 +37,10 @@ export function renewalControl(ctx, team, player, onDone) {
   const close = el('button', 'button', 'Chiudi');
   close.type = 'button';
   title.append(' ', infoTooltip('Estensioni',
-    'L\'estensione parte dalla stagione successiva alla scadenza: stipendio corrente invariato, nuovi anni indicizzati al cap (+2%/anno). Anticipo 15% dentro lo stipendio. Se rifiuta, riprovi dopo 3 giorni.'));
+    'L\'estensione parte dalla stagione successiva alla scadenza: stipendio corrente invariato, nuovi anni indicizzati al cap (+1,25%/anno), massimo 6 anni totali inclusi quelli rimasti. Anticipo 15% dentro lo stipendio. Se rifiuta, riprovi dopo 3 giorni.'));
   header.append(title, close);
   const body = el('div', 'management-dialog-body');
-  let years = Math.min(player.age >= 33 ? 2 : player.age >= 30 ? 3 : 4, contractTermLimit(player));
+  let years = Math.min(player.age >= 33 ? 2 : player.age >= 30 ? 3 : 4, extensionTermLimit(player));
   const demand = renewalDemand(player, ctx.state, years);
   body.append(el('p', 'muted',
     `${player.role} ${player.overall} · ${player.age} anni · morale ${player.morale}. ` +
@@ -90,7 +90,7 @@ export function renewalControl(ctx, team, player, onDone) {
     group.append(item);
     return item;
   }
-  for (const term of [1, 2, 3, 4, 5, 6].filter((value) => value <= contractTermLimit(player))) {
+  for (const term of [1, 2, 3, 4, 5, 6].filter((value) => value <= extensionTermLimit(player))) {
     chip(yearsGroup, `${term} ${term === 1 ? 'anno' : 'anni'}`, term === years, () => { years = term; });
   }
   for (const [factor, label] of [[0.85, '−15%'], [0.95, '−5%'], [1, 'Richiesta'], [1.1, '+10%'], [1.2, '+20%']]) {

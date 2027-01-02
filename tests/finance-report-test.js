@@ -93,7 +93,8 @@ const userTeam = (state) => state.teams.find((team) => team.id === state.userTea
 // Stagione completa: 23 chiusure settimanali e 23 rate (18 regular
 // + Wild Card, Divisional, Conference Finals, riposo, finale),
 // anche se l'utente non era finalista: l'ultima chiusura avviene
-// aprendo l'offseason. Totale TV annuo = 84 M€, non 84 x 23/22.
+// aprendo l'offseason. Totale TV annuo nuova carriera = 62 M€
+// (riequilibrio 2027-01-02), non 62 x 23/22.
 {
   const state = createCareer({ seed: 'finanze-23-rate' });
   simulateSeason(state);
@@ -105,7 +106,7 @@ const userTeam = (state) => state.teams.find((team) => team.id === state.userTea
     const tvEntries = team.finance.ledger.filter((entry) =>
       entry.kind === 'tv' && /Diritti TV \(rata settimanale\)/.test(entry.label));
     assert.ok(tvEntries.length > 0);
-    assert.equal(tvEntries.at(-1).amount, 3.65, 'rata TV = 84/23');
+    assert.equal(tvEntries.at(-1).amount, 2.7, 'rata TV = 62/23');
   }
 }
 
